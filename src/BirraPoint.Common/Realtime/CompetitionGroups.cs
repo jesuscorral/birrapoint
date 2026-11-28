@@ -1,9 +1,8 @@
-
 namespace BirraPoint.Common.Realtime;
 
 /// <summary>
 /// The two fixed SignalR group-name formats (contracts/signalr-hub.md). Shared by
-/// <see cref="CompetitionHub"/> (joins) and <see cref="EventPublisher"/> (emits) so the format
+/// <c>CompetitionHub</c> (joins) and <c>EventPublisher</c> (emits) so the format
 /// can never drift between the two call sites.
 /// </summary>
 public static class CompetitionGroups

@@ -61,7 +61,30 @@ internal static class SliceLayoutRules
             }
         }
 
+        // An area holds only its Setup.cs directly: helpers go in <Area>/Shared/, jobs in <Area>/Jobs/.
+        foreach (var area in directories.Where(d => Directory.GetDirectories(d).Any(HasEndpoint)))
+        {
+            violations.AddRange(Directory.GetFiles(area, "*.cs")
+                .Select(Path.GetFileName)
+                .OfType<string>()
+                .Where(file => !string.Equals(file, "Setup.cs", StringComparison.Ordinal))
+                .Select(file => $"{Relative(moduleFolder, area)}: area holds unexpected {file}"));
+        }
+
         return violations.Order(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>Required public instance methods an aggregate lacks, as <c>Type.Method</c>.</summary>
+    public static IReadOnlyList<string> MissingAggregateMethods(Type aggregate, IEnumerable<string> required)
+    {
+        var present = aggregate.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+            .Select(m => m.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        return required
+            .Where(method => !present.Contains(method))
+            .Select(method => $"{aggregate.FullName}.{method}")
+            .Order(StringComparer.Ordinal)
+            .ToList();
     }
 
     private static bool HasEndpoint(string directory) => File.Exists(Path.Combine(directory, "Endpoint.cs"));

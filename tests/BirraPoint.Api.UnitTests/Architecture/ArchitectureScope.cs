@@ -13,6 +13,10 @@ internal static class ArchitectureScope
     /// <summary>Full type names of aggregates that must expose no public setter on their state.</summary>
     public static readonly string[] ProtectedAggregates = [];
 
+    /// <summary>Per protected aggregate (full type name), the public methods through which its state changes, e.g.
+    /// <c>["Module.Domain.Evaluation"] = ["Submit", "Adjust"]</c>. Every <see cref="ProtectedAggregates"/> entry needs one.</summary>
+    public static readonly IReadOnlyDictionary<string, string[]> RequiredAggregateMethods = new Dictionary<string, string[]>(StringComparer.Ordinal);
+
     public static string RepositoryRoot { get; } = FindRepositoryRoot();
 
     public static string ModuleFolder(string module) => Path.Combine(RepositoryRoot, "src", "Modules", $"BirraPoint.{module}");

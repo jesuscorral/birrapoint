@@ -82,6 +82,58 @@ public sealed class SliceLayoutTests : IDisposable
         Assert.Contains(SliceLayoutRules.Violations(_root), v => v.Contains("belongs to the area", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void AStrayFileDirectlyInAnAreaIsReported()
+    {
+        Touch("Tables/Setup.cs");
+        Touch("Tables/TableHelper.cs");
+        foreach (var file in new[] { "Endpoint.cs", "Request.cs", "Handler.cs" })
+        {
+            Touch($"Tables/Create/{file}");
+        }
+
+        Assert.Contains(SliceLayoutRules.Violations(_root), v => v.Contains("area holds unexpected TableHelper.cs", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void HelpersInSharedAndJobsFoldersOfAnAreaPass()
+    {
+        Touch("Tables/Setup.cs");
+        Touch("Tables/Shared/TableHelper.cs");
+        Touch("Tables/Jobs/CloseJob.cs");
+        foreach (var file in new[] { "Endpoint.cs", "Request.cs", "Handler.cs" })
+        {
+            Touch($"Tables/Create/{file}");
+        }
+
+        Assert.Empty(SliceLayoutRules.Violations(_root));
+    }
+
+    [Fact]
+    public void ProtectedAggregateWithAllRequiredMethodsHasNoMissing() =>
+        Assert.Empty(SliceLayoutRules.MissingAggregateMethods(typeof(FixtureAggregate), ["Bump"]));
+
+    [Fact]
+    public void ProtectedAggregateMissingARequiredMethodIsReported() =>
+        Assert.Equal([$"{typeof(FixtureAggregate).FullName}.Submit"], SliceLayoutRules.MissingAggregateMethods(typeof(FixtureAggregate), ["Bump", "Submit"]));
+
+    [Fact]
+    public void EveryProtectedAggregateConfiguresItsRequiredMethods()
+    {
+        var types = ArchitectureScope.MigratedModules
+            .SelectMany(module => System.Reflection.Assembly.Load($"BirraPoint.{module}").GetTypes())
+            .ToList();
+        var unconfigured = ArchitectureScope.ProtectedAggregates
+            .Where(name => !ArchitectureScope.RequiredAggregateMethods.TryGetValue(name, out var methods) || methods.Length == 0)
+            .ToList();
+        var missing = ArchitectureScope.RequiredAggregateMethods
+            .SelectMany(entry => types.Where(t => t.FullName == entry.Key).SelectMany(t => SliceLayoutRules.MissingAggregateMethods(t, entry.Value)))
+            .ToList();
+
+        Assert.Empty(unconfigured);
+        Assert.Empty(missing);
+    }
+
     [Theory]
     [InlineData("Features/Create/Handler.cs")]
     [InlineData("Tables/CommonComponents/Helper.cs")]

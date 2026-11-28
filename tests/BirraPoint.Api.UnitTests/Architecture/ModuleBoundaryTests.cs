@@ -4,14 +4,15 @@ using BirraPoint.Common.Domain;
 namespace BirraPoint.Api.UnitTests.Architecture;
 
 /// <summary>
-/// ADR-0033/ADR-0034 boundary: a module may only reference another module through that module's
-/// <c>Contracts</c> namespace, and may not touch another module's <c>DbSet</c>s. Source-scan test
+/// ADR-0033/ADR-0034 boundary: a module may only reference another module through the shared
+/// <c>BirraPoint.Contracts</c> project, and may not touch another module's <c>DbSet</c>s. Source-scan test
 /// (single assembly, so reflection cannot see usings).
 ///
 /// Heuristics, deliberately simple:
 /// <list type="bullet">
-/// <item>Using directives (plain, <c>global</c>, <c>static</c> and alias): <c>using BirraPoint.Api.Modules.&lt;Y&gt;.Contracts…;</c>
-/// is allowed, any other namespace of module Y is a violation from module X ≠ Y. Fully qualified
+/// <item>Using directives (plain, <c>global</c>, <c>static</c> and alias): any <c>using BirraPoint.Api.Modules.&lt;Y&gt;…;</c>
+/// is a violation from module X ≠ Y, with no exemption (<c>BirraPoint.Contracts.*</c> is not a module namespace, so it
+/// is always allowed). Fully qualified
 /// <c>BirraPoint.Api.Modules.&lt;Y&gt;.…</c> names in code follow the same rule.</item>
 /// <item>DbSet access: the DbSet-name → owning-module map is built by reflection over
 /// every <c>*DbContext</c> of the API (module = the module segment of the entity's namespace). Only member access on a

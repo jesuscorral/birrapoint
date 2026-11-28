@@ -77,6 +77,7 @@ dotnet test tests/BirraPoint.Api.IntegrationTests   # Testcontainers, needs Dock
 dotnet test <project> --filter "FullyQualifiedName~Name"
 dotnet format BirraPoint.sln --verify-no-changes
 dotnet ef migrations add <Name> --project src/BirraPoint.Api --context <X>DbContext --output-dir <context Migrations folder>   # one history per context
+  # Jobs/Audit contexts live in BirraPoint.Common: --project src/BirraPoint.Common --startup-project src/BirraPoint.Api
 
 cd src/Birrapoint.Web && npm ci && npm start    # ng serve :4200
 npx jest | npx ng lint | npm run format:check | npm run build:budget   # (from src/Birrapoint.Web/)

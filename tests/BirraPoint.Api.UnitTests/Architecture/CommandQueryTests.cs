@@ -55,6 +55,9 @@ public class CommandQueryTests
     [InlineData("db.Attach(entity);")]
     [InlineData("FROM t FOR UPDATE")]
     [InlineData("db.Tables.Update(row);")]
+    [InlineData("await db.Tables.ExecuteUpdateAsync(s => s.SetProperty(t => t.Name, \"x\"), ct);")]
+    [InlineData("await db.Tables.ExecuteDeleteAsync(ct);")]
+    [InlineData("await db.Database.ExecuteSqlRawAsync(\"DELETE FROM t\", ct);")]
     public void AQueryHandlerThatWritesOrLocksIsReported(string body) =>
         Assert.NotEmpty(CommandQueryRules.QueryHandlerViolations($"db.Tables.AsNoTracking(); {body}"));
 
@@ -63,9 +66,21 @@ public class CommandQueryTests
         Assert.Contains("AsNoTracking", Assert.Single(CommandQueryRules.QueryHandlerViolations("await db.Tables.ToListAsync(ct);")), StringComparison.Ordinal);
 
     [Fact]
+    public void AQueryHandlerWithFewerAsNoTrackingThanQueryRootsIsReported() =>
+        Assert.Contains("AsNoTracking", Assert.Single(CommandQueryRules.QueryHandlerViolations(
+            "var a = await db.Tables.AsNoTracking().ToListAsync(ct); var b = await db.Judges.ToListAsync(ct);")), StringComparison.Ordinal);
+
+    [Fact]
+    public void AQueryHandlerTrackingOneOfTwoSetRootsIsReported() =>
+        Assert.Single(CommandQueryRules.QueryHandlerViolations(
+            "var a = await db.Set<Table>().AsNoTracking().ToListAsync(ct); var b = await db.Set<Judge>().ToListAsync(ct);"));
+
+    [Fact]
     public void AReadOnlyQueryHandlerPasses()
     {
         Assert.Empty(CommandQueryRules.QueryHandlerViolations("await db.Tables.AsNoTracking().Select(t => t.Id).ToListAsync(ct);"));
+        Assert.Empty(CommandQueryRules.QueryHandlerViolations(
+            "var a = await db.Tables.AsNoTracking().ToListAsync(ct); var b = await db.Judges.AsNoTracking().ToListAsync(ct);"));
         Assert.Empty(CommandQueryRules.QueryHandlerViolations("return await styles.ListAsync(ct);"));
     }
 
