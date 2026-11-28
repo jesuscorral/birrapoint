@@ -9,6 +9,9 @@ namespace BirraPoint.Catalog.Persistence.Seeding;
 /// </summary>
 internal static class BjcpStyleCatalogLoader
 {
+    /// <summary>Fixed logical name set in the project file, independent of root namespace and folder.</summary>
+    private const string ResourceName = "bjcp-2021.json";
+
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     public static IReadOnlyList<BjcpStyleSeedRecord> Load()
@@ -30,14 +33,8 @@ internal static class BjcpStyleCatalogLoader
         return Convert.ToHexString(SHA256.HashData(stream));
     }
 
-    private static Stream OpenResourceStream()
-    {
-        var assembly = typeof(BjcpStyleCatalogLoader).Assembly;
-        var resourceName = assembly.GetManifestResourceNames()
-            .SingleOrDefault(name => name.EndsWith("bjcp-2021.json", StringComparison.Ordinal))
+    private static Stream OpenResourceStream() =>
+        typeof(BjcpStyleCatalogLoader).Assembly.GetManifestResourceStream(ResourceName)
             ?? throw new InvalidOperationException(
-                "Embedded resource 'bjcp-2021.json' not found in the BirraPoint.Catalog assembly.");
-
-        return assembly.GetManifestResourceStream(resourceName)!;
-    }
+                $"Embedded resource '{ResourceName}' not found in the BirraPoint.Catalog assembly.");
 }

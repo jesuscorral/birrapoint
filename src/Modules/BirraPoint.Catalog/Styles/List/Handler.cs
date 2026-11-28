@@ -3,18 +3,15 @@ using BirraPoint.Catalog.Persistence;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
-namespace BirraPoint.Catalog.Features.Catalog.Features.GetStyles;
+namespace BirraPoint.Catalog.Styles.List;
 
-
-internal sealed record GetStylesQuery : IRequest<IReadOnlyList<StyleSummaryDto>>;
-
-internal sealed class GetStylesQueryHandler(CatalogDbContext dbContext)
-    : IRequestHandler<GetStylesQuery, IReadOnlyList<StyleSummaryDto>>
+internal sealed class Handler(CatalogDbContext dbContext) : IRequestHandler<Request, IReadOnlyList<Response>>
 {
-    public async Task<IReadOnlyList<StyleSummaryDto>> Handle(GetStylesQuery request, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Response>> Handle(Request request, CancellationToken cancellationToken)
     {
         var styles = await dbContext.BjcpStyles
-            .Select(style => new StyleSummaryDto(style.Code, style.Name, style.CategoryNumber, style.CategoryName))
+            .AsNoTracking()
+            .Select(style => new Response(style.Code, style.Name, style.CategoryNumber, style.CategoryName))
             .ToListAsync(cancellationToken);
 
         return styles

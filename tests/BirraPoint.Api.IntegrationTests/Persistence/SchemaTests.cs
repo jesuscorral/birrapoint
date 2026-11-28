@@ -121,7 +121,7 @@ public sealed class SchemaTests(PostgresFixture fixture) : IClassFixture<Postgre
             Assert.EndsWith("_InitialCreate", applied[0], StringComparison.Ordinal);
         }
 
-        var assembly = typeof(Program).Assembly;
+        var assembly = typeof(BirraPoint.Catalog.Persistence.CatalogDbContext).Assembly;
         var resource = assembly.GetManifestResourceNames()
             .Single(name => name.EndsWith("bjcp-2021.json", StringComparison.Ordinal));
         await using var stream = assembly.GetManifestResourceStream(resource)!;
