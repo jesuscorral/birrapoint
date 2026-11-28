@@ -41,13 +41,13 @@
 **Goal**: `M/Catalog/` is a project with flat slices; Host maps it through `IModule`.
 **Independent test**: quickstart §1–§3 for Catalog.
 
-- [ ] T015 [US24] Add `BirraPoint.Catalog` to `MigratedModules` in T001–T003; verify they fail (assembly missing)
-- [ ] T016 [US24] Create `M/Catalog/BirraPoint.Catalog.csproj` (references Common, Contracts; `EmbeddedResource` `bjcp-2021.json` with `LogicalName`, R-141-07; `InternalsVisibleTo` test projects); add to sln; `Api/` references it
-- [ ] T017 [US24] **(move)** `git mv Api/Modules/Catalog/* M/Catalog/` (Domain, Persistence incl. Seeding + Migrations, Integration, `Features/Catalog/Data/bjcp-2021.json` → `Persistence/Data/`); run `move-namespace.mjs`
-- [ ] T018 [US25] Slices → `Styles/List`, `Styles/Get` with `Endpoint`/`Request`/`Handler`/`Response`; `Styles/Setup.cs` from `BaseCatalogEndpoints.cs`; `CatalogModule : IModule` (merge `CatalogModuleEndpoints.cs`); queries implement `IQuery<>` with `AsNoTracking` + `Select`; operation ids unchanged
-- [ ] T019 [US24] `Api/Program.cs`: module list `IModule[]` (Catalog via `IModule`, the others still through their static extensions until their phase); `AddMediatRWithValidation(typeof(Program).Assembly, typeof(CatalogModule).Assembly)`; OpenAPI `CreateSchemaReferenceId` (R-141-04)
-- [ ] T020 [US27] Update Catalog unit tests' usings/namespaces under `UT/Modules/Catalog/` (mirrors new namespaces; no assertion change); seed loader test proves resource resolves; T015 green
-- [ ] T021 [US27] `migration-safety` on Catalog move; `migrations list` ids equal; gate as T014
+- [X] T015 [US24] Add `BirraPoint.Catalog` to `MigratedModules` in T001–T003; verify they fail (assembly missing)
+- [X] T016 [US24] Create `M/Catalog/BirraPoint.Catalog.csproj` (references Common, Contracts; `EmbeddedResource` `bjcp-2021.json` with `LogicalName`, R-141-07; `InternalsVisibleTo` test projects); add to sln; `Api/` references it
+- [X] T017 [US24] **(move)** `git mv Api/Modules/Catalog/* M/Catalog/` (Domain, Persistence incl. Seeding + Migrations, Integration, `Features/Catalog/Data/bjcp-2021.json` → `Persistence/Data/`); run `move-namespace.mjs`
+- [X] T018 [US25] Slices → `Styles/List`, `Styles/Get` with `Endpoint`/`Request`/`Handler`/`Response`; `Styles/Setup.cs` from `BaseCatalogEndpoints.cs`; `CatalogModule : IModule` (merge `CatalogModuleEndpoints.cs`); queries implement `IQuery<>` with `AsNoTracking` + `Select`; operation ids unchanged
+- [X] T019 [US24] `Api/Program.cs`: module list `IModule[]` (Catalog via `IModule`, the others still through their static extensions until their phase); `AddMediatRWithValidation(typeof(Program).Assembly, typeof(CatalogModule).Assembly)`; OpenAPI `CreateSchemaReferenceId` (R-141-04)
+- [X] T020 [US27] Update Catalog unit tests' usings/namespaces under `UT/Modules/Catalog/` (mirrors new namespaces; no assertion change); seed loader test proves resource resolves; T015 green
+- [X] T021 [US27] `migration-safety` on Catalog move; `migrations list` ids equal; gate as T014
 
 ## Phase 3 (PR 3): Publication module
 
