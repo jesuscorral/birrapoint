@@ -34,10 +34,17 @@ public class ModuleBoundaryScannerTests
     }
 
     [Fact]
-    public void ContractsUsingAndAliasAreAllowed()
+    public void ForeignModuleContractsNamespaceUsingAndAliasAreFlagged()
     {
-        Assert.Empty(Scan("using BirraPoint.Api.Modules.Organization.Contracts;"));
-        Assert.Empty(Scan("using Dtos = BirraPoint.Api.Modules.Organization.Contracts.Dtos;"));
+        Assert.Single(Scan("using BirraPoint.Api.Modules.Organization.Contracts;"));
+        Assert.Single(Scan("using Dtos = BirraPoint.Api.Modules.Organization.Contracts.Dtos;"));
+    }
+
+    [Fact]
+    public void SharedContractsProjectNamespaceIsAllowed()
+    {
+        Assert.Empty(Scan("using BirraPoint.Contracts.Organization;"));
+        Assert.Empty(Scan("BirraPoint.Contracts.Organization.IJudgeDirectory d;"));
     }
 
     [Fact]
@@ -58,8 +65,8 @@ public class ModuleBoundaryScannerTests
         Assert.Single(Scan("global::BirraPoint.Api.Modules.Organization.Domain.BeerEntry e;"));
 
     [Fact]
-    public void FullyQualifiedContractsNameIsAllowed() =>
-        Assert.Empty(Scan("BirraPoint.Api.Modules.Organization.Contracts.IJudgeDirectory d;"));
+    public void FullyQualifiedForeignModuleContractsNameIsFlagged() =>
+        Assert.Single(Scan("BirraPoint.Api.Modules.Organization.Contracts.IJudgeDirectory d;"));
 
     [Fact]
     public void FullyQualifiedNameInCommentIsIgnored() =>

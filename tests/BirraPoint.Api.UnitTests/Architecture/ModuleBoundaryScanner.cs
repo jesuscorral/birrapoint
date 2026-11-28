@@ -32,9 +32,6 @@ internal static class ModuleBoundaryScanner
     public static string StripComments(string source) =>
         LineComment.Replace(BlockComment.Replace(source, string.Empty), string.Empty);
 
-    private static bool IsContracts(string rest) =>
-        rest == ".Contracts" || rest.StartsWith(".Contracts.", StringComparison.Ordinal);
-
     /// <summary>Violations in one file. <paramref name="ownModule"/> is null for kernel code (any module reference is
     /// foreign); <paramref name="dbSets"/> maps DbSet property name to owning module.</summary>
     public static IEnumerable<Violation> Scan(string relative, string source, string? ownModule, IReadOnlyDictionary<string, string> dbSets)
@@ -45,7 +42,7 @@ internal static class ModuleBoundaryScanner
         {
             var module = match.Groups["module"].Value;
             var rest = match.Groups["rest"].Value;
-            if (module != ownModule && !IsContracts(rest))
+            if (module != ownModule)
             {
                 yield return new Violation(relative, module, new HashSet<string> { $"using:{rest.TrimStart('.')}" });
             }
@@ -56,7 +53,7 @@ internal static class ModuleBoundaryScanner
         {
             var module = match.Groups["module"].Value;
             var rest = match.Groups["rest"].Value;
-            if (module != ownModule && !IsContracts(rest))
+            if (module != ownModule)
             {
                 yield return new Violation(relative, module, new HashSet<string> { $"fqn:{rest.TrimStart('.')}" });
             }
