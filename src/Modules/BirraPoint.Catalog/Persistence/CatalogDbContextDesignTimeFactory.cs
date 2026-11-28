@@ -1,8 +1,7 @@
-using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Common.Persistence;
 using Microsoft.EntityFrameworkCore;
 
-namespace BirraPoint.Api.Modules.Catalog.Persistence;
+namespace BirraPoint.Catalog.Persistence;
 
 internal sealed class CatalogDbContextDesignTimeFactory : DesignTimeDbContextFactory<CatalogDbContext>
 {

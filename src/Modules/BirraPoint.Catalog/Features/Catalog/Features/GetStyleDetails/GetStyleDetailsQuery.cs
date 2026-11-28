@@ -1,11 +1,10 @@
 using System.Text.Json;
-using BirraPoint.Api.Common.Persistence;
-using BirraPoint.Api.Modules.Catalog.Persistence;
+using BirraPoint.Catalog.Persistence;
 using BirraPoint.Common.Persistence;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
-namespace BirraPoint.Api.Modules.Catalog.Features.Catalog.Features.GetStyleDetails;
+namespace BirraPoint.Catalog.Features.Catalog.Features.GetStyleDetails;
 
 /// <summary>Nested `vitalStatistics` shape (contracts/rest-api.md §Catalog, FR-049).</summary>
 internal sealed record StyleVitalStatisticsDto(

@@ -1,6 +1,9 @@
-using BirraPoint.Api.Modules.Catalog.Features.Catalog.Features.GetStyleDetails;
-using BirraPoint.Api.Modules.Catalog.Features.Catalog.Features.GetStyles;
-namespace BirraPoint.Api.Modules.Catalog.Features.Catalog;
+using BirraPoint.Catalog.Features.Catalog.Features.GetStyleDetails;
+using BirraPoint.Catalog.Features.Catalog.Features.GetStyles;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+namespace BirraPoint.Catalog.Features.Catalog;
 
 internal sealed record StyleSummaryDto(string Code, string Name, string CategoryNumber, string CategoryName);
 

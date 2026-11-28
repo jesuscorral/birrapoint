@@ -1,15 +1,15 @@
-using BirraPoint.Api.Common.Persistence;
-using BirraPoint.Api.Modules.Catalog.Integration;
-using BirraPoint.Api.Modules.Catalog.Persistence;
+using BirraPoint.Catalog.Integration;
+using BirraPoint.Catalog.Persistence;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Contracts.Catalog;
+using Microsoft.Extensions.DependencyInjection;
 
-namespace BirraPoint.Api.Modules.Catalog;
+namespace BirraPoint.Catalog;
 
-internal static class CatalogModule
+public static class CatalogModule
 {
     /// <summary>Registers the module's public contract implementations (scoped: they use the module's scoped context).</summary>
-    internal static IServiceCollection AddCatalogModule(this IServiceCollection services)
+    public static IServiceCollection AddCatalogModule(this IServiceCollection services)
     {
         services.AddBirraPointDbContext<CatalogDbContext>();
         services.AddScoped<IStyleCatalog, StyleCatalog>();

@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 
-namespace BirraPoint.Api.Modules.Catalog.Persistence.Seeding;
+namespace BirraPoint.Catalog.Persistence.Seeding;
 
 /// <summary>
 /// Reads the embedded bjcp-2021.json seed resource (R-12). Lives in the Catalog module's persistence
@@ -36,7 +36,7 @@ internal static class BjcpStyleCatalogLoader
         var resourceName = assembly.GetManifestResourceNames()
             .SingleOrDefault(name => name.EndsWith("bjcp-2021.json", StringComparison.Ordinal))
             ?? throw new InvalidOperationException(
-                "Embedded resource 'bjcp-2021.json' not found in the BirraPoint.Api assembly.");
+                "Embedded resource 'bjcp-2021.json' not found in the BirraPoint.Catalog assembly.");
 
         return assembly.GetManifestResourceStream(resourceName)!;
     }

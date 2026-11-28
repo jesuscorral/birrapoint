@@ -1,10 +1,9 @@
 using System.Globalization;
-using BirraPoint.Api.Common.Persistence;
-using BirraPoint.Api.Modules.Catalog.Persistence;
+using BirraPoint.Catalog.Persistence;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
-namespace BirraPoint.Api.Modules.Catalog.Features.Catalog.Features.GetStyles;
+namespace BirraPoint.Catalog.Features.Catalog.Features.GetStyles;
 
 
 internal sealed record GetStylesQuery : IRequest<IReadOnlyList<StyleSummaryDto>>;

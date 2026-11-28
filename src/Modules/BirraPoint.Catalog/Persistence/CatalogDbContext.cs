@@ -1,9 +1,8 @@
-using BirraPoint.Api.Common.Persistence;
-using BirraPoint.Api.Modules.Catalog.Domain;
+using BirraPoint.Catalog.Domain;
 using BirraPoint.Common.Persistence;
 using Microsoft.EntityFrameworkCore;
 
-namespace BirraPoint.Api.Modules.Catalog.Persistence;
+namespace BirraPoint.Catalog.Persistence;
 
 /// <summary>The <c>catalog</c> schema: the read-only BJCP 2021 style catalog (FR-049). Other modules reach it only
 /// through <c>IStyleCatalog</c>, never with a foreign key (FR-093).</summary>
@@ -15,6 +14,6 @@ internal sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> option
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
-        ApplyConfigurationsOf(modelBuilder, "BirraPoint.Api.Modules.Catalog.Persistence");
+        ApplyConfigurationsOf(modelBuilder, "BirraPoint.Catalog.Persistence");
     }
 }

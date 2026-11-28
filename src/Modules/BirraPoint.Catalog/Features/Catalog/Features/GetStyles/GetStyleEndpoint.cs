@@ -1,6 +1,9 @@
 using MediatR;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 
-namespace BirraPoint.Api.Modules.Catalog.Features.Catalog.Features.GetStyles;
+namespace BirraPoint.Catalog.Features.Catalog.Features.GetStyles;
 
 internal static class GetStyleEndpoint
 {
