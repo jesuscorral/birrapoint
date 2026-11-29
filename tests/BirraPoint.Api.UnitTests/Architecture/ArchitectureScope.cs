@@ -8,14 +8,24 @@ namespace BirraPoint.Api.UnitTests.Architecture;
 internal static class ArchitectureScope
 {
     /// <summary>Module names (<c>Catalog</c>, <c>Judging</c>, …); the project is <c>BirraPoint.&lt;name&gt;</c> under <c>src/Modules</c>.</summary>
-    public static readonly string[] MigratedModules = ["Catalog", "Publication"];
+    public static readonly string[] MigratedModules = ["Catalog", "Publication", "Judging"];
 
     /// <summary>Full type names of aggregates that must expose no public setter on their state.</summary>
-    public static readonly string[] ProtectedAggregates = [];
+    public static readonly string[] ProtectedAggregates =
+    [
+        "BirraPoint.Judging.Domain.Evaluation",
+        "BirraPoint.Judging.Domain.TastingTable",
+        "BirraPoint.Judging.Domain.DiscrepancyAlert",
+    ];
 
     /// <summary>Per protected aggregate (full type name), the public methods through which its state changes, e.g.
     /// <c>["Module.Domain.Evaluation"] = ["Submit", "Adjust"]</c>. Every <see cref="ProtectedAggregates"/> entry needs one.</summary>
-    public static readonly IReadOnlyDictionary<string, string[]> RequiredAggregateMethods = new Dictionary<string, string[]>(StringComparer.Ordinal);
+    public static readonly IReadOnlyDictionary<string, string[]> RequiredAggregateMethods = new Dictionary<string, string[]>(StringComparer.Ordinal)
+    {
+        ["BirraPoint.Judging.Domain.Evaluation"] = ["Submit", "Adjust", "Correct", "Reopen", "Lock"],
+        ["BirraPoint.Judging.Domain.TastingTable"] = ["Rename", "Assign", "EnsureAcceptsEvaluations", "FixOrder", "Close"],
+        ["BirraPoint.Judging.Domain.DiscrepancyAlert"] = ["Resolve"],
+    };
 
     public static string RepositoryRoot { get; } = FindRepositoryRoot();
 
