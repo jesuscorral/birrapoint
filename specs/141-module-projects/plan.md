@@ -91,7 +91,7 @@ worth a second rename). Area `Setup.cs` replaces `Base<X>Endpoints.cs`; `<M>Modu
 | Judging | `TastingOrder` | FixOrder (kept), GetMyTables (kept), GetTableJudges (kept), GetTableSamples (kept) |
 | Judging | `Evaluations` | SubmitEvaluation→`Submit`, AdjustEvaluation→`Adjust`, CorrectEvaluation→`Correct`, CloseTable (kept), GetMyDiscrepancies (kept) |
 | Judging | `Monitoring` | GetProgress (kept), GetEntryEvaluations (kept) |
-| Publication | `Dispatch` | DispatchScoreSheet→`Dispatch`, GetDispatchStatus→`GetStatus`, GetResultsArchive→`GetArchive`, RefreshResults→`Refresh`, RetryDispatch→`Retry`; job handlers → `Dispatch/Jobs/` |
+| Publication | `Dispatch` | GetDispatchStatus→`GetStatus`, GetResultsArchive→`GetArchive`, RetryDispatch→`Retry`; DispatchScoreSheet and RefreshResults have no endpoint, so their job handlers, payloads and integration-event stagers → `Dispatch/Jobs/` |
 
 Endpoint `WithName(...)` operation ids keep their current values.
 
