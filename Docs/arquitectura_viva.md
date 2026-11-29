@@ -187,7 +187,7 @@ Projects: `BirraPoint.Api` (modular monolith), `Aspire/BirraPoint.AppHost`, `Asp
   `BeerEntryId` on `TableSample`; unique `(TastingTableId, SequenceOrder)`; partial unique index on
   open `DiscrepancyAlert`s; date-window check constraints on `Competition`. The BJCP 2021 catalog
   (125 styles, full guide text) is seeded by migration from the embedded
-  `Modules/Catalog/Features/Catalog/Data/bjcp-2021.json`, with its SHA-256 pinned by a unit test (ADR-0005).
+  `src/Modules/BirraPoint.Catalog/Persistence/Data/bjcp-2021.json`, with its SHA-256 pinned by a unit test (ADR-0005).
   **Schemas (ADR-0041)**: one per module by entity namespace (`catalog`, `organization`, `judging`,
   `publication`), plus `jobs` and `audit` set by the host for the building blocks; each context has its own `<schema>.__EFMigrationsHistory`; `public` empty. Map: `specs/001-birrapoint-mvp/data-model.md`.
   Each context has its own `InitialCreate` and snapshot under its `Migrations/` folder (Catalog's includes the seed);

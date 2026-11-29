@@ -2,11 +2,12 @@ using System.Text.Json.Serialization;
 using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.Composition;
 using BirraPoint.Api.Extensions;
-using BirraPoint.Api.Modules.Catalog;
 using BirraPoint.Api.Modules.Judging;
 using BirraPoint.Api.Modules.Organization;
 using BirraPoint.Api.Modules.Publication;
 using BirraPoint.Api.Realtime;
+using BirraPoint.Catalog;
+using BirraPoint.Common.Modules;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Common.Persistence.Audit;
 using BirraPoint.Common.Persistence.Jobs;
@@ -21,11 +22,16 @@ using BuildingBlocks.Keycloak.Admin;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Validation.MediatR;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.OpenApi;
 
 // Community license — required before the first document generation or QuestPDF throws.
 QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// The modules already extracted into their own project; the others still register through their static extensions
+// below. Registration and route order follow this list, then the remaining modules (migration order, FR-097).
+IModule[] modules = [new CatalogModule()];
 
 // Secrets from Key Vault / Secrets Manager through the Dapr secret store when Dapr:SecretStore is
 // Locally: plain settings.
@@ -58,7 +64,13 @@ builder.Services.AddProblemDetailsErrorHandling();
 
 // OpenAPI document, served at /openapi/v1.json in Development (arrives with the first
 // business endpoint).
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options => options.CreateSchemaReferenceId = type =>
+{
+    var id = OpenApiOptions.CreateDefaultSchemaReferenceId(type);
+    return id is not null && modules.Any(module => module.GetType().Assembly == type.Type.Assembly)
+        ? OpenApiSchemaIds.FromNamespace(type.Type)
+        : id;
+});
 
 // Enum fields in HTTP JSON responses serialize as their name, matching the SignalR wire format
 // configured below (ADR-0007).
@@ -66,7 +78,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // MediatR + FluentValidation ValidationBehavior pipeline.
-builder.Services.AddMediatRWithValidation(typeof(Program).Assembly);
+builder.Services.AddMediatRWithValidation(typeof(Program).Assembly, typeof(CatalogModule).Assembly);
 
 // Immutable audit trail writer (BuildingBlocks.Audit, ADR-0035); the actor is the Keycloak subject.
 builder.Services.AddAudit<AuditDbContext, CurrentUserAuditActor>();
@@ -103,8 +115,12 @@ builder.Services.AddKeycloakAdmin(builder.Configuration.GetSection("Keycloak"), 
 // (auto-discovered by DispatchWorker): Organization (SendInvitation, judge account provisioning,
 // R-20/US14) and Publication (results pipeline GeneratePdfs -> BundleZip -> SendResultEmail,
 // FR-036/FR-040/FR-041).
+foreach (var module in modules)
+{
+    module.AddServices(builder.Services, builder.Configuration);
+}
+
 builder.Services
-    .AddCatalogModule()
     .AddOrganizationModule()
     .AddJudgingModule()
     .AddPublicationModule();
@@ -184,7 +200,10 @@ if (app.Environment.IsDevelopment())
 app.MapHub<CompetitionHub>("/hubs/competition");
 
 // Catalog module: read-only BJCP 2021 styles catalog.
-app.MapCatalogModule();
+foreach (var module in modules)
+{
+    module.MapEndpoints(app);
+}
 
 // Organization module: competitions wizard/lifecycle, beer-entry and judge-roster
 // import, judge registration/invitations.

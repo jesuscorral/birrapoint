@@ -83,6 +83,10 @@ indent_size = 2
 [**/Migrations/*.cs]
 generated_code = true
 
+# Module projects are class libraries hosted by ASP.NET Core (no SynchronizationContext), like the host.
+[src/Modules/**.cs]
+dotnet_diagnostic.CA2007.severity = none
+
 # CA2007 conflicts with xUnit1030 (never ConfigureAwait(false) in tests).
 [tests/**.cs]
 dotnet_diagnostic.CA2007.severity = none

@@ -8,7 +8,7 @@ namespace BirraPoint.Api.UnitTests.Architecture;
 internal static class ArchitectureScope
 {
     /// <summary>Module names (<c>Catalog</c>, <c>Judging</c>, …); the project is <c>BirraPoint.&lt;name&gt;</c> under <c>src/Modules</c>.</summary>
-    public static readonly string[] MigratedModules = [];
+    public static readonly string[] MigratedModules = ["Catalog"];
 
     /// <summary>Full type names of aggregates that must expose no public setter on their state.</summary>
     public static readonly string[] ProtectedAggregates = [];

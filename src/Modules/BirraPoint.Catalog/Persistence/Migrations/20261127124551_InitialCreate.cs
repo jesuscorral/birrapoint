@@ -1,11 +1,11 @@
 ﻿using System;
 using System.Text.Json;
-using BirraPoint.Api.Modules.Catalog.Persistence.Seeding;
+using BirraPoint.Catalog.Persistence.Seeding;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace BirraPoint.Api.Modules.Catalog.Persistence.Migrations
+namespace BirraPoint.Catalog.Persistence.Migrations
 {
     /// <inheritdoc />
     public partial class InitialCreate : Migration

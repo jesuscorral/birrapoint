@@ -1,11 +1,11 @@
 using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Catalog.Persistence;
 using BirraPoint.Api.Modules.Judging.Domain;
 using BirraPoint.Api.Modules.Judging.Persistence;
 using BirraPoint.Api.Modules.Organization.Domain;
 using BirraPoint.Api.Modules.Organization.Persistence;
 using BirraPoint.Api.Modules.Publication.Persistence;
+using BirraPoint.Catalog.Persistence;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Common.Persistence.Audit;
 using BirraPoint.Common.Persistence.Jobs;

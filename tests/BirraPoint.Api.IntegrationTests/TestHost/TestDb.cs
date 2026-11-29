@@ -1,7 +1,7 @@
-using BirraPoint.Api.Modules.Catalog.Persistence;
 using BirraPoint.Api.Modules.Judging.Persistence;
 using BirraPoint.Api.Modules.Organization.Persistence;
 using BirraPoint.Api.Modules.Publication.Persistence;
+using BirraPoint.Catalog.Persistence;
 using BirraPoint.Common.Persistence.Audit;
 using BirraPoint.Common.Persistence.Jobs;
 using Microsoft.EntityFrameworkCore;
@@ -84,7 +84,7 @@ internal sealed class TestDb : IAsyncDisposable
 
     public DbSet<BirraPoint.Api.Modules.Publication.Domain.ResultsArchive> ResultsArchives => Publication.ResultsArchives;
 
-    public DbSet<BirraPoint.Api.Modules.Catalog.Domain.BjcpStyle> BjcpStyles => Catalog.BjcpStyles;
+    public DbSet<BirraPoint.Catalog.Domain.BjcpStyle> BjcpStyles => Catalog.BjcpStyles;
 
     public DbSet<BuildingBlocks.Jobs.Job> DispatchJobs => Jobs.DispatchJobs;
 

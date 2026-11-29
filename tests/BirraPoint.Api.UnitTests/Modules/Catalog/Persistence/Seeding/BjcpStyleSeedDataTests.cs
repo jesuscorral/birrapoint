@@ -1,4 +1,4 @@
-using BirraPoint.Api.Modules.Catalog.Persistence.Seeding;
+using BirraPoint.Catalog.Persistence.Seeding;
 
 namespace BirraPoint.Api.UnitTests.Modules.Catalog.Persistence.Seeding;
 

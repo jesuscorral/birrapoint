@@ -1,7 +1,7 @@
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Catalog.Domain;
 using BirraPoint.Api.Modules.Judging.Domain;
 using BirraPoint.Api.Modules.Organization.Domain;
+using BirraPoint.Catalog.Domain;
 using BirraPoint.Contracts.Organization;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -121,7 +121,7 @@ public sealed class SchemaTests(PostgresFixture fixture) : IClassFixture<Postgre
             Assert.EndsWith("_InitialCreate", applied[0], StringComparison.Ordinal);
         }
 
-        var assembly = typeof(Program).Assembly;
+        var assembly = typeof(BirraPoint.Catalog.Persistence.CatalogDbContext).Assembly;
         var resource = assembly.GetManifestResourceNames()
             .Single(name => name.EndsWith("bjcp-2021.json", StringComparison.Ordinal));
         await using var stream = assembly.GetManifestResourceStream(resource)!;

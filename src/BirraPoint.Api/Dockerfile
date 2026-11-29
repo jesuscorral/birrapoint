@@ -24,12 +24,18 @@ COPY src/BuildingBlocks/BuildingBlocks.Keycloak.Authentication/BuildingBlocks.Ke
 COPY src/BuildingBlocks/BuildingBlocks.ProblemDetails/BuildingBlocks.ProblemDetails.csproj src/BuildingBlocks/BuildingBlocks.ProblemDetails/
 COPY src/BuildingBlocks/BuildingBlocks.Spreadsheet/BuildingBlocks.Spreadsheet.csproj src/BuildingBlocks/BuildingBlocks.Spreadsheet/
 COPY src/BuildingBlocks/BuildingBlocks.Validation.MediatR/BuildingBlocks.Validation.MediatR.csproj src/BuildingBlocks/BuildingBlocks.Validation.MediatR/
+COPY src/BirraPoint.Common/BirraPoint.Common.csproj src/BirraPoint.Common/
+COPY src/BirraPoint.Contracts/BirraPoint.Contracts.csproj src/BirraPoint.Contracts/
+COPY src/Modules/BirraPoint.Catalog/BirraPoint.Catalog.csproj src/Modules/BirraPoint.Catalog/
 COPY src/BirraPoint.Api/BirraPoint.Api.csproj src/BirraPoint.Api/
 RUN dotnet restore src/BirraPoint.Api/BirraPoint.Api.csproj
 
 COPY .editorconfig ./
 COPY src/Aspire/BirraPoint.ServiceDefaults/ src/Aspire/BirraPoint.ServiceDefaults/
 COPY src/BuildingBlocks/ src/BuildingBlocks/
+COPY src/BirraPoint.Common/ src/BirraPoint.Common/
+COPY src/BirraPoint.Contracts/ src/BirraPoint.Contracts/
+COPY src/Modules/ src/Modules/
 COPY src/BirraPoint.Api/ src/BirraPoint.Api/
 RUN dotnet publish src/BirraPoint.Api/BirraPoint.Api.csproj \
     --configuration Release --no-restore --output /app/publish /p:UseAppHost=false

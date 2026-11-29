@@ -6,8 +6,17 @@ namespace BirraPoint.Api.UnitTests.Architecture;
 
 public class ModuleLayoutTests
 {
-    /// <summary>The host assembly (modules still live in it) and the shared kernel.</summary>
-    private static readonly Assembly[] Assemblies = [typeof(BirraPoint.Api.Realtime.CompetitionHub).Assembly, typeof(Entity).Assembly];
+    /// <summary>The host assembly (modules not yet extracted still live in it), the shared kernel and every extracted module.</summary>
+    private static readonly Assembly[] Assemblies =
+    [
+        typeof(BirraPoint.Api.Realtime.CompetitionHub).Assembly,
+        typeof(Entity).Assembly,
+        .. ArchitectureScope.MigratedModules.Select(m => Assembly.Load($"BirraPoint.{m}")),
+    ];
+
+    /// <summary>Root namespace of a module: its own project once extracted, a folder of the host before.</summary>
+    private static string ModuleRoot(string module) =>
+        ArchitectureScope.MigratedModules.Contains(module) ? $"BirraPoint.{module}" : $"BirraPoint.Api.Modules.{module}";
 
     private static readonly string[] Modules = ["Organization", "Catalog", "Judging", "Publication"];
 
@@ -80,7 +89,7 @@ public class ModuleLayoutTests
     [InlineData("ResultsArchive", "Publication")]
     public void EntityLivesInItsModuleDomainNamespace(string typeName, string module)
     {
-        var expected = $"BirraPoint.Api.Modules.{module}.Domain";
+        var expected = $"{ModuleRoot(module)}.Domain";
         var matches = ApiTypes()
             .Where(t => t.Name == typeName && IsDomainNamespace(t.Namespace!))
             .ToList();
@@ -91,7 +100,8 @@ public class ModuleLayoutTests
 
     private static bool IsDomainNamespace(string ns) =>
         ns == "BirraPoint.Common.Domain"
-        || (ns.StartsWith("BirraPoint.Api.Modules.", StringComparison.Ordinal) && ns.EndsWith(".Domain", StringComparison.Ordinal));
+        || (ns.StartsWith("BirraPoint.Api.Modules.", StringComparison.Ordinal) && ns.EndsWith(".Domain", StringComparison.Ordinal))
+        || ArchitectureScope.MigratedModules.Any(m => ns == $"BirraPoint.{m}.Domain");
 
     [Theory]
     [InlineData("BeerImportBatch")]
@@ -129,6 +139,10 @@ public class ModuleLayoutTests
                 {
                     expected = $"{modulesPrefix}{entityNs[modulesPrefix.Length..].Split('.')[0]}.Persistence";
                 }
+                else if (ArchitectureScope.MigratedModules.FirstOrDefault(m => entityNs == $"BirraPoint.{m}.Domain") is { } migrated)
+                {
+                    expected = $"BirraPoint.{migrated}.Persistence";
+                }
                 else if (entityNs == "BirraPoint.Common.Domain")
                 {
                     expected = "BirraPoint.Common.Persistence.Configurations";
@@ -155,7 +169,7 @@ public class ModuleLayoutTests
             .Select(p => p.PropertyType.GetGenericArguments()[0]);
         var subclasses = ApiTypes().Where(t => t is { IsClass: true, IsAbstract: false } && t.IsSubclassOf(typeof(Entity)));
 
-        var allowedDomains = Modules.Select(m => $"BirraPoint.Api.Modules.{m}.Domain")
+        var allowedDomains = Modules.Select(m => $"{ModuleRoot(m)}.Domain")
             .Append("BirraPoint.Common.Domain")
             .Append(importNs)
             .ToHashSet(StringComparer.Ordinal);

@@ -77,6 +77,7 @@ dotnet test tests/BirraPoint.Api.IntegrationTests   # Testcontainers, needs Dock
 dotnet test <project> --filter "FullyQualifiedName~Name"
 dotnet format BirraPoint.sln --verify-no-changes
 dotnet ef migrations add <Name> --project src/BirraPoint.Api --context <X>DbContext --output-dir <context Migrations folder>   # one history per context
+  # Catalog: --project src/Modules/BirraPoint.Catalog --startup-project src/BirraPoint.Api
   # Jobs/Audit contexts live in BirraPoint.Common: --project src/BirraPoint.Common --startup-project src/BirraPoint.Api
 
 cd src/Birrapoint.Web && npm ci && npm start    # ng serve :4200
@@ -98,7 +99,8 @@ gh workflow run deploy-azure.yml -f version=X.Y.Z       # or deploy-aws.yml
 src/Aspire/{BirraPoint.AppHost, BirraPoint.ServiceDefaults} | src/BirraPoint.Api/
   Api/Domain/    shared kernel: Entity(+ITimestamped), DispatchJobType names     Api/Common/   auth policies, Common/Persistence (base context, Jobs + Audit contexts, startup migrations), host errors (validation, rate limit)
   Api/Composition/ host wiring between blocks (audit actor)
-  Api/Modules/   ADR-0033/0034: Catalog (Catalog), Organization (Competitions, Import, Judges), Judging
+src/Modules/BirraPoint.Catalog/  Catalog module as its own project: `CatalogModule : IModule`, flat slices `<Area>/<Slice>/` (e.g. `Styles/List`), own `Persistence/`; the other modules below still live in Api/Modules/ until they move
+  Api/Modules/   ADR-0033/0034: Organization (Competitions, Import, Judges), Judging
                  (Tables, TastingOrder, Evaluations, Monitoring), Publication (Dispatch); each module =
                  Domain/ + Errors/ (if it throws, ADR-0038) + Persistence/ (own `<M>DbContext` + Migrations/, ADR-0043) + Contracts/ + Integration/ + <M>Module.cs + <M>ModuleEndpoints.cs +
                  Features/<Feature>/ (Base<X>Endpoints.cs + Features/<Slice>/ + CommonComponents/, ADR-0031).

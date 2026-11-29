@@ -1,8 +1,8 @@
-using BirraPoint.Api.Modules.Catalog.Persistence;
+using BirraPoint.Catalog.Persistence;
 using BirraPoint.Contracts.Catalog;
 using Microsoft.EntityFrameworkCore;
 
-namespace BirraPoint.Api.Modules.Catalog.Integration;
+namespace BirraPoint.Catalog.Integration;
 
 internal sealed class StyleCatalog(CatalogDbContext dbContext) : IStyleCatalog
 {

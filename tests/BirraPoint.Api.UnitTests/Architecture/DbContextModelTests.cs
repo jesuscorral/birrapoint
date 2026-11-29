@@ -1,8 +1,8 @@
 using BirraPoint.Api.Common.Persistence;
-using BirraPoint.Api.Modules.Catalog.Persistence;
 using BirraPoint.Api.Modules.Judging.Persistence;
 using BirraPoint.Api.Modules.Organization.Persistence;
 using BirraPoint.Api.Modules.Publication.Persistence;
+using BirraPoint.Catalog.Persistence;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Common.Persistence.Audit;
 using BirraPoint.Common.Persistence.Jobs;
@@ -29,7 +29,7 @@ public sealed class DbContextModelTests
     {
         { typeof(JobsDbContext), "jobs", "BuildingBlocks.Jobs" },
         { typeof(AuditDbContext), "audit", "BuildingBlocks.Audit" },
-        { typeof(CatalogDbContext), "catalog", "BirraPoint.Api.Modules.Catalog" },
+        { typeof(CatalogDbContext), "catalog", "BirraPoint.Catalog" },
         { typeof(OrganizationDbContext), "organization", "BirraPoint.Api.Modules.Organization" },
         { typeof(JudgingDbContext), "judging", "BirraPoint.Api.Modules.Judging" },
         { typeof(PublicationDbContext), "publication", "BirraPoint.Api.Modules.Publication" },
