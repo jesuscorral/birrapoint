@@ -1,6 +1,4 @@
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 namespace BirraPoint.Judging.Errors;
 
 /// <summary>Urn/status/title metadata for each <see cref="JudgingError"/>, per contracts/rest-api.md §Error catalog.</summary>

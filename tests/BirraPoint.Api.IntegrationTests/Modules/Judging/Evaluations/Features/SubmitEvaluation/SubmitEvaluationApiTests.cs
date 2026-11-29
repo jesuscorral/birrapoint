@@ -6,8 +6,8 @@ using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Api.Modules.Organization.Domain;
 using BirraPoint.Judging.Domain;
-using BirraPoint.Judging.Features.Evaluations.CommonComponents;
-using BirraPoint.Judging.Features.Evaluations.Features.SubmitEvaluation;
+using BirraPoint.Judging.Evaluations.Shared;
+using BirraPoint.Judging.Evaluations.Submit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 

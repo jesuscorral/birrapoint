@@ -7,7 +7,7 @@ using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Api.Modules.Organization.Domain;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Domain;
-using BirraPoint.Judging.Features.Tables.Features.UpdateTable;
+using BirraPoint.Judging.Tables.Shared;
 using BuildingBlocks.Audit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;

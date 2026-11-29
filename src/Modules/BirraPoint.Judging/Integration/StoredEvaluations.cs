@@ -1,7 +1,7 @@
 using BirraPoint.Contracts.Judging;
 using BirraPoint.Contracts.Judging.Dtos;
 using BirraPoint.Contracts.Organization;
-using BirraPoint.Judging.Features.Evaluations.CommonComponents;
+using BirraPoint.Judging.Evaluations.Shared;
 using BirraPoint.Judging.Persistence;
 using Microsoft.EntityFrameworkCore;
 
