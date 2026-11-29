@@ -67,7 +67,7 @@ src/
                                    Identity/  Competitions/  Import/  Judges/ (+Jobs/)  Integration/
     BirraPoint.Judging/            JudgingModule.cs  Domain/  Errors/  Persistence/  Tables/  TastingOrder/  Evaluations/
                                    Monitoring/  Integration/
-    BirraPoint.Publication/        PublicationModule.cs  Domain/  Persistence/  Dispatch/ (+Jobs/)  Integration/
+    BirraPoint.Publication/        PublicationModule.cs  Domain/  Persistence/  Dispatch/ (+Jobs/: job handlers + integration-event stagers, +Shared/)
   BuildingBlocks/                  unchanged except Validation.MediatR overload
 tests/BirraPoint.Api.UnitTests/    Architecture/ (rewritten), Modules/<M>/... mirrors new namespaces
 tests/BirraPoint.Api.IntegrationTests/  unchanged layout; references Host + modules
