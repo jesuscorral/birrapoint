@@ -24,6 +24,36 @@ internal static class OpenApiSchemaIds
             id.Append(segment);
         }
 
-        return id.Append(type.Name).ToString();
+        AppendTypeName(id, type);
+        return id.ToString();
+    }
+
+    // Nested types keep their declaring types in the id; generic types lose the arity suffix (`1) and append
+    // their type arguments, so every instantiation gets its own id (R-141-04).
+    private static void AppendTypeName(StringBuilder id, Type type)
+    {
+        var names = new Stack<string>();
+        for (var current = type; current is not null; current = current.DeclaringType)
+        {
+            var name = current.Name;
+            var tick = name.IndexOf('`', StringComparison.Ordinal);
+            names.Push(tick >= 0 ? name[..tick] : name);
+        }
+
+        foreach (var name in names)
+        {
+            id.Append(name);
+        }
+
+        if (!type.IsGenericType)
+        {
+            return;
+        }
+
+        id.Append("Of");
+        foreach (var argument in type.GetGenericArguments())
+        {
+            id.Append(FromNamespace(argument));
+        }
     }
 }

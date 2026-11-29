@@ -33,6 +33,9 @@ RUN dotnet restore src/BirraPoint.Api/BirraPoint.Api.csproj
 COPY .editorconfig ./
 COPY src/Aspire/BirraPoint.ServiceDefaults/ src/Aspire/BirraPoint.ServiceDefaults/
 COPY src/BuildingBlocks/ src/BuildingBlocks/
+COPY src/BirraPoint.Common/ src/BirraPoint.Common/
+COPY src/BirraPoint.Contracts/ src/BirraPoint.Contracts/
+COPY src/Modules/ src/Modules/
 COPY src/BirraPoint.Api/ src/BirraPoint.Api/
 RUN dotnet publish src/BirraPoint.Api/BirraPoint.Api.csproj \
     --configuration Release --no-restore --output /app/publish /p:UseAppHost=false
