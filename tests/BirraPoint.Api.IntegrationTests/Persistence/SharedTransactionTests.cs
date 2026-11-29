@@ -1,7 +1,5 @@
 using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Judging.Domain;
-using BirraPoint.Api.Modules.Judging.Persistence;
 using BirraPoint.Api.Modules.Organization.Domain;
 using BirraPoint.Api.Modules.Organization.Persistence;
 using BirraPoint.Catalog.Persistence;
@@ -9,6 +7,8 @@ using BirraPoint.Common.Persistence;
 using BirraPoint.Common.Persistence.Audit;
 using BirraPoint.Common.Persistence.Jobs;
 using BirraPoint.Contracts.Organization.IntegrationEvents;
+using BirraPoint.Judging.Domain;
+using BirraPoint.Judging.Persistence;
 using BirraPoint.Publication.Persistence;
 using BuildingBlocks.Audit;
 using BuildingBlocks.Jobs;

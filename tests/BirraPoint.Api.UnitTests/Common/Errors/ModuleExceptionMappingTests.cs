@@ -1,9 +1,9 @@
 using System.Text.Json;
 using BirraPoint.Api.Extensions;
-using BirraPoint.Api.Modules.Judging;
-using BirraPoint.Api.Modules.Judging.Errors;
 using BirraPoint.Api.Modules.Organization;
 using BirraPoint.Api.Modules.Organization.Errors;
+using BirraPoint.Judging;
+using BirraPoint.Judging.Errors;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;

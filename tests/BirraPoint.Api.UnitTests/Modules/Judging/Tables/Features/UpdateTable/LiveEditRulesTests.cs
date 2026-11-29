@@ -1,4 +1,4 @@
-using BirraPoint.Api.Modules.Judging.Features.Tables.Features.UpdateTable;
+using BirraPoint.Judging.Features.Tables.Features.UpdateTable;
 
 namespace BirraPoint.Api.UnitTests.Modules.Judging.Tables.Features.UpdateTable;
 

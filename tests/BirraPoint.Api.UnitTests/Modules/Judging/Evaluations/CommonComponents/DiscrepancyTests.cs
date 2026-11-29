@@ -1,4 +1,4 @@
-using BirraPoint.Api.Modules.Judging.Features.Evaluations.CommonComponents;
+using BirraPoint.Judging.Features.Evaluations.CommonComponents;
 
 namespace BirraPoint.Api.UnitTests.Modules.Judging.Evaluations.CommonComponents;
 

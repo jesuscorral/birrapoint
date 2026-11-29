@@ -1,6 +1,6 @@
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Judging.Domain;
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Judging.Domain;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BirraPoint.Api.IntegrationTests.Modules.Judging.Integration;

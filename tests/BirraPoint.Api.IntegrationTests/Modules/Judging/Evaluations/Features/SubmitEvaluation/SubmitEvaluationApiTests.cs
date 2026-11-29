@@ -4,10 +4,10 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Judging.Domain;
-using BirraPoint.Api.Modules.Judging.Features.Evaluations.CommonComponents;
-using BirraPoint.Api.Modules.Judging.Features.Evaluations.Features.SubmitEvaluation;
 using BirraPoint.Api.Modules.Organization.Domain;
+using BirraPoint.Judging.Domain;
+using BirraPoint.Judging.Features.Evaluations.CommonComponents;
+using BirraPoint.Judging.Features.Evaluations.Features.SubmitEvaluation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 

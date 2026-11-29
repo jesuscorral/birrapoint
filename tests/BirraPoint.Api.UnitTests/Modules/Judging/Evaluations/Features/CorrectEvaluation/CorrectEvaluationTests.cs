@@ -1,7 +1,7 @@
-using BirraPoint.Api.Modules.Judging.Features.Evaluations.CommonComponents;
-using BirraPoint.Api.Modules.Judging.Features.Evaluations.CommonComponents.Dtos;
-using BirraPoint.Api.Modules.Judging.Features.Evaluations.Features.CorrectEvaluation;
 using BirraPoint.Contracts.Judging.Dtos;
+using BirraPoint.Judging.Features.Evaluations.CommonComponents;
+using BirraPoint.Judging.Features.Evaluations.CommonComponents.Dtos;
+using BirraPoint.Judging.Features.Evaluations.Features.CorrectEvaluation;
 
 namespace BirraPoint.Api.UnitTests.Modules.Judging.Evaluations.Features.CorrectEvaluation;
 

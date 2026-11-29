@@ -1,6 +1,6 @@
-using BirraPoint.Api.Modules.Judging.Errors;
-using BirraPoint.Api.Modules.Judging.Features.TastingOrder.CommonComponents;
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Judging.Errors;
+using BirraPoint.Judging.Features.TastingOrder.CommonComponents;
 
 namespace BirraPoint.Api.UnitTests.Modules.Judging.TastingOrder.Features.FixOrder;
 

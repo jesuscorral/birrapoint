@@ -1,5 +1,5 @@
 using BirraPoint.Api.IntegrationTests.Modules.Judging.Evaluations.Features.SubmitEvaluation;
-using BirraPoint.Api.Modules.Judging.Persistence;
+using BirraPoint.Judging.Persistence;
 using BuildingBlocks.EmailSender;
 using BuildingBlocks.Keycloak.Admin;
 using Microsoft.AspNetCore.Authentication.JwtBearer;

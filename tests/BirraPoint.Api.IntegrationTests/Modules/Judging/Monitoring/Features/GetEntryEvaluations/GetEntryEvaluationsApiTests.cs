@@ -1,8 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Judging.Features.Evaluations.CommonComponents;
 using BirraPoint.Contracts.Judging.Dtos;
+using BirraPoint.Judging.Features.Evaluations.CommonComponents;
 
 namespace BirraPoint.Api.IntegrationTests.Modules.Judging.Monitoring.Features.GetEntryEvaluations;
 

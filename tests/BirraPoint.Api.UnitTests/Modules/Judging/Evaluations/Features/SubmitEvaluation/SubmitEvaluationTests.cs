@@ -1,8 +1,8 @@
-using BirraPoint.Api.Modules.Judging.Features.Evaluations.CommonComponents;
-using BirraPoint.Api.Modules.Judging.Features.Evaluations.CommonComponents.Dtos;
-using BirraPoint.Api.Modules.Judging.Features.Evaluations.Features.SubmitEvaluation;
 using BirraPoint.Contracts.Judging.Dtos;
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Judging.Features.Evaluations.CommonComponents;
+using BirraPoint.Judging.Features.Evaluations.CommonComponents.Dtos;
+using BirraPoint.Judging.Features.Evaluations.Features.SubmitEvaluation;
 
 namespace BirraPoint.Api.UnitTests.Modules.Judging.Evaluations.Features.SubmitEvaluation;
 
