@@ -323,8 +323,8 @@ public sealed class SchemaTests(PostgresFixture fixture) : IClassFixture<Postgre
         var table = new TastingTable(competition.Id, $"Table {Guid.NewGuid().ToString("N")[..6]}");
 
         db.AddRange(competition, style, participant, entry, judge, table);
-        db.Add(new TableJudge { TastingTableId = table.Id, JudgeId = judge.Id });
-        db.Add(new TableSample { TastingTableId = table.Id, BeerEntryId = entry.Id, SequenceOrder = 1 });
+        db.Add(new TableJudge(table.Id, judge.Id));
+        db.Add(new TableSample(table.Id, entry.Id, 1));
         await db.SaveChangesAsync();
 
         return (competition, judge, entry, table);

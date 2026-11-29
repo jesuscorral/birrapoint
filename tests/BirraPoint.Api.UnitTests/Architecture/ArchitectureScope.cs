@@ -15,6 +15,8 @@ internal static class ArchitectureScope
     [
         "BirraPoint.Judging.Domain.Evaluation",
         "BirraPoint.Judging.Domain.TastingTable",
+        "BirraPoint.Judging.Domain.TableJudge",
+        "BirraPoint.Judging.Domain.TableSample",
         "BirraPoint.Judging.Domain.DiscrepancyAlert",
     ];
 
@@ -23,7 +25,9 @@ internal static class ArchitectureScope
     public static readonly IReadOnlyDictionary<string, string[]> RequiredAggregateMethods = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {
         ["BirraPoint.Judging.Domain.Evaluation"] = ["Submit", "Adjust", "Correct", "Reopen", "Lock"],
-        ["BirraPoint.Judging.Domain.TastingTable"] = ["Rename", "Assign", "EnsureAcceptsEvaluations", "FixOrder", "Close"],
+        ["BirraPoint.Judging.Domain.TastingTable"] = ["Rename", "Assign", "RemoveJudges", "EnsureAcceptsEvaluations", "EnsureNotClosed", "FixOrder", "Close"],
+        ["BirraPoint.Judging.Domain.TableJudge"] = ["Remove"],
+        ["BirraPoint.Judging.Domain.TableSample"] = ["Sequence"],
         ["BirraPoint.Judging.Domain.DiscrepancyAlert"] = ["Resolve"],
     };
 

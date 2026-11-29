@@ -108,7 +108,7 @@ public abstract class MonitoringApiTestBase(ApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        db.TableJudges.Add(new TableJudge { TastingTableId = tableId, JudgeId = judgeId });
+        db.TableJudges.Add(new TableJudge(tableId, judgeId));
         await db.SaveChangesAsync();
     }
 
@@ -116,7 +116,7 @@ public abstract class MonitoringApiTestBase(ApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        db.TableSamples.Add(new TableSample { TastingTableId = tableId, BeerEntryId = beerEntryId });
+        db.TableSamples.Add(new TableSample(tableId, beerEntryId));
         await db.SaveChangesAsync();
     }
 

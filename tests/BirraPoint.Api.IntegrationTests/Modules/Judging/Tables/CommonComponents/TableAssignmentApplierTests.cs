@@ -126,7 +126,7 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
     private async Task SeedActiveTableJudgeAsync(Guid tableId, Guid judgeId)
     {
         await using var db = NewDb();
-        db.TableJudges.Add(new TableJudge { TastingTableId = tableId, JudgeId = judgeId });
+        db.TableJudges.Add(new TableJudge(tableId, judgeId));
         await db.SaveChangesAsync();
     }
 
@@ -330,7 +330,7 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
         var otherTableId = await SeedTableAsync(competitionId);
         await using (var db = NewDb())
         {
-            db.TableSamples.Add(new TableSample { TastingTableId = otherTableId, BeerEntryId = otherOwnedEntryId });
+            db.TableSamples.Add(new TableSample(otherTableId, otherOwnedEntryId));
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 

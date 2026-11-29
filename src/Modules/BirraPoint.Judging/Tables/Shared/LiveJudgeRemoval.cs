@@ -53,6 +53,7 @@ internal static class LiveJudgeRemoval
                 throw new JudgingException(JudgingError.TableClosed, "This table is closed and can no longer be edited.");
             }
 
+            // Tracked: relationship fixup puts the active rows into the locked table's Judges collection.
             var activeRows = await dbContext.TableJudges
                 .Where(tj => tj.TastingTableId == tableId && tj.RemovedAt == null)
                 .ToListAsync(cancellationToken);
@@ -76,15 +77,14 @@ internal static class LiveJudgeRemoval
                 judgeNames = await judgeDirectory.GetDisplayNamesAsync(removedJudgeIds, cancellationToken);
 
                 var removedAt = DateTimeOffset.UtcNow;
-                foreach (var row in activeRows.Where(r => removedJudgeIds.Contains(r.JudgeId)))
+                foreach (var judgeId in lockedTable.RemoveJudges(removedJudgeIds, removedAt))
                 {
-                    row.RemovedAt = removedAt;
                     auditWriter.Record(
                         "JudgeRemoved",
                         nameof(TableJudge),
-                        RemoveJudgeRules.ComputeAuditEntityId(tableId, row.JudgeId),
-                        before: new { tableId, judgeId = row.JudgeId, removedAt = (DateTimeOffset?)null },
-                        after: new { tableId, judgeId = row.JudgeId, removedAt });
+                        RemoveJudgeRules.ComputeAuditEntityId(tableId, judgeId),
+                        before: new { tableId, judgeId, removedAt = (DateTimeOffset?)null },
+                        after: new { tableId, judgeId, removedAt });
                 }
 
                 // Flush BEFORE reconciling: the reconciler's removed-judge exclusion is a fresh DB

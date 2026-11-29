@@ -102,12 +102,54 @@ public sealed class TastingTableTests
     {
         var judge = Guid.NewGuid();
         var table = NewTable([judge], []);
-        table.Judges.Single().RemovedAt = Now;
+        table.RemoveJudges([judge], Now);
 
         var change = table.Assign([], []);
 
         Assert.Empty(change.RemovedJudgeIds);
         Assert.Empty(change.RemovedJudges);
+    }
+
+    [Fact]
+    public void RemoveJudgesMarksOnlyTheActiveRowsOfThoseJudges()
+    {
+        var leaving = Guid.NewGuid();
+        var staying = Guid.NewGuid();
+        var table = NewTable([leaving, staying]);
+
+        var removed = table.RemoveJudges([leaving], Now);
+
+        Assert.Equal([leaving], removed);
+        Assert.Equal(Now, table.Judges.Single(j => j.JudgeId == leaving).RemovedAt);
+        Assert.Null(table.Judges.Single(j => j.JudgeId == staying).RemovedAt);
+    }
+
+    [Fact]
+    public void RemoveJudgesIgnoresAlreadyRemovedAndUnknownJudges()
+    {
+        var judge = Guid.NewGuid();
+        var table = NewTable([judge]);
+        table.RemoveJudges([judge], Now);
+
+        var removed = table.RemoveJudges([judge, Guid.NewGuid()], Now.AddHours(1));
+
+        Assert.Empty(removed);
+        Assert.Equal(Now, table.Judges.Single().RemovedAt);
+    }
+
+    [Fact]
+    public void EnsureNotClosedAcceptsAnOpenTable() =>
+        Assert.Null(Record.Exception(NewTable().EnsureNotClosed));
+
+    [Fact]
+    public void EnsureNotClosedRejectsAClosedTable()
+    {
+        var table = NewTable();
+        table.Close(EmptyFacts(), Now);
+
+        var ex = Assert.Throws<JudgingException>(table.EnsureNotClosed);
+
+        Assert.Equal(JudgingError.TableClosed, ex.ErrorType);
     }
 
     [Fact]

@@ -65,7 +65,7 @@ internal class TastingTable : Entity
 
         foreach (var judgeId in judgesToAdd)
         {
-            _judges.Add(new TableJudge { TastingTableId = Id, JudgeId = judgeId });
+            _judges.Add(new TableJudge(Id, judgeId));
         }
 
         foreach (var row in judgeRowsToRemove)
@@ -79,7 +79,7 @@ internal class TastingTable : Entity
 
         foreach (var entryId in entriesToAdd)
         {
-            _samples.Add(new TableSample { TastingTableId = Id, BeerEntryId = entryId });
+            _samples.Add(new TableSample(Id, entryId));
         }
 
         foreach (var row in sampleRowsToRemove)
@@ -88,6 +88,32 @@ internal class TastingTable : Entity
         }
 
         return new TableAssignmentChange(judgesToAdd, judgeRowsToRemove.Select(row => row.JudgeId).ToList(), judgeRowsToRemove, sampleRowsToRemove);
+    }
+
+    /// <summary>
+    /// Live judge removal (FR-039): sets <see cref="TableJudge.RemovedAt"/> on the active rows of the given judges and returns
+    /// the ids it affected. Already-removed and unknown judges are ignored. The judges must be loaded.
+    /// </summary>
+    public IReadOnlyList<Guid> RemoveJudges(IReadOnlyCollection<Guid> judgeIds, DateTimeOffset removedAt)
+    {
+        ArgumentNullException.ThrowIfNull(judgeIds);
+
+        var rows = _judges.Where(tj => tj.RemovedAt == null && judgeIds.Contains(tj.JudgeId)).ToList();
+        foreach (var row in rows)
+        {
+            row.Remove(removedAt);
+        }
+
+        return rows.Select(row => row.JudgeId).ToList();
+    }
+
+    /// <summary>Throws <see cref="JudgingError.TableClosed"/> when the table is closed (terminal); also the first gate of <see cref="Close"/>.</summary>
+    public void EnsureNotClosed()
+    {
+        if (State == TableState.Closed)
+        {
+            throw new JudgingException(JudgingError.TableClosed, "This table is already closed.");
+        }
     }
 
     /// <summary>
@@ -135,7 +161,7 @@ internal class TastingTable : Entity
 
         foreach (var sample in _samples)
         {
-            sample.SequenceOrder = sequenceByEntryId[sample.BeerEntryId];
+            sample.Sequence(sequenceByEntryId[sample.BeerEntryId]);
         }
 
         OrderFixedByJudgeId = fixedByJudgeId;
@@ -179,10 +205,7 @@ internal class TastingTable : Entity
     {
         ArgumentNullException.ThrowIfNull(facts);
 
-        if (State == TableState.Closed)
-        {
-            throw new JudgingException(JudgingError.TableClosed, "This table is already closed.");
-        }
+        EnsureNotClosed();
 
         var missingBlindCodes = MissingBlindCodes(facts);
         if (missingBlindCodes.Count > 0)

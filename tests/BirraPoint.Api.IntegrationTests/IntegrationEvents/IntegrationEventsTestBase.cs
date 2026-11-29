@@ -209,7 +209,7 @@ public abstract class IntegrationEventsTestBase(ApiFactory factory)
     private protected static Task<bool> SeedTableSeatAsync(IServiceProvider services, Guid tableId, Guid judgeId) =>
         WithDbAsync(services, async db =>
         {
-            db.TableJudges.Add(new TableJudge { TastingTableId = tableId, JudgeId = judgeId });
+            db.TableJudges.Add(new TableJudge(tableId, judgeId));
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             return true;
         });
@@ -217,7 +217,7 @@ public abstract class IntegrationEventsTestBase(ApiFactory factory)
     private protected static Task<bool> SeedTableSampleAsync(IServiceProvider services, Guid tableId, Guid beerEntryId) =>
         WithDbAsync(services, async db =>
         {
-            db.TableSamples.Add(new TableSample { TastingTableId = tableId, BeerEntryId = beerEntryId });
+            db.TableSamples.Add(new TableSample(tableId, beerEntryId));
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             return true;
         });

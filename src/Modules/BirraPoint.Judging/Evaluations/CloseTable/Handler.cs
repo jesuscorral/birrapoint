@@ -33,6 +33,9 @@ internal sealed class Handler(
             .FromSqlInterpolated($"SELECT * FROM judging.\"TastingTables\" WHERE \"Id\" = {request.TableId} FOR UPDATE")
             .SingleAsync(cancellationToken);
 
+        // Rejects an already-closed table right after the lock, before the reads below.
+        table.EnsureNotClosed();
+
         var activeJudgeIds = await dbContext.TableJudges
             .Where(tj => tj.TastingTableId == request.TableId && tj.RemovedAt == null)
             .Select(tj => tj.JudgeId)

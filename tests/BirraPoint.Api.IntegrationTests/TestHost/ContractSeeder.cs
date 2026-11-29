@@ -105,12 +105,7 @@ internal sealed class ContractSeeder(IServiceProvider services)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        db.TableJudges.Add(new TableJudge
-        {
-            TastingTableId = tableId,
-            JudgeId = judgeId,
-            RemovedAt = removed ? DateTimeOffset.UtcNow : null,
-        });
+        db.TableJudges.Add(new TableJudge(tableId, judgeId, removed ? DateTimeOffset.UtcNow : null));
         await db.SaveChangesAsync();
     }
 
@@ -118,7 +113,7 @@ internal sealed class ContractSeeder(IServiceProvider services)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        db.TableSamples.Add(new TableSample { TastingTableId = tableId, BeerEntryId = beerEntryId });
+        db.TableSamples.Add(new TableSample(tableId, beerEntryId));
         await db.SaveChangesAsync();
     }
 
