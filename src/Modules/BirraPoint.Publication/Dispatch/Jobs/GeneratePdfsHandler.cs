@@ -1,0 +1,84 @@
+using BirraPoint.Common.Domain;
+using BirraPoint.Common.Persistence;
+using BirraPoint.Common.Persistence.Jobs;
+using BirraPoint.Contracts.Catalog;
+using BirraPoint.Contracts.Judging;
+using BirraPoint.Contracts.Organization;
+using BirraPoint.Publication.Dispatch.Shared;
+using BirraPoint.Publication.Domain;
+using BirraPoint.Publication.Persistence;
+using BuildingBlocks.Jobs;
+using Microsoft.EntityFrameworkCore;
+
+namespace BirraPoint.Publication.Dispatch.Jobs;
+
+/// <summary>
+/// FR-036/FR-040: renders one <see cref="GeneratedScoreSheet"/> per <see cref="ResultEntry"/> in
+/// the competition (upsert by BeerEntryId so a retry never duplicates rows), then enqueues
+/// <see cref="DispatchJobType.BundleZip"/> for the same competition. Payload is empty — the job's
+/// own <see cref="Job.GroupKey"/> is all that's needed.
+/// </summary>
+internal sealed class GeneratePdfsHandler(
+    PublicationDbContext dbContext,
+    JobsDbContext jobsDb,
+    ICompetitionAccess competitionAccess,
+    IResultRecipients resultRecipients,
+    IJobQueue dispatchJobQueue,
+    IStyleCatalog styleCatalog,
+    IStoredEvaluations storedEvaluations) : IJobHandler
+{
+    public string Type => DispatchJobType.GeneratePdfs;
+
+    public async Task HandleAsync(Job job, CancellationToken cancellationToken)
+    {
+        var competition = await competitionAccess.GetAsync(job.GroupKey, cancellationToken)
+            ?? throw new InvalidOperationException($"Competition {job.GroupKey} not found.");
+
+        var entries = await resultRecipients.GetEntriesAsync(job.GroupKey, cancellationToken);
+
+        var styleByCode = await styleCatalog.GetByCodesAsync(
+            entries.Select(e => e.StyleCode).Distinct(StringComparer.Ordinal).ToList(), cancellationToken);
+        var evaluationsByEntry = await storedEvaluations.GetByEntriesAsync(
+            entries.Select(e => e.EntryId).ToList(), cancellationToken);
+
+        foreach (var entry in entries)
+        {
+            var style = styleByCode[entry.StyleCode];
+            var evaluations = evaluationsByEntry[entry.EntryId];
+
+            var pdfBytes = ScoreSheetRenderer.Render(competition.Name, entry, style, evaluations);
+
+            var existingSheet = await dbContext.GeneratedScoreSheets
+                .FirstOrDefaultAsync(s => s.BeerEntryId == entry.EntryId, cancellationToken);
+
+            if (existingSheet is null)
+            {
+                dbContext.GeneratedScoreSheets.Add(new GeneratedScoreSheet
+                {
+                    BeerEntryId = entry.EntryId,
+                    PdfBytes = pdfBytes,
+                    GeneratedAt = DateTimeOffset.UtcNow,
+                });
+            }
+            else
+            {
+                existingSheet.PdfBytes = pdfBytes;
+                existingSheet.GeneratedAt = DateTimeOffset.UtcNow;
+            }
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Same at-least-once guard as BundleZipHandler's fan-out:
+        // DispatchWorker may re-run this handler after a crash even though a prior
+        // attempt's BundleZip enqueue already committed durably — without this check, a re-run
+        // would enqueue a second BundleZip job (and, transitively, a second round of emails).
+        var bundleZipAlreadyQueued = await jobsDb.DispatchJobs
+            .OfDispatchType(DispatchJobType.BundleZip)
+            .AnyAsync(j => j.GroupKey == job.GroupKey, cancellationToken);
+        if (!bundleZipAlreadyQueued)
+        {
+            await dispatchJobQueue.EnqueueAsync(job.GroupKey, DispatchJobType.BundleZip, new { }, cancellationToken);
+        }
+    }
+}

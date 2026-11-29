@@ -1,11 +1,11 @@
 using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.Modules.Judging.Persistence;
 using BirraPoint.Api.Modules.Organization.Persistence;
-using BirraPoint.Api.Modules.Publication.Persistence;
 using BirraPoint.Catalog.Persistence;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Common.Persistence.Audit;
 using BirraPoint.Common.Persistence.Jobs;
+using BirraPoint.Publication.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -32,7 +32,7 @@ public sealed class DbContextModelTests
         { typeof(CatalogDbContext), "catalog", "BirraPoint.Catalog" },
         { typeof(OrganizationDbContext), "organization", "BirraPoint.Api.Modules.Organization" },
         { typeof(JudgingDbContext), "judging", "BirraPoint.Api.Modules.Judging" },
-        { typeof(PublicationDbContext), "publication", "BirraPoint.Api.Modules.Publication" },
+        { typeof(PublicationDbContext), "publication", "BirraPoint.Publication" },
     };
 
     [Theory]
@@ -97,7 +97,7 @@ public sealed class DbContextModelTests
     {
         var ns = type.Namespace ?? string.Empty;
         return IsIn(ns, ownNamespace)
-            || (ownNamespace.StartsWith("BirraPoint.Api.Modules.", StringComparison.Ordinal) && IsIn(ns, "BuildingBlocks.Messaging"));
+            || (ownNamespace.StartsWith("BirraPoint.", StringComparison.Ordinal) && IsIn(ns, "BuildingBlocks.Messaging"));
     }
 
     private static bool IsIn(string ns, string prefix) =>

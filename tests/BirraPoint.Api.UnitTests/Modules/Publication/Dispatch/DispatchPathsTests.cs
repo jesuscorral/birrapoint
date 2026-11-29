@@ -1,4 +1,4 @@
-using BirraPoint.Api.Modules.Publication.Features.Dispatch.CommonComponents;
+using BirraPoint.Publication.Dispatch.Shared;
 
 namespace BirraPoint.Api.UnitTests.Modules.Publication.Dispatch;
 

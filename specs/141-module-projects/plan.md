@@ -67,7 +67,7 @@ src/
                                    Identity/  Competitions/  Import/  Judges/ (+Jobs/)  Integration/
     BirraPoint.Judging/            JudgingModule.cs  Domain/  Errors/  Persistence/  Tables/  TastingOrder/  Evaluations/
                                    Monitoring/  Integration/
-    BirraPoint.Publication/        PublicationModule.cs  Domain/  Persistence/  Dispatch/ (+Jobs/)  Integration/
+    BirraPoint.Publication/        PublicationModule.cs  Domain/  Persistence/  Dispatch/ (+Jobs/: job handlers + integration-event stagers, +Shared/)
   BuildingBlocks/                  unchanged except Validation.MediatR overload
 tests/BirraPoint.Api.UnitTests/    Architecture/ (rewritten), Modules/<M>/... mirrors new namespaces
 tests/BirraPoint.Api.IntegrationTests/  unchanged layout; references Host + modules
@@ -91,7 +91,7 @@ worth a second rename). Area `Setup.cs` replaces `Base<X>Endpoints.cs`; `<M>Modu
 | Judging | `TastingOrder` | FixOrder (kept), GetMyTables (kept), GetTableJudges (kept), GetTableSamples (kept) |
 | Judging | `Evaluations` | SubmitEvaluation→`Submit`, AdjustEvaluation→`Adjust`, CorrectEvaluation→`Correct`, CloseTable (kept), GetMyDiscrepancies (kept) |
 | Judging | `Monitoring` | GetProgress (kept), GetEntryEvaluations (kept) |
-| Publication | `Dispatch` | DispatchScoreSheet→`Dispatch`, GetDispatchStatus→`GetStatus`, GetResultsArchive→`GetArchive`, RefreshResults→`Refresh`, RetryDispatch→`Retry`; job handlers → `Dispatch/Jobs/` |
+| Publication | `Dispatch` | GetDispatchStatus→`GetStatus`, GetResultsArchive→`GetArchive`, RetryDispatch→`Retry`; DispatchScoreSheet and RefreshResults have no endpoint, so their job handlers, payloads and integration-event stagers → `Dispatch/Jobs/` |
 
 Endpoint `WithName(...)` operation ids keep their current values.
 

@@ -1,9 +1,9 @@
 using BirraPoint.Api.Modules.Judging.Persistence;
 using BirraPoint.Api.Modules.Organization.Persistence;
-using BirraPoint.Api.Modules.Publication.Persistence;
 using BirraPoint.Catalog.Persistence;
 using BirraPoint.Common.Persistence.Audit;
 using BirraPoint.Common.Persistence.Jobs;
+using BirraPoint.Publication.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -80,9 +80,9 @@ internal sealed class TestDb : IAsyncDisposable
     public DbSet<BirraPoint.Api.Modules.Judging.Domain.DiscrepancyAlert> DiscrepancyAlerts => Judging.DiscrepancyAlerts;
 
     // Publication, catalog, building blocks
-    public DbSet<BirraPoint.Api.Modules.Publication.Domain.GeneratedScoreSheet> GeneratedScoreSheets => Publication.GeneratedScoreSheets;
+    public DbSet<BirraPoint.Publication.Domain.GeneratedScoreSheet> GeneratedScoreSheets => Publication.GeneratedScoreSheets;
 
-    public DbSet<BirraPoint.Api.Modules.Publication.Domain.ResultsArchive> ResultsArchives => Publication.ResultsArchives;
+    public DbSet<BirraPoint.Publication.Domain.ResultsArchive> ResultsArchives => Publication.ResultsArchives;
 
     public DbSet<BirraPoint.Catalog.Domain.BjcpStyle> BjcpStyles => Catalog.BjcpStyles;
 

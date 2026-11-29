@@ -51,13 +51,13 @@
 
 ## Phase 3 (PR 3): Publication module
 
-- [ ] T022 [US24] Add `BirraPoint.Publication` to `MigratedModules`; verify failing
-- [ ] T023 [US24] Create `M/Publication/BirraPoint.Publication.csproj` (Common, Contracts, BuildingBlocks.Jobs/EmailSender/Spreadsheet as used, QuestPDF); sln; `Api/` reference
-- [ ] T024 [US24] **(move)** `git mv Api/Modules/Publication/* M/Publication/`; run `move-namespace.mjs`
-- [ ] T025 [US25] Slices → `Dispatch/{Dispatch,GetStatus,GetArchive,Refresh,Retry}`; job handlers (`GeneratePdfsHandler`, `BundleZipHandler`, `SendResultEmail…`, `RefreshResultsHandler` if a job) → `Dispatch/Jobs/`; `CommonComponents/` → `Dispatch/Shared/`; `Dispatch/Setup.cs`; `PublicationModule : IModule`
-- [ ] T026 [US26] Commands implement `ICommand<>`, queries `IQuery<>` with `AsNoTracking` + `Select`; retry write goes through a `Job`-side method only if one exists in the jobs block, otherwise unchanged (block untouched)
-- [ ] T027 [US24] Host module list + MediatR assemblies include Publication; unit test usings; T022 green
-- [ ] T028 [US27] `migration-safety`; ids equal; gate as T014
+- [X] T022 [US24] Add `BirraPoint.Publication` to `MigratedModules`; verify failing
+- [X] T023 [US24] Create `M/Publication/BirraPoint.Publication.csproj` (Common, Contracts, BuildingBlocks.Jobs/EmailSender/Spreadsheet as used, QuestPDF); sln; `Api/` reference
+- [X] T024 [US24] **(move)** `git mv Api/Modules/Publication/* M/Publication/`; run `move-namespace.mjs`
+- [X] T025 [US25] Slices → `Dispatch/{Dispatch,GetStatus,GetArchive,Refresh,Retry}`; job handlers (`GeneratePdfsHandler`, `BundleZipHandler`, `SendResultEmail…`, `RefreshResultsHandler` if a job) → `Dispatch/Jobs/`; `CommonComponents/` → `Dispatch/Shared/`; `Dispatch/Setup.cs`; `PublicationModule : IModule`
+- [X] T026 [US26] Commands implement `ICommand<>`, queries `IQuery<>` with `AsNoTracking` + `Select`; retry write goes through a `Job`-side method only if one exists in the jobs block, otherwise unchanged (block untouched)
+- [X] T027 [US24] Host module list + MediatR assemblies include Publication; unit test usings; T022 green
+- [X] T028 [US27] `migration-safety`; ids equal; gate as T014
 
 ## Phase 4 (PR 4): Judging module
 
