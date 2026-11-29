@@ -63,20 +63,20 @@
 
 ### Tests first
 
-- [ ] T029 [US24] Add `BirraPoint.Judging` to `MigratedModules` and `Evaluation`, `TastingTable`, `DiscrepancyAlert` to `ProtectedAggregates`; verify failing
-- [ ] T030 [P] [US26] `UT/Modules/Judging/Domain/EvaluationTests.cs`: `Submit`/`Adjust`/`Correct`/`Reopen`/`Lock` — every case of today's `SubmitEvaluationRules` and descriptor tests (caps 12/3/20/5/10, computed total ≤ 50, comments ≥ 20 chars/section, locked sheet rejected, adjust only while reopened) with the same `JudgingError`s
-- [ ] T031 [P] [US26] `UT/Modules/Judging/Domain/TastingTableTests.cs`: `Close(facts)` (missing blind codes → `EvaluationsIncomplete` with `missing`, open discrepancy → `DiscrepancyOpen` with `blindCodes`, already closed → `TableClosed`, sets `ClosedAt`); `FixOrder` (cases of today's `TastingOrderRules`); judge/sample assignment cases of `TableAssignmentApplier`
-- [ ] T032 [P] [US26] `UT/Modules/Judging/Domain/DiscrepancyAlertTests.cs`: open when totals > 7 apart, resolve/reconcile cases of `DiscrepancyRules`/`DiscrepancyReconciler`
-- [ ] T033 [US26] Verify T030–T032 fail (methods missing)
+- [X] T029 [US24] Add `BirraPoint.Judging` to `MigratedModules` and `Evaluation`, `TastingTable`, `DiscrepancyAlert` to `ProtectedAggregates`; verify failing
+- [X] T030 [P] [US26] `UT/Modules/Judging/Domain/EvaluationTests.cs`: `Submit`/`Adjust`/`Correct`/`Reopen`/`Lock` — every case of today's `SubmitEvaluationRules` and descriptor tests (caps 12/3/20/5/10, computed total ≤ 50, comments ≥ 20 chars/section, locked sheet rejected, adjust only while reopened) with the same `JudgingError`s
+- [X] T031 [P] [US26] `UT/Modules/Judging/Domain/TastingTableTests.cs`: `Close(facts)` (missing blind codes → `EvaluationsIncomplete` with `missing`, open discrepancy → `DiscrepancyOpen` with `blindCodes`, already closed → `TableClosed`, sets `ClosedAt`); `FixOrder` (cases of today's `TastingOrderRules`); judge/sample assignment cases of `TableAssignmentApplier`
+- [X] T032 [P] [US26] `UT/Modules/Judging/Domain/DiscrepancyAlertTests.cs`: open when totals > 7 apart, resolve/reconcile cases of `DiscrepancyRules`/`DiscrepancyReconciler`
+- [X] T033 [US26] Verify T030–T032 fail (methods missing)
 
 ### Implementation
 
-- [ ] T034 [US24] Create `M/Judging/BirraPoint.Judging.csproj`; sln; `Api/` reference
-- [ ] T035 [US24] **(move)** `git mv Api/Modules/Judging/* M/Judging/`; run `move-namespace.mjs`
-- [ ] T036 [US25] Slices → `Tables/{Create,List,Update}`, `TastingOrder/{FixOrder,GetMyTables,GetTableJudges,GetTableSamples}`, `Evaluations/{Submit,Adjust,Correct,CloseTable,GetMyDiscrepancies}`, `Monitoring/{GetProgress,GetEntryEvaluations}`; `CommonComponents/` → `<Area>/Shared/` (DTOs, `OwnedCompetitionLookup`, `TableProjector`, `JudgeTableAccess`, descriptor catalog/serializer/validator); four `Setup.cs` keeping every route group, policy and tag; `JudgingModule : IModule`
-- [ ] T037 [US26] Aggregate methods on `Evaluation`, `TastingTable`, `DiscrepancyAlert` (R-141-05), state-protecting setters `private`; handlers become load → method → save (locking reads stay in handlers); rule classes folded in and deleted; old rule unit tests replaced by T030–T032 (same cases); T030–T032 green
-- [ ] T038 [US26] Commands `ICommand<>`, queries `IQuery<>` with `AsNoTracking` + `Select`; test setup that built entities with setters uses constructors/factories (`UT/`, `IT/` seeding helpers only)
-- [ ] T039 [US24] Host module list + MediatR assemblies include Judging; T029 green
+- [X] T034 [US24] Create `M/Judging/BirraPoint.Judging.csproj`; sln; `Api/` reference
+- [X] T035 [US24] **(move)** `git mv Api/Modules/Judging/* M/Judging/`; run `move-namespace.mjs`
+- [X] T036 [US25] Slices → `Tables/{Create,List,Update}`, `TastingOrder/{FixOrder,GetMyTables,GetTableJudges,GetTableSamples}`, `Evaluations/{Submit,Adjust,Correct,CloseTable,GetMyDiscrepancies}`, `Monitoring/{GetProgress,GetEntryEvaluations}`; `CommonComponents/` → `<Area>/Shared/` (DTOs, `OwnedCompetitionLookup`, `TableProjector`, `JudgeTableAccess`, descriptor catalog/serializer/validator); four `Setup.cs` keeping every route group, policy and tag; `JudgingModule : IModule`
+- [X] T037 [US26] Aggregate methods on `Evaluation`, `TastingTable`, `DiscrepancyAlert` (R-141-05), state-protecting setters `private`; handlers become load → method → save (locking reads stay in handlers); rule classes folded in and deleted; old rule unit tests replaced by T030–T032 (same cases); T030–T032 green
+- [X] T038 [US26] Commands `ICommand<>`, queries `IQuery<>` with `AsNoTracking` + `Select`; test setup that built entities with setters uses constructors/factories (`UT/`, `IT/` seeding helpers only)
+- [X] T039 [US24] Host module list + MediatR assemblies include Judging; T029 green
 - [ ] T040 [US27] `migration-safety`; ids equal; `has-pending-model-changes` none (private setters, R-141-03); `npm run e2e` judge flows; gate as T014
 
 ## Phase 5 (PR 5): Organization module
