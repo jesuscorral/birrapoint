@@ -3,27 +3,24 @@ using BirraPoint.Common.Domain;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Common.Persistence.Jobs;
 using BirraPoint.Contracts.Organization;
-using BirraPoint.Publication.Features.Dispatch.CommonComponents;
+using BirraPoint.Publication.Dispatch.Jobs;
 using BuildingBlocks.Identity;
 using BuildingBlocks.Jobs;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
-namespace BirraPoint.Publication.Features.Dispatch.Features.RetryDispatch;
-
-/// <summary>Returns false when not found or not owned by the caller — endpoint maps that to a plain 404.</summary>
-internal sealed record RetryDispatchCommand(Guid CompetitionId, IReadOnlyList<Guid> ParticipantIds) : IRequest<bool>;
+namespace BirraPoint.Publication.Dispatch.Retry;
 
 /// <summary>Re-queues failed result emails (FR-041) by resetting the SendResultEmail job back to a
 /// fresh attempt. Only Failed jobs: a Completed one would resend the email, a Running one may still
 /// be executing under another worker's lease. After the commit the worker is woken
 /// through IJobWakeUp (same as DispatchJobQueue), because the production safety-net poll
 /// (Dispatch:SafetyNetPollInterval) can be hours long.</summary>
-internal sealed class RetryDispatchCommandHandler(
+internal sealed class Handler(
     JobsDbContext dbContext, ICurrentUser currentUser, ICompetitionAccess competitionAccess, IJobWakeUp wakeUp)
-    : IRequestHandler<RetryDispatchCommand, bool>
+    : IRequestHandler<Request, bool>
 {
-    public async Task<bool> Handle(RetryDispatchCommand request, CancellationToken cancellationToken)
+    public async Task<bool> Handle(Request request, CancellationToken cancellationToken)
     {
         if (await competitionAccess.GetOwnedAsync(request.CompetitionId, currentUser.Sub, cancellationToken) is null)
         {

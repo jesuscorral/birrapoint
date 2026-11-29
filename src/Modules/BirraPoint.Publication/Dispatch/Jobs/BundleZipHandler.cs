@@ -3,11 +3,11 @@ using BirraPoint.Common.Domain;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Common.Persistence.Jobs;
 using BirraPoint.Contracts.Organization;
-using BirraPoint.Publication.Features.Dispatch.CommonComponents;
+using BirraPoint.Publication.Dispatch.Shared;
 using BuildingBlocks.Jobs;
 using Microsoft.EntityFrameworkCore;
 
-namespace BirraPoint.Publication.Features.Dispatch.Features.DispatchScoreSheet;
+namespace BirraPoint.Publication.Dispatch.Jobs;
 
 /// <summary>
 /// FR-040: bundles the competition's score sheets into the results ZIP with <see cref="ResultsArchiveBuilder"/>, then enqueues one

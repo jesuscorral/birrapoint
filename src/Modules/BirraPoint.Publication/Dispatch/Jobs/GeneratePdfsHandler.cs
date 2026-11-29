@@ -4,13 +4,13 @@ using BirraPoint.Common.Persistence.Jobs;
 using BirraPoint.Contracts.Catalog;
 using BirraPoint.Contracts.Judging;
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Publication.Dispatch.Shared;
 using BirraPoint.Publication.Domain;
-using BirraPoint.Publication.Features.Dispatch.CommonComponents;
 using BirraPoint.Publication.Persistence;
 using BuildingBlocks.Jobs;
 using Microsoft.EntityFrameworkCore;
 
-namespace BirraPoint.Publication.Features.Dispatch.Features.DispatchScoreSheet;
+namespace BirraPoint.Publication.Dispatch.Jobs;
 
 /// <summary>
 /// FR-036/FR-040: renders one <see cref="GeneratedScoreSheet"/> per <see cref="ResultEntry"/> in

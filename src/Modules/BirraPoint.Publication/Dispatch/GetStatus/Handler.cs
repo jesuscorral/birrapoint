@@ -3,24 +3,18 @@ using BirraPoint.Common.Domain;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Common.Persistence.Jobs;
 using BirraPoint.Contracts.Organization;
-using BirraPoint.Publication.Features.Dispatch.CommonComponents;
+using BirraPoint.Publication.Dispatch.Jobs;
 using BuildingBlocks.Identity;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
-namespace BirraPoint.Publication.Features.Dispatch.Features.GetDispatchStatus;
+namespace BirraPoint.Publication.Dispatch.GetStatus;
 
-/// <summary>Per-recipient result-email delivery status (FR-041, contracts/rest-api.md §Results &amp; dispatch).</summary>
-internal sealed record DispatchStatusDto(Guid ParticipantId, string Email, string Status, int Attempts, string? LastError);
-
-/// <summary>Returns null when not found or not owned by the caller — endpoint maps that to a plain 404.</summary>
-internal sealed record GetDispatchStatusQuery(Guid CompetitionId) : IRequest<IReadOnlyList<DispatchStatusDto>?>;
-
-internal sealed class GetDispatchStatusQueryHandler(
+internal sealed class Handler(
     JobsDbContext dbContext, ICurrentUser currentUser, ICompetitionAccess competitionAccess, IResultRecipients resultRecipients)
-    : IRequestHandler<GetDispatchStatusQuery, IReadOnlyList<DispatchStatusDto>?>
+    : IRequestHandler<Request, IReadOnlyList<Response>?>
 {
-    public async Task<IReadOnlyList<DispatchStatusDto>?> Handle(GetDispatchStatusQuery request, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Response>?> Handle(Request request, CancellationToken cancellationToken)
     {
         if (await competitionAccess.GetOwnedAsync(request.CompetitionId, currentUser.Sub, cancellationToken) is null)
         {
@@ -31,6 +25,7 @@ internal sealed class GetDispatchStatusQueryHandler(
             .AsNoTracking()
             .OfDispatchType(DispatchJobType.SendResultEmail)
             .Where(j => j.GroupKey == request.CompetitionId)
+            .Select(j => new { j.PayloadJson, j.Status, j.Attempts, j.LastError })
             .ToListAsync(cancellationToken);
 
         var participantEmails = (await resultRecipients.GetRecipientsAsync(request.CompetitionId, cancellationToken))
@@ -40,7 +35,7 @@ internal sealed class GetDispatchStatusQueryHandler(
             .Select(job =>
             {
                 var participantId = JsonSerializer.Deserialize<SendResultEmailPayload>(job.PayloadJson)!.ParticipantId;
-                return new DispatchStatusDto(
+                return new Response(
                     participantId,
                     participantEmails.GetValueOrDefault(participantId, string.Empty),
                     job.Status.ToString(),

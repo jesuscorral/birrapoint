@@ -3,7 +3,7 @@ using BirraPoint.Contracts.Judging.Dtos;
 using BirraPoint.Contracts.Organization;
 using QuestPDF.Fluent;
 
-namespace BirraPoint.Publication.Features.Dispatch.CommonComponents;
+namespace BirraPoint.Publication.Dispatch.Shared;
 
 /// <summary>Renders one entry's score sheet PDF (FR-040); shared by the first generation and the refresh after a
 /// correction (FR-083) so both produce the same document.</summary>

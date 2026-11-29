@@ -4,7 +4,7 @@ using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 
-namespace BirraPoint.Publication.Features.Dispatch.CommonComponents;
+namespace BirraPoint.Publication.Dispatch.Shared;
 
 /// <summary>One judge's submitted scores/comments for a sample, rendered by <see cref="ScoreSheetDocument"/>.
 /// Descriptors/Feedback (Session 2026-09-21) are the structured tasting-sheet data alongside the

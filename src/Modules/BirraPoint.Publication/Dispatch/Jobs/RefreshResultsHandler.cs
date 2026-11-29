@@ -5,13 +5,13 @@ using BirraPoint.Common.Persistence.Jobs;
 using BirraPoint.Contracts.Catalog;
 using BirraPoint.Contracts.Judging;
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Publication.Dispatch.Shared;
 using BirraPoint.Publication.Domain;
-using BirraPoint.Publication.Features.Dispatch.CommonComponents;
 using BirraPoint.Publication.Persistence;
 using BuildingBlocks.Jobs;
 using Microsoft.EntityFrameworkCore;
 
-namespace BirraPoint.Publication.Features.Dispatch.Features.RefreshResults;
+namespace BirraPoint.Publication.Dispatch.Jobs;
 
 /// <summary>
 /// FR-083: after a correction on a finalized competition, regenerates that entry's score sheet if one exists and

@@ -2,13 +2,13 @@ using System.Net;
 using System.Text.Json;
 using BirraPoint.Common.Domain;
 using BirraPoint.Contracts.Organization;
-using BirraPoint.Publication.Features.Dispatch.CommonComponents;
+using BirraPoint.Publication.Dispatch.Shared;
 using BirraPoint.Publication.Persistence;
 using BuildingBlocks.EmailSender;
 using BuildingBlocks.Jobs;
 using Microsoft.EntityFrameworkCore;
 
-namespace BirraPoint.Publication.Features.Dispatch.Features.DispatchScoreSheet;
+namespace BirraPoint.Publication.Dispatch.Jobs;
 
 /// <summary>
 /// FR-041: emails a participant every PDF scoresheet for their own entries. Unlike <see

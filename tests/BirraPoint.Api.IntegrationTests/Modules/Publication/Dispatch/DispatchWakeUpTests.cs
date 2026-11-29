@@ -6,7 +6,7 @@ using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Api.Modules.Organization.Domain;
 using BirraPoint.Common.Domain;
-using BirraPoint.Publication.Features.Dispatch.CommonComponents;
+using BirraPoint.Publication.Dispatch.Jobs;
 using BuildingBlocks.EmailSender;
 using BuildingBlocks.Jobs;
 using Microsoft.AspNetCore.Mvc.Testing;

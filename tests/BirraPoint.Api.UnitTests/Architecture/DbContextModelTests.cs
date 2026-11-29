@@ -97,7 +97,7 @@ public sealed class DbContextModelTests
     {
         var ns = type.Namespace ?? string.Empty;
         return IsIn(ns, ownNamespace)
-            || (ownNamespace.StartsWith("BirraPoint.Api.Modules.", StringComparison.Ordinal) && IsIn(ns, "BuildingBlocks.Messaging"));
+            || (ownNamespace.StartsWith("BirraPoint.", StringComparison.Ordinal) && IsIn(ns, "BuildingBlocks.Messaging"));
     }
 
     private static bool IsIn(string ns, string prefix) =>

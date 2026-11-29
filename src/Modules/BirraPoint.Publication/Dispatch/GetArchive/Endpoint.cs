@@ -3,15 +3,14 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-namespace BirraPoint.Publication.Features.Dispatch.Features.GetResultsArchive;
+namespace BirraPoint.Publication.Dispatch.GetArchive;
 
-internal static class GetResultsArchiveEndpoint
+internal static class Endpoint
 {
-    internal static IEndpointRouteBuilder MapGetResultsArchiveEndpoint(this IEndpointRouteBuilder endpointsGroup)
-    {
-        endpointsGroup.MapGet("/results/archive", async (Guid competitionId, ISender sender, CancellationToken cancellationToken) =>
+    internal static void Map(IEndpointRouteBuilder group) =>
+        group.MapGet("/results/archive", async (Guid competitionId, ISender sender, CancellationToken cancellationToken) =>
         {
-            var result = await sender.Send(new GetResultsArchiveQuery(competitionId), cancellationToken);
+            var result = await sender.Send(new Request(competitionId), cancellationToken);
             if (result is null)
             {
                 return Results.NotFound();
@@ -25,7 +24,4 @@ internal static class GetResultsArchiveEndpoint
         .Produces(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status202Accepted)
         .Produces(StatusCodes.Status404NotFound);
-
-        return endpointsGroup;
-    }
 }

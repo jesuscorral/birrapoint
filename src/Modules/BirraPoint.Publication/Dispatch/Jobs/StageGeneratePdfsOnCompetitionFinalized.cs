@@ -4,7 +4,7 @@ using BirraPoint.Contracts.Organization.IntegrationEvents;
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Messaging;
 
-namespace BirraPoint.Publication.Features.Dispatch.Features.DispatchScoreSheet;
+namespace BirraPoint.Publication.Dispatch.Jobs;
 
 /// <summary>
 /// Starts the results pipeline when a competition is finalized (FR-036): stages the

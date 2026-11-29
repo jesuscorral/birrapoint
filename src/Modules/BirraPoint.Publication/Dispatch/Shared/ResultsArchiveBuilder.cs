@@ -4,7 +4,7 @@ using BirraPoint.Publication.Domain;
 using BirraPoint.Publication.Persistence;
 using Microsoft.EntityFrameworkCore;
 
-namespace BirraPoint.Publication.Features.Dispatch.CommonComponents;
+namespace BirraPoint.Publication.Dispatch.Shared;
 
 /// <summary>
 /// FR-040: bundles every <see cref="GeneratedScoreSheet"/> of a competition into one in-memory ZIP at

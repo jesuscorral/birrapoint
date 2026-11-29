@@ -3,7 +3,7 @@ using BirraPoint.Contracts.Judging.IntegrationEvents;
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Messaging;
 
-namespace BirraPoint.Publication.Features.Dispatch.Features.RefreshResults;
+namespace BirraPoint.Publication.Dispatch.Jobs;
 
 /// <summary>
 /// FR-083: a correction on a finalized competition stages one <see cref="DispatchJobType.RefreshResults"/> job in

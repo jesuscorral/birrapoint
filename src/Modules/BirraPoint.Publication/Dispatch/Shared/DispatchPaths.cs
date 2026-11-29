@@ -1,4 +1,4 @@
-namespace BirraPoint.Publication.Features.Dispatch.CommonComponents;
+namespace BirraPoint.Publication.Dispatch.Shared;
 
 /// <summary>
 /// FR-040 results archive layout: <c>{CompetitionName}/{ParticipantId}/{StyleCode}_{BlindCode}.pdf</c>.
