@@ -20,7 +20,6 @@ namespace BirraPoint.Api.IntegrationTests.Modules.Publication.Dispatch;
 public abstract class DispatchApiTestBase(ApiFactory factory)
 {
     private protected const string StyleCodeApa = "21A";
-    private const string LongComment = "This comment is long enough to satisfy the minimum length rule.";
 
     private protected static readonly TimeSpan PollTimeout = TimeSpan.FromSeconds(10);
     private protected static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(200);
@@ -121,7 +120,7 @@ public abstract class DispatchApiTestBase(ApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        var table = new TastingTable { CompetitionId = competitionId, Name = name };
+        var table = new TastingTable(competitionId, name);
         db.TastingTables.Add(table);
         await db.SaveChangesAsync();
         return table.Id;
@@ -147,24 +146,7 @@ public abstract class DispatchApiTestBase(ApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        db.Evaluations.Add(new Evaluation
-        {
-            TastingTableId = tableId,
-            JudgeId = judgeId,
-            BeerEntryId = beerEntryId,
-            AromaScore = 10,
-            AppearanceScore = 2,
-            FlavorScore = 15,
-            MouthfeelScore = 4,
-            OverallScore = 8,
-            AromaComment = LongComment,
-            AppearanceComment = LongComment,
-            FlavorComment = LongComment,
-            MouthfeelComment = LongComment,
-            OverallComment = LongComment,
-            Status = EvaluationStatus.Confirmed,
-            SubmittedAt = DateTimeOffset.UtcNow,
-        });
+        db.Evaluations.Add(JudgingSeed.Evaluation(tableId, judgeId, beerEntryId));
         await db.SaveChangesAsync();
     }
 

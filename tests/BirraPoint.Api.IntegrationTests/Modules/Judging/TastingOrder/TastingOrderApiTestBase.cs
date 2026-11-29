@@ -114,7 +114,7 @@ public abstract class TastingOrderApiTestBase(ApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        var table = new TastingTable { CompetitionId = competitionId, Name = name };
+        var table = new TastingTable(competitionId, name);
         db.TastingTables.Add(table);
         await db.SaveChangesAsync();
         return table.Id;

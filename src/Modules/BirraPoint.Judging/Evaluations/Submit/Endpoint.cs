@@ -1,7 +1,4 @@
-using BirraPoint.Common.Realtime;
 using BirraPoint.Contracts.Judging.Dtos;
-using BirraPoint.Judging.Domain;
-using BirraPoint.Judging.Errors;
 using BirraPoint.Judging.Evaluations.Shared.Dtos;
 using FluentValidation;
 using MediatR;
@@ -9,7 +6,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
-using Npgsql;
 
 namespace BirraPoint.Judging.Evaluations.Submit;
 

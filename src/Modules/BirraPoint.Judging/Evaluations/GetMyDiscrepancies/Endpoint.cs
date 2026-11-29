@@ -1,4 +1,3 @@
-using BirraPoint.Judging.Domain;
 using BirraPoint.Judging.Evaluations.Shared.Dtos;
 using MediatR;
 using Microsoft.AspNetCore.Builder;

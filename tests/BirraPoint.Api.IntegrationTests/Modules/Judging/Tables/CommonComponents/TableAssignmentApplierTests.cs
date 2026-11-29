@@ -48,7 +48,6 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
             expected, () => IsNotValidForBosAsync(entryId), $"NotValidForBos of {entryId} becomes {expected}");
 
     private const string StyleCode = "21A";
-    private const string LongComment = "This comment is long enough to satisfy the minimum length rule.";
 
     private TestDb NewDb() => TestDb.Connect(factory.ConnectionString);
 
@@ -118,7 +117,7 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
     private async Task<Guid> SeedTableAsync(Guid competitionId)
     {
         await using var db = NewDb();
-        var table = new TastingTable { CompetitionId = competitionId, Name = $"T {Guid.NewGuid():N}"[..10] };
+        var table = new TastingTable(competitionId, $"T {Guid.NewGuid():N}"[..10]);
         db.TastingTables.Add(table);
         await db.SaveChangesAsync();
         return table.Id;
@@ -134,24 +133,7 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
     private async Task SeedSubmittedEvaluationAsync(Guid tableId, Guid judgeId, Guid beerEntryId)
     {
         await using var db = NewDb();
-        db.Evaluations.Add(new Evaluation
-        {
-            TastingTableId = tableId,
-            JudgeId = judgeId,
-            BeerEntryId = beerEntryId,
-            AromaScore = 10,
-            AppearanceScore = 2,
-            FlavorScore = 15,
-            MouthfeelScore = 4,
-            OverallScore = 8,
-            AromaComment = LongComment,
-            AppearanceComment = LongComment,
-            FlavorComment = LongComment,
-            MouthfeelComment = LongComment,
-            OverallComment = LongComment,
-            Status = EvaluationStatus.Confirmed,
-            SubmittedAt = DateTimeOffset.UtcNow,
-        });
+        db.Evaluations.Add(JudgingSeed.Evaluation(tableId, judgeId, beerEntryId));
         await db.SaveChangesAsync();
     }
 

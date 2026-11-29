@@ -10,8 +10,6 @@ using BuildingBlocks.Identity;
 using BuildingBlocks.Messaging;
 using FluentValidation;
 using MediatR;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Judging.Tables.Update;
@@ -68,7 +66,7 @@ internal sealed class Handler(
                 "Tables can only be edited while the competition is in Draft or Active state.");
         }
 
-        table.Name = request.Name;
+        table.Rename(request.Name);
 
         var bosFlaggedEntryIds = await TableAssignmentApplier.ApplyAsync(
             dbContext, conflictChecker, integrationEvents, table, request.JudgeIds, request.BeerEntryIds, cancellationToken);

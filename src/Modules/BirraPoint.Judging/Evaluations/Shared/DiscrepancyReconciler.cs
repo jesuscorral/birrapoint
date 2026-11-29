@@ -12,7 +12,7 @@ namespace BirraPoint.Judging.Evaluations.Shared;
 /// (DiscrepancyAlertConfiguration's partial unique index on (TastingTableId, BeerEntryId, Status =
 /// Open)). Callers (SubmitEvaluation, AdjustEvaluation) call this AFTER their own scores mutation
 /// has already been saved — this method owns its own SaveChangesAsync round trip(s), unlike
-/// Features/CorrectEvaluation/CorrectEvaluationCommand.cs's audit write, which only stages and lets the caller's save pick it up.
+/// Evaluations/Correct/Handler.cs's audit write, which only stages and lets the caller's save pick it up.
 /// </summary>
 internal static class DiscrepancyReconciler
 {
@@ -21,7 +21,7 @@ internal static class DiscrepancyReconciler
 
     /// <summary>
     /// This is the analogous race to Evaluation's own (JudgeId, BeerEntryId) idempotency backstop
-    /// (Features/SubmitEvaluation/SubmitEvaluationCommand.cs's IsUniqueViolation catch around its insert) — two judges submitting
+    /// (the IsUniqueViolation catch around the insert in Evaluations/Submit/Handler.cs) — two judges submitting
     /// divergent totals for the same (table, entry) near-simultaneously can both see "no Open alert
     /// yet" and both try to insert one. Unlike that simpler case, this SaveChangesAsync batch also
     /// stages both evaluations' Status flips in the same transaction as the alert insert: when the
@@ -104,7 +104,7 @@ internal static class DiscrepancyReconciler
         var totalsByJudge = evaluations
             .Where(e => !removedJudgeIdSet.Contains(e.JudgeId))
             .ToDictionary(e => e.JudgeId, e => e.Total);
-        var involved = DiscrepancyRules.ComputeInvolvedJudgeIds(totalsByJudge);
+        var involved = DiscrepancyAlert.ComputeInvolvedJudgeIds(totalsByJudge);
 
         foreach (var evaluation in evaluations)
         {
@@ -116,9 +116,14 @@ internal static class DiscrepancyReconciler
                 continue;
             }
 
-            evaluation.Status = involved.Contains(evaluation.JudgeId)
-                ? EvaluationStatus.PendingConsensus
-                : EvaluationStatus.Confirmed;
+            if (involved.Contains(evaluation.JudgeId))
+            {
+                evaluation.Reopen();
+            }
+            else
+            {
+                evaluation.Lock();
+            }
         }
 
         var existingAlert = await dbContext.DiscrepancyAlerts
@@ -133,22 +138,21 @@ internal static class DiscrepancyReconciler
                 return new DiscrepancyReconciliationOutcome(involved, existingAlert.Id, AlertOpened: false, AlertResolved: false);
             }
 
-            var alert = new DiscrepancyAlert { TastingTableId = tableId, BeerEntryId = beerEntryId };
+            var alert = DiscrepancyAlert.Open(tableId, beerEntryId);
             dbContext.DiscrepancyAlerts.Add(alert);
             return new DiscrepancyReconciliationOutcome(involved, alert.Id, AlertOpened: true, AlertResolved: false);
         }
 
         if (existingAlert is not null)
         {
-            existingAlert.Status = DiscrepancyStatus.Resolved;
-            existingAlert.ResolvedAt = DateTimeOffset.UtcNow;
+            existingAlert.Resolve(DateTimeOffset.UtcNow);
             return new DiscrepancyReconciliationOutcome(involved, existingAlert.Id, AlertOpened: false, AlertResolved: true);
         }
 
         return new DiscrepancyReconciliationOutcome(involved, AlertId: null, AlertOpened: false, AlertResolved: false);
     }
 
-    /// <summary>Same detection as Features/SubmitEvaluation/SubmitEvaluationCommand.cs's IsUniqueViolation (Npgsql wraps a
+    /// <summary>Same detection as IsUniqueViolation in Evaluations/Submit/Handler.cs (Npgsql wraps a
     /// unique-constraint violation in a DbUpdateException whose InnerException is a
     /// PostgresException with SqlState 23505) — duplicated rather than shared since it's a
     /// one-line predicate and the two call sites already duplicate comparable small helpers

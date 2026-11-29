@@ -5,8 +5,6 @@ using BirraPoint.Judging.Evaluations.Shared.Dtos;
 using BirraPoint.Judging.Persistence;
 using BuildingBlocks.Identity;
 using MediatR;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Judging.Monitoring.GetEntryEvaluations;
@@ -53,14 +51,10 @@ internal sealed class Handler(
                 ev.Feedback))
             .ToList();
 
-        // Mirrors CloseTableRules.ComputeMean's rounding convention without importing across feature
-        // folders (deliberate — small pure-arithmetic duplication over cross-slice coupling).
         decimal? consolidatedMean = null;
         if (tableAssignment.State == TableState.Closed)
         {
-            consolidatedMean = evaluations.Count == 0
-                ? 0m
-                : Math.Round(evaluations.Average(x => (decimal)x.Total), 2, MidpointRounding.AwayFromZero);
+            consolidatedMean = Evaluation.ConsolidatedMean(evaluations.Select(x => x.Total).ToList());
         }
 
         return new Response(entry.BlindCode, items, consolidatedMean);

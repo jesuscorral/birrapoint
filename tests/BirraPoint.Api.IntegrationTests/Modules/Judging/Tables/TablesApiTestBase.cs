@@ -163,13 +163,8 @@ public abstract class TablesApiTestBase(ApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        var table = new TastingTable
-        {
-            CompetitionId = competitionId,
-            Name = name,
-            State = TableState.Closed,
-            ClosedAt = DateTimeOffset.UtcNow,
-        };
+        var table = new TastingTable(competitionId, name);
+        JudgingSeed.Close(table);
         db.TastingTables.Add(table);
         await db.SaveChangesAsync();
         return table.Id;

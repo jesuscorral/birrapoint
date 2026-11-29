@@ -7,9 +7,6 @@ using BirraPoint.Judging.Tables.Shared.Dtos;
 using BuildingBlocks.Identity;
 using BuildingBlocks.Messaging;
 using MediatR;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
-using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Judging.Tables.Create;
 
@@ -58,7 +55,7 @@ internal sealed class Handler(
 
     private TastingTable AddTable(CompetitionSnapshot competition, string name)
     {
-        var table = new TastingTable { CompetitionId = competition.Id, Name = name };
+        var table = new TastingTable(competition.Id, name);
         dbContext.TastingTables.Add(table);
         return table;
     }

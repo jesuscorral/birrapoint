@@ -1,7 +1,3 @@
-using BirraPoint.Contracts.Catalog;
-using BirraPoint.Contracts.Organization;
-using BirraPoint.Judging.Errors;
-using BirraPoint.Judging.Persistence;
 using BirraPoint.Judging.TastingOrder.Shared.Dtos;
 using FluentValidation;
 using MediatR;

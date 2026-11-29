@@ -1,11 +1,4 @@
-using BirraPoint.Contracts.Catalog;
-using BirraPoint.Contracts.Organization;
-using BirraPoint.Judging.Domain;
-using BirraPoint.Judging.Errors;
-using BirraPoint.Judging.Persistence;
 using BirraPoint.Judging.Tables.Shared.Dtos;
-using BuildingBlocks.Identity;
-using BuildingBlocks.Messaging;
 using FluentValidation;
 using MediatR;
 using Microsoft.AspNetCore.Builder;

@@ -1,13 +1,10 @@
 using BirraPoint.Common.Realtime;
 using BirraPoint.Contracts.Organization;
-using BirraPoint.Judging.Errors;
 using BirraPoint.Judging.Persistence;
 using BirraPoint.Judging.TastingOrder.Shared;
 using BirraPoint.Judging.TastingOrder.Shared.Dtos;
 using FluentValidation;
 using MediatR;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Judging.TastingOrder.FixOrder;
@@ -37,41 +34,18 @@ internal sealed class Handler(
         var competitionState = (await competitionAccess.GetAsync(table.CompetitionId, cancellationToken)
             ?? throw new InvalidOperationException("Competition of an existing table not found.")).State;
 
-        var isAlreadyFixed = table.OrderFixedByJudgeId is not null;
         var fixerName = table.OrderFixedByJudgeId is { } fixerId
             ? (await judgeDirectory.GetDisplayNamesAsync([fixerId], cancellationToken)).GetValueOrDefault(fixerId)
             : null;
 
-        TastingOrderRules.EnsureOrderCanBeFixed(isAlreadyFixed, fixerName, competitionState);
-
-        var samples = await dbContext.TableSamples
+        // The table's samples, as of the row lock, are part of the aggregate the order is fixed on: loading them tracked
+        // attaches them to table.Samples. An organizer edit to the table's membership (still allowed while the competition
+        // is Active) could otherwise race this call; the aggregate re-validates the permutation against what is loaded here.
+        await dbContext.TableSamples
             .Where(ts => ts.TastingTableId == request.TableId)
-            .ToListAsync(cancellationToken);
+            .LoadAsync(cancellationToken);
 
-        // Re-validate the permutation against the table's samples as of the row lock, not just the
-        // pre-lock snapshot the validator saw — an organizer edit to the table's membership
-        // (the Tables area, still allowed while the competition is Active) could otherwise race
-        // this call and leave sequenceByEntryId missing an entry, throwing an unhandled
-        // KeyNotFoundException (500) instead of a clean, retryable error.
-        var currentSampleIds = samples.Select(s => s.BeerEntryId).ToList();
-        if (!TastingOrderRules.IsExactPermutation(request.OrderedBeerEntryIds, currentSampleIds))
-        {
-            throw new JudgingException(
-                JudgingError.InvalidStateTransition,
-                "The table's samples changed while this order was being fixed; reload and try again.");
-        }
-
-        var sequenceByEntryId = request.OrderedBeerEntryIds
-            .Select((entryId, index) => (entryId, sequence: index + 1))
-            .ToDictionary(x => x.entryId, x => x.sequence);
-
-        foreach (var sample in samples)
-        {
-            sample.SequenceOrder = sequenceByEntryId[sample.BeerEntryId];
-        }
-
-        table.OrderFixedByJudgeId = judgeId;
-        table.OrderFixedAt = DateTimeOffset.UtcNow;
+        table.FixOrder(judgeId.Value, request.OrderedBeerEntryIds, competitionState, fixerName, DateTimeOffset.UtcNow);
 
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

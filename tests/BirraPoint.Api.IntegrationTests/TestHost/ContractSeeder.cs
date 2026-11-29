@@ -80,7 +80,12 @@ internal sealed class ContractSeeder(IServiceProvider services)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        var table = new TastingTable { CompetitionId = competitionId, Name = name, State = state };
+        var table = new TastingTable(competitionId, name);
+        if (state == TableState.Closed)
+        {
+            JudgingSeed.Close(table);
+        }
+
         db.TastingTables.Add(table);
         await db.SaveChangesAsync();
         return table.Id;
@@ -123,26 +128,8 @@ internal sealed class ContractSeeder(IServiceProvider services)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        db.Evaluations.Add(new Evaluation
-        {
-            TastingTableId = tableId,
-            JudgeId = judgeId,
-            BeerEntryId = beerEntryId,
-            AromaScore = 10,
-            AppearanceScore = 2,
-            FlavorScore = 15,
-            MouthfeelScore = 4,
-            OverallScore = 8,
-            AromaComment = LongComment,
-            AppearanceComment = LongComment,
-            FlavorComment = LongComment,
-            MouthfeelComment = LongComment,
-            OverallComment = LongComment,
-            DescriptorsJson = descriptorsJson,
-            FeedbackComment = feedback,
-            Status = status,
-            SubmittedAt = DateTimeOffset.UtcNow,
-        });
+        db.Evaluations.Add(JudgingSeed.Evaluation(
+            tableId, judgeId, beerEntryId, descriptorsJson: descriptorsJson, feedback: feedback, status: status));
         await db.SaveChangesAsync();
     }
 }

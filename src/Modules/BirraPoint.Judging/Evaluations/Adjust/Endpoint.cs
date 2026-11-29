@@ -1,5 +1,3 @@
-using BirraPoint.Contracts.Organization;
-using BirraPoint.Judging.Errors;
 using BirraPoint.Judging.Evaluations.Shared.Dtos;
 using FluentValidation;
 using MediatR;

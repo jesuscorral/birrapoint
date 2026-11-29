@@ -200,7 +200,7 @@ public abstract class IntegrationEventsTestBase(ApiFactory factory)
     private protected static Task<Guid> SeedTableAsync(IServiceProvider services, Guid competitionId, string name) =>
         WithDbAsync(services, async db =>
         {
-            var table = new TastingTable { CompetitionId = competitionId, Name = name };
+            var table = new TastingTable(competitionId, name);
             db.TastingTables.Add(table);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             return table.Id;
@@ -226,24 +226,7 @@ public abstract class IntegrationEventsTestBase(ApiFactory factory)
         IServiceProvider services, Guid tableId, Guid judgeId, Guid beerEntryId) =>
         WithDbAsync(services, async db =>
         {
-            var evaluation = new Evaluation
-            {
-                TastingTableId = tableId,
-                JudgeId = judgeId,
-                BeerEntryId = beerEntryId,
-                AromaScore = 10,
-                AppearanceScore = 2,
-                FlavorScore = 15,
-                MouthfeelScore = 4,
-                OverallScore = 8,
-                AromaComment = LongComment,
-                AppearanceComment = LongComment,
-                FlavorComment = LongComment,
-                MouthfeelComment = LongComment,
-                OverallComment = LongComment,
-                Status = EvaluationStatus.Confirmed,
-                SubmittedAt = DateTimeOffset.UtcNow,
-            };
+            var evaluation = JudgingSeed.Evaluation(tableId, judgeId, beerEntryId);
             db.Evaluations.Add(evaluation);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             return evaluation.Id;

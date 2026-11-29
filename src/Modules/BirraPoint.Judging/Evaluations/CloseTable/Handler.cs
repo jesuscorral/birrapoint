@@ -1,13 +1,9 @@
 using BirraPoint.Common.Realtime;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Domain;
-using BirraPoint.Judging.Errors;
-using BirraPoint.Judging.Evaluations.Shared;
 using BirraPoint.Judging.Persistence;
 using BirraPoint.Judging.TastingOrder.Shared;
 using MediatR;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Judging.Evaluations.CloseTable;
@@ -37,11 +33,6 @@ internal sealed class Handler(
             .FromSqlInterpolated($"SELECT * FROM judging.\"TastingTables\" WHERE \"Id\" = {request.TableId} FOR UPDATE")
             .SingleAsync(cancellationToken);
 
-        if (table.State == TableState.Closed)
-        {
-            throw new JudgingException(JudgingError.TableClosed, "This table is already closed.");
-        }
-
         var activeJudgeIds = await dbContext.TableJudges
             .Where(tj => tj.TastingTableId == request.TableId && tj.RemovedAt == null)
             .Select(tj => tj.JudgeId)
@@ -57,25 +48,11 @@ internal sealed class Handler(
 
         // Single fetch reused for both the completeness check and the consolidated-mean
         // computation below — the table's evaluations are read-only from this handler's point of
-        // view (it only ever mutates TastingTable.State/ClosedAt), so one snapshot suffices.
+        // view (it only ever mutates the table's state), so one snapshot suffices.
         var evaluationRows = await dbContext.Evaluations
             .Where(e => e.TastingTableId == request.TableId)
             .Select(e => new { e.JudgeId, e.BeerEntryId, e.Total })
             .ToListAsync(cancellationToken);
-
-        var missingBlindCodes = CloseTableRules.ComputeMissingBlindCodes(
-            activeJudgeIds,
-            sampleBeerEntryIds,
-            evaluationRows.Select(e => (e.JudgeId, e.BeerEntryId)).ToList(),
-            blindCodeByEntryId);
-
-        if (missingBlindCodes.Count > 0)
-        {
-            throw new JudgingException(
-                JudgingError.EvaluationsIncomplete,
-                "Not every active judge has submitted every sample at this table.",
-                new Dictionary<string, object?>(StringComparer.Ordinal) { ["missing"] = missingBlindCodes });
-        }
 
         var openDiscrepancyEntryIds = await dbContext.DiscrepancyAlerts
             .Where(d => d.TastingTableId == request.TableId && d.Status == DiscrepancyStatus.Open)
@@ -83,24 +60,20 @@ internal sealed class Handler(
             .Distinct()
             .ToListAsync(cancellationToken);
 
-        if (openDiscrepancyEntryIds.Count > 0)
-        {
-            throw new JudgingException(
-                JudgingError.DiscrepancyOpen,
-                "This table has unresolved discrepancy alerts.",
-                new Dictionary<string, object?>(StringComparer.Ordinal)
-                {
-                    ["blindCodes"] = openDiscrepancyEntryIds.Select(id => blindCodeByEntryId[id]).ToList(),
-                });
-        }
-
-        table.State = TableState.Closed;
-        table.ClosedAt = DateTimeOffset.UtcNow;
+        // The aggregate decides: already closed, evaluations missing, discrepancy open — in that order (FR-032/FR-033).
+        table.Close(
+            new TableCloseFacts(
+                activeJudgeIds,
+                sampleBeerEntryIds,
+                evaluationRows.Select(e => (e.JudgeId, e.BeerEntryId)).ToList(),
+                openDiscrepancyEntryIds,
+                blindCodeByEntryId),
+            DateTimeOffset.UtcNow);
 
         var consolidatedScores = evaluationRows
             .GroupBy(e => e.BeerEntryId)
             .Select(g => new ConsolidatedScoreDto(
-                blindCodeByEntryId[g.Key], CloseTableRules.ComputeMean(g.Select(e => e.Total).ToList())))
+                blindCodeByEntryId[g.Key], Evaluation.ConsolidatedMean(g.Select(e => e.Total).ToList())))
             .ToList();
 
         await dbContext.SaveChangesAsync(cancellationToken);

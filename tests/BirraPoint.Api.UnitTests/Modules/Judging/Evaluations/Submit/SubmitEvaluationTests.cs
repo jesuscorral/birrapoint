@@ -7,93 +7,13 @@ using BirraPoint.Judging.Evaluations.Submit;
 namespace BirraPoint.Api.UnitTests.Modules.Judging.Evaluations.Submit;
 
 /// <summary>
-/// Pure SubmitEvaluation rules (FR-022/FR-023/FR-025) — strictly-sequential sample gating
-/// and the InEvaluation-only state gate — exercised directly (same "pure rule class beside the
-/// DB-touching handler" pattern already used by Modules/Judging/Features/TastingOrder/CommonComponents/TastingOrderRules,
-/// Modules/Judging/Features/Tables/LiveEditRules), plus the FluentValidation score-cap/comment-
-/// length rules Validator enforces at the wire boundary. The full
-/// precondition chain (state/order-fixed/table-closed/out-of-sequence → 409, idempotent replay)
-/// needs a real transaction against Postgres — covered by SubmitEvaluationApiTests.cs.
+/// The FluentValidation score-cap, comment-length and descriptor rules the Submit slice's validator enforces at the wire
+/// boundary (FR-023, FR-024, FR-025). The sequence, state and caps rules of the aggregate itself are covered by
+/// EvaluationTests and TastingTableTests; the full precondition chain (state/order-fixed/table-closed/out-of-sequence → 409,
+/// idempotent replay) needs a real transaction against Postgres — covered by SubmitEvaluationApiTests.cs.
 /// </summary>
 public sealed class SubmitEvaluationTests
 {
-    // ---- IsNextInSequence -----------------------------------------------------------------------
-
-    [Fact]
-    public void IsNextInSequenceTrueWhenRequestedIdIsTheFirstNotYetSubmitted()
-    {
-        var a = Guid.NewGuid();
-        var b = Guid.NewGuid();
-        var c = Guid.NewGuid();
-
-        Assert.True(SubmitEvaluationRules.IsNextInSequence([a, b, c], [a], b));
-    }
-
-    [Fact]
-    public void IsNextInSequenceFalseWhenRequestedIdIsNotTheFirstNotYetSubmitted()
-    {
-        var a = Guid.NewGuid();
-        var b = Guid.NewGuid();
-        var c = Guid.NewGuid();
-
-        Assert.False(SubmitEvaluationRules.IsNextInSequence([a, b, c], [], c));
-    }
-
-    [Fact]
-    public void IsNextInSequenceTrueForTheFirstSampleWhenNothingHasBeenSubmittedYet()
-    {
-        var a = Guid.NewGuid();
-        var b = Guid.NewGuid();
-
-        Assert.True(SubmitEvaluationRules.IsNextInSequence([a, b], [], a));
-    }
-
-    [Fact]
-    public void IsNextInSequenceTrueForTheLastSampleWhenAllButTheLastAreSubmitted()
-    {
-        var a = Guid.NewGuid();
-        var b = Guid.NewGuid();
-        var c = Guid.NewGuid();
-
-        Assert.True(SubmitEvaluationRules.IsNextInSequence([a, b, c], [a, b], c));
-    }
-
-    [Fact]
-    public void IsNextInSequenceFalseWhenEverySampleHasAlreadyBeenSubmitted()
-    {
-        var a = Guid.NewGuid();
-        var b = Guid.NewGuid();
-
-        Assert.False(SubmitEvaluationRules.IsNextInSequence([a, b], [a, b], a));
-    }
-
-    [Fact]
-    public void IsNextInSequenceFalseWhenTheRequestedIdIsNotInTheOrderedListAtAll()
-    {
-        var a = Guid.NewGuid();
-        var b = Guid.NewGuid();
-        var stranger = Guid.NewGuid();
-
-        Assert.False(SubmitEvaluationRules.IsNextInSequence([a, b], [], stranger));
-    }
-
-    // ---- CanSubmitInState -------------------------------------------------------------------------
-
-    [Fact]
-    public void CanSubmitInStateTrueOnlyForInEvaluation()
-    {
-        Assert.True(SubmitEvaluationRules.CanSubmitInState(CompetitionState.InEvaluation));
-    }
-
-    [Theory]
-    [InlineData(CompetitionState.Draft)]
-    [InlineData(CompetitionState.Active)]
-    [InlineData(CompetitionState.Finalized)]
-    public void CanSubmitInStateFalseOutsideInEvaluation(CompetitionState state)
-    {
-        Assert.False(SubmitEvaluationRules.CanSubmitInState(state));
-    }
-
     // ---- Validator: score caps (FR-023/FR-024) --------------------------
 
     private const string LongComment = "This comment is long enough to satisfy the minimum length rule.";

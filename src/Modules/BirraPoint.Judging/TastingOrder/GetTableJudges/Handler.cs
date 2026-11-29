@@ -2,8 +2,6 @@ using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Persistence;
 using BirraPoint.Judging.TastingOrder.Shared;
 using MediatR;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Judging.TastingOrder.GetTableJudges;

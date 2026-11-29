@@ -1,5 +1,3 @@
-using BirraPoint.Contracts.Organization;
-using BirraPoint.Judging.Persistence;
 using BirraPoint.Judging.TastingOrder.Shared.Dtos;
 using MediatR;
 using Microsoft.AspNetCore.Builder;

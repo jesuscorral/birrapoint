@@ -26,7 +26,7 @@ internal static class ScoreSheetRenderer
             .ToList();
 
         // Null (not 0) when nobody has evaluated this entry — 0 would read as a real score of
-        // zero rather than "not evaluated". Mirrors CloseTableRules.ComputeMean's rounding convention
+        // zero rather than "not evaluated". Mirrors Evaluation.ConsolidatedMean's rounding convention
         // without importing across feature folders.
         decimal? consolidatedMean = evaluations.Count == 0
             ? null

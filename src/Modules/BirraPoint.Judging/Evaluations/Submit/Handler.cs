@@ -8,9 +8,6 @@ using BirraPoint.Judging.Persistence;
 using BirraPoint.Judging.TastingOrder.Shared;
 using FluentValidation;
 using MediatR;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -72,34 +69,22 @@ internal sealed class Handler(
 
         // FR-029/R-07 idempotency must hold even if a genuinely concurrent submission for this same
         // (judge, entry) pair commits — and the competition/table moves on — in the gap between the
-        // early replay check above and each gate read below. Re-checking for a stored row right
-        // before throwing (rather than only after all gates already passed, further down) is what
-        // stops that timing from turning a legitimate replay into a wrong 409.
-        if (!SubmitEvaluationRules.CanSubmitInState(competitionState))
+        // early replay check above and the gate reads below. Re-checking for a stored row when a gate
+        // rejects (rather than only after all gates already passed, further down) is what stops that
+        // timing from turning a legitimate replay into a wrong 409.
+        try
         {
-            return await ThrowUnlessReplayableAsync(
-                judgeId.Value, request.BeerEntryId, request.TableId,
-                JudgingError.InvalidStateTransition,
-                "Evaluations can only be submitted while the competition is InEvaluation.",
-                cancellationToken);
+            table.EnsureAcceptsEvaluations(competitionState);
         }
-
-        if (table.OrderFixedByJudgeId is null)
+        catch (JudgingException)
         {
-            return await ThrowUnlessReplayableAsync(
-                judgeId.Value, request.BeerEntryId, request.TableId,
-                JudgingError.OrderNotFixed,
-                "The tasting order for this table has not been fixed yet.",
-                cancellationToken);
-        }
+            var replay = await FindReplayOfRejectedGateAsync(judgeId.Value, request.BeerEntryId, request.TableId, cancellationToken);
+            if (replay is not null)
+            {
+                return replay;
+            }
 
-        if (table.State != TableState.Open)
-        {
-            return await ThrowUnlessReplayableAsync(
-                judgeId.Value, request.BeerEntryId, request.TableId,
-                JudgingError.TableClosed,
-                "This table is closed; no further evaluations can be submitted.",
-                cancellationToken);
+            throw;
         }
 
         var orderedSampleIds = await dbContext.TableSamples
@@ -114,7 +99,7 @@ internal sealed class Handler(
         // pair can commit in the gap between that check and this query; when that happens the id
         // shows up here even though it wasn't there a moment ago. That is a replay, not an
         // out-of-sequence submission, and is handled immediately below before this reaches
-        // IsNextInSequence (which would otherwise reject it with a wrong 409).
+        // the sequence check (which would otherwise reject it with a wrong 409).
         var alreadySubmittedIds = await dbContext.Evaluations
             .TagWith(SubmitEvaluationQueryTags.AlreadySubmittedIds)
             .Where(e => e.TastingTableId == request.TableId && e.JudgeId == judgeId)
@@ -127,35 +112,15 @@ internal sealed class Handler(
             return await BuildReplayResultAsync(concurrentlyStored, request.TableId, judgeId.Value, cancellationToken);
         }
 
-        if (!SubmitEvaluationRules.IsNextInSequence(orderedSampleIds, alreadySubmittedIds, request.BeerEntryId))
-        {
-            throw new JudgingException(
-                JudgingError.OutOfSequence,
-                "This sample is not the next one in the fixed tasting order.");
-        }
-
-        var evaluation = new Evaluation
-        {
-            TastingTableId = request.TableId,
-            JudgeId = judgeId.Value,
-            BeerEntryId = request.BeerEntryId,
-            AromaScore = request.Scores.Aroma,
-            AppearanceScore = request.Scores.Appearance,
-            FlavorScore = request.Scores.Flavor,
-            MouthfeelScore = request.Scores.Mouthfeel,
-            OverallScore = request.Scores.Overall,
-            AromaComment = request.Comments.Aroma,
-            AppearanceComment = request.Comments.Appearance,
-            FlavorComment = request.Comments.Flavor,
-            MouthfeelComment = request.Comments.Mouthfeel,
-            OverallComment = request.Comments.Overall,
-            DescriptorsJson = request.Descriptors is null ? null : EvaluationDescriptorsSerializer.Serialize(request.Descriptors),
-            FeedbackComment = request.Feedback,
-            // Discrepancy detection (>7-point spread → PendingConsensus + DiscrepancyAlert)
-            // activates in US11 — every submission today is simply Confirmed.
-            Status = EvaluationStatus.Confirmed,
-            SubmittedAt = DateTimeOffset.UtcNow,
-        };
+        var evaluation = new Evaluation(request.TableId, judgeId.Value, request.BeerEntryId);
+        evaluation.Submit(
+            new EvaluationScores(request.Scores.Aroma, request.Scores.Appearance, request.Scores.Flavor, request.Scores.Mouthfeel, request.Scores.Overall),
+            new EvaluationComments(request.Comments.Aroma, request.Comments.Appearance, request.Comments.Flavor, request.Comments.Mouthfeel, request.Comments.Overall),
+            request.Descriptors is null ? null : EvaluationDescriptorsSerializer.Serialize(request.Descriptors),
+            request.Feedback,
+            orderedSampleIds,
+            alreadySubmittedIds,
+            DateTimeOffset.UtcNow);
 
         dbContext.Evaluations.Add(evaluation);
 
@@ -228,28 +193,21 @@ internal sealed class Handler(
     }
 
     /// <summary>
-    /// FR-029/R-07 gate guard: called right before the handler would otherwise throw a
-    /// state/order-fixed/table-closed <see cref="JudgingException"/>. A genuinely concurrent
-    /// submission for this same (judge, entry) pair can commit — and the competition/table can move
-    /// on past it — in the gap between the handler's early replay check and any of these gate reads;
-    /// when that happens, the *fact* that the evaluation is already stored must win over a gate that
-    /// only failed because time (and this request's own reads) happened to land after that commit.
-    /// Re-checks for a stored row and returns its replay when found; otherwise throws
-    /// <paramref name="errorType"/>/<paramref name="message"/> exactly as the caller would have.
+    /// FR-029/R-07 gate guard: called when the table's gates (competition state, order fixed, table open) reject the
+    /// submission. A genuinely concurrent submission for this same (judge, entry) pair can commit — and the
+    /// competition/table can move on past it — in the gap between the handler's early replay check and these gate
+    /// reads; when that happens, the *fact* that the evaluation is already stored must win over a gate that only failed
+    /// because time (and this request's own reads) happened to land after that commit. Returns the replay of the stored
+    /// row when there is one, otherwise null so the caller rethrows the gate's error.
     /// </summary>
-    private async Task<Response> ThrowUnlessReplayableAsync(
-        Guid judgeId, Guid beerEntryId, Guid tableId, JudgingError errorType, string message, CancellationToken cancellationToken)
+    private async Task<Response?> FindReplayOfRejectedGateAsync(
+        Guid judgeId, Guid beerEntryId, Guid tableId, CancellationToken cancellationToken)
     {
         var stored = await dbContext.Evaluations
             .TagWith(SubmitEvaluationQueryTags.GateReplayRecheck)
             .SingleOrDefaultAsync(e => e.JudgeId == judgeId && e.BeerEntryId == beerEntryId, cancellationToken);
 
-        if (stored is not null)
-        {
-            return await BuildReplayResultAsync(stored, tableId, judgeId, cancellationToken);
-        }
-
-        throw new JudgingException(errorType, message);
+        return stored is null ? null : await BuildReplayResultAsync(stored, tableId, judgeId, cancellationToken);
     }
 
     /// <summary>

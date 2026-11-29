@@ -1,13 +1,4 @@
 using BirraPoint.Common.Modules;
-using BirraPoint.Contracts.Organization;
-using BirraPoint.Judging.Domain;
-using BirraPoint.Judging.Errors;
-using BirraPoint.Judging.Persistence;
-using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
-using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Judging.Evaluations.CloseTable;
 

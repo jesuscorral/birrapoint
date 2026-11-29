@@ -1,10 +1,3 @@
-using BirraPoint.Judging.Persistence;
-using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
-using Microsoft.EntityFrameworkCore;
-
 namespace BirraPoint.Judging.TastingOrder.GetTableJudges;
 
 /// <summary>GET /me/tables/{tableId}/judges — the table's other active judges, informational only

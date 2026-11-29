@@ -1,7 +1,3 @@
-using BirraPoint.Contracts.Organization;
-using BirraPoint.Judging.Domain;
-using BirraPoint.Judging.Errors;
-using BirraPoint.Judging.Persistence;
 using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;

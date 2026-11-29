@@ -1,13 +1,3 @@
-using BirraPoint.Contracts.Organization;
-using BirraPoint.Judging.Domain;
-using BirraPoint.Judging.Errors;
-using BirraPoint.Judging.Persistence;
-using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
-using Microsoft.EntityFrameworkCore;
-
 namespace BirraPoint.Judging.Evaluations.CloseTable;
 
 /// <summary>Wire shape for FR-042's per-sample consolidated score — matches the organizer-group

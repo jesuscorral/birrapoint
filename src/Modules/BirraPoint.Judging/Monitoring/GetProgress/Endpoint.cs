@@ -1,5 +1,3 @@
-using BirraPoint.Judging.Persistence;
-using BuildingBlocks.Identity;
 using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;

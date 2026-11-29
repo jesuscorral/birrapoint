@@ -1,12 +1,11 @@
 using BirraPoint.Common.Modules;
-using BirraPoint.Contracts.Catalog;
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Judging.Domain;
 using BirraPoint.Judging.Persistence;
 using BirraPoint.Judging.TastingOrder.Shared;
 using BirraPoint.Judging.TastingOrder.Shared.Dtos;
 using FluentValidation;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Judging.TastingOrder.FixOrder;
@@ -41,7 +40,7 @@ internal sealed class Validator : AbstractValidator<Request>
                     .Select(ts => ts.BeerEntryId)
                     .ToListAsync(cancellationToken);
 
-                return TastingOrderRules.IsExactPermutation(command.OrderedBeerEntryIds, currentSampleIds);
+                return TastingTable.IsExactPermutation(command.OrderedBeerEntryIds, currentSampleIds);
             })
             .WithName(nameof(Request.OrderedBeerEntryIds))
             .WithMessage("orderedBeerEntryIds must be an exact permutation of the table's current samples, with no duplicates.")

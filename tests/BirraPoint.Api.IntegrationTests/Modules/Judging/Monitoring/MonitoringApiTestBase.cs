@@ -98,7 +98,7 @@ public abstract class MonitoringApiTestBase(ApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        var table = new TastingTable { CompetitionId = competitionId, Name = name };
+        var table = new TastingTable(competitionId, name);
         db.TastingTables.Add(table);
         await db.SaveChangesAsync();
         return table.Id;
@@ -130,26 +130,8 @@ public abstract class MonitoringApiTestBase(ApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        var evaluation = new Evaluation
-        {
-            TastingTableId = tableId,
-            JudgeId = judgeId,
-            BeerEntryId = beerEntryId,
-            AromaScore = aroma,
-            AppearanceScore = appearance,
-            FlavorScore = flavor,
-            MouthfeelScore = mouthfeel,
-            OverallScore = overall,
-            AromaComment = LongComment,
-            AppearanceComment = LongComment,
-            FlavorComment = LongComment,
-            MouthfeelComment = LongComment,
-            OverallComment = LongComment,
-            DescriptorsJson = descriptorsJson,
-            FeedbackComment = feedback,
-            Status = EvaluationStatus.Confirmed,
-            SubmittedAt = DateTimeOffset.UtcNow,
-        };
+        var evaluation = JudgingSeed.Evaluation(
+            tableId, judgeId, beerEntryId, aroma, appearance, flavor, mouthfeel, overall, descriptorsJson, feedback);
         db.Evaluations.Add(evaluation);
         await db.SaveChangesAsync();
         return evaluation.Id;

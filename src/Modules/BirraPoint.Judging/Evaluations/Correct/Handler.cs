@@ -8,8 +8,6 @@ using BuildingBlocks.Identity;
 using BuildingBlocks.Messaging;
 using FluentValidation;
 using MediatR;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Judging.Evaluations.Correct;
@@ -57,29 +55,14 @@ internal sealed class Handler(JudgingDbContext dbContext, ICurrentUser currentUs
             evaluation.FeedbackComment,
         };
 
-        evaluation.AromaScore = request.Scores.Aroma;
-        evaluation.AppearanceScore = request.Scores.Appearance;
-        evaluation.FlavorScore = request.Scores.Flavor;
-        evaluation.MouthfeelScore = request.Scores.Mouthfeel;
-        evaluation.OverallScore = request.Scores.Overall;
-        evaluation.AromaComment = request.Comments.Aroma;
-        evaluation.AppearanceComment = request.Comments.Appearance;
-        evaluation.FlavorComment = request.Comments.Flavor;
-        evaluation.MouthfeelComment = request.Comments.Mouthfeel;
-        evaluation.OverallComment = request.Comments.Overall;
-        // senior-review M1: unlike Scores/Comments (required on every correction), Descriptors/
-        // Feedback are optional on this request — an organizer correcting just the five scores
+        // Descriptors/Feedback are optional on this request — an organizer correcting just the five scores
         // must not silently wipe the judge's tasting descriptors/feedback by omitting fields the
-        // contract never required them to resend. Only overwrite when the caller actually sent
-        // something; `null` on the request means "not part of this correction", not "clear it".
-        if (request.Descriptors is not null)
-        {
-            evaluation.DescriptorsJson = EvaluationDescriptorsSerializer.Serialize(request.Descriptors);
-        }
-        if (request.Feedback is not null)
-        {
-            evaluation.FeedbackComment = request.Feedback;
-        }
+        // contract never required them to resend. The aggregate only overwrites what the caller actually sent.
+        evaluation.Correct(
+            new EvaluationScores(request.Scores.Aroma, request.Scores.Appearance, request.Scores.Flavor, request.Scores.Mouthfeel, request.Scores.Overall),
+            new EvaluationComments(request.Comments.Aroma, request.Comments.Appearance, request.Comments.Flavor, request.Comments.Mouthfeel, request.Comments.Overall),
+            request.Descriptors is null ? null : EvaluationDescriptorsSerializer.Serialize(request.Descriptors),
+            request.Feedback);
 
         var after = new
         {
@@ -117,7 +100,7 @@ internal sealed class Handler(JudgingDbContext dbContext, ICurrentUser currentUs
             .Select(e => e.Total)
             .ToListAsync(cancellationToken);
 
-        var consolidatedMean = CloseTableRules.ComputeMean(totals);
+        var consolidatedMean = Evaluation.ConsolidatedMean(totals);
 
         return new Response(evaluation.Id, evaluation.Total, consolidatedMean);
     }

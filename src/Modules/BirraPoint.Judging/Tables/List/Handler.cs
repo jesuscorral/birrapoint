@@ -4,8 +4,6 @@ using BirraPoint.Judging.Tables.Shared;
 using BirraPoint.Judging.Tables.Shared.Dtos;
 using BuildingBlocks.Identity;
 using MediatR;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Judging.Tables.List;

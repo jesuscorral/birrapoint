@@ -24,8 +24,6 @@ internal static class TableAssignmentApplier
         CancellationToken cancellationToken)
     {
         var judgeIdSet = judgeIds.ToHashSet();
-        var beerEntryIdSet = beerEntryIds.ToHashSet();
-        var currentJudgeIds = table.Judges.Where(tj => tj.RemovedAt == null).Select(tj => tj.JudgeId).ToHashSet();
 
         var conflicts = await conflictChecker.FindConflictsAsync(
             table.CompetitionId, judgeIdSet, beerEntryIds, cancellationToken);
@@ -42,47 +40,22 @@ internal static class TableAssignmentApplier
                 });
         }
 
-        // --- diff judges ---
-        var judgesToAdd = judgeIdSet.Except(currentJudgeIds).ToList();
-        var judgeRowsToRemove = table.Judges.Where(tj => tj.RemovedAt == null && !judgeIdSet.Contains(tj.JudgeId)).ToList();
-
-        foreach (var judgeId in judgesToAdd)
-        {
-            table.Judges.Add(new TableJudge { TastingTableId = table.Id, JudgeId = judgeId });
-        }
-
-        foreach (var row in judgeRowsToRemove)
-        {
-            dbContext.TableJudges.Remove(row);
-        }
-
-        // --- diff samples ---
-        var currentEntryIds = table.Samples.Select(ts => ts.BeerEntryId).ToHashSet();
-        var entriesToAdd = beerEntryIdSet.Except(currentEntryIds).ToList();
-        var sampleRowsToRemove = table.Samples.Where(ts => !beerEntryIdSet.Contains(ts.BeerEntryId)).ToList();
-
-        foreach (var entryId in entriesToAdd)
-        {
-            table.Samples.Add(new TableSample { TastingTableId = table.Id, BeerEntryId = entryId });
-        }
-
-        foreach (var row in sampleRowsToRemove)
-        {
-            dbContext.TableSamples.Remove(row);
-        }
+        // The aggregate diffs the table's judges and samples; the rows that left its collections are deleted with the save.
+        var change = table.Assign(judgeIds, beerEntryIds);
+        dbContext.TableJudges.RemoveRange(change.RemovedJudges);
+        dbContext.TableSamples.RemoveRange(change.RemovedSamples);
 
         // --- BOS flag/unflag, competition-wide (FR-018): Organization owns the flag and recomputes it when it
         // receives the event; the response only needs the entries the added judges own. ---
-        var removedJudgeIds = judgeRowsToRemove.Select(row => row.JudgeId).ToList();
         var ownedEntriesByJudgeId = await conflictChecker.GetEntriesOwnedByJudgesAsync(
-            table.CompetitionId, judgesToAdd.Union(removedJudgeIds).ToList(), cancellationToken);
+            table.CompetitionId, change.AddedJudgeIds.Union(change.RemovedJudgeIds).ToList(), cancellationToken);
 
-        if (judgesToAdd.Count > 0 || removedJudgeIds.Count > 0)
+        if (change.AddedJudgeIds.Count > 0 || change.RemovedJudgeIds.Count > 0)
         {
-            integrationEvents.Publish(new TableJudgesChanged(table.CompetitionId, table.Id, judgesToAdd, removedJudgeIds));
+            integrationEvents.Publish(new TableJudgesChanged(table.CompetitionId, table.Id, change.AddedJudgeIds, change.RemovedJudgeIds));
         }
 
-        return EntriesOwnedByJudges(judgesToAdd, ownedEntriesByJudgeId).ToList();
+        return EntriesOwnedByJudges(change.AddedJudgeIds, ownedEntriesByJudgeId).ToList();
     }
 
     /// <summary>Union of the entries owned (as participant or collaborator) by the given judges.</summary>

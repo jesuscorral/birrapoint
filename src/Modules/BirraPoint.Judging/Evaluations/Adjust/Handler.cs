@@ -1,13 +1,11 @@
 using BirraPoint.Common.Realtime;
 using BirraPoint.Contracts.Organization;
-using BirraPoint.Judging.Errors;
+using BirraPoint.Judging.Domain;
 using BirraPoint.Judging.Evaluations.Shared;
 using BirraPoint.Judging.Persistence;
 using BirraPoint.Judging.TastingOrder.Shared;
 using FluentValidation;
 using MediatR;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Judging.Evaluations.Adjust;
@@ -36,31 +34,17 @@ internal sealed class Handler(
         }
 
         // data-model.md: "UPDATE: only while an open DiscrepancyAlert covers this evaluation's
-        // (table, entry) and the judge is involved" — re-derive the CURRENT involved set (before
-        // applying the edit) rather than trusting DiscrepancyAlert.Status alone, since involvement
-        // is judge-specific (spec edge case, ≥3 judges) not just "an alert exists for this sample".
+        // (table, entry) and the judge is involved" — the aggregate re-derives the CURRENT involved set (before
+        // applying the edit) from every judge's total rather than trusting DiscrepancyAlert.Status alone, since
+        // involvement is judge-specific (spec edge case, ≥3 judges) not just "an alert exists for this sample".
         var currentTotals = await dbContext.Evaluations
             .Where(e => e.TastingTableId == request.TableId && e.BeerEntryId == evaluation.BeerEntryId)
             .ToDictionaryAsync(e => e.JudgeId, e => e.Total, cancellationToken);
-        var currentlyInvolved = DiscrepancyRules.ComputeInvolvedJudgeIds(currentTotals);
 
-        if (!currentlyInvolved.Contains(judgeId.Value))
-        {
-            throw new JudgingException(
-                JudgingError.EvaluationLocked,
-                "This evaluation can only be adjusted while an open discrepancy involves this judge.");
-        }
-
-        evaluation.AromaScore = request.Scores.Aroma;
-        evaluation.AppearanceScore = request.Scores.Appearance;
-        evaluation.FlavorScore = request.Scores.Flavor;
-        evaluation.MouthfeelScore = request.Scores.Mouthfeel;
-        evaluation.OverallScore = request.Scores.Overall;
-        evaluation.AromaComment = request.Comments.Aroma;
-        evaluation.AppearanceComment = request.Comments.Appearance;
-        evaluation.FlavorComment = request.Comments.Flavor;
-        evaluation.MouthfeelComment = request.Comments.Mouthfeel;
-        evaluation.OverallComment = request.Comments.Overall;
+        evaluation.Adjust(
+            new EvaluationScores(request.Scores.Aroma, request.Scores.Appearance, request.Scores.Flavor, request.Scores.Mouthfeel, request.Scores.Overall),
+            new EvaluationComments(request.Comments.Aroma, request.Comments.Appearance, request.Comments.Flavor, request.Comments.Mouthfeel, request.Comments.Overall),
+            currentTotals);
 
         await dbContext.SaveChangesAsync(cancellationToken);
 

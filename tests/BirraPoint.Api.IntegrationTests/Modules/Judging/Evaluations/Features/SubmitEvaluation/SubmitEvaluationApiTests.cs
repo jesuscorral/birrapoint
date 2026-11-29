@@ -26,8 +26,7 @@ public sealed class SubmitEvaluationApiTests(ApiFactory factory) : EvaluationsAp
         await using var scope = Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
         var table = await db.TastingTables.SingleAsync(t => t.Id == tableId);
-        table.State = TableState.Closed;
-        table.ClosedAt = DateTimeOffset.UtcNow;
+        JudgingSeed.Close(table);
         await db.SaveChangesAsync();
     }
 
@@ -395,24 +394,8 @@ public sealed class SubmitEvaluationApiTests(ApiFactory factory) : EvaluationsAp
     /// <summary>Builds the same fully-formed, valid <see cref="Evaluation"/> row a genuinely
     /// concurrent request would have committed for (judgeId, beerEntryId) — shared by the two
     /// interceptor-driven race tests below.</summary>
-    private static Evaluation BuildCompetingEvaluation(Guid tableId, Guid judgeId, Guid beerEntryId) => new()
-    {
-        TastingTableId = tableId,
-        JudgeId = judgeId,
-        BeerEntryId = beerEntryId,
-        AromaScore = 9,
-        AppearanceScore = 3,
-        FlavorScore = 18,
-        MouthfeelScore = 4,
-        OverallScore = 9,
-        AromaComment = LongComment,
-        AppearanceComment = LongComment,
-        FlavorComment = LongComment,
-        MouthfeelComment = LongComment,
-        OverallComment = LongComment,
-        Status = EvaluationStatus.Confirmed,
-        SubmittedAt = DateTimeOffset.UtcNow,
-    };
+    private static Evaluation BuildCompetingEvaluation(Guid tableId, Guid judgeId, Guid beerEntryId) =>
+        JudgingSeed.Evaluation(tableId, judgeId, beerEntryId, aroma: 9, appearance: 3, flavor: 18, mouthfeel: 4, overall: 9);
 
     /// <summary>
     /// Deterministic version of the race above — reproduces it without relying on two real HTTP
@@ -422,7 +405,7 @@ public sealed class SubmitEvaluationApiTests(ApiFactory factory) : EvaluationsAp
     /// insert-and-commit a competing row for this exact (judge, entry) pair — on its own
     /// judging context/connection — right before the handler's <c>alreadySubmittedIds</c> query runs,
     /// i.e. exactly the window the handler's early idempotent-replay check cannot see. Before the
-    /// fix this made <see cref="SubmitEvaluationRules.IsNextInSequence"/> reject the id and throw
+    /// fix this made the sequence check reject the id and throw
     /// 409 OutOfSequence; it must instead replay the row the interceptor inserted, with 200 OK.
     /// </summary>
     [Fact]
@@ -478,8 +461,7 @@ public sealed class SubmitEvaluationApiTests(ApiFactory factory) : EvaluationsAp
             db.Evaluations.Add(evaluation);
 
             var table = await db.TastingTables.SingleAsync(t => t.Id == fixture.TableId, cancellationToken);
-            table.State = TableState.Closed;
-            table.ClosedAt = DateTimeOffset.UtcNow;
+            JudgingSeed.Close(table);
 
             await db.SaveChangesAsync(cancellationToken);
         });

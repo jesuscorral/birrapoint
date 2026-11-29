@@ -111,7 +111,7 @@ public sealed class UpdateTableLiveJudgeRemovalApiTests(ApiFactory factory) : IC
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        var table = new TastingTable { CompetitionId = competitionId, Name = name };
+        var table = new TastingTable(competitionId, name);
         db.TastingTables.Add(table);
         await db.SaveChangesAsync();
         return table.Id;
@@ -140,15 +140,8 @@ public sealed class UpdateTableLiveJudgeRemovalApiTests(ApiFactory factory) : IC
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
 
-        var table = await db.TastingTables.SingleAsync(t => t.Id == tableId);
-        table.OrderFixedByJudgeId = judgeId;
-        table.OrderFixedAt = DateTimeOffset.UtcNow;
-
-        var samples = await db.TableSamples.Where(ts => ts.TastingTableId == tableId).ToListAsync();
-        for (var i = 0; i < orderedEntryIds.Count; i++)
-        {
-            samples.Single(s => s.BeerEntryId == orderedEntryIds[i]).SequenceOrder = i + 1;
-        }
+        var table = await db.TastingTables.Include(t => t.Samples).SingleAsync(t => t.Id == tableId);
+        JudgingSeed.FixOrder(table, judgeId, orderedEntryIds);
 
         await db.SaveChangesAsync();
     }
@@ -704,8 +697,7 @@ public sealed class UpdateTableLiveJudgeRemovalApiTests(ApiFactory factory) : IC
         {
             var db = scope.ServiceProvider.GetTestDb();
             var table = await db.TastingTables.SingleAsync(t => t.Id == fixture.TableId, TestContext.Current.CancellationToken);
-            table.State = TableState.Closed;
-            table.ClosedAt = DateTimeOffset.UtcNow;
+            JudgingSeed.Close(table);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 

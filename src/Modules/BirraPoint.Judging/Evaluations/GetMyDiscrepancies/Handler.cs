@@ -5,8 +5,6 @@ using BirraPoint.Judging.Evaluations.Shared.Dtos;
 using BirraPoint.Judging.Persistence;
 using BirraPoint.Judging.TastingOrder.Shared;
 using MediatR;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Judging.Evaluations.GetMyDiscrepancies;
@@ -39,7 +37,7 @@ internal sealed class Handler(JudgingDbContext dbContext, IJudgeDirectory judgeD
             .ToDictionary(g => g.Key, g => (IReadOnlyDictionary<Guid, int>)g.ToDictionary(e => e.JudgeId, e => e.Total));
 
         var involvingCaller = openAlerts
-            .Where(alert => DiscrepancyRules
+            .Where(alert => DiscrepancyAlert
                 .ComputeInvolvedJudgeIds(totalsByEntryId.GetValueOrDefault(alert.BeerEntryId) ?? new Dictionary<Guid, int>())
                 .Contains(judgeId.Value))
             .Select(alert => (alert.Id, alert.BeerEntryId))

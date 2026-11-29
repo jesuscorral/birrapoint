@@ -1,14 +1,11 @@
 using BirraPoint.Common.Modules;
-using BirraPoint.Contracts.Catalog;
 using BirraPoint.Contracts.Organization;
-using BirraPoint.Judging.Errors;
 using BirraPoint.Judging.Persistence;
 using BirraPoint.Judging.Tables.Shared;
 using BirraPoint.Judging.Tables.Shared.Dtos;
 using BuildingBlocks.Identity;
 using FluentValidation;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Judging.Tables.Update;

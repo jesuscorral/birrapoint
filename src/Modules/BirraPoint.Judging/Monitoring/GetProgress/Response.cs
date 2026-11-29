@@ -1,11 +1,3 @@
-using BirraPoint.Judging.Persistence;
-using BuildingBlocks.Identity;
-using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
-using Microsoft.EntityFrameworkCore;
-
 namespace BirraPoint.Judging.Monitoring.GetProgress;
 
 /// <summary>Per-table snapshot. Completed/expected/percent use the exact same formula as

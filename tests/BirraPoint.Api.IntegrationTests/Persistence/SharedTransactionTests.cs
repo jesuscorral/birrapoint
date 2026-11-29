@@ -327,7 +327,7 @@ public sealed class SharedTransactionTests(ApiFactory factory) : IClassFixture<A
             var judging = scope.ServiceProvider.GetRequiredService<JudgingDbContext>();
             var jobs = scope.ServiceProvider.GetRequiredService<JobsDbContext>();
             var organizer = NewOrganizer(email);
-            var table = new TastingTable { CompetitionId = Guid.NewGuid(), Name = $"Stamp {Guid.NewGuid():N}" };
+            var table = new TastingTable(Guid.NewGuid(), $"Stamp {Guid.NewGuid():N}");
             organization.Organizers.Add(organizer);
             judging.TastingTables.Add(table);
             jobs.Set<Job>().Add(new Job { GroupKey = jobKey, Type = ProbeJobType, PayloadJson = "{}" });
