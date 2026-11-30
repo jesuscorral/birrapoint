@@ -112,11 +112,11 @@ public class ModuleLayoutTests
     [InlineData("JudgeImportBatchStatus")]
     [InlineData("JudgeImportRow")]
     [InlineData("JudgeImportRowStatus")]
-    public void ImportStagingTypesLiveInTheOrganizationImportFeature(string typeName)
+    public void ImportStagingTypesLiveInTheOrganizationDomain(string typeName)
     {
         var type = Assert.Single(ApiTypes(), t => t.Name == typeName);
 
-        Assert.Equal("BirraPoint.Api.Modules.Organization.Features.Import", type.Namespace);
+        Assert.Equal($"{ModuleRoot("Organization")}.Domain", type.Namespace);
     }
 
     [Fact]
@@ -159,9 +159,8 @@ public class ModuleLayoutTests
     }
 
     [Fact]
-    public void EveryEntityLivesInADomainNamespaceTheImportFeatureOrABuildingBlock()
+    public void EveryEntityLivesInADomainNamespaceOrABuildingBlock()
     {
-        const string importNs = "BirraPoint.Api.Modules.Organization.Features.Import";
         var dbSetEntities = ApiTypes()
             .Where(t => typeof(Microsoft.EntityFrameworkCore.DbContext).IsAssignableFrom(t))
             .SelectMany(t => t.GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
@@ -171,7 +170,6 @@ public class ModuleLayoutTests
 
         var allowedDomains = Modules.Select(m => $"{ModuleRoot(m)}.Domain")
             .Append("BirraPoint.Common.Domain")
-            .Append(importNs)
             .ToHashSet(StringComparer.Ordinal);
 
         // Entities provided by reusable building blocks (ADR-0035) live in their own assembly and namespace.

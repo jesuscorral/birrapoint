@@ -30,7 +30,7 @@ public sealed class DbContextModelTests
         { typeof(JobsDbContext), "jobs", "BuildingBlocks.Jobs" },
         { typeof(AuditDbContext), "audit", "BuildingBlocks.Audit" },
         { typeof(CatalogDbContext), "catalog", "BirraPoint.Catalog" },
-        { typeof(OrganizationDbContext), "organization", "BirraPoint.Api.Modules.Organization" },
+        { typeof(OrganizationDbContext), "organization", "BirraPoint.Organization" },
         { typeof(JudgingDbContext), "judging", "BirraPoint.Judging" },
         { typeof(PublicationDbContext), "publication", "BirraPoint.Publication" },
     };

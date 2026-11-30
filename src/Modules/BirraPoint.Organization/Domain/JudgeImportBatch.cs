@@ -5,7 +5,7 @@ namespace BirraPoint.Organization.Domain;
 /// <summary>
 /// Slice-owned staging area for one judge-roster `.xlsx` upload (contracts/judge-import-file.md);
 /// at most one <see cref="JudgeImportBatchStatus.Pending"/> batch per competition — a new upload
-/// discards the prior unconsolidated one. Mirrors Modules/Organization/Features/Import/BeerImportBatch.cs exactly
+/// discards the prior unconsolidated one. Mirrors Domain/BeerImportBatch.cs exactly
 /// (US14/R-20), independent of the beer-entry import's own single-active-batch rule.
 /// </summary>
 internal class JudgeImportBatch : Entity

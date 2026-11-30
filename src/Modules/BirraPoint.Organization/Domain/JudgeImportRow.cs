@@ -4,7 +4,7 @@ namespace BirraPoint.Organization.Domain;
 
 /// <summary>
 /// One parsed row of a staged <see cref="JudgeImportBatch"/> (contracts/judge-import-file.md).
-/// Simpler than Modules/Organization/Features/Import/BeerImportRow.cs: no cell resolves against any catalog for a judge
+/// Simpler than Domain/BeerImportRow.cs: no cell resolves against any catalog for a judge
 /// roster, so there is no mismatch/unresolved-reference status — only whether the two required
 /// fields (Name/Email) are present and well-formed (US14/FR-056).
 /// </summary>

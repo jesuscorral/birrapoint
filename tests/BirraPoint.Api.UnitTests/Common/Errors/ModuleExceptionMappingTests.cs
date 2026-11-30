@@ -2,6 +2,7 @@ using System.Text.Json;
 using BirraPoint.Api.Extensions;
 using BirraPoint.Judging;
 using BirraPoint.Judging.Errors;
+using BirraPoint.Organization;
 using BirraPoint.Organization.Errors;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
@@ -24,7 +25,7 @@ public sealed class ModuleExceptionMappingTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddProblemDetailsErrorHandling();
-        services.AddOrganizationModule();
+        new OrganizationModule().AddServices(services, new ConfigurationBuilder().Build());
         new JudgingModule().AddServices(services, new ConfigurationBuilder().Build());
         using var provider = services.BuildServiceProvider();
 
