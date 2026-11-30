@@ -61,7 +61,7 @@ const blocked = [
   'type .env',
   'Get-Content infra/azure/terraform/terraform.tfvars',
   'head -5 infra/aws/terraform/terraform.tfstate',
-  'grep -i password src/BirraPoint.Api/appsettings.Production.json',
+  'grep -i password src/BirraPoint.Host/appsettings.Production.json',
   'cat ~/.aws/credentials',
   // PR #75 review: pushes naming main, quoted/indirect secret reads, shell escapes
   'git push -u origin main',

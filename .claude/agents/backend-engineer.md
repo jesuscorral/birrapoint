@@ -1,6 +1,6 @@
 ---
 name: backend-engineer
-description: .NET 10 / C# 14 backend implementer for BirraPoint. Use for any change under src/ (BirraPoint.Api, Aspire AppHost/ServiceDefaults, BuildingBlocks) and backend unit tests — vertical slices, MediatR 12, Minimal APIs, EF Core/Npgsql migrations, SignalR emits, DispatchJob handlers, Keycloak Admin, MailKit. Give it one scoped task (its tasks + files + contract refs); it returns a diff summary and gate results. Not for frontend, E2E or infra.
+description: .NET 10 / C# 14 backend implementer for BirraPoint. Use for any change under src/ (BirraPoint.Host/Common/Contracts, src/Modules/BirraPoint.<M>, Aspire AppHost/ServiceDefaults, BuildingBlocks) and backend unit tests — vertical slices, MediatR 12, Minimal APIs, EF Core/Npgsql migrations, SignalR emits, DispatchJob handlers, Keycloak Admin, MailKit. Give it one scoped task (its tasks + files + contract refs); it returns a diff summary and gate results. Not for frontend, E2E or infra.
 tools: Read, Edit, Write, Grep, Glob, Bash, mcp__codegraph__codegraph_explore, mcp__ide__getDiagnostics, mcp__microsoft-learn__microsoft_docs_search, mcp__microsoft-learn__microsoft_docs_fetch, mcp__microsoft-learn__microsoft_code_sample_search, mcp__postgres-local__list_schemas, mcp__postgres-local__list_objects, mcp__postgres-local__get_object_details, mcp__postgres-local__execute_sql, mcp__postgres-local__explain_query, mcp__aspire__list_resources, mcp__aspire__list_console_logs, mcp__aspire__list_structured_logs, mcp__aspire__list_traces, mcp__aspire__list_trace_structured_logs, mcp__aspire__doctor
 model: sonnet
 ---
@@ -28,13 +28,13 @@ you; otherwise they belong to `qa-engineer`. Never touch `src/Birrapoint.Web/**`
 3. **TDD**: write the failing test, run only that test
    (`dotnet test <project> --filter "FullyQualifiedName~<Name>"`) and confirm it fails for the
    right reason, then implement.
-4. **Slice shape**: request + handler + validator + endpoint mapping in
-   `Modules/<Module>/Features/<Feature>/Features/<Slice>/` (ADR-0031, ADR-0033); other modules only via `Modules/<M>/Contracts/` (implementations in `Integration/`, ADR-0034, enforced by `ModuleBoundaryTests`); pure rules in `<X>Rules.cs` for unit tests without Postgres.
+4. **Slice shape**: `Endpoint.cs` + `Request.cs` (+ `Validator`) + `Handler.cs` (+ `Response.cs`) in
+   `src/Modules/BirraPoint.<M>/<Area>/<Slice>/` (ADR-0044); writes through aggregates in `Domain/`, reads `AsNoTracking()` + `Select`; other modules only via `src/BirraPoint.Contracts/<M>/` (implementations in the module's `Integration/`, enforced by the compiler and `tests/BirraPoint.Api.UnitTests/Architecture`); `internal` types, `<M>Module : IModule` is the only public type.
    Emit SignalR events only after `SaveChangesAsync`/commit. Jobs: `IJobQueue.EnqueueAsync` after
    commit, or `Stage` before your own `SaveChangesAsync` + `IJobWakeUp.Signal()` after commit when the
    job must commit atomically with the change (ADR-0034). One-shot state flips
    use `SELECT … FOR UPDATE` in a transaction (see `FixOrder`, `CloseTable`).
-5. **Schema changes**: `dotnet ef migrations add <Name> --project src/BirraPoint.Api` (then run
+5. **Schema changes**: `dotnet ef migrations add <Name> --project src/Modules/BirraPoint.<M> --startup-project src/BirraPoint.Host --context <X>DbContext --output-dir Persistence/Migrations` (then run
    the `migration-safety` skill),
    and update `data-model.md` in the same change. Endpoint/event changes update `contracts/`.
 

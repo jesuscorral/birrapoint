@@ -1,6 +1,6 @@
 # 0034 - Cross-module contracts and the Catalog module
 
-**Status:** Accepted
+**Status:** Accepted; the `Modules/<M>/Contracts/` location and folder layout are superseded by ADR-0044 (contracts now live in `BirraPoint.Contracts`)
 **Date:** 2026-11-02
 
 ## Context

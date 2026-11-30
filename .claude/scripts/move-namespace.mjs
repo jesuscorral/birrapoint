@@ -3,7 +3,9 @@
 // Pure text pass, no MSBuild/Roslyn load: ~1 s for the whole backend instead of a build loop.
 //
 //   node .claude/scripts/move-namespace.mjs [--root <dir>] [--dry-run]
-//       Sets every file's namespace to <project name>.<folder path> (the rule IDE0130 enforces) and
+//       Sets every file's namespace to <project name>.<folder path> (the rule IDE0130 enforces), where the
+//       project is the nearest .csproj (BirraPoint.Host, BirraPoint.Common, BirraPoint.Contracts,
+//       src/Modules/BirraPoint.<M>, building blocks), and
 //       fixes consumers: adds `using` for types whose namespace changed, drops usings that no
 //       longer supply anything, and rewrites fully-qualified references.
 //
