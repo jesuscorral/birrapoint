@@ -1,8 +1,6 @@
-using BirraPoint.Contracts.Organization;
 using BirraPoint.Organization.Competitions.Shared;
 using BirraPoint.Organization.Competitions.Shared.Dtos;
 using BirraPoint.Organization.Domain;
-using BirraPoint.Organization.Errors;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
 using FluentValidation;
@@ -24,12 +22,8 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
             return null;
         }
 
-        if (competition.State is not (CompetitionState.Draft or CompetitionState.Active))
-        {
-            throw new OrganizationException(
-                OrganizationError.InvalidStateTransition,
-                $"Categories cannot be edited while the competition is in state {competition.State}.");
-        }
+        var categories = competition.SetCategories(
+            [.. request.Categories.Select(item => new CategoryDraft(item.Name, item.DisplayOrder, item.StyleCodes))]);
 
         var existingCategories = await dbContext.CompetitionCategories
             .Where(category => category.CompetitionId == competition.Id)
@@ -37,27 +31,7 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
 
         dbContext.CompetitionCategories.RemoveRange(existingCategories);
 
-        foreach (var item in request.Categories)
-        {
-            var category = new CompetitionCategory
-            {
-                CompetitionId = competition.Id,
-                Name = item.Name,
-                DisplayOrder = item.DisplayOrder,
-            };
-
-            foreach (var styleCode in item.StyleCodes)
-            {
-                category.Styles.Add(new CompetitionCategoryStyle
-                {
-                    CompetitionCategoryId = category.Id,
-                    StyleCode = styleCode,
-                    CompetitionId = competition.Id,
-                });
-            }
-
-            dbContext.CompetitionCategories.Add(category);
-        }
+        dbContext.CompetitionCategories.AddRange(categories);
 
         await dbContext.SaveChangesAsync(cancellationToken);
 

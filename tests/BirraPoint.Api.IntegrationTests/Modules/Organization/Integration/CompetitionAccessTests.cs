@@ -1,7 +1,5 @@
-using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Contracts.Organization;
-using BirraPoint.Organization.Domain;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BirraPoint.Api.IntegrationTests.Modules.Organization.Integration;
@@ -17,15 +15,7 @@ public sealed class CompetitionAccessTests(ApiFactory factory) : IClassFixture<A
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        var competition = new Competition
-        {
-            Name = $"Access {Guid.NewGuid():N}",
-            Venue = "Venue",
-            StartDate = new DateOnly(2026, 8, 1),
-            EndDate = new DateOnly(2026, 8, 3),
-            CreatedByUserId = $"organizer-{Guid.NewGuid():N}",
-            State = state,
-        };
+        var competition = OrganizationSeed.Competition($"Access {Guid.NewGuid():N}", "Venue", new DateOnly(2026, 8, 1), new DateOnly(2026, 8, 3), $"organizer-{Guid.NewGuid():N}", state);
         db.Competitions.Add(competition);
         await db.SaveChangesAsync();
         return (competition.Id, competition.Name, competition.CreatedByUserId);

@@ -1,9 +1,7 @@
 using BirraPoint.Common.Realtime;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Contracts.Organization.IntegrationEvents;
-using BirraPoint.Organization.Competitions.Shared;
 using BirraPoint.Organization.Domain;
-using BirraPoint.Organization.Errors;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Audit;
 using BuildingBlocks.Identity;
@@ -38,28 +36,13 @@ internal sealed class Handler(
             return null;
         }
 
-        if (!CompetitionStateMachine.CanTransition(competition.State, request.Target))
-        {
-            throw new OrganizationException(
-                OrganizationError.InvalidStateTransition,
-                $"Cannot transition from {competition.State} to {request.Target}.");
-        }
-
-        if (request.Target == CompetitionState.Finalized)
-        {
-            var openTableIds = await finalizationGuard.GetOpenTableIdsAsync(competition.Id, cancellationToken);
-
-            if (openTableIds.Count > 0)
-            {
-                throw new OrganizationException(
-                    OrganizationError.TablesStillOpen,
-                    "Competition has tasting tables that are not closed.",
-                    new Dictionary<string, object?>(StringComparer.Ordinal) { ["openTableIds"] = openTableIds });
-            }
-        }
+        // The open tables belong to Judging: they are loaded here and the aggregate decides (FR-006, FR-032).
+        IReadOnlyCollection<Guid> openTableIds = request.Target == CompetitionState.Finalized
+            ? await finalizationGuard.GetOpenTableIdsAsync(competition.Id, cancellationToken)
+            : [];
 
         var previousState = competition.State;
-        competition.State = request.Target;
+        competition.ChangeState(request.Target, openTableIds);
 
         // Audit stages via the change tracker (does not call SaveChanges) — must run before our
         // own SaveChangesAsync so both commit in the same transaction.

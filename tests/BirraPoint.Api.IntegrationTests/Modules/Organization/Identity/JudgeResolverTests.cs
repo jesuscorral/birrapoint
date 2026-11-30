@@ -1,4 +1,3 @@
-using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Organization.Domain;
@@ -111,14 +110,8 @@ public sealed class JudgeResolverTests(PostgresFixture fixture) : IClassFixture<
         Assert.Equal("Default Local Part", stored.DisplayName);
     }
 
-    private static Competition NewCompetition() => new()
-    {
-        Name = $"Judge resolver test {Guid.NewGuid():N}",
-        Venue = "Test venue",
-        StartDate = new DateOnly(2026, 9, 1),
-        EndDate = new DateOnly(2026, 9, 2),
-        CreatedByUserId = $"kc-organizer-{Guid.NewGuid():N}",
-    };
+    private static Competition NewCompetition() => OrganizationSeed.Competition(
+        $"Judge resolver test {Guid.NewGuid():N}", "Test venue", new DateOnly(2026, 9, 1), new DateOnly(2026, 9, 2), $"kc-organizer-{Guid.NewGuid():N}");
 
     private static Judge NewJudge(Guid competitionId, string email, string displayName = "Default Name") => new()
     {

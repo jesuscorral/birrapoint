@@ -1,6 +1,5 @@
-using BirraPoint.Contracts.Organization;
 using BirraPoint.Organization.Competitions.Shared.Dtos;
-using BirraPoint.Organization.Errors;
+using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
 using MediatR;
@@ -21,22 +20,9 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
             return null;
         }
 
-        if (competition.State is not (CompetitionState.Draft or CompetitionState.Active))
-        {
-            throw new OrganizationException(
-                OrganizationError.InvalidStateTransition,
-                $"Competition cannot be edited while in state {competition.State}.");
-        }
-
-        competition.Name = request.Name;
-        competition.Venue = request.Venue;
-        competition.StartDate = request.StartDate;
-        competition.EndDate = request.EndDate;
-        competition.Description = request.Description;
-        competition.LogoUrl = request.LogoUrl;
-        competition.EntryLimit = request.EntryLimit;
-        competition.StartRegistration = request.RegistrationStart;
-        competition.EndRegistration = request.RegistrationEnd;
+        competition.Update(new CompetitionDetails(
+            request.Name, request.Venue, request.StartDate, request.EndDate, request.Description, request.LogoUrl,
+            request.EntryLimit, request.RegistrationStart, request.RegistrationEnd));
 
         await dbContext.SaveChangesAsync(cancellationToken);
 

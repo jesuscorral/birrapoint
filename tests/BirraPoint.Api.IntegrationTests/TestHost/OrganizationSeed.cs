@@ -1,0 +1,31 @@
+using BirraPoint.Contracts.Organization;
+using BirraPoint.Organization.Domain;
+
+namespace BirraPoint.Api.IntegrationTests.TestHost;
+
+/// <summary>
+/// Builds Organization aggregates for test seeding through their own constructor and methods: a competition in a later state
+/// went through <c>ChangeState</c> one step at a time (FR-006), exactly as the lifecycle endpoint moves it.
+/// </summary>
+internal static class OrganizationSeed
+{
+    public static Competition Competition(
+        string name, string venue, DateOnly startDate, DateOnly endDate, string createdByUserId,
+        CompetitionState state = CompetitionState.Draft)
+    {
+        var competition = new Competition(
+            new CompetitionDetails(name, venue, startDate, endDate, null, null, null, null, null), createdByUserId, null);
+
+        foreach (var step in new[] { CompetitionState.Active, CompetitionState.InEvaluation, CompetitionState.Finalized })
+        {
+            if (competition.State == state)
+            {
+                break;
+            }
+
+            competition.ChangeState(step, []);
+        }
+
+        return competition;
+    }
+}

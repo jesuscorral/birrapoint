@@ -1,8 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
-using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Organization.Domain;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -82,14 +80,7 @@ public sealed class AuthPolicyTests(ApiFactory factory) : IClassFixture<ApiFacto
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetTestDb();
 
-        var competition = new Competition
-        {
-            Name = $"Auth policy test {Guid.NewGuid()}",
-            Venue = "Test venue",
-            StartDate = DateOnly.FromDateTime(DateTime.UtcNow),
-            EndDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1)),
-            CreatedByUserId = ownerSub,
-        };
+        var competition = OrganizationSeed.Competition($"Auth policy test {Guid.NewGuid()}", "Test venue", DateOnly.FromDateTime(DateTime.UtcNow), DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1)), ownerSub);
         db.Competitions.Add(competition);
         await db.SaveChangesAsync();
 

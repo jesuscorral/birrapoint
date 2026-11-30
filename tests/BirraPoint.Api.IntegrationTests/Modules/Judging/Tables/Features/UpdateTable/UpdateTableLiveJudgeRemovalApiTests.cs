@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
-using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Domain;
@@ -716,7 +715,7 @@ public sealed class UpdateTableLiveJudgeRemovalApiTests(ApiFactory factory) : IC
         {
             var db = scope.ServiceProvider.GetTestDb();
             var competition = await db.Competitions.SingleAsync(c => c.Id == fixture.CompetitionId, TestContext.Current.CancellationToken);
-            competition.State = CompetitionState.Finalized;
+            db.Organization.Entry(competition).Property(c => c.State).CurrentValue = CompetitionState.Finalized;
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
