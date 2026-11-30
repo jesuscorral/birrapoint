@@ -181,7 +181,7 @@ test.describe('US13 — organizer competition selection', () => {
     await expect(competitionRow(page, name).locator('.badge')).toHaveText('Active');
 
     // A table must exist and stay open (never closed) to trigger FR-036's block. Table creation
-    // requires Draft/Active (src/BirraPoint.Api/Features/Tables/CreateTable.cs), so it
+    // requires Draft/Active (src/Modules/BirraPoint.Judging/Tables/Create/Handler.cs), so it
     // happens here while the competition is still Active; no judges/beers are needed — an
     // otherwise-empty table still defaults to TableState.Open until explicitly closed.
     await page.goto(`/organizer/competitions/${competitionId}/tables`);

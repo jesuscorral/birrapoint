@@ -7,7 +7,7 @@ export type BeerImportRowStatus =
   'Valid' | 'StyleMismatch' | 'CategoryMismatch' | 'CategoryStyleMismatch' | 'Invalid' | 'Excluded';
 
 // Wire shape `data` on BeerImportRowDto (contracts/rest-api.md §Entry Import,
-// src/BirraPoint.Api/.../Features/Import/CommonComponents/Dtos/BeerImportRowDataDto.cs) — category/style are the raw
+// src/Modules/BirraPoint.Organization/Import/Shared/Dtos/BeerImportRowDataDto.cs) — category/style are the raw
 // parsed cell text (may not resolve to anything); competitionCategoryId/resolvedStyleCode are
 // the resolved references, set at parse time or by the organizer via the full row edit below.
 export interface BeerImportRowData {

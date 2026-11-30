@@ -3,7 +3,10 @@
 backend:
   - changed-files:
       - any-glob-to-any-file:
-          - 'src/BirraPoint.Api/**'
+          - 'src/BirraPoint.Host/**'
+          - 'src/BirraPoint.Common/**'
+          - 'src/BirraPoint.Contracts/**'
+          - 'src/Modules/**'
           - 'src/Aspire/**'
           - 'src/BuildingBlocks/**'
           - 'tests/**'
@@ -20,7 +23,7 @@ e2e:
 
 migration:
   - changed-files:
-      - any-glob-to-any-file: ['src/BirraPoint.Api/Common/Persistence/Migrations/**']
+      - any-glob-to-any-file: ['**/Persistence/**/Migrations/**']
 
 infra:
   - changed-files:

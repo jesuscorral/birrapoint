@@ -3,7 +3,7 @@
 # Build context is the repo root (needs Directory.*.props, .editorconfig, BirraPoint.ServiceDefaults and
 # the BuildingBlocks.* projects the API references; .editorconfig carries the analyzer settings the
 # warnings-as-errors build depends on). The root .dockerignore keeps src/Birrapoint.Web/, infra/ and docs out:
-#   docker build -f src/BirraPoint.Api/Dockerfile .
+#   docker build -f src/BirraPoint.Host/Dockerfile .
 # No secrets or environment-specific configuration are baked in: connection strings, Keycloak,
 # SMTP and Frontend__BaseUrl all arrive as environment variables at container start (FR-046).
 
@@ -30,8 +30,8 @@ COPY src/Modules/BirraPoint.Catalog/BirraPoint.Catalog.csproj src/Modules/BirraP
 COPY src/Modules/BirraPoint.Judging/BirraPoint.Judging.csproj src/Modules/BirraPoint.Judging/
 COPY src/Modules/BirraPoint.Organization/BirraPoint.Organization.csproj src/Modules/BirraPoint.Organization/
 COPY src/Modules/BirraPoint.Publication/BirraPoint.Publication.csproj src/Modules/BirraPoint.Publication/
-COPY src/BirraPoint.Api/BirraPoint.Api.csproj src/BirraPoint.Api/
-RUN dotnet restore src/BirraPoint.Api/BirraPoint.Api.csproj
+COPY src/BirraPoint.Host/BirraPoint.Host.csproj src/BirraPoint.Host/
+RUN dotnet restore src/BirraPoint.Host/BirraPoint.Host.csproj
 
 COPY .editorconfig ./
 COPY src/Aspire/BirraPoint.ServiceDefaults/ src/Aspire/BirraPoint.ServiceDefaults/
@@ -39,8 +39,8 @@ COPY src/BuildingBlocks/ src/BuildingBlocks/
 COPY src/BirraPoint.Common/ src/BirraPoint.Common/
 COPY src/BirraPoint.Contracts/ src/BirraPoint.Contracts/
 COPY src/Modules/ src/Modules/
-COPY src/BirraPoint.Api/ src/BirraPoint.Api/
-RUN dotnet publish src/BirraPoint.Api/BirraPoint.Api.csproj \
+COPY src/BirraPoint.Host/ src/BirraPoint.Host/
+RUN dotnet publish src/BirraPoint.Host/BirraPoint.Host.csproj \
     --configuration Release --no-restore --output /app/publish /p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
@@ -51,4 +51,4 @@ EXPOSE 8080
 COPY --from=build /app/publish .
 # Non-root user shipped by the official .NET images.
 USER $APP_UID
-ENTRYPOINT ["dotnet", "BirraPoint.Api.dll"]
+ENTRYPOINT ["dotnet", "BirraPoint.Host.dll"]
