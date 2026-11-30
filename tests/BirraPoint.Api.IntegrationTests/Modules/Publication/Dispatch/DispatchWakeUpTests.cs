@@ -2,10 +2,9 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
-using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Organization.Domain;
 using BirraPoint.Common.Domain;
+using BirraPoint.Organization.Domain;
 using BirraPoint.Publication.Dispatch.Jobs;
 using BuildingBlocks.EmailSender;
 using BuildingBlocks.Jobs;
@@ -52,14 +51,7 @@ public sealed class DispatchWakeUpTests(ApiFactory factory) : IClassFixture<ApiF
     private async Task<Guid> SeedCompetitionAsync()
     {
         await using var db = NewDb();
-        var competition = new Competition
-        {
-            Name = $"WakeUp {Guid.NewGuid():N}",
-            Venue = "Venue",
-            StartDate = new DateOnly(2026, 8, 1),
-            EndDate = new DateOnly(2026, 8, 3),
-            CreatedByUserId = "organizer-wakeup",
-        };
+        var competition = OrganizationSeed.Competition($"WakeUp {Guid.NewGuid():N}", "Venue", new DateOnly(2026, 8, 1), new DateOnly(2026, 8, 3), "organizer-wakeup");
         db.Competitions.Add(competition);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         return competition.Id;

@@ -3,8 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Organization.Domain;
 using BirraPoint.Judging.Domain;
+using BirraPoint.Organization.Domain;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BirraPoint.Api.IntegrationTests.Modules.Judging.TastingOrder;
@@ -29,7 +29,7 @@ public abstract class TastingOrderApiTestBase(ApiFactory factory)
     /// <summary>
     /// JudgeResolver.ResolveAndBackfillAsync (via IJudgeDirectory) resolves Judge
     /// rows by email, not by `sub` — KeycloakUserId is only ever used to backfill, never as a
-    /// lookup key (see Modules/Organization/Identity/JudgeResolver.cs). So the test JWT must carry the same email
+    /// lookup key (see src/Modules/BirraPoint.Organization/Identity/JudgeResolver.cs). So the test JWT must carry the same email
     /// the Judge row was seeded with; every SeedJudgeAsync call below uses the deterministic
     /// `{sub}@brew.example` convention this derives, keeping seed and client in lockstep.
     /// </summary>

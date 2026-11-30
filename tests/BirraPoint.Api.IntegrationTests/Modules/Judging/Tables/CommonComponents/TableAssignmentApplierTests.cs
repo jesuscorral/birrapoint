@@ -1,13 +1,13 @@
 using System.Text.Json;
 using BirraPoint.Api.IntegrationTests.IntegrationEvents;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Organization.Domain;
-using BirraPoint.Api.Modules.Organization.Integration;
 using BirraPoint.Contracts.Judging.IntegrationEvents;
 using BirraPoint.Judging.Domain;
 using BirraPoint.Judging.Errors;
 using BirraPoint.Judging.Persistence;
 using BirraPoint.Judging.Tables.Shared;
+using BirraPoint.Organization.Domain;
+using BirraPoint.Organization.Integration;
 using BuildingBlocks.Messaging;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -54,14 +54,7 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
     private async Task<Guid> SeedCompetitionAsync()
     {
         await using var db = NewDb();
-        var competition = new Competition
-        {
-            Name = $"Applier {Guid.NewGuid():N}",
-            Venue = "Test venue",
-            StartDate = new DateOnly(2026, 8, 1),
-            EndDate = new DateOnly(2026, 8, 3),
-            CreatedByUserId = $"org-{Guid.NewGuid():N}",
-        };
+        var competition = OrganizationSeed.Competition($"Applier {Guid.NewGuid():N}", "Test venue", new DateOnly(2026, 8, 1), new DateOnly(2026, 8, 3), $"org-{Guid.NewGuid():N}");
         db.Competitions.Add(competition);
         await db.SaveChangesAsync();
         return competition.Id;

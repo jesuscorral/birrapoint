@@ -1,6 +1,6 @@
 using System.Security.Claims;
 using BirraPoint.Api.Extensions;
-using BirraPoint.Api.Modules.Organization.Identity;
+using BirraPoint.Organization.Identity;
 using BuildingBlocks.Identity;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;

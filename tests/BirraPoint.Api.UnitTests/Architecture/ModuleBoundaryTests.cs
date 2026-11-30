@@ -71,7 +71,7 @@ public class ModuleBoundaryTests
     public void ModulesDoNotReferenceTheHostErrorsNamespace()
     {
         const string hostErrors = "BirraPoint.Api.Common.Errors";
-        var offenders = Directory.GetDirectories(Path.Combine(ApiRoot, "Modules"))
+        var offenders = HostModuleFolders()
             .SelectMany(dir => SourceFiles($"Modules/{Path.GetFileName(dir)}"))
             .Where(f => f.Source.Contains(hostErrors, StringComparison.Ordinal))
             .Select(f => f.Relative)
@@ -202,12 +202,16 @@ public class ModuleBoundaryTests
             .Where(f => !f.Relative.Contains("/obj/", StringComparison.Ordinal) && !f.Relative.Contains("/bin/", StringComparison.Ordinal))
             .Select(f => (f.Relative, File.ReadAllText(f.path)));
 
+    /// <summary>Modules still living in the host (none once every module is its own project).</summary>
+    private static string[] HostModuleFolders() =>
+        Directory.Exists(Path.Combine(ApiRoot, "Modules")) ? Directory.GetDirectories(Path.Combine(ApiRoot, "Modules")) : [];
+
     private static List<Violation> ScanModules()
     {
         var dbSets = DbSetOwners();
         var violations = new List<Violation>();
 
-        foreach (var moduleDir in Directory.GetDirectories(Path.Combine(ApiRoot, "Modules")))
+        foreach (var moduleDir in HostModuleFolders())
         {
             var module = Path.GetFileName(moduleDir);
             foreach (var (relative, source) in SourceFiles($"Modules/{module}"))

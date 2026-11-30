@@ -2,7 +2,6 @@ using System.Text.Json.Serialization;
 using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.Composition;
 using BirraPoint.Api.Extensions;
-using BirraPoint.Api.Modules.Organization;
 using BirraPoint.Api.Realtime;
 using BirraPoint.Catalog;
 using BirraPoint.Common.Modules;
@@ -12,6 +11,7 @@ using BirraPoint.Common.Persistence.Jobs;
 using BirraPoint.Common.Realtime;
 using BirraPoint.Common.Security;
 using BirraPoint.Judging;
+using BirraPoint.Organization;
 using BirraPoint.Publication;
 using BirraPoint.ServiceDefaults;
 using BuildingBlocks.Audit;
@@ -29,9 +29,8 @@ QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// The modules already extracted into their own project; the others still register through their static extensions
-// below. Registration and route order follow this list, then the remaining modules (migration order, FR-097).
-IModule[] modules = [new CatalogModule(), new PublicationModule(), new JudgingModule()];
+// Every module is its own project; registration and route order follow this list (migration order is StartupMigrations.ContextsInOrder, FR-097).
+IModule[] modules = [new CatalogModule(), new OrganizationModule(), new JudgingModule(), new PublicationModule()];
 
 // Secrets from Key Vault / Secrets Manager through the Dapr secret store when Dapr:SecretStore is
 // Locally: plain settings.
@@ -41,7 +40,7 @@ builder.Configuration.AddDaprSecrets(BirraPointSecrets.Configure);
 builder.AddServiceDefaults();
 
 // PostgreSQL via the "db" connection string the AppHost injects (quickstart env contract). One data context per
-// module (registered by each AddXModule) plus the Jobs and Audit contexts below share one connection and one unit of
+// module (registered by each module) plus the Jobs and Audit contexts below share one connection and one unit of
 // work per scope (ADR-0043). The messaging interceptors wake the integration-event dispatcher right after a commit that
 // staged events.
 builder.Services.AddBirraPointPersistence();
@@ -78,7 +77,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // MediatR + FluentValidation ValidationBehavior pipeline.
-builder.Services.AddMediatRWithValidation(typeof(Program).Assembly, typeof(CatalogModule).Assembly, typeof(PublicationModule).Assembly, typeof(JudgingModule).Assembly);
+builder.Services.AddMediatRWithValidation(typeof(Program).Assembly, typeof(CatalogModule).Assembly, typeof(OrganizationModule).Assembly, typeof(JudgingModule).Assembly, typeof(PublicationModule).Assembly);
 
 // Immutable audit trail writer (BuildingBlocks.Audit, ADR-0035); the actor is the Keycloak subject.
 builder.Services.AddAudit<AuditDbContext, CurrentUserAuditActor>();
@@ -119,8 +118,6 @@ foreach (var module in modules)
 {
     module.AddServices(builder.Services, builder.Configuration);
 }
-
-builder.Services.AddOrganizationModule();
 
 // The Angular dev server runs on a different origin (:4200) than the API (:5121/:7075) — the
 // browser needs this to call REST/hub endpoints directly. Development only; production
@@ -196,16 +193,12 @@ if (app.Environment.IsDevelopment())
 // CompetitionHub: server → client notifications only.
 app.MapHub<CompetitionHub>("/hubs/competition");
 
-// Extracted modules: Catalog (read-only BJCP 2021 styles catalog), Publication (archive download, per-participant
-// email status, manual retry) and Judging (tasting tables, judge workspace, evaluations, monitoring dashboard).
+// Module endpoints: Catalog (read-only BJCP 2021 styles catalog), Organization (competitions wizard, imports, judges),
+// Judging (tasting tables, judge workspace, evaluations, monitoring) and Publication (archive download, email status, retry).
 foreach (var module in modules)
 {
     module.MapEndpoints(app);
 }
-
-// Organization module: competitions wizard/lifecycle, beer-entry and judge-roster
-// import, judge registration/invitations.
-app.MapOrganizationModule();
 
 // EF migrations apply on startup in Development; outside Development, only when
 // Database:MigrateOnStartup=true (Terraform sets this on the single long-running API

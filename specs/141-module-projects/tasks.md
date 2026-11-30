@@ -81,14 +81,14 @@
 
 ## Phase 5 (PR 5): Organization module
 
-- [ ] T041 [US24] Add `BirraPoint.Organization` to `MigratedModules` and `Competition` to `ProtectedAggregates`; verify failing
-- [ ] T042 [P] [US26] `UT/Modules/Organization/Domain/CompetitionTests.cs`: `ChangeState` forward-only, no skip, every capability gate of `data-model.md` with today's `OrganizationError`s; `Update`/`SetCategories` Draft-only gates; verify failing
-- [ ] T043 [US24] Create `M/Organization/BirraPoint.Organization.csproj` (Common, Contracts, BuildingBlocks.Identity/Keycloak.Admin/Spreadsheet/EmailSender/Jobs as used); sln; `Api/` reference
-- [ ] T044 [US24] **(move)** `git mv Api/Modules/Organization/* M/Organization/`; import batch/row entities (`Features/Import/*Batch.cs`, `*Row.cs`) → `Domain/`; run `move-namespace.mjs`
-- [ ] T045 [US25] Slices per plan §Slice map for `Competitions`, `Import`, `Judges`; job handlers → `Judges/Jobs/`; `CommonComponents/` → `<Area>/Shared/`; three `Setup.cs` (NotifyJudges rate-limit policy kept); `OrganizationModule : IModule`
-- [ ] T046 [US26] `Competition.ChangeState/Update/SetCategories` (R-141-05), private setters; handlers load → method → save; T042 green
-- [ ] T047 [US26] Commands/queries markers, read projections; test seeding via constructors/factories
-- [ ] T048 [US24] Host: all four modules through `IModule`; static `Add<M>Module`/`Map<M>Module` extensions gone; `Api/Modules/` empty and removed; T041 green
+- [X] T041 [US24] Add `BirraPoint.Organization` to `MigratedModules` and `Competition` to `ProtectedAggregates`; verify failing
+- [X] T042 [P] [US26] `UT/Modules/Organization/Domain/CompetitionTests.cs`: `ChangeState` forward-only, no skip, every capability gate of `data-model.md` with today's `OrganizationError`s; `Update`/`SetCategories` gates (allowed in Draft and Active, per `data-model.md`); verify failing
+- [X] T043 [US24] Create `M/Organization/BirraPoint.Organization.csproj` (Common, Contracts, BuildingBlocks.Identity/Keycloak.Admin/Spreadsheet/EmailSender/Jobs as used); sln; `Api/` reference
+- [X] T044 [US24] **(move)** `git mv Api/Modules/Organization/* M/Organization/`; import batch/row entities (`Features/Import/*Batch.cs`, `*Row.cs`) → `Domain/`; run `move-namespace.mjs`
+- [X] T045 [US25] Slices per plan §Slice map for `Competitions`, `Import`, `Judges`; job handlers → `Judges/Jobs/`; `CommonComponents/` → `<Area>/Shared/`; three `Setup.cs` (NotifyJudges rate-limit policy kept); `OrganizationModule : IModule`
+- [X] T046 [US26] `Competition.ChangeState/Update/SetCategories` (R-141-05), private setters; handlers load → method → save; T042 green
+- [X] T047 [US26] Commands/queries markers, read projections; test seeding via constructors/factories
+- [X] T048 [US24] Host: all four modules through `IModule`; static `Add<M>Module`/`Map<M>Module` extensions gone; `Api/Modules/` empty and removed; T041 green
 - [ ] T049 [US27] `migration-safety`; ids equal; `npm run e2e` organizer flows; gate as T014
 
 ## Phase 6 (PR 6): Host rename, container, docs — closes #141

@@ -1,8 +1,5 @@
 using System.Collections.Concurrent;
-using System.Threading.Channels;
-using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Organization.Domain;
 using BirraPoint.Common.Domain;
 using BuildingBlocks.Jobs;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -88,14 +85,7 @@ public sealed class DispatchConcurrencyTests(ApiFactory factory) : IClassFixture
     private async Task<Guid> SeedCompetitionAsync()
     {
         await using var db = NewDb();
-        var competition = new Competition
-        {
-            Name = $"Lease {Guid.NewGuid():N}",
-            Venue = "Venue",
-            StartDate = new DateOnly(2026, 8, 1),
-            EndDate = new DateOnly(2026, 8, 3),
-            CreatedByUserId = "organizer-lease",
-        };
+        var competition = OrganizationSeed.Competition($"Lease {Guid.NewGuid():N}", "Venue", new DateOnly(2026, 8, 1), new DateOnly(2026, 8, 3), "organizer-lease");
         db.Competitions.Add(competition);
         await db.SaveChangesAsync();
         return competition.Id;

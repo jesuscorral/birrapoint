@@ -1,8 +1,7 @@
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Organization.Domain;
 using BirraPoint.Catalog.Domain;
-using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Domain;
+using BirraPoint.Organization.Domain;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Testcontainers.PostgreSql;
@@ -201,9 +200,7 @@ public sealed class SchemaTests(PostgresFixture fixture) : IClassFixture<Postgre
     public async Task CompetitionWithEndDateBeforeStartDateIsRejected()
     {
         await using var db = NewContext();
-        var competition = NewCompetition();
-        competition.StartDate = new DateOnly(2026, 9, 2);
-        competition.EndDate = new DateOnly(2026, 9, 1);
+        var competition = OrganizationSeed.Competition("Cata Norte 2026", "Bilbao", new DateOnly(2026, 9, 2), new DateOnly(2026, 9, 1), "kc-organizer-1");
 
         db.Competitions.Add(competition);
         var ex = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(TestContext.Current.CancellationToken));
@@ -246,21 +243,15 @@ public sealed class SchemaTests(PostgresFixture fixture) : IClassFixture<Postgre
         Assert.Equal(competition.CreatedAt, competition.UpdatedAt);
 
         await Task.Delay(10, TestContext.Current.CancellationToken);
-        competition.Name = "Renamed";
+        competition.Update(new CompetitionDetails(
+            "Renamed", competition.Venue, competition.StartDate, competition.EndDate, null, null, null, null, null));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         Assert.True(competition.UpdatedAt > competition.CreatedAt);
     }
 
-    private static Competition NewCompetition() => new()
-    {
-        Name = "Cata Norte 2026",
-        Venue = "Bilbao",
-        StartDate = new DateOnly(2026, 9, 1),
-        EndDate = new DateOnly(2026, 9, 2),
-        State = CompetitionState.Draft,
-        CreatedByUserId = "kc-organizer-1",
-    };
+    private static Competition NewCompetition() => OrganizationSeed.Competition(
+        "Cata Norte 2026", "Bilbao", new DateOnly(2026, 9, 1), new DateOnly(2026, 9, 2), "kc-organizer-1");
 
     private static Evaluation NewEvaluation(Guid tableId, Guid judgeId, Guid entryId,
         int aroma = 8, int appearance = 2, int flavor = 14, int mouthfeel = 3, int overall = 7)

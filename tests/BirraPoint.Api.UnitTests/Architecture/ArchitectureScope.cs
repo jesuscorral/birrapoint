@@ -8,7 +8,7 @@ namespace BirraPoint.Api.UnitTests.Architecture;
 internal static class ArchitectureScope
 {
     /// <summary>Module names (<c>Catalog</c>, <c>Judging</c>, …); the project is <c>BirraPoint.&lt;name&gt;</c> under <c>src/Modules</c>.</summary>
-    public static readonly string[] MigratedModules = ["Catalog", "Publication", "Judging"];
+    public static readonly string[] MigratedModules = ["Catalog", "Publication", "Judging", "Organization"];
 
     /// <summary>Full type names of aggregates that must expose no public setter on their state.</summary>
     public static readonly string[] ProtectedAggregates =
@@ -18,6 +18,7 @@ internal static class ArchitectureScope
         "BirraPoint.Judging.Domain.TableJudge",
         "BirraPoint.Judging.Domain.TableSample",
         "BirraPoint.Judging.Domain.DiscrepancyAlert",
+        "BirraPoint.Organization.Domain.Competition",
     ];
 
     /// <summary>Per protected aggregate (full type name), the public methods through which its state changes, e.g.
@@ -29,6 +30,7 @@ internal static class ArchitectureScope
         ["BirraPoint.Judging.Domain.TableJudge"] = ["Remove"],
         ["BirraPoint.Judging.Domain.TableSample"] = ["Sequence"],
         ["BirraPoint.Judging.Domain.DiscrepancyAlert"] = ["Resolve"],
+        ["BirraPoint.Organization.Domain.Competition"] = ["ChangeState", "Update", "SetCategories"],
     };
 
     public static string RepositoryRoot { get; } = FindRepositoryRoot();

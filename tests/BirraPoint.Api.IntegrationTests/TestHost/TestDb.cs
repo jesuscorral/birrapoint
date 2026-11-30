@@ -1,8 +1,8 @@
-using BirraPoint.Api.Modules.Organization.Persistence;
 using BirraPoint.Catalog.Persistence;
 using BirraPoint.Common.Persistence.Audit;
 using BirraPoint.Common.Persistence.Jobs;
 using BirraPoint.Judging.Persistence;
+using BirraPoint.Organization.Persistence;
 using BirraPoint.Publication.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -52,21 +52,21 @@ internal sealed class TestDb : IAsyncDisposable
     public IEnumerable<DbContext> All => [Organization, Judging, Publication, Catalog, Jobs, Audit];
 
     // Organization
-    public DbSet<BirraPoint.Api.Modules.Organization.Domain.Competition> Competitions => Organization.Competitions;
+    public DbSet<BirraPoint.Organization.Domain.Competition> Competitions => Organization.Competitions;
 
-    public DbSet<BirraPoint.Api.Modules.Organization.Domain.Organizer> Organizers => Organization.Organizers;
+    public DbSet<BirraPoint.Organization.Domain.Organizer> Organizers => Organization.Organizers;
 
-    public DbSet<BirraPoint.Api.Modules.Organization.Domain.CompetitionCategory> CompetitionCategories => Organization.CompetitionCategories;
+    public DbSet<BirraPoint.Organization.Domain.CompetitionCategory> CompetitionCategories => Organization.CompetitionCategories;
 
-    public DbSet<BirraPoint.Api.Modules.Organization.Domain.Participant> Participants => Organization.Participants;
+    public DbSet<BirraPoint.Organization.Domain.Participant> Participants => Organization.Participants;
 
-    public DbSet<BirraPoint.Api.Modules.Organization.Domain.BeerEntry> BeerEntries => Organization.BeerEntries;
+    public DbSet<BirraPoint.Organization.Domain.BeerEntry> BeerEntries => Organization.BeerEntries;
 
-    public DbSet<BirraPoint.Api.Modules.Organization.Domain.EntryCollaborator> EntryCollaborators => Organization.EntryCollaborators;
+    public DbSet<BirraPoint.Organization.Domain.EntryCollaborator> EntryCollaborators => Organization.EntryCollaborators;
 
-    public DbSet<BirraPoint.Api.Modules.Organization.Domain.Judge> Judges => Organization.Judges;
+    public DbSet<BirraPoint.Organization.Domain.Judge> Judges => Organization.Judges;
 
-    public DbSet<BirraPoint.Api.Modules.Organization.Domain.Invitation> Invitations => Organization.Invitations;
+    public DbSet<BirraPoint.Organization.Domain.Invitation> Invitations => Organization.Invitations;
 
     // Judging
     public DbSet<BirraPoint.Judging.Domain.TastingTable> TastingTables => Judging.TastingTables;

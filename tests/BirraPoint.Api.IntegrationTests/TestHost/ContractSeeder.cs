@@ -1,6 +1,5 @@
-using BirraPoint.Api.Common.Persistence;
-using BirraPoint.Api.Modules.Organization.Domain;
 using BirraPoint.Judging.Domain;
+using BirraPoint.Organization.Domain;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BirraPoint.Api.IntegrationTests.TestHost;
@@ -15,14 +14,7 @@ internal sealed class ContractSeeder(IServiceProvider services)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        var competition = new Competition
-        {
-            Name = $"Contract {Guid.NewGuid():N}",
-            Venue = "Venue",
-            StartDate = new DateOnly(2026, 8, 1),
-            EndDate = new DateOnly(2026, 8, 3),
-            CreatedByUserId = $"organizer-{Guid.NewGuid():N}",
-        };
+        var competition = OrganizationSeed.Competition($"Contract {Guid.NewGuid():N}", "Venue", new DateOnly(2026, 8, 1), new DateOnly(2026, 8, 3), $"organizer-{Guid.NewGuid():N}");
         db.Competitions.Add(competition);
         await db.SaveChangesAsync();
         return competition.Id;

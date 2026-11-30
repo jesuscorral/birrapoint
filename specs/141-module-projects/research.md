@@ -88,7 +88,7 @@ validator + request mixed again).
 
 | Aggregate | Methods (moved from) |
 |---|---|
-| `Competition` (Organization) | `ChangeState(target)` – forward-only, no skip, capability gates (`ChangeCompetitionState` handler); `Update(...)` with the Draft-only gates (`UpdateCompetition`); `SetCategories(...)` (`SetCompetitionCategories`) |
+| `Competition` (Organization) | `ChangeState(target)` – forward-only, no skip, capability gates (`ChangeCompetitionState` handler); `Update(...)` with the Draft/Active edit gates (`UpdateCompetition`; data-model.md §state gates); `SetCategories(...)` (`SetCompetitionCategories`) |
 | `Evaluation` (Judging) | `Submit(scores, comments, descriptors)` with caps 12/3/20/5/10, total, ≥ 20 chars (`SubmitEvaluationRules`); `Adjust(...)` only while reopened by an open discrepancy; `Correct(...)` (organizer, audit stays in handler); `Reopen()`/`Lock()` |
 | `TastingTable` (Judging) | `Close(facts)` – complete sheets + no open discrepancy (`CloseTableRules` + inline checks); `FixOrder(...)` (`FixOrder` handler, `TastingOrderRules`); assign/remove judges and samples (`TableAssignmentApplier`) |
 | `DiscrepancyAlert` (Judging) | `Open`/`Resolve` (`DiscrepancyRules`, `DiscrepancyReconciler`) |

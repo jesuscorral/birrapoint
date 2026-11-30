@@ -1,4 +1,4 @@
-using BirraPoint.Api.Modules.Organization.Integration;
+using BirraPoint.Organization.Integration;
 
 namespace BirraPoint.Api.UnitTests.Modules.Organization.Integration;
 

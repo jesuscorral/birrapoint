@@ -2,9 +2,9 @@ using System.Data.Common;
 using System.Net;
 using BirraPoint.Api.IntegrationTests.IntegrationEvents;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Organization.Domain;
 using BirraPoint.Common.Domain;
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Organization.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,7 +23,7 @@ public sealed class CompetitionFinalizationAtomicityTests(ApiFactory factory) : 
     public async Task AFinalizeWhoseTransactionFailsToCommitLeavesNoStateChangeNoOutboxRowAndNoJob()
     {
         await using var host = NewHost(configureServices: services =>
-            services.ConfigureDbContext<BirraPoint.Api.Modules.Organization.Persistence.OrganizationDbContext>(
+            services.ConfigureDbContext<BirraPoint.Organization.Persistence.OrganizationDbContext>(
                 options => options.AddInterceptors(new FailFinalizeCommitInterceptor())));
         using var organizer = OrganizerClient(host, NewOrganizerSub());
         var closed = await SeedClosedCompetitionAsync(host, organizer, "Atomic");
