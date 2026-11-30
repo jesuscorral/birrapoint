@@ -24,7 +24,7 @@ public sealed class GlobalLayoutTests : IDisposable
 
     [Fact]
     public void HostHoldsNoModulesFolder() =>
-        Assert.Empty(GlobalLayoutRules.HostsWithAModulesFolder(Src, ["BirraPoint.Api", "BirraPoint.Host", ArchitectureScope.HostName]));
+        Assert.Empty(GlobalLayoutRules.HostsWithAModulesFolder(Src, ["BirraPoint.Host", ArchitectureScope.HostName]));
 
     [Fact]
     public void NoSourceFileUsesARetiredLayoutName() =>

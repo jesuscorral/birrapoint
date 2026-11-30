@@ -103,7 +103,7 @@ keycloak
     .WaitFor(mailpit);
 
 // Backend API: EF migrations + BJCP seed run on startup in Development.
-var api = builder.AddProject<Projects.BirraPoint_Api>("api")
+var api = builder.AddProject<Projects.BirraPoint_Host>("api")
     .WithReference(db)
     .WaitFor(db)
     .WithEnvironment("Keycloak__Authority",

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BirraPoint.Host.Extensions;
 using BirraPoint.Judging;
 using BirraPoint.Judging.Errors;
 using BirraPoint.Organization;

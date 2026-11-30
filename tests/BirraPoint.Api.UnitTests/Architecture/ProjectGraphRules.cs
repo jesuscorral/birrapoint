@@ -7,7 +7,7 @@ internal static class ProjectGraphRules
     public const string Common = "BirraPoint.Common";
     public const string Contracts = "BirraPoint.Contracts";
 
-    private static readonly string[] Hosts = ["BirraPoint.Api", "BirraPoint.Host"];
+    private static readonly string[] Hosts = ["BirraPoint.Host"];
 
     private static readonly string[] ModuleAssemblies =
         ["BirraPoint.Catalog", "BirraPoint.Organization", "BirraPoint.Judging", "BirraPoint.Publication"];

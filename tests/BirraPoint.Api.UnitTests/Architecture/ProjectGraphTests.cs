@@ -46,16 +46,16 @@ public class ProjectGraphTests
     [Fact]
     public void ContractsRuleAllowsCommonButReportsModulesAndHost() =>
         Assert.Equal(
-            ["BirraPoint.Api", "BirraPoint.Judging"],
-            ProjectGraphRules.ContractsOffenders(["BirraPoint.Common", "BuildingBlocks.Messaging", "BirraPoint.Judging", "BirraPoint.Api"]));
+            ["BirraPoint.Host", "BirraPoint.Judging"],
+            ProjectGraphRules.ContractsOffenders(["BirraPoint.Common", "BuildingBlocks.Messaging", "BirraPoint.Judging", "BirraPoint.Host"]));
 
     [Fact]
     public void ModuleRuleReportsAnotherModuleAndTheHostButNotItself() =>
         Assert.Equal(
-            ["BirraPoint.Api", "BirraPoint.Organization"],
+            ["BirraPoint.Host", "BirraPoint.Organization"],
             ProjectGraphRules.ModuleOffenders(
                 "BirraPoint.Judging",
-                ["BirraPoint.Judging", "BirraPoint.Common", "BirraPoint.Contracts", "BirraPoint.Organization", "BirraPoint.Api"]));
+                ["BirraPoint.Judging", "BirraPoint.Common", "BirraPoint.Contracts", "BirraPoint.Organization", "BirraPoint.Host"]));
 
     [Fact]
     public void ModuleRuleAcceptsCommonContractsAndBuildingBlocks() =>
