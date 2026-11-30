@@ -4,47 +4,50 @@ using BirraPoint.Common.Domain;
 namespace BirraPoint.Api.UnitTests.Architecture;
 
 /// <summary>
-/// ADR-0033/ADR-0034 boundary: a module may only reference another module through the shared
-/// <c>BirraPoint.Contracts</c> project, and may not touch another module's <c>DbSet</c>s. Source-scan test
-/// (single assembly, so reflection cannot see usings).
+/// ADR-0033/ADR-0034 boundary, over every module project under <c>src/Modules</c>: a module may only reference another
+/// module through the shared <c>BirraPoint.Contracts</c> project, and may not touch another module's <c>DbSet</c>s.
+/// Source-scan test (reflection cannot see usings); the scanner is exercised on snippets and throw-away folders in
+/// <see cref="ModuleBoundaryScannerTests"/>.
 ///
 /// Heuristics, deliberately simple:
 /// <list type="bullet">
-/// <item>Using directives (plain, <c>global</c>, <c>static</c> and alias): any <c>using BirraPoint.Api.Modules.&lt;Y&gt;…;</c>
+/// <item>Using directives (plain, <c>global</c>, <c>static</c> and alias): any <c>using BirraPoint.&lt;Y&gt;…;</c>
 /// is a violation from module X ≠ Y, with no exemption (<c>BirraPoint.Contracts.*</c> is not a module namespace, so it
-/// is always allowed). Fully qualified
-/// <c>BirraPoint.Api.Modules.&lt;Y&gt;.…</c> names in code follow the same rule.</item>
+/// is always allowed). Fully qualified <c>BirraPoint.&lt;Y&gt;.…</c> names in code follow the same rule.</item>
 /// <item>DbSet access: the DbSet-name → owning-module map is built by reflection over
-/// every <c>*DbContext</c> of the API (module = the module segment of the entity's namespace). Only member access on a
-/// DbContext-looking receiver (identifier ending in <c>dbContext</c>, <c>db</c>, <c>context</c> or <c>ctx</c>, e.g.
-/// <c>_db</c>, <c>appDbContext</c>) is matched, so same-named
-/// navigations such as <c>table.Judges</c> are not false positives. <c>Set&lt;T&gt;()</c> and
-/// <c>Include</c> navigations are intentionally out of scope.</item>
+/// every <c>*DbContext</c> of the module assemblies (module = the module segment of the entity's namespace). Only member
+/// access on a DbContext-looking receiver (identifier ending in <c>dbContext</c>, <c>db</c>, <c>context</c> or <c>ctx</c>,
+/// e.g. <c>_db</c>, <c>appDbContext</c>) is matched, so same-named navigations such as <c>table.Judges</c> are not false
+/// positives. <c>Set&lt;T&gt;()</c> and <c>Include</c> navigations are intentionally out of scope.</item>
 /// <item>Comments are stripped before matching.</item>
 /// <item>Persistence is not exempt (FR-094, FR-099): each module owns one context, so another module's <c>Domain</c>,
-/// <c>Persistence</c> or <c>*DbContext</c> is a violation like any other internal namespace, and the kernel
-/// (host <c>Common</c>, <c>Composition</c>, <c>Domain</c>, <c>Realtime</c>, plus the <c>BirraPoint.Common</c> and
-/// <c>BirraPoint.Contracts</c> projects) may reference no module at all: module contracts live in
+/// <c>Persistence</c> or <c>*DbContext</c> is a violation like any other internal namespace, and the kernel (the
+/// <c>BirraPoint.Common</c> and <c>BirraPoint.Contracts</c> projects, plus the host's <c>Common</c>, <c>Composition</c>,
+/// <c>Domain</c> and <c>Realtime</c> folders) may reference no module at all: module contracts live in
 /// <c>BirraPoint.Contracts</c>, outside the module namespaces.</item>
 /// </list>
 ///
-/// No module-to-module exception and no kernel exception exists: ADR-0033 phase 3 replaced every direct read with a
-/// contract, and the shared context that justified the old Persistence/Realtime exemptions is gone.
+/// No module-to-module exception and no kernel exception exists.
 /// </summary>
 public class ModuleBoundaryTests
 {
-    private const string ModulesNamespace = "BirraPoint.Api.Modules";
-
     private const string ContractsNamespace = "BirraPoint.Contracts";
 
-    /// <summary>The host assembly (modules still live in it), the shared kernel and the shared contracts: every assembly an
+    private static Assembly[] ModuleAssemblies { get; } = ArchitectureScope.Modules.Select(m => Assembly.Load($"BirraPoint.{m}")).ToArray();
+
+    /// <summary>Every module assembly, the host, the shared kernel and the shared contracts: every assembly an
     /// integration event or a notification could be declared in.</summary>
     private static readonly Assembly[] ProductionAssemblies =
-        [typeof(BirraPoint.Api.Realtime.CompetitionHub).Assembly, typeof(Entity).Assembly, typeof(BirraPoint.Contracts.Catalog.IStyleCatalog).Assembly];
+    [
+        typeof(Program).Assembly,
+        typeof(Entity).Assembly,
+        typeof(BirraPoint.Contracts.Catalog.IStyleCatalog).Assembly,
+        .. ModuleAssemblies,
+    ];
 
-    private static readonly Assembly Api = typeof(BirraPoint.Api.Realtime.CompetitionHub).Assembly;
-
-    private static readonly string[] KernelFolders = ["Common", "Composition", "Domain", "Realtime"];
+    [Fact]
+    public void EveryModuleIsScanned() =>
+        Assert.Equal(["Catalog", "Judging", "Organization", "Publication"], ArchitectureScope.Modules);
 
     [Fact]
     public void ModulesReferenceOtherModulesOnlyThroughContracts()
@@ -63,19 +66,16 @@ public class ModuleBoundaryTests
     }
 
     /// <summary>
-    /// Each module owns its domain errors under <c>Modules/&lt;M&gt;/Errors</c> (ADR-0033/0037), so no
+    /// Each module owns its domain errors under its project's <c>Errors</c> folder (ADR-0033/0037), so no
     /// module may depend on the host's cross-cutting error namespace. Cross-module use of another
     /// module's <c>Errors</c> namespace is already rejected by the contracts-only rule above.
     /// </summary>
     [Fact]
     public void ModulesDoNotReferenceTheHostErrorsNamespace()
     {
-        const string hostErrors = "BirraPoint.Api.Common.Errors";
-        var offenders = HostModuleFolders()
-            .SelectMany(dir => SourceFiles($"Modules/{Path.GetFileName(dir)}"))
-            .Where(f => f.Source.Contains(hostErrors, StringComparison.Ordinal))
-            .Select(f => f.Relative)
-            .Order(StringComparer.Ordinal)
+        var hostErrors = $"{ArchitectureScope.HostName}.Common.Errors";
+        var offenders = ArchitectureScope.Modules
+            .SelectMany(module => ModuleBoundaryScanner.FilesReferencing(ArchitectureScope.ModuleFolder(module), hostErrors))
             .ToList();
 
         Assert.True(offenders.Count == 0, $"Modules reference {hostErrors}:" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
@@ -142,33 +142,20 @@ public class ModuleBoundaryTests
 
     private static string Describe(Violation v) => $"{v.File} -> {v.Module}: {string.Join("; ", v.Members.Order(StringComparer.Ordinal))}";
 
-    private static string ApiRoot { get; } = FindApiRoot();
+    private static string SrcRoot { get; } = Path.Combine(ArchitectureScope.RepositoryRoot, "src");
 
-    private static string FindApiRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "BirraPoint.sln")))
-        {
-            dir = dir.Parent;
-        }
+    private static string ContractsRoot { get; } = Path.Combine(SrcRoot, "BirraPoint.Contracts");
 
-        Assert.NotNull(dir);
-        return Path.Combine(dir.FullName, "src", "BirraPoint.Api");
-    }
+    private static string CommonRoot { get; } = Path.Combine(SrcRoot, "BirraPoint.Common");
 
-    private static string ContractsRoot { get; } = Path.Combine(Path.GetDirectoryName(ApiRoot)!, "BirraPoint.Contracts");
-
-    private static string CommonRoot { get; } = Path.Combine(Path.GetDirectoryName(ApiRoot)!, "BirraPoint.Common");
-
-    /// <summary>DbSet property name → module owning its entity (by namespace segment after Modules), over every
-    /// <c>DbContext</c> declared in the API assembly.</summary>
+    /// <summary>DbSet property name → module owning its entity (by the module segment of the entity's namespace), over every
+    /// <c>DbContext</c> declared in a module assembly.</summary>
     private static Dictionary<string, string> DbSetOwners()
     {
-        var api = Api;
-        const string prefix = ModulesNamespace + ".";
+        const string prefix = "BirraPoint.";
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        foreach (var dbContext in api.GetTypes().Where(t => typeof(Microsoft.EntityFrameworkCore.DbContext).IsAssignableFrom(t)))
+        foreach (var dbContext in ModuleAssemblies.SelectMany(a => a.GetTypes()).Where(t => typeof(Microsoft.EntityFrameworkCore.DbContext).IsAssignableFrom(t)))
         {
             foreach (var property in dbContext.GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
             {
@@ -189,52 +176,27 @@ public class ModuleBoundaryTests
         return map;
     }
 
-    /// <summary>Sources of the shared kernel and shared contracts projects, which sit beside the host project.</summary>
-    private static IEnumerable<(string Relative, string Source)> SourceFilesAt(string root) =>
-        Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
-            .Select(path => (Relative: Path.GetRelativePath(Path.GetDirectoryName(ApiRoot)!, path).Replace(Path.DirectorySeparatorChar, '/'), path))
-            .Where(f => !f.Relative.Contains("/obj/", StringComparison.Ordinal) && !f.Relative.Contains("/bin/", StringComparison.Ordinal))
-            .Select(f => (f.Relative, File.ReadAllText(f.path)));
-
-    private static IEnumerable<(string Relative, string Source)> SourceFiles(string folder) =>
-        Directory.EnumerateFiles(Path.Combine(ApiRoot, folder), "*.cs", SearchOption.AllDirectories)
-            .Select(path => (Relative: Path.GetRelativePath(ApiRoot, path).Replace('\\', '/'), path))
-            .Where(f => !f.Relative.Contains("/obj/", StringComparison.Ordinal) && !f.Relative.Contains("/bin/", StringComparison.Ordinal))
-            .Select(f => (f.Relative, File.ReadAllText(f.path)));
-
-    /// <summary>Modules still living in the host (none once every module is its own project).</summary>
-    private static string[] HostModuleFolders() =>
-        Directory.Exists(Path.Combine(ApiRoot, "Modules")) ? Directory.GetDirectories(Path.Combine(ApiRoot, "Modules")) : [];
-
     private static List<Violation> ScanModules()
     {
         var dbSets = DbSetOwners();
-        var violations = new List<Violation>();
+        Assert.NotEmpty(dbSets);
 
-        foreach (var moduleDir in HostModuleFolders())
-        {
-            var module = Path.GetFileName(moduleDir);
-            foreach (var (relative, source) in SourceFiles($"Modules/{module}"))
-            {
-                violations.AddRange(ModuleBoundaryScanner.Scan(relative, source, module, dbSets));
-            }
-        }
-
-        return Distinct(violations);
+        return Distinct(ArchitectureScope.Modules
+            .SelectMany(module => ModuleBoundaryScanner.ScanModuleFolder(module, ArchitectureScope.ModuleFolder(module), dbSets))
+            .ToList());
     }
 
     private static List<Violation> ScanKernel()
     {
         var dbSets = DbSetOwners();
-        var violations = KernelFolders
-            .Where(folder => Directory.Exists(Path.Combine(ApiRoot, folder)))
-            .SelectMany(SourceFiles)
-            .Concat(SourceFilesAt(CommonRoot))
-            .Concat(SourceFilesAt(ContractsRoot))
-            .SelectMany(f => ModuleBoundaryScanner.Scan(f.Relative, f.Source, ownModule: null, dbSets))
-            .ToList();
+        string[] hostKernelFolders = ["Common", "Composition", "Domain", "Realtime"];
+        var folders = hostKernelFolders
+            .Select(folder => Path.Combine(ArchitectureScope.HostFolder, folder))
+            .Where(Directory.Exists)
+            .Append(CommonRoot)
+            .Append(ContractsRoot);
 
-        return Distinct(violations);
+        return Distinct(folders.SelectMany(folder => ModuleBoundaryScanner.ScanKernelFolder(folder, dbSets)).ToList());
     }
 
     private static List<Violation> Distinct(List<Violation> violations) =>

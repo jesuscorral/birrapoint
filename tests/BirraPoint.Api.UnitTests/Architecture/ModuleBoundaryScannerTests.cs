@@ -1,7 +1,22 @@
 namespace BirraPoint.Api.UnitTests.Architecture;
 
-public class ModuleBoundaryScannerTests
+public sealed class ModuleBoundaryScannerTests : IDisposable
 {
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "birrapoint-boundary-" + Guid.NewGuid().ToString("N"));
+
+    public ModuleBoundaryScannerTests() => Directory.CreateDirectory(_root);
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    private string Fixture(string module, string file, string source)
+    {
+        var folder = Path.Combine(_root, $"BirraPoint.{module}");
+        var path = Path.Combine(folder, file);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, source);
+        return folder;
+    }
+
     private static readonly Dictionary<string, string> DbSets = new(StringComparer.Ordinal)
     {
         ["BeerEntries"] = "Organization",
@@ -15,17 +30,17 @@ public class ModuleBoundaryScannerTests
     [Fact]
     public void PlainUsingOfForeignModuleIsFlagged()
     {
-        var violation = Assert.Single(Scan("using BirraPoint.Api.Modules.Organization.Domain;"));
+        var violation = Assert.Single(Scan("using BirraPoint.Organization.Domain;"));
 
         Assert.Equal("Organization", violation.Module);
         Assert.Contains("using:Domain", violation.Members);
     }
 
     [Theory]
-    [InlineData("using static BirraPoint.Api.Modules.Organization.Domain.Rules;")]
-    [InlineData("global using BirraPoint.Api.Modules.Organization.Domain;")]
-    [InlineData("using Org = BirraPoint.Api.Modules.Organization.Domain;")]
-    [InlineData("using Competition = BirraPoint.Api.Modules.Organization.Domain.Competition;")]
+    [InlineData("using static BirraPoint.Organization.Domain.Rules;")]
+    [InlineData("global using BirraPoint.Organization.Domain;")]
+    [InlineData("using Org = BirraPoint.Organization.Domain;")]
+    [InlineData("using Competition = BirraPoint.Organization.Domain.Competition;")]
     public void UsingVariantsOfForeignModuleAreFlagged(string source)
     {
         var violation = Assert.Single(Scan(source));
@@ -36,8 +51,8 @@ public class ModuleBoundaryScannerTests
     [Fact]
     public void ForeignModuleContractsNamespaceUsingAndAliasAreFlagged()
     {
-        Assert.Single(Scan("using BirraPoint.Api.Modules.Organization.Contracts;"));
-        Assert.Single(Scan("using Dtos = BirraPoint.Api.Modules.Organization.Contracts.Dtos;"));
+        Assert.Single(Scan("using BirraPoint.Organization.Contracts;"));
+        Assert.Single(Scan("using Dtos = BirraPoint.Organization.Contracts.Dtos;"));
     }
 
     [Fact]
@@ -49,12 +64,12 @@ public class ModuleBoundaryScannerTests
 
     [Fact]
     public void OwnModuleUsingIsAllowed() =>
-        Assert.Empty(Scan("using BirraPoint.Api.Modules.Judging.Domain;"));
+        Assert.Empty(Scan("using BirraPoint.Judging.Domain;"));
 
     [Fact]
     public void FullyQualifiedForeignNameInCodeIsFlagged()
     {
-        var violation = Assert.Single(Scan("var x = new BirraPoint.Api.Modules.Organization.Domain.BeerEntry();"));
+        var violation = Assert.Single(Scan("var x = new BirraPoint.Organization.Domain.BeerEntry();"));
 
         Assert.Equal("Organization", violation.Module);
         Assert.Contains("fqn:Domain.BeerEntry", violation.Members);
@@ -62,19 +77,19 @@ public class ModuleBoundaryScannerTests
 
     [Fact]
     public void FullyQualifiedGlobalForeignNameIsFlagged() =>
-        Assert.Single(Scan("global::BirraPoint.Api.Modules.Organization.Domain.BeerEntry e;"));
+        Assert.Single(Scan("global::BirraPoint.Organization.Domain.BeerEntry e;"));
 
     [Fact]
     public void FullyQualifiedForeignModuleContractsNameIsFlagged() =>
-        Assert.Single(Scan("BirraPoint.Api.Modules.Organization.Contracts.IJudgeDirectory d;"));
+        Assert.Single(Scan("BirraPoint.Organization.Contracts.IJudgeDirectory d;"));
 
     [Fact]
     public void FullyQualifiedNameInCommentIsIgnored() =>
-        Assert.Empty(Scan("// see BirraPoint.Api.Modules.Organization.Domain.BeerEntry\n/* BirraPoint.Api.Modules.Organization.Domain.X */"));
+        Assert.Empty(Scan("// see BirraPoint.Organization.Domain.BeerEntry\n/* BirraPoint.Organization.Domain.X */"));
 
     [Fact]
     public void NamespaceDeclarationIsNotAReference() =>
-        Assert.Empty(Scan("namespace BirraPoint.Api.Modules.Organization.Domain;"));
+        Assert.Empty(Scan("namespace BirraPoint.Organization.Domain;"));
 
     [Theory]
     [InlineData("ctx.BeerEntries")]
@@ -126,4 +141,51 @@ public class ModuleBoundaryScannerTests
     [Fact]
     public void ModuleDbContextNameInCommentIsIgnored() =>
         Assert.Empty(Scan("// reads OrganizationDbContext" + Environment.NewLine + "/* CatalogDbContext */"));
+
+    [Fact]
+    public void RecognisedModulesAreTheModulesUnderSrcModules() =>
+        Assert.Equal(ArchitectureScope.Modules, ModuleBoundaryScanner.KnownModules.Order(StringComparer.Ordinal));
+
+    [Fact]
+    public void ModuleFolderReferencingAnotherModuleIsReported()
+    {
+        var folder = Fixture("Judging", "Tables/Handler.cs", "using BirraPoint.Organization.Domain;\nclass X { }");
+
+        var violation = Assert.Single(ModuleBoundaryScanner.ScanModuleFolder("Judging", folder, DbSets));
+
+        Assert.Equal("Organization", violation.Module);
+        Assert.Equal("Judging/Tables/Handler.cs", violation.File);
+    }
+
+    [Fact]
+    public void ModuleFolderUsingOnlyItselfAndContractsIsClean()
+    {
+        var folder = Fixture("Judging", "Tables/Handler.cs", "using BirraPoint.Judging.Domain;\nusing BirraPoint.Contracts.Organization;\nclass X { }");
+
+        Assert.Empty(ModuleBoundaryScanner.ScanModuleFolder("Judging", folder, DbSets));
+    }
+
+    [Fact]
+    public void KernelFolderReferencingAModuleIsReported()
+    {
+        var folder = Fixture("Common", "Realtime/Hub.cs", "using BirraPoint.Judging.Domain;\nclass X { }");
+
+        Assert.Single(ModuleBoundaryScanner.ScanKernelFolder(folder, DbSets));
+    }
+
+    [Fact]
+    public void ModuleFolderReferencingTheHostErrorsNamespaceIsReported()
+    {
+        var folder = Fixture("Judging", "Errors/E.cs", "using BirraPoint.Host.Common.Errors;\nclass X { }");
+
+        Assert.Equal(["BirraPoint.Judging/Errors/E.cs"], ModuleBoundaryScanner.FilesReferencing(folder, "BirraPoint.Host.Common.Errors"));
+    }
+
+    [Fact]
+    public void HostErrorsNamespaceInACommentIsNotAReference()
+    {
+        var folder = Fixture("Judging", "Errors/E.cs", "// BirraPoint.Host.Common.Errors\nclass X { }");
+
+        Assert.Empty(ModuleBoundaryScanner.FilesReferencing(folder, "BirraPoint.Host.Common.Errors"));
+    }
 }

@@ -4,7 +4,7 @@ using BirraPoint.Contracts.Catalog;
 
 namespace BirraPoint.Api.UnitTests.Architecture;
 
-/// <summary>FR-102/FR-103: Common and Contracts are leaves of the graph; migrated modules reference neither another module nor the host.</summary>
+/// <summary>FR-102/FR-103: Common and Contracts are leaves of the graph; every module references neither another module nor the host.</summary>
 public class ProjectGraphTests
 {
     private static IEnumerable<string> ReferencesOf(Assembly assembly) =>
@@ -26,9 +26,9 @@ public class ProjectGraphTests
     }
 
     [Fact]
-    public void MigratedModulesReferenceNoOtherModuleAndNotTheHost()
+    public void EveryModuleReferencesNoOtherModuleAndNotTheHost()
     {
-        var offenders = ArchitectureScope.MigratedModules
+        var offenders = ArchitectureScope.Modules
             .SelectMany(module =>
             {
                 var name = $"BirraPoint.{module}";

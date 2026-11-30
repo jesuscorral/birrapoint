@@ -6,19 +6,20 @@ namespace BirraPoint.Api.UnitTests.Architecture;
 
 public class ModuleLayoutTests
 {
-    /// <summary>The host assembly (modules not yet extracted still live in it), the shared kernel and every extracted module.</summary>
+    /// <summary>The host assembly, the shared kernel and every module assembly.</summary>
     private static readonly Assembly[] Assemblies =
     [
-        typeof(BirraPoint.Api.Realtime.CompetitionHub).Assembly,
+        typeof(Program).Assembly,
         typeof(Entity).Assembly,
-        .. ArchitectureScope.MigratedModules.Select(m => Assembly.Load($"BirraPoint.{m}")),
+        .. ArchitectureScope.Modules.Select(m => Assembly.Load($"BirraPoint.{m}")),
     ];
 
-    /// <summary>Root namespace of a module: its own project once extracted, a folder of the host before.</summary>
-    private static string ModuleRoot(string module) =>
-        ArchitectureScope.MigratedModules.Contains(module) ? $"BirraPoint.{module}" : $"BirraPoint.Api.Modules.{module}";
+    private static readonly string HostNamespace = ArchitectureScope.HostName;
 
-    private static readonly string[] Modules = ["Organization", "Catalog", "Judging", "Publication"];
+    /// <summary>Root namespace of a module: its own project.</summary>
+    private static string ModuleRoot(string module) => $"BirraPoint.{module}";
+
+    private static string[] Modules => ArchitectureScope.Modules;
 
     private static bool IsCompilerGenerated(Type t) =>
         t.Name.StartsWith('<') || t.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), false);
@@ -27,18 +28,21 @@ public class ModuleLayoutTests
         Assemblies.SelectMany(a => a.GetTypes()).Where(t => !IsCompilerGenerated(t) && t.Namespace is not null);
 
     [Fact]
-    public void ModuleNamespacesUseAKnownModule()
+    public void EveryTypeOfAModuleAssemblyLivesInThatModulesNamespace()
     {
-        const string root = "BirraPoint.Api.Modules";
-        const string prefix = root + ".";
-        var offenders = ApiTypes()
-            .Where(t => t.Namespace == root || t.Namespace!.StartsWith(prefix, StringComparison.Ordinal))
-            .Where(t => t.Namespace == root || !Modules.Contains(t.Namespace![prefix.Length..].Split('.')[0]))
-            .Select(t => t.FullName)
+        var offenders = Modules
+            .SelectMany(module => Assembly.Load($"BirraPoint.{module}").GetTypes()
+                .Where(t => !IsCompilerGenerated(t) && t.Namespace is not null)
+                .Where(t => t.Namespace != ModuleRoot(module) && !t.Namespace!.StartsWith(ModuleRoot(module) + ".", StringComparison.Ordinal))
+                .Select(t => t.FullName))
             .ToList();
 
         Assert.Empty(offenders);
     }
+
+    [Fact]
+    public void ModulesAreDiscoveredFromTheSourceTree() =>
+        Assert.Equal(["Catalog", "Judging", "Organization", "Publication"], Modules);
 
     [Fact]
     public void SharedDomainNamespaceOnlyHoldsTheSharedKernel()
@@ -57,8 +61,8 @@ public class ModuleLayoutTests
     public void LegacyFeaturesRootIsGone()
     {
         var offenders = ApiTypes()
-            .Where(t => t.Namespace == "BirraPoint.Api.Features"
-                || t.Namespace!.StartsWith("BirraPoint.Api.Features.", StringComparison.Ordinal))
+            .Where(t => t.Namespace == $"{HostNamespace}.Features"
+                || t.Namespace!.StartsWith($"{HostNamespace}.Features.", StringComparison.Ordinal))
             .Select(t => t.FullName)
             .ToList();
 
@@ -100,8 +104,7 @@ public class ModuleLayoutTests
 
     private static bool IsDomainNamespace(string ns) =>
         ns == "BirraPoint.Common.Domain"
-        || (ns.StartsWith("BirraPoint.Api.Modules.", StringComparison.Ordinal) && ns.EndsWith(".Domain", StringComparison.Ordinal))
-        || ArchitectureScope.MigratedModules.Any(m => ns == $"BirraPoint.{m}.Domain");
+        || Modules.Any(m => ns == $"BirraPoint.{m}.Domain");
 
     [Theory]
     [InlineData("BeerImportBatch")]
@@ -122,7 +125,6 @@ public class ModuleLayoutTests
     [Fact]
     public void EntityConfigurationsLiveBesideTheirEntityModule()
     {
-        const string modulesPrefix = "BirraPoint.Api.Modules.";
         var offenders = new List<string>();
 
         foreach (var config in ApiTypes().Where(t => t is { IsClass: true, IsAbstract: false }))
@@ -135,13 +137,9 @@ public class ModuleLayoutTests
             {
                 var entityNs = entity.Namespace!;
                 string? expected = null;
-                if (entityNs.StartsWith(modulesPrefix, StringComparison.Ordinal))
+                if (Modules.FirstOrDefault(m => entityNs == $"BirraPoint.{m}.Domain") is { } owner)
                 {
-                    expected = $"{modulesPrefix}{entityNs[modulesPrefix.Length..].Split('.')[0]}.Persistence";
-                }
-                else if (ArchitectureScope.MigratedModules.FirstOrDefault(m => entityNs == $"BirraPoint.{m}.Domain") is { } migrated)
-                {
-                    expected = $"BirraPoint.{migrated}.Persistence";
+                    expected = $"BirraPoint.{owner}.Persistence";
                 }
                 else if (entityNs == "BirraPoint.Common.Domain")
                 {
