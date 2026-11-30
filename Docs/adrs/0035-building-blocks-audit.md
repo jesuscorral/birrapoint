@@ -2,6 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-11-04
+**Note:** `BirraPoint.Api` was renamed `BirraPoint.Host` (ADR-0044); paths below are historical.
 
 ## Context
 Some backend capabilities (audit trail, and later others) are not BirraPoint business logic and would be useful in other services. They lived in `BirraPoint.Api/Common/` and depended on BirraPoint types: the audit writer used `AppDbContext`, `ICurrentUser` (Keycloak subject) and an `AuditLog` entity deriving from BirraPoint's `Entity` (whose `CreatedAt`/`UpdatedAt` duplicated `OccurredAt` on an insert-only table). The goal is to extract them into blocks that BirraPoint references today and that can later move to a shared repository and be consumed by other repositories.

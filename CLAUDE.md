@@ -76,9 +76,8 @@ dotnet test tests/BirraPoint.Api.UnitTests
 dotnet test tests/BirraPoint.Api.IntegrationTests   # Testcontainers, needs Docker
 dotnet test <project> --filter "FullyQualifiedName~Name"
 dotnet format BirraPoint.sln --verify-no-changes
-dotnet ef migrations add <Name> --project src/BirraPoint.Api --context <X>DbContext --output-dir <context Migrations folder>   # one history per context
-  # Catalog: --project src/Modules/BirraPoint.Catalog --startup-project src/BirraPoint.Api
-  # Jobs/Audit contexts live in BirraPoint.Common: --project src/BirraPoint.Common --startup-project src/BirraPoint.Api
+dotnet ef migrations add <Name> --project src/Modules/BirraPoint.<M> --startup-project src/BirraPoint.Host --context <X>DbContext --output-dir Persistence/Migrations   # one history per context
+  # Jobs/Audit contexts live in BirraPoint.Common: --project src/BirraPoint.Common --startup-project src/BirraPoint.Host --context <Jobs|Audit>DbContext --output-dir Persistence/<Jobs|Audit>/Migrations
 
 cd src/Birrapoint.Web && npm ci && npm start    # ng serve :4200
 npx jest | npx ng lint | npm run format:check | npm run build:budget   # (from src/Birrapoint.Web/)
@@ -96,19 +95,21 @@ gh workflow run deploy-azure.yml -f version=X.Y.Z       # or deploy-aws.yml
 ## Layout (binding — by business capability, never `controllers/`/`services/`/`repositories/`)
 
 ```text
-src/Aspire/{BirraPoint.AppHost, BirraPoint.ServiceDefaults} | src/BirraPoint.Api/
-  Api/Domain/    shared kernel: Entity(+ITimestamped), DispatchJobType names     Api/Common/   auth policies, Common/Persistence (base context, Jobs + Audit contexts, startup migrations), host errors (validation, rate limit)
-  Api/Composition/ host wiring between blocks (audit actor)
-src/Modules/BirraPoint.Catalog/  Catalog module as its own project: `CatalogModule : IModule`, flat slices `<Area>/<Slice>/` (e.g. `Styles/List`), own `Persistence/`; the other modules below still live in Api/Modules/ until they move
-  Api/Modules/   ADR-0033/0034: Organization (Competitions, Import, Judges), Judging
-                 (Tables, TastingOrder, Evaluations, Monitoring), Publication (Dispatch); each module =
-                 Domain/ + Errors/ (if it throws, ADR-0038) + Persistence/ (own `<M>DbContext` + Migrations/, ADR-0043) + Contracts/ + Integration/ + <M>Module.cs + <M>ModuleEndpoints.cs +
-                 Features/<Feature>/ (Base<X>Endpoints.cs + Features/<Slice>/ + CommonComponents/, ADR-0031).
-                 Other modules only via Contracts/ (ModuleBoundaryTests)
-  Api/Realtime/  CompetitionHub + emit-after-commit publisher
+src/Aspire/{BirraPoint.AppHost, BirraPoint.ServiceDefaults}
+src/BirraPoint.Host/      entry point (`Program.cs`, module list), auth policy registration, error/rate-limit handling,
+                          Realtime/ (CompetitionHub + emit-after-commit EventPublisher), audit writer wiring, startup migrations
+src/BirraPoint.Common/    shared kernel: Entity(+ITimestamped), DispatchJobType, Persistence/ (base context, SharedTransaction,
+                          Jobs + Audit contexts and migrations), Realtime contracts, Security/Policies, Modules/ (IModule, ICommand, IQuery)
+src/BirraPoint.Contracts/<M>/   cross-module interfaces, DTOs and IntegrationEvents/ (the only thing a module may use of another)
+src/Modules/BirraPoint.<M>/     ADR-0044: Catalog, Organization, Judging, Publication, one project each; only public type is
+                          `<M>Module : IModule`. Domain/ (aggregates, private setters) + Errors/ (if it throws, ADR-0038) +
+                          Persistence/ (own `<M>DbContext` + Migrations/, ADR-0043) + Integration/ (Contracts implementations,
+                          integration-event handlers) + flat slices `<Area>/<Slice>/{Endpoint,Request,Handler,Response}.cs`
+                          + `<Area>/Setup.cs` (route groups, policies) + `<Area>/Shared/` + `<Area>/Jobs/`.
+                          Module reference: Docs/modules.md. Compiler + architecture tests forbid module-to-module references
 src/BuildingBlocks/BuildingBlocks.<X>/   ADR-0035/0037: reusable cross-cutting blocks (Audit, DaprSecrets, EmailSender, Identity, Keycloak.Authentication, Keycloak.Admin, ProblemDetails, Validation.MediatR, Spreadsheet, Jobs, Messaging), no BirraPoint
                  reference, public API in BuildingBlocks.<X>; tests in tests/BuildingBlocks/
-tests/   UnitTests + IntegrationTests
+tests/   BirraPoint.Api.UnitTests (incl. Architecture/) + BirraPoint.Api.IntegrationTests (names kept after the host rename)
 src/Birrapoint.Web/src/app/  FSD: core/ (auth, api, realtime, offline, layout), features/, shared/
 src/Birrapoint.Web/e2e/    Playwright (+ e2e/a11y axe)
 infra/           azure/ and aws/, each: terraform/ (azure: ACA, Key Vault, Dapr, Neon; aws: ECS Fargate,
@@ -119,10 +120,13 @@ infra/           azure/ and aws/, each: terraform/ (azure: ACA, Key Vault, Dapr,
 
 ## Backend conventions
 
-- Slice = request + handler + FluentValidation validator + endpoint under `Modules/<M>/Features/<X>/Features/<Slice>/`
-  (shared types in `CommonComponents/`; namespaces = folders, ADR-0031).
+- Slice = `Endpoint.cs` + `Request.cs` (`ICommand<T>`/`IQuery<T>` + FluentValidation `Validator`) + `Handler.cs` + optional
+  `Response.cs` in `Modules/BirraPoint.<M>/<Area>/<Slice>/` (type names `Endpoint`/`Request`/`Handler`/`Response`, namespaces = folders,
+  ADR-0044). Writes go through aggregates (`Domain/`: invariants as methods, private setters); reads use `AsNoTracking()` +
+  `Select` projections. Module types are `internal`; `<M>Module : IModule` registers services and maps endpoints, listed explicitly
+  in `Program.cs`. Cross-module interfaces, DTOs and events live in `src/BirraPoint.Contracts/<M>/`.
   In-module requests use MediatR; cross-module writes only via integration events (`Contracts/IntegrationEvents/`, `BuildingBlocks.Messaging` outbox/inbox, ADR-0042; at-least-once, handlers idempotent and order-insensitive) or `Contracts/` interfaces. **MediatR pinned 12.x** (licensing).
-- Errors: RFC 7807 with `urn:birrapoint:*` types from `rest-api.md` error catalog (closed list); each module declares its own errors in `Modules/<M>/Errors/`, the host only validation + rate limit (ADR-0038).
+- Errors: RFC 7807 with `urn:birrapoint:*` types from `rest-api.md` error catalog (closed list); each module declares its own errors in `src/Modules/BirraPoint.<M>/Errors/`, the host only validation + rate limit (ADR-0038).
   `400` validation, `409` state conflict, `404` for out-of-scope resources (never reveal existence).
 - Moving/renaming C# files: `git mv`, then `node .claude/scripts/move-namespace.mjs` (fixes namespaces +
   usings, ~1 s; `--dry-run` to preview). Never write an ad hoc script for it. If namespaces were edited

@@ -2,6 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-11-06
+**Note:** `BirraPoint.Api` was renamed `BirraPoint.Host` (ADR-0044); paths below are historical.
 
 ## Context
 ADR-0035 extracted the first two cross-cutting blocks (Audit, EmailSender) under the rules it set: no BirraPoint reference (asserted by a test), public API in `BuildingBlocks.<Capability>`, only the packages the block needs, `net10.0` set literally, host-agnostic tests. An analysis of `Common/`, `Realtime/`, `Domain/` and the modules found more capabilities that are not BirraPoint business logic and are coupled to it only by configuration keys, a role name, an enum or `AppDbContext`. Not extracted, on purpose: `Realtime/` (hub and audiences are domain), `RateLimiting/` (one domain policy), the score-sheet PDF and ZIP (domain or trivial), the persistence helpers (`ITimestamped` stamping, `LikePattern`, `StartupMigrations`, `DatabaseHealthCheck`: useful but not cohesive; one block for all of them is the "single BuildingBlocks project" ADR-0035 rejected), and `DomainErrorCatalog` (API contract; later split per module, see ADR-0038).

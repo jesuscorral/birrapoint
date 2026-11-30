@@ -1,4 +1,3 @@
-using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Contracts.Organization;
 using Microsoft.Extensions.DependencyInjection;

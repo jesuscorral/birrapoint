@@ -136,7 +136,7 @@ jobs:
         include:
           - component: api
             context: .
-            dockerfile: src/BirraPoint.Api/Dockerfile
+            dockerfile: src/BirraPoint.Host/Dockerfile
           - component: web
             context: src/Birrapoint.Web
             dockerfile: src/Birrapoint.Web/Dockerfile

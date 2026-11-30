@@ -1,6 +1,6 @@
 # 0031 - Feature-sliced backend layout
 
-**Status:** Accepted
+**Status:** Superseded by ADR-0044
 **Date:** 2026-11-01
 
 ## Context

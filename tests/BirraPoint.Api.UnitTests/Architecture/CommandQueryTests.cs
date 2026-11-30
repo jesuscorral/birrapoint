@@ -6,17 +6,17 @@ namespace BirraPoint.Api.UnitTests.Architecture;
 /// <summary>FR-105/FR-109: every request is a command or a query, queries only read, aggregates protect their state.</summary>
 public class CommandQueryTests
 {
-    private static IEnumerable<Assembly> MigratedAssemblies() =>
-        ArchitectureScope.MigratedModules.Select(module => Assembly.Load($"BirraPoint.{module}"));
+    private static IEnumerable<Assembly> ModuleAssemblies() =>
+        ArchitectureScope.Modules.Select(module => Assembly.Load($"BirraPoint.{module}"));
 
     [Fact]
-    public void EveryRequestOfAMigratedModuleIsExactlyOneOfCommandOrQuery() =>
-        Assert.Empty(CommandQueryRules.RequestsWithoutExactlyOneMarker(MigratedAssemblies().SelectMany(a => a.GetTypes())));
+    public void EveryRequestOfAModuleIsExactlyOneOfCommandOrQuery() =>
+        Assert.Empty(CommandQueryRules.RequestsWithoutExactlyOneMarker(ModuleAssemblies().SelectMany(a => a.GetTypes())));
 
     [Fact]
-    public void QueryHandlersOfMigratedModulesOnlyRead()
+    public void QueryHandlersOfEveryModuleOnlyRead()
     {
-        var violations = ArchitectureScope.MigratedModules
+        var violations = ArchitectureScope.Modules
             .SelectMany(module => QueryHandlerFiles(ArchitectureScope.ModuleFolder(module)))
             .SelectMany(file => CommandQueryRules.QueryHandlerViolations(File.ReadAllText(file)).Select(v => $"{file}: {v}"))
             .ToList();
@@ -27,7 +27,7 @@ public class CommandQueryTests
     [Fact]
     public void ProtectedAggregatesExposeNoPublicSetter()
     {
-        var types = MigratedAssemblies().SelectMany(a => a.GetTypes()).ToList();
+        var types = ModuleAssemblies().SelectMany(a => a.GetTypes()).ToList();
         var missing = ArchitectureScope.ProtectedAggregates.Where(name => types.TrueForAll(t => t.FullName != name)).ToList();
         var setters = types.Where(t => ArchitectureScope.ProtectedAggregates.Contains(t.FullName!)).SelectMany(CommandQueryRules.PublicSetters).ToList();
 

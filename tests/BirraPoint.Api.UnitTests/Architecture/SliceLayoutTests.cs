@@ -1,6 +1,6 @@
 namespace BirraPoint.Api.UnitTests.Architecture;
 
-/// <summary>FR-104: slice and area layout of every migrated module, with negative tests on throw-away folders.</summary>
+/// <summary>FR-104: slice and area layout of every module, with negative tests on throw-away folders.</summary>
 public sealed class SliceLayoutTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "birrapoint-layout-" + Guid.NewGuid().ToString("N"));
@@ -10,9 +10,9 @@ public sealed class SliceLayoutTests : IDisposable
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
     [Fact]
-    public void MigratedModulesFollowTheFlatSliceLayout()
+    public void EveryModuleFollowsTheFlatSliceLayout()
     {
-        var violations = ArchitectureScope.MigratedModules
+        var violations = ArchitectureScope.Modules
             .SelectMany(module => SliceLayoutRules.Violations(ArchitectureScope.ModuleFolder(module)).Select(v => $"{module}/{v}"))
             .ToList();
 
@@ -120,7 +120,7 @@ public sealed class SliceLayoutTests : IDisposable
     [Fact]
     public void EveryProtectedAggregateConfiguresItsRequiredMethods()
     {
-        var types = ArchitectureScope.MigratedModules
+        var types = ArchitectureScope.Modules
             .SelectMany(module => System.Reflection.Assembly.Load($"BirraPoint.{module}").GetTypes())
             .ToList();
         var unconfigured = ArchitectureScope.ProtectedAggregates

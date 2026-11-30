@@ -1,4 +1,4 @@
-namespace BirraPoint.Api.Common.Errors;
+namespace BirraPoint.Host.Common.Errors;
 
 /// <summary>
 /// The cross-cutting error types the host itself raises (validation pipeline, rate limiter), a

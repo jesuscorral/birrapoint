@@ -105,6 +105,11 @@ resource "azurerm_container_app" "api" {
         name  = "ASPNETCORE_ENVIRONMENT"
         value = "Production"
       }
+      # Keeps the telemetry service.name / role name stable across the host project rename (ADR-0044).
+      env {
+        name  = "OTEL_SERVICE_NAME"
+        value = "BirraPoint.Api"
+      }
       env {
         name  = "Dapr__SecretStore"
         value = azurerm_container_app_environment_dapr_component.secret_store.name

@@ -2,7 +2,7 @@ using System.Data.Common;
 using BirraPoint.Common.Persistence;
 using Microsoft.EntityFrameworkCore;
 
-namespace BirraPoint.Api.Common.Persistence;
+namespace BirraPoint.Host.Common.Persistence;
 
 /// <summary>
 /// Stops startup when the database was built from a previous migration baseline. Without it the new per-context

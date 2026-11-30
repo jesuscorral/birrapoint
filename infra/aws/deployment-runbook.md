@@ -233,7 +233,11 @@ release you roll back past drops columns the older image still writes, roll the 
 against the Neon **direct** (non-pooled) connection string, then redeploy the older version:
 
 ```powershell
-dotnet ef database update <last migration of the target release> --project src/BirraPoint.Api --connection "<Neon direct connection string>"
+# One migration history per context: run it for each context whose schema changed.
+# Module contexts (Catalog, Organization, Judging, Publication):
+dotnet ef database update <last migration of the target release> --project src/Modules/BirraPoint.<Module> --startup-project src/BirraPoint.Host --context <Module>DbContext --connection "<Neon direct connection string>"
+# Jobs and Audit contexts (shared kernel):
+dotnet ef database update <last migration of the target release> --project src/BirraPoint.Common --startup-project src/BirraPoint.Host --context <Jobs|Audit>DbContext --connection "<Neon direct connection string>"
 ```
 
 Known case: `DropAuditLogTimestamps` (ADR-0035) drops `AuditLogs.CreatedAt`/`UpdatedAt`. To go back to

@@ -1,7 +1,7 @@
 using BirraPoint.Common.Realtime;
 using Microsoft.AspNetCore.SignalR;
 
-namespace BirraPoint.Api.Realtime;
+namespace BirraPoint.Host.Realtime;
 
 /// <summary>Sends events to the SignalR groups of <see cref="CompetitionHub"/>; see <see cref="IEventPublisher"/>.</summary>
 internal sealed class EventPublisher(IHubContext<CompetitionHub> hubContext) : IEventPublisher

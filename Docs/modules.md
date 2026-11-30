@@ -1,0 +1,98 @@
+# Modules — BirraPoint
+
+Reference per module (FR-112). Decision: [ADR-0044](adrs/0044-one-project-per-module.md). System overview:
+[`arquitectura_viva.md`](arquitectura_viva.md). Payloads and error types: `specs/001-birrapoint-mvp/contracts/`.
+
+Each module is a project `src/Modules/BirraPoint.<M>`. Its only public type is `<M>Module : IModule`
+(`AddServices`, `MapEndpoints`). It references `BirraPoint.Common`, `BirraPoint.Contracts` and building blocks,
+never another module. The host registers the modules in this order: Catalog, Organization, Judging, Publication.
+All routes are under `/api/v1`. A route group without an explicit policy falls under the deny-by-default
+fallback (any authenticated user).
+
+| Module | Schema | Context | Aggregates (private setters) |
+|---|---|---|---|
+| Catalog | `catalog` | `CatalogDbContext` | none (read-only reference data) |
+| Organization | `organization` | `OrganizationDbContext` | `Competition` |
+| Judging | `judging` | `JudgingDbContext` | `Evaluation`, `TastingTable` (owns `TableJudge`, `TableSample`), `DiscrepancyAlert` |
+| Publication | `publication` | `PublicationDbContext` | none |
+
+Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/`): `JobsDbContext` (`jobs`) and
+`AuditDbContext` (`audit`). Migrations live in each context's `Persistence/Migrations/`. Slices live in
+`<Area>/<Slice>/{Endpoint,Request,Handler,Response}.cs`; each area has a `Setup.cs` with its route groups.
+
+## Catalog
+
+| Area | Routes | Policy |
+|---|---|---|
+| `Styles` | `GET /styles`, `GET /styles/{code}` | fallback (any authenticated user) |
+
+| Aspect | Detail |
+|---|---|
+| Tables | `catalog.BjcpStyles` (125 styles, seeded by the baseline migration from embedded `bjcp-2021.json`) |
+| Contracts exposed | `IStyleCatalog` (`Integration/StyleCatalog.cs`) |
+| Contracts consumed | none |
+| Integration events | none |
+| Jobs | none |
+
+## Organization
+
+| Area | Routes | Policy |
+|---|---|---|
+| `Competitions` | `POST/GET /competitions`; `GET/PUT /competitions/{id}`; `POST /competitions/{id}/state`; `GET/PUT /competitions/{id}/categories`; `GET /competitions/{competitionId}/entries` | `ORGANIZER` |
+| `Import` | `POST /competitions/{competitionId}/imports/beers`; `GET .../beers/{importId}`; `PUT .../beers/{importId}/rows/{rowNumber}`; `POST .../beers/{importId}/rows/{rowNumber}/exclude`; `POST .../beers/{importId}/revalidate`; `POST .../beers/{importId}/consolidate`; `POST .../imports/judges`; `GET .../judges/{importId}`; `PUT .../judges/{importId}/rows/{rowNumber}`; `POST .../judges/{importId}/rows/{rowNumber}/exclude`; `POST .../judges/{importId}/consolidate` | `ORGANIZER` |
+| `Judges` | `POST/GET /competitions/{competitionId}/judges`; `PUT .../judges/{judgeId}`; `POST .../judges/{judgeId}/invitation`; `POST .../judges/notify` (rate limited, FR-065) | `ORGANIZER` |
+
+| Aspect | Detail |
+|---|---|
+| Tables | `organization.`: `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `Invitations`, `JudgeImportBatches`, `JudgeImportRows`, plus `OutboxMessages` and `InboxMessages` |
+| Contracts exposed | `ICompetitionAccess`, `IConflictOfInterestChecker`, `IEntryDirectory`, `IJudgeDirectory`, `IResultRecipients` (`Integration/`) |
+| Contracts consumed | `IStyleCatalog` (Catalog); `ICompetitionFinalizationGuard`, `IEntryTableAssignments`, `IJudgeEngagement` (defined in `Contracts/Organization`, implemented by Judging) |
+| Events published | `CompetitionFinalized`, `JudgeEmailChanged` |
+| Events handled | `TableJudgesChanged` by `UpdateBosFlagsOnTableJudgesChanged` |
+| Jobs | `SendInvitation` (`SendInvitationHandler`), `ProvisionJudgeAccount` (`ProvisionJudgeAccountHandler`), both in `Judges/Jobs/` |
+
+## Judging
+
+| Area | Routes | Policy |
+|---|---|---|
+| `Tables` | `POST/GET /competitions/{competitionId}/tables`; `PUT .../tables/{tableId}` | `ORGANIZER` |
+| `TastingOrder` | `GET /me/tables`; `GET /me/tables/{tableId}/samples`; `GET /me/tables/{tableId}/judges`; `POST /me/tables/{tableId}/order` | `JUDGE` |
+| `Evaluations` | `POST /me/tables/{tableId}/evaluations`; `PUT .../evaluations/{evaluationId}`; `POST /me/tables/{tableId}/close`; `GET /me/tables/{tableId}/discrepancies` | `JUDGE` |
+| `Evaluations` | `PUT /competitions/{id}/evaluations/{evaluationId}` (organizer correction, audited) | `ORGANIZER` |
+| `Monitoring` | `GET /competitions/{competitionId}/progress`; `GET /competitions/{competitionId}/entries/{entryId}/evaluations` | `ORGANIZER` |
+
+| Aspect | Detail |
+|---|---|
+| Tables | `judging.`: `TastingTables`, `TableJudges`, `TableSamples`, `Evaluations`, `DiscrepancyAlerts`, plus `OutboxMessages` and `InboxMessages` |
+| Contracts exposed | `IStoredEvaluations`, `ITableMembership` (`Contracts/Judging`); `ICompetitionFinalizationGuard`, `IEntryTableAssignments`, `IJudgeEngagement` (`Contracts/Organization`, consumer-owned ports) (`Integration/`) |
+| Contracts consumed | `ICompetitionAccess`, `IConflictOfInterestChecker`, `IEntryDirectory`, `IJudgeDirectory` (Organization); `IStyleCatalog` (Catalog) |
+| Events published | `TableJudgesChanged`, `EvaluationCorrected` |
+| Events handled | `JudgeEmailChanged` by `AlertOrganizersOnJudgeConflict` |
+| Jobs | none |
+
+Judge-facing DTOs (`TastingOrder/Shared/Dtos/`) carry no entrant fields (blind anonymity, contract tests assert it).
+
+## Publication
+
+| Area | Routes | Policy |
+|---|---|---|
+| `Dispatch` | `GET /competitions/{competitionId}/results/archive`; `GET .../dispatch`; `POST .../dispatch/retries` | `ORGANIZER` |
+
+| Aspect | Detail |
+|---|---|
+| Tables | `publication.`: `GeneratedScoreSheets`, `ResultsArchives`, plus `InboxMessages` |
+| Contracts exposed | none |
+| Contracts consumed | `ICompetitionAccess`, `IResultRecipients` (Organization); `IStoredEvaluations` (Judging); `IStyleCatalog` (Catalog) |
+| Events published | none |
+| Events handled | `CompetitionFinalized` by `StageGeneratePdfsOnCompetitionFinalized`; `EvaluationCorrected` by `StageRefreshOnEvaluationCorrected` |
+| Jobs | `GeneratePdfs`, `BundleZip`, `SendResultEmail`, `RefreshResults` (`Dispatch/Jobs/`) |
+
+## Host and shared projects
+
+| Project | Owns |
+|---|---|
+| `src/BirraPoint.Host` | `Program.cs` and the module list; auth and policy registration (`Extensions/`); error handling and rate limiting; `Realtime/` (`CompetitionHub` at `/hubs/competition`, `EventPublisher`, `DispatchProgressObserver`); audit writer registration (`Composition/CurrentUserAuditActor`); `StartupMigrations` and `LegacyDatabaseGuard` (`Common/Persistence/`) |
+| `src/BirraPoint.Common` | `Entity`, `ITimestamped`, `DispatchJobType`; `BirraPointDbContext`, `SharedTransaction` and interceptors, `JobsDbContext`, `AuditDbContext` with their migrations; `IEventPublisher` and Realtime names; `Policies`; `IModule`, `ICommand<T>`, `IQuery<T>` |
+| `src/BirraPoint.Contracts` | `Catalog/`, `Organization/`, `Judging/`: cross-module interfaces, DTOs, `IntegrationEvents/` |
+
+Event payloads and subscribers: `specs/001-birrapoint-mvp/contracts/integration-events.md`.

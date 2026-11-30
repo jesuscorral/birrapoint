@@ -1,7 +1,7 @@
 using BirraPoint.Common.Persistence;
 using Microsoft.EntityFrameworkCore;
 
-namespace BirraPoint.Api.Common.Persistence;
+namespace BirraPoint.Host.Common.Persistence;
 
 /// <summary>
 /// Whether/how to apply EF Core migrations at API startup. Migrations always run in

@@ -1,4 +1,4 @@
-using BirraPoint.Api.Extensions;
+using BirraPoint.Host.Extensions;
 
 namespace BirraPoint.Api.UnitTests.Extensions;
 

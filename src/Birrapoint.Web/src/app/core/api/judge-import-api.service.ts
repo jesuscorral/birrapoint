@@ -6,7 +6,7 @@ import { ApiClient } from './api-client.service';
 export type JudgeImportRowStatus = 'Valid' | 'Invalid' | 'Excluded';
 
 // Wire shape `data` on JudgeImportRowDto (contracts/rest-api.md §Judge Roster Import,
-// contracts/judge-import-file.md; src/BirraPoint.Api/.../Features/Import/CommonComponents/Dtos/JudgeImport*Dto.cs) — unlike the beer-entry import, no field here resolves against
+// contracts/judge-import-file.md; src/Modules/BirraPoint.Organization/Import/Shared/Dtos/JudgeImport*Dto.cs) — unlike the beer-entry import, no field here resolves against
 // a catalog; every field is stored verbatim as free text.
 export interface JudgeImportRowData {
   name: string | null;

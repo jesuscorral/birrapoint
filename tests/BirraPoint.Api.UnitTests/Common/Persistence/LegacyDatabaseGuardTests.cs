@@ -1,4 +1,4 @@
-using BirraPoint.Api.Common.Persistence;
+using BirraPoint.Host.Common.Persistence;
 
 namespace BirraPoint.Api.UnitTests.Common.Persistence;
 

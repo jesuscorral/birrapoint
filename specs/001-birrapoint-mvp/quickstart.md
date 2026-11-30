@@ -87,7 +87,7 @@ gh workflow run deploy-aws.yml -f version=X.Y.Z   # CI path (aws-production appr
 Restore: Neon point-in-time recovery, procedure in `infra/azure/terraform/README.md` (FR-047).
 
 Local production-image smoke (no Azure needed): build the three images
-(`docker build -f src/BirraPoint.Api/Dockerfile .`, `docker build src/Birrapoint.Web`,
+(`docker build -f src/BirraPoint.Host/Dockerfile .`, `docker build src/Birrapoint.Web`,
 `docker build infra/keycloak`) and run them on one Docker network with a `postgres:16`
 container; the web container needs `API_UPSTREAM=http://<api container>:8080` and
 `KEYCLOAK_URL`.
@@ -126,11 +126,11 @@ no-behaviour-change refactor. Before its PR is Done:
 ```bash
 dotnet build BirraPoint.sln                                   # 0 warnings
 dotnet test tests/BuildingBlocks/BuildingBlocks.<X>.Tests      # block tests + independence tests
-dotnet test tests/BirraPoint.Api.UnitTests                     # incl. ModuleBoundaryTests
+dotnet test tests/BirraPoint.Api.UnitTests                     # incl. Architecture tests
 dotnet test tests/BirraPoint.Api.IntegrationTests              # contract tests unchanged and green
 dotnet format BirraPoint.sln --verify-no-changes
 # Jobs only: the model must not change the schema (expect empty Up/Down, then remove it)
-dotnet ef migrations add VerifyNoSchemaChange --project src/BirraPoint.Api
+dotnet ef migrations add VerifyNoSchemaChange --project src/BirraPoint.Common --startup-project src/BirraPoint.Host --context JobsDbContext --output-dir Persistence/Jobs/Migrations
 ```
 
 | Block | Extra check | Expected |

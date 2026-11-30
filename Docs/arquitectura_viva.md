@@ -4,7 +4,7 @@
 > step 6). It describes what exists, not how it got there: history lives in git and PRs, decisions
 > with trade-offs in `Docs/adrs/`, the approved design in `specs/001-birrapoint-mvp/`.
 
-**Last updated:** 2026-11-27 (one data context per module, ADR-0043; integration events with transactional outbox/inbox, ADR-0042; schema per module, single baseline migration and DB reset command, ADR-0041; MVP closed; `tasks.md` retired; issue-driven workflow, ADR-0040; Identity block extracted, ADR-0037; Aspire 13.6.4 + Aspire MCP for agents, ADR-0039; Jobs block extracted, ADR-0037; Spreadsheet block extracted; ProblemDetails and Validation.MediatR extracted; per-module domain errors, ADR-0038)
+**Last updated:** 2026-11-30 (one project per module with flat slices, ADR-0044, `Docs/modules.md`; one data context per module, ADR-0043; integration events with transactional outbox/inbox, ADR-0042; schema per module, single baseline migration and DB reset command, ADR-0041; MVP closed; `tasks.md` retired; issue-driven workflow, ADR-0040; Identity block extracted, ADR-0037; Aspire 13.6.4 + Aspire MCP for agents, ADR-0039; Jobs block extracted, ADR-0037; Spreadsheet block extracted; ProblemDetails and Validation.MediatR extracted; per-module domain errors, ADR-0038)
 
 ## Status
 
@@ -28,7 +28,7 @@
 | `postgres` (`db`, `keycloakdb`) | `postgres:16`, persistent volume | dynamic | `db` is the app database; `keycloakdb` is Keycloak's store (ADR-0013) |
 | `keycloak` | `quay.io/keycloak/keycloak:26.2` via `AddContainer` (ADR-0001) | :8081 | realm `birrapoint` imported from `infra/keycloak/` (`IGNORE_EXISTING`); login theme bind-mounted; seeded `organizer`/`organizer` account |
 | `mailpit` | CommunityToolkit integration | UI :8025, SMTP dynamic | invitation, result and Keycloak password-reset emails |
-| `api` | `BirraPoint.Api` | :5121 / :7075 | env: `Keycloak__*`, `Smtp__*`, `Frontend__BaseUrl`; migrates on startup in Development |
+| `api` | `BirraPoint.Host` | :5121 / :7075 | env: `Keycloak__*`, `Smtp__*`, `Frontend__BaseUrl`; migrates on startup in Development |
 | `frontend` | `npm start` via `AddJavaScriptApp` | :4200 | serves `public/config.json` |
 
 **Troubleshooting.** "Can't log in / data gone" is almost always a Keycloak credential problem,
@@ -116,7 +116,7 @@ Solution `BirraPoint.sln` lives at the repo root next to `Directory.Build.props`
 `Directory.Packages.props`, `.editorconfig` and `.dockerignore`; the API image builds with the repo root as
 context (the `.dockerignore` allowlist sends only the root build files and the .NET projects under `src/`,
 not `src/Birrapoint.Web/`).
-Projects: `BirraPoint.Api` (modular monolith), `Aspire/BirraPoint.AppHost`, `Aspire/BirraPoint.ServiceDefaults`
+Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), `BirraPoint.Contracts`, one project per module under `src/Modules/BirraPoint.<M>` (ADR-0044), `Aspire/BirraPoint.AppHost`, `Aspire/BirraPoint.ServiceDefaults`
 (OpenTelemetry, health checks, HTTP resilience), `BirraPoint.Api.UnitTests`,
 `BirraPoint.Api.IntegrationTests`, and reusable blocks agnostic of BirraPoint under `src/BuildingBlocks/`
 (ADR-0035, ADR-0037; today `BuildingBlocks.Audit`, `BuildingBlocks.DaprSecrets`,
@@ -126,10 +126,10 @@ Projects: `BirraPoint.Api` (modular monolith), `Aspire/BirraPoint.AppHost`, `Asp
 `tests/BuildingBlocks/BuildingBlocks.<X>.Tests`). Package versions are centralized in
 `Directory.Packages.props` (including `$(BirraPointTargetFramework)`).
 
-### Pipeline and cross-cutting (`Common/`, `Composition/`)
+### Pipeline and cross-cutting (`BirraPoint.Host`: `Extensions/`, `Common/`, `Composition/`, `Realtime/`)
 
 - **Startup**: `AddDaprSecrets(BirraPointSecrets.Configure)` first (`BuildingBlocks.DaprSecrets`,
-  ADR-0037; only when `Dapr:SecretStore` is set). `Common/Secrets/BirraPointSecrets.cs` lists the
+  ADR-0037; only when `Dapr:SecretStore` is set). `Extensions/BirraPointSecrets.cs` lists the
   four store secrets (`ConnectionStrings--db`, `ConnectionStrings--dbDirect`,
   `Keycloak--AdminClientSecret`, optional `Smtp--Password`; names match both clouds'
   `secrets.tf`); the block waits up to 60 s for the sidecar, retries store errors 15 × 10 s (a new
@@ -138,14 +138,14 @@ Projects: `BirraPoint.Api` (modular monolith), `Aspire/BirraPoint.AppHost`, `Asp
   Development: `UseForwardedHeaders`, no HTTPS redirection (TLS ends at ACA), HSTS on.
 - **Middleware order**: exception handler → CORS (Development only, `localhost:4200`) →
   authentication → authorization → rate limiter → endpoints. Production is same-origin, no CORS.
-- **Auth** (`Common/Auth/AuthenticationExtensions.cs`, the only file left in `Common/Auth/`): JWT bearer against Keycloak through
+- **Auth** (`Extensions/AuthenticationExtensions.cs`; policy names in `BirraPoint.Common/Security/Policies.cs`): JWT bearer against Keycloak through
   `AddKeycloakJwtBearer` (`BuildingBlocks.Keycloak.Authentication`, ADR-0037): audience `birrapoint-api`
   validated (ADR-0009), an internal claims transformation maps `realm_access.roles` to role claims,
   startup fails when `Keycloak:Authority` or `ApiAudience` is blank; BirraPoint keeps
   deny-by-default fallback policy + `ORGANIZER`/`JUDGE` policies. The hub reads the token from
   `?access_token=` on `/hubs/competition` only (ADR-0006). `AddCurrentUser()` (`BuildingBlocks.Identity`,
   ADR-0037) registers the claims-only `ICurrentUser` (sub, email, name, given/family name, roles). The
-  resolvers are internal to Organization (`Modules/Organization/Identity/`): `OrganizerResolver` creates
+  resolvers are internal to Organization (`src/Modules/BirraPoint.Organization/Identity/`): `OrganizerResolver` creates
   the `Organizer` row lazily on first write; `JudgeResolver` backfills `Judge.KeycloakUserId` on every
   competition row sharing the email. They take the caller's claims; `CreateCompetitionCommand` and
   `Integration/JudgeDirectory` call them, other modules go through `IJudgeDirectory`/`ICompetitionAccess`.
@@ -154,13 +154,13 @@ Projects: `BirraPoint.Api` (modular monolith), `Aspire/BirraPoint.AppHost`, `Asp
   MapProblem<T>(...))` is the single entry point. An internal handler applies the mappings in
   registration order; the catch-all `500` (no message or stack) is registered last, and repeated calls
   append mappings without adding a second fallback. Each module owns its errors
-  (ADR-0038): `Modules/<M>/Errors/{<M>Error,<M>ErrorCatalog,<M>Exception}.cs`, mapped in `Add<M>Module()`
+  (ADR-0038): `src/Modules/BirraPoint.<M>/Errors/{<M>Error,<M>ErrorCatalog,<M>Exception}.cs`, mapped in `<M>Module.AddServices`
   (Organization 5, Judging 9; Catalog and Publication none). The host keeps `Common/Errors/{HostError,
   HostErrorCatalog}.cs` (Validation, RateLimited), `ErrorHandlingExtensions` and the `429` writer. The
   union of the catalogs is the 15 rows of `contracts/rest-api.md` (`ErrorCatalogTests`);
   `invalid-state-transition` is declared in both Organization and Judging with identical status and title;
   `ModuleBoundaryTests` forbids modules from referencing the host errors namespace.
-- **Rate limiting** (`Common/RateLimiting/`, ADR-0029): policy `NotifyJudges` on `POST
+- **Rate limiting** (`Extensions/RateLimitingExtensions.cs`, ADR-0029): policy `NotifyJudges` on `POST
   /competitions/{id}/judges/notify` only. Fixed window per JWT `sub`; config
   `RateLimiting:NotifyJudges:PermitLimit` (default 2, `AppHost` sets 1000 locally for shared-organizer
   E2E) and `WindowSeconds` (default 30). Rejection: `429` `urn:birrapoint:rate-limited` + integer
@@ -175,13 +175,13 @@ Projects: `BirraPoint.Api` (modular monolith), `Aspire/BirraPoint.AppHost`, `Asp
   returning `CellValue<T>` (value / present / error). Unreadable files throw `SpreadsheetFormatException`;
   `BeerWorkbookParser` and `JudgeWorkbookParser` map it to `invalid-import-file` and keep column names and
   row rules. The API no longer references ClosedXML directly. Email format is checked by one pattern,
-  `Modules/Organization/Features/Import/CommonComponents/ImportEmail.cs`.
+  `src/Modules/BirraPoint.Organization/Import/Shared/ImportEmail.cs`.
 - **Audit** (`BuildingBlocks.Audit`, ADR-0035): `IAuditWriter.Record(...)` stages an `AuditLog` row
   (`{before, after}` jsonb) in the caller's transaction; actor = Keycloak `sub` via
   `Composition/CurrentUserAuditActor` (host wiring between the Identity and Audit blocks); registered with `AddAudit<AuditDbContext, CurrentUserAuditActor>()`.
-- **Persistence** (ADR-0043): six data contexts on abstract `BirraPointDbContext` (`Common/Persistence/`), each
+- **Persistence** (ADR-0043): six data contexts on abstract `BirraPointDbContext` (`BirraPoint.Common/Persistence/`), each
   mapping one schema: `CatalogDbContext`, `OrganizationDbContext`, `JudgingDbContext`, `PublicationDbContext`
-  (`Modules/<M>/Persistence/`), `JobsDbContext`, `AuditDbContext` (`Common/Persistence/{Jobs,Audit}/`). One configuration per
+  (`src/Modules/BirraPoint.<M>/Persistence/`), `JobsDbContext`, `AuditDbContext` (`BirraPoint.Common/Persistence/{Jobs,Audit}/`). One configuration per
   entity, central `CreatedAt`/`UpdatedAt` stamping, enums stored as strings (ADR-0004). Key constraints: unique
   `(JudgeId, BeerEntryId)` on `Evaluation`; `Evaluation.Total` is a stored computed column; unique
   `BeerEntryId` on `TableSample`; unique `(TastingTableId, SequenceOrder)`; partial unique index on
@@ -191,7 +191,7 @@ Projects: `BirraPoint.Api` (modular monolith), `Aspire/BirraPoint.AppHost`, `Asp
   **Schemas (ADR-0041)**: one per module by entity namespace (`catalog`, `organization`, `judging`,
   `publication`), plus `jobs` and `audit` set by the host for the building blocks; each context has its own `<schema>.__EFMigrationsHistory`; `public` empty. Map: `specs/001-birrapoint-mvp/data-model.md`.
   Each context has its own `InitialCreate` and snapshot under its `Migrations/` folder (Catalog's includes the seed);
-  startup migrates Jobs, Audit, Catalog, Organization, Judging, Publication (`StartupMigrations`). `LegacyDatabaseGuard` stops
+  startup migrates Jobs, Audit, Catalog, Organization, Judging, Publication (`Host/Common/Persistence/StartupMigrations.cs`). `LegacyDatabaseGuard` stops
   startup, naming the reset command, on a database with `public` or `migrations.__EFMigrationsHistory`. Local reset: Aspire
   `db` -> Reset database (drops only `birrapoint`; Keycloak untouched). No cross-schema FKs: other modules' ids are plain
   columns validated through `Contracts/`. All contexts in a scope share one `NpgsqlConnection` and transaction
@@ -240,11 +240,17 @@ Projects: `BirraPoint.Api` (modular monolith), `Aspire/BirraPoint.AppHost`, `Asp
   membership via Judging's `ITableMembership` and `IJudgeDirectory.FindJudgeIdsAsync`), reading `Context.User`; no `DbSet` access. `IEventPublisher` emits after commit; enums serialize as
   strings (ADR-0007).
 
-### Modules (ADR-0033)
+### Modules (ADR-0044)
 
-Code lives in `src/BirraPoint.Api/Modules/<Module>/` (`Domain/`, `Persistence/` EF configurations,
-`Contracts/`, `Integration/`, `Features/<Feature>/`, `<Module>Module.cs`, `<Module>ModuleEndpoints.cs`). One data context and one PostgreSQL schema per module (ADR-0041, ADR-0043); one shared database and connection.
-`Api/Domain/` is the shared kernel (`Entity` + `ITimestamped`, `DispatchJobType` names). `UnitTests/Architecture/ModuleLayoutTests.cs` checks the layout.
+Each module is a project, `src/Modules/BirraPoint.<M>/`, referencing only `BirraPoint.Common`, `BirraPoint.Contracts` and
+building blocks, so the compiler rejects a cross-module use. Its only public type is `<M>Module : IModule`; the host lists
+the four modules explicitly in `Program.cs`. Layout: `Domain/` (aggregates with private setters: `Competition`,
+`Evaluation`, `TastingTable`, `DiscrepancyAlert`), `Errors/`, `Persistence/` (own context and `Migrations/`),
+`Integration/` (contract implementations, integration-event handlers) and flat slices
+`<Area>/<Slice>/{Endpoint,Request,Handler,Response}.cs` with `<Area>/Setup.cs`, `<Area>/Shared/` and `<Area>/Jobs/`.
+Writes go through aggregates; reads project with `AsNoTracking()`. One data context and one PostgreSQL schema per module
+(ADR-0041, ADR-0043); one shared database and connection. Per-module routes, tables, contracts, events and jobs:
+[`modules.md`](modules.md). `tests/BirraPoint.Api.UnitTests/Architecture/` enforces graph, layout and read/write rules.
 
 | Module | Features | Entities |
 |---|---|---|
@@ -254,9 +260,9 @@ Code lives in `src/BirraPoint.Api/Modules/<Module>/` (`Domain/`, `Persistence/` 
 | **Publication** | Dispatch | `GeneratedScoreSheet`, `ResultsArchive` |
 
 Dependency direction: Catalog <- Organization <- Judging <- Publication (+ Publication -> Organization).
-`Modules/<M>/Contracts/` is the only surface another module may reference (interfaces, DTO records,
-notifications; never EF entities). Implementations are `internal sealed` in `Modules/<M>/Integration/`,
-registered by `Add<M>Module` (ADR-0034).
+`src/BirraPoint.Contracts/<M>/` is the only surface another module may reference (interfaces, DTO records,
+`IntegrationEvents/`; never EF entities). Implementations are `internal sealed` in `src/Modules/BirraPoint.<M>/Integration/`,
+registered by `<M>Module.AddServices` (ADR-0034, ADR-0044).
 
 | Contract | Defined in | Implemented by |
 |---|---|---|
@@ -283,11 +289,10 @@ Event flows (outbox/inbox, ADR-0042; payloads and subscribers in `contracts/inte
   judge sits at a table with an entry they now own. Nobody is unseated.
 - **Correction after `Finalized` (FR-083)**: `CorrectEvaluationCommand` publishes `EvaluationCorrected`; Publication
   stages `RefreshResults` (regenerates that entry's PDF if a sheet exists, rebuilds the ZIP if an archive exists, no
-  emails; ZIP built by `CommonComponents/ResultsArchiveBuilder`).
+  emails; ZIP built by `Dispatch/Shared/ResultsArchiveBuilder`).
 
-Boundary rule: `UnitTests/Architecture/ModuleBoundaryTests.cs` forbids using another module outside its
-`Contracts` namespace or touching its `DbSet`s, with no module-to-module exception and no `Persistence/` exemption;
-`DbContextModelTests` asserts each context maps only its own schema. Kernel exception: `Common/Persistence/` (base context, Jobs, Audit).
+Boundary rule: project references (a module never references another module) plus the architecture tests in
+`tests/BirraPoint.Api.UnitTests/Architecture/`; `DbContextModelTests` asserts each context maps only its own schema.
 
 ### Domain
 
@@ -295,24 +300,23 @@ Entities: `Organizer`, `Competition`, `CompetitionCategory`, `CompetitionCategor
 `BjcpStyle`, `Participant`, `BeerEntry`, `EntryCollaborator`, `Judge`, `Invitation`,
 `TastingTable`, `TableJudge`, `TableSample`, `Evaluation`, `DiscrepancyAlert`, `DispatchJob`,
 `GeneratedScoreSheet`, `ResultsArchive`, `AuditLog`. Slice-owned staging entities:
-`BeerImportBatch`/`BeerImportRow` and `JudgeImportBatch`/`JudgeImportRow` (`Modules/Organization/Features/Import/` root;
+`BeerImportBatch`/`BeerImportRow` and `JudgeImportBatch`/`JudgeImportRow` (`src/Modules/BirraPoint.Organization/Domain/`;
 the beer pair maps to tables `ImportBatches`/`ImportRows`, ADR-0032). Full schema: `data-model.md`.
 
-### Feature slices (`Modules/<M>/Features/`) — all under `/api/v1`
+### Feature slices (`src/Modules/BirraPoint.<M>/<Area>/<Slice>/`) — all under `/api/v1`
 
-Layout (ADR-0031): each `Modules/<M>/Features/<Feature>/` holds `Base<Feature>Endpoints.cs` (route group, auth,
-chains the per-slice `Map…Endpoint()`), `Features/<Slice>/` (command or query + handler, validator,
-endpoint, slice-only DTOs) and `CommonComponents/` (+`Dtos/`) for types shared across slices.
-Namespaces equal folders (IDE0130). Integration tests mirror it.
+Layout (ADR-0044): each slice folder holds `Endpoint.cs`, `Request.cs` (command or query + validator), `Handler.cs` and
+optionally `Response.cs`; the area's `Setup.cs` declares the route groups and policies, `Shared/` holds types shared by its
+slices. Namespaces equal folders (IDE0130). Integration tests mirror the routes. Full route list: [`modules.md`](modules.md).
 
 | Slice | Endpoints (role) | Notes |
 |---|---|---|
 | **Catalog** | `GET /styles`, `GET /styles/{code}` (any authenticated) | list sorted by numeric category; detail = vital stats + guide text (FR-049) |
-| **Competitions** | `GET/POST /competitions`, `GET/PUT /competitions/{id}`, `POST /competitions/{id}/state`, `GET/PUT /competitions/{id}/categories`, `GET /competitions/{id}/entries` (`Features/GetEntriesList`, feeds the table wizard) (ORGANIZER) | new competitions are `Draft`; edits only in `Draft`/`Active`; `CompetitionStateMachine` enforces FR-006 under a `FOR UPDATE` row lock (concurrent transitions: one wins, rest `409`); `Finalized` requires every table `Closed` (`409 tables-still-open`) and stages `GeneratePdfs` in the same transaction (`CompetitionFinalized`); emits `CompetitionStateChanged`. Categories (FR-052) are organizer-defined groups of BJCP styles, full-replace `PUT`, a style in at most one category |
+| **Competitions** | `GET/POST /competitions`, `GET/PUT /competitions/{id}`, `POST /competitions/{id}/state`, `GET/PUT /competitions/{id}/categories`, `GET /competitions/{id}/entries` (`Competitions/ListEntries`, feeds the table wizard) (ORGANIZER) | new competitions are `Draft`; edits only in `Draft`/`Active`; `CompetitionStateMachine` enforces FR-006 under a `FOR UPDATE` row lock (concurrent transitions: one wins, rest `409`); `Finalized` requires every table `Closed` (`409 tables-still-open`) and stages `GeneratePdfs` in the same transaction (`CompetitionFinalized`); emits `CompetitionStateChanged`. Categories (FR-052) are organizer-defined groups of BJCP styles, full-replace `PUT`, a style in at most one category |
 | **Import** | `/competitions/{id}/imports/beers` and `/imports/judges` (ADR-0032): upload, get, `PUT rows/{n}`, `POST rows/{n}/exclude`, `consolidate`; `revalidate` beers only (ORGANIZER) | Beers: ACCE spreadsheet format (ADR-0011, `contracts/import-file.md`). Row statuses `Valid`, `StyleMismatch`, `CategoryMismatch`, `CategoryStyleMismatch`, `Invalid`, `Excluded`. Judges: roster format (`contracts/judge-import-file.md`), rows `Valid`/`Invalid`/`Excluded`; consolidate upserts `Judge` + `Invitation(Pending)` and enqueues `ProvisionJudgeAccount`. One active batch per competition and kind. Full-row edit; `revalidate` re-checks against current categories. Consolidate blocks on unresolved rows, is one-shot, dedupes participants by email (last import wins) and generates unique blind codes |
-| **Judges** | `/competitions/{id}/judges`: list, register (paste list), `PUT {judgeId}` (email), `POST {judgeId}/invitation` (resend), `POST notify` (ORGANIZER) | registration and roster import (US14, `Features/Import`) create `Judge` + `Invitation(Pending)` and enqueue `ProvisionJudgeAccount` (account created, no email, R-20). Emails go out only on explicit **Notify** (all `Pending`, FR-059) or per-judge resend (`SendInvitation`). Notify locks the competition row (`FOR UPDATE`) and skips judges with a `Pending`/`Running` `SendInvitation` job, so overlapping calls never double-send. `UpdateJudgeEmail` is rejected once the judge has logged in (`409 judge-already-active`) |
-| **Tables** | `/competitions/{id}/tables`: list, create, `PUT {tableId}` (full desired state; also the only live judge-removal surface, ADR-0030)  (ORGANIZER) | `TableAssignmentApplier` validates conflict of interest over the whole submitted set before any write (`409 conflict-of-interest`, FR-017) and flags/unflags `NotValidForBos` competition-wide (FR-018: unflag only when every owner/collaborator judge is clear and none has evaluated). Stats per table: mean real ABV, style count/list. Folders per use case: `CreateTable/`, `ListTables/`, `UpdateTable/` (command + validator + endpoint); shared `TableAssignmentApplier`, `LiveEditRules`, `LiveJudgeRemoval`. In `InEvaluation`, `UpdateTable` accepts only a pure judge removal (`LiveEditRules`: name and samples unchanged, judges a subset of active ones; anything else `409 invalid-state-transition`); `LiveJudgeRemoval` soft-removes under a table row lock, keeps submitted evaluations, re-reconciles open discrepancies, audits `JudgeRemoved`, emits `JudgeRemoved` + `DiscrepancyResolved` after commit |
-| **TastingOrder** | `/me/tables`: list, `{tableId}/samples`, `{tableId}/judges`, `POST {tableId}/order` (JUDGE) | blind DTOs (`CommonComponents/Dtos/JudgeSampleDto.cs` + query result types): blind code, style, ABV, entry instructions — never beer name or participant fields (FR-019, ADR-0011 exception for `EntryInstructions`). Fix order is one-shot under `SELECT … FOR UPDATE`; emits `TableOrderFixed` to judges and organizers |
+| **Judges** | `/competitions/{id}/judges`: list, register (paste list), `PUT {judgeId}` (email), `POST {judgeId}/invitation` (resend), `POST notify` (ORGANIZER) | registration and roster import (US14, `Import/`) create `Judge` + `Invitation(Pending)` and enqueue `ProvisionJudgeAccount` (account created, no email, R-20). Emails go out only on explicit **Notify** (all `Pending`, FR-059) or per-judge resend (`SendInvitation`). Notify locks the competition row (`FOR UPDATE`) and skips judges with a `Pending`/`Running` `SendInvitation` job, so overlapping calls never double-send. `UpdateJudgeEmail` is rejected once the judge has logged in (`409 judge-already-active`) |
+| **Tables** | `/competitions/{id}/tables`: list, create, `PUT {tableId}` (full desired state; also the only live judge-removal surface, ADR-0030)  (ORGANIZER) | `TableAssignmentApplier` validates conflict of interest over the whole submitted set before any write (`409 conflict-of-interest`, FR-017) and flags/unflags `NotValidForBos` competition-wide (FR-018: unflag only when every owner/collaborator judge is clear and none has evaluated). Stats per table: mean real ABV, style count/list. Slices `Tables/Create`, `Tables/List`, `Tables/Update`; shared `TableAssignmentApplier`, `LiveEditRules`, `LiveJudgeRemoval` in `Tables/Shared/`. In `InEvaluation`, `UpdateTable` accepts only a pure judge removal (`LiveEditRules`: name and samples unchanged, judges a subset of active ones; anything else `409 invalid-state-transition`); `LiveJudgeRemoval` soft-removes under a table row lock, keeps submitted evaluations, re-reconciles open discrepancies, audits `JudgeRemoved`, emits `JudgeRemoved` + `DiscrepancyResolved` after commit |
+| **TastingOrder** | `/me/tables`: list, `{tableId}/samples`, `{tableId}/judges`, `POST {tableId}/order` (JUDGE) | blind DTOs (`TastingOrder/Shared/Dtos/JudgeSampleDto.cs` + slice `Response` types): blind code, style, ABV, entry instructions — never beer name or participant fields (FR-019, ADR-0011 exception for `EntryInstructions`). Fix order is one-shot under `SELECT … FOR UPDATE`; emits `TableOrderFixed` to judges and organizers |
 | **Evaluations** | `POST /me/tables/{tableId}/evaluations`, `PUT …/evaluations/{id}` (adjust), `GET /me/tables/{tableId}/discrepancies`, `POST /me/tables/{tableId}/close` (JUDGE); `PUT /competitions/{id}/evaluations/{id}` (ORGANIZER correction) | submit: replay check first (idempotent `200`), then gates (state `InEvaluation`, order fixed, table open, strict sequence), insert, unique-violation catch → replay (race-safe, R-07). Discrepancy: a judge is involved if their total differs by > 7 from another judge's on the same sample; `PendingConsensus` + one `DiscrepancyAlert`; only involved judges can adjust. Close: row lock, requires every active judge × sample and no open alert; emits `TableClosed` (`{tableId}` to judges, + consolidated means to organizers). Correction: any table state, same caps, audited (FR-035). Optional structured descriptors + feedback stored as jsonb (ADR-0015) |
 | **Monitoring** | `GET /competitions/{id}/progress`, `GET /competitions/{id}/entries/{entryId}/evaluations` (ORGANIZER) | per-table completed/expected/percent (constant query count); read-only audit drill-down with consolidated mean once the table is closed |
 | **Dispatch** | `GET /competitions/{id}/results/archive` (`200` ZIP / `202` status), `GET …/dispatch`, `POST …/dispatch/retries` (ORGANIZER) | `GeneratePdfs` (QuestPDF, one sheet per entry, no entrant identity) → `BundleZip` (`{Competition}/{ParticipantId}/{Style}_{BlindCode}.pdf`) → `SendResultEmail` per participant. Bytes stored as `bytea` (ADR-0010). Competition-wide, including entries never assigned to a table. Retry resets a job to a fresh `Pending` |

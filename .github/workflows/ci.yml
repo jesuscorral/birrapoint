@@ -44,7 +44,7 @@ jobs:
         include:
           - name: birrapoint-api
             context: .
-            dockerfile: src/BirraPoint.Api/Dockerfile
+            dockerfile: src/BirraPoint.Host/Dockerfile
           - name: birrapoint-web
             context: src/Birrapoint.Web
             dockerfile: src/Birrapoint.Web/Dockerfile

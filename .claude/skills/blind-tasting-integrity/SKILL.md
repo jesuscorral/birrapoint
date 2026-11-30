@@ -21,15 +21,13 @@ checks the code matches them, not the other way around.
 
 **Documented exceptions (allowed, don't flag):** `EntryInstructions` (ADR-0011, FR-019) and
 `AbvPercent` (FR-062) on judge sample DTOs; tablemates' `DisplayName`/`BjcpRank` from
-`GET /me/tables/{tableId}/judges` (judge data, not entrant data). Judge DTOs live in `src/BirraPoint.Api/Modules/Judging/Features/TastingOrder/`:
-`CommonComponents/Dtos/JudgeSampleDto.cs`, `Features/GetMyTables/GetMyTablesQuery.cs`
-(`JudgeTableSummaryDto`) and `Features/GetTableJudges/GetTableJudgesQuery.cs`
-(`JudgeTableMemberDto`); start there.
+`GET /me/tables/{tableId}/judges` (judge data, not entrant data). Judge DTOs live in `src/Modules/BirraPoint.Judging/TastingOrder/`:
+`Shared/Dtos/JudgeSampleDto.cs`, `GetMyTables/Response.cs` and `GetTableJudges/Response.cs`; start there.
 
 ## Steps
 
-1. **Backend DTOs.** Grep `src/BirraPoint.Api/Modules/Judging/Features/TastingOrder/`,
-   `Modules/Judging/Features/Evaluations/`, and any other slice that projects data toward `/me/**` judge
+1. **Backend DTOs.** Grep `src/Modules/BirraPoint.Judging/TastingOrder/`,
+   `src/Modules/BirraPoint.Judging/Evaluations/`, and any other slice that projects data toward `/me/**` judge
    endpoints or judge-scoped SignalR groups. For every response type, list its fields against
    `data-model.md` §Anonymity. Flag any field not explicitly allowed there — especially anything
    named `*Name`, `Participant*`, `Brewer*`, `Entrant*`, `Origin`, `Owner*` on a type that

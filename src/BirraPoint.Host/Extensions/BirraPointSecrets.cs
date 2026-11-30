@@ -1,6 +1,6 @@
 using BuildingBlocks.DaprSecrets;
 
-namespace BirraPoint.Api.Extensions;
+namespace BirraPoint.Host.Extensions;
 
 /// <summary>
 /// ADR-0021/ADR-0023: in the cloud the API's secrets live in Key Vault (Azure) or Secrets Manager

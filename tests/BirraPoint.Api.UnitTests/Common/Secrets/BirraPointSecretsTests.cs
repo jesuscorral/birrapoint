@@ -1,4 +1,4 @@
-using BirraPoint.Api.Extensions;
+using BirraPoint.Host.Extensions;
 using BuildingBlocks.DaprSecrets;
 
 namespace BirraPoint.Api.UnitTests.Common.Secrets;
