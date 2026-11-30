@@ -3,8 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Judging.Domain;
 using BirraPoint.Api.Modules.Organization.Domain;
+using BirraPoint.Judging.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -107,7 +107,7 @@ public abstract class EvaluationsApiTestBase(ApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        var table = new TastingTable { CompetitionId = competitionId, Name = name };
+        var table = new TastingTable(competitionId, name);
         db.TastingTables.Add(table);
         await db.SaveChangesAsync();
         return table.Id;
@@ -117,7 +117,7 @@ public abstract class EvaluationsApiTestBase(ApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        db.TableJudges.Add(new TableJudge { TastingTableId = tableId, JudgeId = judgeId });
+        db.TableJudges.Add(new TableJudge(tableId, judgeId));
         await db.SaveChangesAsync();
     }
 
@@ -125,7 +125,7 @@ public abstract class EvaluationsApiTestBase(ApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        db.TableSamples.Add(new TableSample { TastingTableId = tableId, BeerEntryId = beerEntryId });
+        db.TableSamples.Add(new TableSample(tableId, beerEntryId));
         await db.SaveChangesAsync();
     }
 
@@ -138,15 +138,8 @@ public abstract class EvaluationsApiTestBase(ApiFactory factory)
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
 
-        var table = await db.TastingTables.SingleAsync(t => t.Id == tableId);
-        table.OrderFixedByJudgeId = judgeId;
-        table.OrderFixedAt = DateTimeOffset.UtcNow;
-
-        var samples = await db.TableSamples.Where(ts => ts.TastingTableId == tableId).ToListAsync();
-        for (var i = 0; i < orderedEntryIds.Count; i++)
-        {
-            samples.Single(s => s.BeerEntryId == orderedEntryIds[i]).SequenceOrder = i + 1;
-        }
+        var table = await db.TastingTables.Include(t => t.Samples).SingleAsync(t => t.Id == tableId);
+        JudgingSeed.FixOrder(table, judgeId, orderedEntryIds);
 
         await db.SaveChangesAsync();
     }

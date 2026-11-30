@@ -4,9 +4,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Judging.Domain;
 using BirraPoint.Api.Modules.Organization.Domain;
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Judging.Domain;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -200,7 +200,7 @@ public abstract class IntegrationEventsTestBase(ApiFactory factory)
     private protected static Task<Guid> SeedTableAsync(IServiceProvider services, Guid competitionId, string name) =>
         WithDbAsync(services, async db =>
         {
-            var table = new TastingTable { CompetitionId = competitionId, Name = name };
+            var table = new TastingTable(competitionId, name);
             db.TastingTables.Add(table);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             return table.Id;
@@ -209,7 +209,7 @@ public abstract class IntegrationEventsTestBase(ApiFactory factory)
     private protected static Task<bool> SeedTableSeatAsync(IServiceProvider services, Guid tableId, Guid judgeId) =>
         WithDbAsync(services, async db =>
         {
-            db.TableJudges.Add(new TableJudge { TastingTableId = tableId, JudgeId = judgeId });
+            db.TableJudges.Add(new TableJudge(tableId, judgeId));
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             return true;
         });
@@ -217,7 +217,7 @@ public abstract class IntegrationEventsTestBase(ApiFactory factory)
     private protected static Task<bool> SeedTableSampleAsync(IServiceProvider services, Guid tableId, Guid beerEntryId) =>
         WithDbAsync(services, async db =>
         {
-            db.TableSamples.Add(new TableSample { TastingTableId = tableId, BeerEntryId = beerEntryId });
+            db.TableSamples.Add(new TableSample(tableId, beerEntryId));
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             return true;
         });
@@ -226,24 +226,7 @@ public abstract class IntegrationEventsTestBase(ApiFactory factory)
         IServiceProvider services, Guid tableId, Guid judgeId, Guid beerEntryId) =>
         WithDbAsync(services, async db =>
         {
-            var evaluation = new Evaluation
-            {
-                TastingTableId = tableId,
-                JudgeId = judgeId,
-                BeerEntryId = beerEntryId,
-                AromaScore = 10,
-                AppearanceScore = 2,
-                FlavorScore = 15,
-                MouthfeelScore = 4,
-                OverallScore = 8,
-                AromaComment = LongComment,
-                AppearanceComment = LongComment,
-                FlavorComment = LongComment,
-                MouthfeelComment = LongComment,
-                OverallComment = LongComment,
-                Status = EvaluationStatus.Confirmed,
-                SubmittedAt = DateTimeOffset.UtcNow,
-            };
+            var evaluation = JudgingSeed.Evaluation(tableId, judgeId, beerEntryId);
             db.Evaluations.Add(evaluation);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             return evaluation.Id;

@@ -4,8 +4,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Judging.Domain;
 using BirraPoint.Api.Modules.Organization.Domain;
+using BirraPoint.Judging.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -166,8 +166,8 @@ public sealed class CloseTableApiTests(ApiFactory factory) : EvaluationsApiTestB
         using var document = JsonDocument.Parse(await closeResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         // consolidatedScores is organizer-only (contracts/rest-api.md, signalr-hub.md): the closing
         // judge's own HTTP response must not carry per-sample means, only confirmation. The mean
-        // computation itself (CloseTableRules.ComputeMean) is covered directly by
-        // CloseTableTests.cs's unit tests and, end-to-end via a real persisted evaluation, by
+        // computation itself (Evaluation.ConsolidatedMean) is covered directly by
+        // EvaluationTests.cs's unit tests and, end-to-end via a real persisted evaluation, by
         // CorrectEvaluationApiTests.OrganizerCorrectionAfterCloseSucceedsRecomputesTotalAndMeanAndIsAudited.
         Assert.Equal(fixture.TableId, document.RootElement.GetProperty("tableId").GetGuid());
         Assert.False(document.RootElement.TryGetProperty("consolidatedScores", out _));

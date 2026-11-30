@@ -1,10 +1,10 @@
 using BirraPoint.Api.Common.Persistence;
-using BirraPoint.Api.Modules.Judging.Persistence;
 using BirraPoint.Api.Modules.Organization.Persistence;
 using BirraPoint.Catalog.Persistence;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Common.Persistence.Audit;
 using BirraPoint.Common.Persistence.Jobs;
+using BirraPoint.Judging.Persistence;
 using BirraPoint.Publication.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -31,7 +31,7 @@ public sealed class DbContextModelTests
         { typeof(AuditDbContext), "audit", "BuildingBlocks.Audit" },
         { typeof(CatalogDbContext), "catalog", "BirraPoint.Catalog" },
         { typeof(OrganizationDbContext), "organization", "BirraPoint.Api.Modules.Organization" },
-        { typeof(JudgingDbContext), "judging", "BirraPoint.Api.Modules.Judging" },
+        { typeof(JudgingDbContext), "judging", "BirraPoint.Judging" },
         { typeof(PublicationDbContext), "publication", "BirraPoint.Publication" },
     };
 

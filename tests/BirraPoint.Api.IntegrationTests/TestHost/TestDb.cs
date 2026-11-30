@@ -1,8 +1,8 @@
-using BirraPoint.Api.Modules.Judging.Persistence;
 using BirraPoint.Api.Modules.Organization.Persistence;
 using BirraPoint.Catalog.Persistence;
 using BirraPoint.Common.Persistence.Audit;
 using BirraPoint.Common.Persistence.Jobs;
+using BirraPoint.Judging.Persistence;
 using BirraPoint.Publication.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -69,15 +69,15 @@ internal sealed class TestDb : IAsyncDisposable
     public DbSet<BirraPoint.Api.Modules.Organization.Domain.Invitation> Invitations => Organization.Invitations;
 
     // Judging
-    public DbSet<BirraPoint.Api.Modules.Judging.Domain.TastingTable> TastingTables => Judging.TastingTables;
+    public DbSet<BirraPoint.Judging.Domain.TastingTable> TastingTables => Judging.TastingTables;
 
-    public DbSet<BirraPoint.Api.Modules.Judging.Domain.TableJudge> TableJudges => Judging.TableJudges;
+    public DbSet<BirraPoint.Judging.Domain.TableJudge> TableJudges => Judging.TableJudges;
 
-    public DbSet<BirraPoint.Api.Modules.Judging.Domain.TableSample> TableSamples => Judging.TableSamples;
+    public DbSet<BirraPoint.Judging.Domain.TableSample> TableSamples => Judging.TableSamples;
 
-    public DbSet<BirraPoint.Api.Modules.Judging.Domain.Evaluation> Evaluations => Judging.Evaluations;
+    public DbSet<BirraPoint.Judging.Domain.Evaluation> Evaluations => Judging.Evaluations;
 
-    public DbSet<BirraPoint.Api.Modules.Judging.Domain.DiscrepancyAlert> DiscrepancyAlerts => Judging.DiscrepancyAlerts;
+    public DbSet<BirraPoint.Judging.Domain.DiscrepancyAlert> DiscrepancyAlerts => Judging.DiscrepancyAlerts;
 
     // Publication, catalog, building blocks
     public DbSet<BirraPoint.Publication.Domain.GeneratedScoreSheet> GeneratedScoreSheets => Publication.GeneratedScoreSheets;

@@ -5,8 +5,8 @@ using System.Text.Json;
 using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.IntegrationEvents;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Judging.Domain;
 using BirraPoint.Api.Modules.Organization.Domain;
+using BirraPoint.Judging.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -163,13 +163,8 @@ public abstract class TablesApiTestBase(ApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        var table = new TastingTable
-        {
-            CompetitionId = competitionId,
-            Name = name,
-            State = TableState.Closed,
-            ClosedAt = DateTimeOffset.UtcNow,
-        };
+        var table = new TastingTable(competitionId, name);
+        JudgingSeed.Close(table);
         db.TastingTables.Add(table);
         await db.SaveChangesAsync();
         return table.Id;

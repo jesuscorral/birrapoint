@@ -4,8 +4,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Judging.Domain;
 using BirraPoint.Api.Modules.Organization.Domain;
+using BirraPoint.Judging.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -15,7 +15,7 @@ namespace BirraPoint.Api.IntegrationTests.Modules.Judging.Evaluations;
 /// HTTP-level contract tests for FR-031's discrepancy consensus alert — divergent submission
 /// → `PendingConsensus` + `DiscrepancyAlert`, the ≥3-judge "only the outliers are involved" edge
 /// case, that a table can't close while a discrepancy is open (FR-032, `409 discrepancy-open` — the
-/// gate already lives in Modules/Judging/Features/Evaluations/Features/CloseTable/CloseTableCommand.cs; this proves the
+/// gate already lives in TastingTable.Close (CloseTable slice); this proves the
 /// new detection code actually populates the DiscrepancyAlert it depends on), and the alert-insert
 /// race. The per-judge adjustment endpoint is covered by AdjustEvaluationApiTests.
 /// </summary>

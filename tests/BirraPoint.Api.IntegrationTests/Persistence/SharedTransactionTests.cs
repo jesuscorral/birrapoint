@@ -1,7 +1,5 @@
 using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Judging.Domain;
-using BirraPoint.Api.Modules.Judging.Persistence;
 using BirraPoint.Api.Modules.Organization.Domain;
 using BirraPoint.Api.Modules.Organization.Persistence;
 using BirraPoint.Catalog.Persistence;
@@ -9,6 +7,8 @@ using BirraPoint.Common.Persistence;
 using BirraPoint.Common.Persistence.Audit;
 using BirraPoint.Common.Persistence.Jobs;
 using BirraPoint.Contracts.Organization.IntegrationEvents;
+using BirraPoint.Judging.Domain;
+using BirraPoint.Judging.Persistence;
 using BirraPoint.Publication.Persistence;
 using BuildingBlocks.Audit;
 using BuildingBlocks.Jobs;
@@ -327,7 +327,7 @@ public sealed class SharedTransactionTests(ApiFactory factory) : IClassFixture<A
             var judging = scope.ServiceProvider.GetRequiredService<JudgingDbContext>();
             var jobs = scope.ServiceProvider.GetRequiredService<JobsDbContext>();
             var organizer = NewOrganizer(email);
-            var table = new TastingTable { CompetitionId = Guid.NewGuid(), Name = $"Stamp {Guid.NewGuid():N}" };
+            var table = new TastingTable(Guid.NewGuid(), $"Stamp {Guid.NewGuid():N}");
             organization.Organizers.Add(organizer);
             judging.TastingTables.Add(table);
             jobs.Set<Job>().Add(new Job { GroupKey = jobKey, Type = ProbeJobType, PayloadJson = "{}" });

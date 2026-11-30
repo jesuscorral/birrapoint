@@ -1,8 +1,8 @@
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Judging.Domain;
 using BirraPoint.Api.Modules.Organization.Domain;
 using BirraPoint.Catalog.Domain;
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Judging.Domain;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Testcontainers.PostgreSql;
@@ -218,29 +218,15 @@ public sealed class SchemaTests(PostgresFixture fixture) : IClassFixture<Postgre
         var (_, _, entry, table) = await SeedTableGraphAsync(db);
 
         // A resolved alert plus an open one may coexist for the same (table, entry)…
-        db.DiscrepancyAlerts.Add(new DiscrepancyAlert
-        {
-            TastingTableId = table.Id,
-            BeerEntryId = entry.Id,
-            Status = DiscrepancyStatus.Resolved,
-            ResolvedAt = DateTimeOffset.UtcNow,
-        });
-        db.DiscrepancyAlerts.Add(new DiscrepancyAlert
-        {
-            TastingTableId = table.Id,
-            BeerEntryId = entry.Id,
-            Status = DiscrepancyStatus.Open,
-        });
+        var resolved = DiscrepancyAlert.Open(table.Id, entry.Id);
+        resolved.Resolve(DateTimeOffset.UtcNow);
+        db.DiscrepancyAlerts.Add(resolved);
+        db.DiscrepancyAlerts.Add(DiscrepancyAlert.Open(table.Id, entry.Id));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // …but a second open alert violates the partial unique index.
         await using var second = NewContext();
-        second.DiscrepancyAlerts.Add(new DiscrepancyAlert
-        {
-            TastingTableId = table.Id,
-            BeerEntryId = entry.Id,
-            Status = DiscrepancyStatus.Open,
-        });
+        second.DiscrepancyAlerts.Add(DiscrepancyAlert.Open(table.Id, entry.Id));
         var ex = await Assert.ThrowsAsync<DbUpdateException>(() => second.SaveChangesAsync(TestContext.Current.CancellationToken));
         var pg = Assert.IsType<PostgresException>(ex.InnerException);
         Assert.Equal(PostgresErrorCodes.UniqueViolation, pg.SqlState);
@@ -277,24 +263,24 @@ public sealed class SchemaTests(PostgresFixture fixture) : IClassFixture<Postgre
     };
 
     private static Evaluation NewEvaluation(Guid tableId, Guid judgeId, Guid entryId,
-        int aroma = 8, int appearance = 2, int flavor = 14, int mouthfeel = 3, int overall = 7) => new()
-        {
-            TastingTableId = tableId,
-            JudgeId = judgeId,
-            BeerEntryId = entryId,
-            AromaScore = aroma,
-            AppearanceScore = appearance,
-            FlavorScore = flavor,
-            MouthfeelScore = mouthfeel,
-            OverallScore = overall,
-            AromaComment = "Citrus and pine hop aroma, moderate intensity.",
-            AppearanceComment = "Deep golden, persistent white head, brilliant.",
-            FlavorComment = "Balanced malt backbone with resinous hop finish.",
-            MouthfeelComment = "Medium body, lively carbonation, dry finish.",
-            OverallComment = "A clean, well-executed example of the style.",
-            Status = EvaluationStatus.Confirmed,
-            SubmittedAt = DateTimeOffset.UtcNow,
-        };
+        int aroma = 8, int appearance = 2, int flavor = 14, int mouthfeel = 3, int overall = 7)
+    {
+        var evaluation = new Evaluation(tableId, judgeId, entryId);
+        evaluation.Submit(
+            new EvaluationScores(aroma, appearance, flavor, mouthfeel, overall),
+            new EvaluationComments(
+                "Citrus and pine hop aroma, moderate intensity.",
+                "Deep golden, persistent white head, brilliant.",
+                "Balanced malt backbone with resinous hop finish.",
+                "Medium body, lively carbonation, dry finish.",
+                "A clean, well-executed example of the style."),
+            null,
+            null,
+            [entryId],
+            [],
+            DateTimeOffset.UtcNow);
+        return evaluation;
+    }
 
     /// <summary>Seeds competition → style → participant → entry → judge → table (+membership/sample).</summary>
     private static async Task<(Competition Competition, Judge Judge, BeerEntry Entry, TastingTable Table)>
@@ -334,16 +320,11 @@ public sealed class SchemaTests(PostgresFixture fixture) : IClassFixture<Postgre
             DisplayName = "Judge One",
         };
 
-        var table = new TastingTable
-        {
-            CompetitionId = competition.Id,
-            Name = $"Table {Guid.NewGuid().ToString("N")[..6]}",
-            State = TableState.Open,
-        };
+        var table = new TastingTable(competition.Id, $"Table {Guid.NewGuid().ToString("N")[..6]}");
 
         db.AddRange(competition, style, participant, entry, judge, table);
-        db.Add(new TableJudge { TastingTableId = table.Id, JudgeId = judge.Id });
-        db.Add(new TableSample { TastingTableId = table.Id, BeerEntryId = entry.Id, SequenceOrder = 1 });
+        db.Add(new TableJudge(table.Id, judge.Id));
+        db.Add(new TableSample(table.Id, entry.Id, 1));
         await db.SaveChangesAsync();
 
         return (competition, judge, entry, table);

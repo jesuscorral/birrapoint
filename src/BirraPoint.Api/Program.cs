@@ -2,7 +2,6 @@ using System.Text.Json.Serialization;
 using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.Composition;
 using BirraPoint.Api.Extensions;
-using BirraPoint.Api.Modules.Judging;
 using BirraPoint.Api.Modules.Organization;
 using BirraPoint.Api.Realtime;
 using BirraPoint.Catalog;
@@ -12,6 +11,7 @@ using BirraPoint.Common.Persistence.Audit;
 using BirraPoint.Common.Persistence.Jobs;
 using BirraPoint.Common.Realtime;
 using BirraPoint.Common.Security;
+using BirraPoint.Judging;
 using BirraPoint.Publication;
 using BirraPoint.ServiceDefaults;
 using BuildingBlocks.Audit;
@@ -31,7 +31,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 // The modules already extracted into their own project; the others still register through their static extensions
 // below. Registration and route order follow this list, then the remaining modules (migration order, FR-097).
-IModule[] modules = [new CatalogModule(), new PublicationModule()];
+IModule[] modules = [new CatalogModule(), new PublicationModule(), new JudgingModule()];
 
 // Secrets from Key Vault / Secrets Manager through the Dapr secret store when Dapr:SecretStore is
 // Locally: plain settings.
@@ -78,7 +78,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // MediatR + FluentValidation ValidationBehavior pipeline.
-builder.Services.AddMediatRWithValidation(typeof(Program).Assembly, typeof(CatalogModule).Assembly, typeof(PublicationModule).Assembly);
+builder.Services.AddMediatRWithValidation(typeof(Program).Assembly, typeof(CatalogModule).Assembly, typeof(PublicationModule).Assembly, typeof(JudgingModule).Assembly);
 
 // Immutable audit trail writer (BuildingBlocks.Audit, ADR-0035); the actor is the Keycloak subject.
 builder.Services.AddAudit<AuditDbContext, CurrentUserAuditActor>();
@@ -120,9 +120,7 @@ foreach (var module in modules)
     module.AddServices(builder.Services, builder.Configuration);
 }
 
-builder.Services
-    .AddOrganizationModule()
-    .AddJudgingModule();
+builder.Services.AddOrganizationModule();
 
 // The Angular dev server runs on a different origin (:4200) than the API (:5121/:7075) — the
 // browser needs this to call REST/hub endpoints directly. Development only; production
@@ -198,8 +196,8 @@ if (app.Environment.IsDevelopment())
 // CompetitionHub: server → client notifications only.
 app.MapHub<CompetitionHub>("/hubs/competition");
 
-// Extracted modules: Catalog (read-only BJCP 2021 styles catalog) and Publication (archive download, per-participant
-// email status, manual retry).
+// Extracted modules: Catalog (read-only BJCP 2021 styles catalog), Publication (archive download, per-participant
+// email status, manual retry) and Judging (tasting tables, judge workspace, evaluations, monitoring dashboard).
 foreach (var module in modules)
 {
     module.MapEndpoints(app);
@@ -208,10 +206,6 @@ foreach (var module in modules)
 // Organization module: competitions wizard/lifecycle, beer-entry and judge-roster
 // import, judge registration/invitations.
 app.MapOrganizationModule();
-
-// Judging module: tasting tables (COI validation, BOS flagging), judge workspace (blind samples,
-// fixed order), evaluations, organizer monitoring dashboard.
-app.MapJudgingModule();
 
 // EF migrations apply on startup in Development; outside Development, only when
 // Database:MigrateOnStartup=true (Terraform sets this on the single long-running API

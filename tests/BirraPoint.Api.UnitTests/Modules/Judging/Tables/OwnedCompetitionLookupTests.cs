@@ -1,5 +1,5 @@
-using BirraPoint.Api.Modules.Judging.Features.Tables.CommonComponents;
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Judging.Tables.Shared;
 using BuildingBlocks.Identity;
 
 namespace BirraPoint.Api.UnitTests.Modules.Judging.Tables;
