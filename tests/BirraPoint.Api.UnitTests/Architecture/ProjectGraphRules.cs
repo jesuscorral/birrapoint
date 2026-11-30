@@ -9,9 +9,6 @@ internal static class ProjectGraphRules
 
     private static readonly string[] Hosts = ["BirraPoint.Host"];
 
-    private static readonly string[] ModuleAssemblies =
-        ["BirraPoint.Catalog", "BirraPoint.Organization", "BirraPoint.Judging", "BirraPoint.Publication"];
-
     /// <summary>The shared kernel depends on building blocks only: no BirraPoint assembly at all.</summary>
     public static IReadOnlyList<string> CommonOffenders(IEnumerable<string> references) =>
         references.Where(IsBirraPoint).Order(StringComparer.Ordinal).ToList();
@@ -20,10 +17,11 @@ internal static class ProjectGraphRules
     public static IReadOnlyList<string> ContractsOffenders(IEnumerable<string> references) =>
         references.Where(r => IsBirraPoint(r) && r != Common).Order(StringComparer.Ordinal).ToList();
 
-    /// <summary>A module references no other module and not the host; the compiler enforces it, this guards the project files.</summary>
-    public static IReadOnlyList<string> ModuleOffenders(string module, IEnumerable<string> references) =>
+    /// <summary>A module references no other module and not the host; the compiler enforces it, this guards the project files.
+    /// <paramref name="moduleAssemblies"/> is the full module set (assembly names), supplied by the caller so a new module cannot escape.</summary>
+    public static IReadOnlyList<string> ModuleOffenders(string module, IEnumerable<string> references, IReadOnlyCollection<string> moduleAssemblies) =>
         references
-            .Where(r => r != module && (ModuleAssemblies.Contains(r, StringComparer.Ordinal) || Hosts.Contains(r, StringComparer.Ordinal)))
+            .Where(r => r != module && (moduleAssemblies.Contains(r, StringComparer.Ordinal) || Hosts.Contains(r, StringComparer.Ordinal)))
             .Order(StringComparer.Ordinal)
             .ToList();
 

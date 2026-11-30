@@ -130,7 +130,7 @@ dotnet test tests/BirraPoint.Api.UnitTests                     # incl. Architect
 dotnet test tests/BirraPoint.Api.IntegrationTests              # contract tests unchanged and green
 dotnet format BirraPoint.sln --verify-no-changes
 # Jobs only: the model must not change the schema (expect empty Up/Down, then remove it)
-dotnet ef migrations add VerifyNoSchemaChange --project src/Modules/BirraPoint.<M> --startup-project src/BirraPoint.Host --context <X>DbContext
+dotnet ef migrations add VerifyNoSchemaChange --project src/BirraPoint.Common --startup-project src/BirraPoint.Host --context JobsDbContext --output-dir Persistence/Jobs/Migrations
 ```
 
 | Block | Extra check | Expected |

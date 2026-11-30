@@ -25,6 +25,10 @@ public class ProjectGraphTests
         Assert.Equal(ProjectGraphRules.Contracts, typeof(IStyleCatalog).Assembly.GetName().Name);
     }
 
+    private static readonly string[] ModuleSet = ["BirraPoint.Judging", "BirraPoint.Organization"];
+
+    private static string[] ModuleAssemblyNames { get; } = ArchitectureScope.Modules.Select(m => $"BirraPoint.{m}").ToArray();
+
     [Fact]
     public void EveryModuleReferencesNoOtherModuleAndNotTheHost()
     {
@@ -32,7 +36,7 @@ public class ProjectGraphTests
             .SelectMany(module =>
             {
                 var name = $"BirraPoint.{module}";
-                return ProjectGraphRules.ModuleOffenders(name, ReferencesOf(Assembly.Load(name))).Select(r => $"{name} -> {r}");
+                return ProjectGraphRules.ModuleOffenders(name, ReferencesOf(Assembly.Load(name)), ModuleAssemblyNames).Select(r => $"{name} -> {r}");
             })
             .ToList();
 
@@ -55,9 +59,30 @@ public class ProjectGraphTests
             ["BirraPoint.Host", "BirraPoint.Organization"],
             ProjectGraphRules.ModuleOffenders(
                 "BirraPoint.Judging",
-                ["BirraPoint.Judging", "BirraPoint.Common", "BirraPoint.Contracts", "BirraPoint.Organization", "BirraPoint.Host"]));
+                ["BirraPoint.Judging", "BirraPoint.Common", "BirraPoint.Contracts", "BirraPoint.Organization", "BirraPoint.Host"],
+                ModuleSet));
+
+    [Fact]
+    public void ModuleRuleReportsAModuleOutsideTheFixedFourWhenItIsInTheSuppliedSet() =>
+        Assert.Equal(
+            ["BirraPoint.Fifth"],
+            ProjectGraphRules.ModuleOffenders("BirraPoint.Judging", ["BirraPoint.Fifth"], [.. ModuleSet, "BirraPoint.Fifth"]));
+
+    [Fact]
+    public void ModuleRuleOnlyKnowsTheSuppliedModules() =>
+        Assert.Empty(ProjectGraphRules.ModuleOffenders("BirraPoint.Judging", ["BirraPoint.Fifth"], ModuleSet));
+
+    [Fact]
+    public void ModuleRuleSetCoversEveryDiscoveredModule()
+    {
+        Assert.NotEmpty(ModuleAssemblyNames);
+        var first = ModuleAssemblyNames[0];
+        Assert.Equal(
+            ModuleAssemblyNames.Skip(1).Order(StringComparer.Ordinal),
+            ProjectGraphRules.ModuleOffenders(first, ModuleAssemblyNames, ModuleAssemblyNames));
+    }
 
     [Fact]
     public void ModuleRuleAcceptsCommonContractsAndBuildingBlocks() =>
-        Assert.Empty(ProjectGraphRules.ModuleOffenders("BirraPoint.Judging", ["BirraPoint.Common", "BirraPoint.Contracts", "BuildingBlocks.Jobs"]));
+        Assert.Empty(ProjectGraphRules.ModuleOffenders("BirraPoint.Judging", ["BirraPoint.Common", "BirraPoint.Contracts", "BuildingBlocks.Jobs"], ModuleSet));
 }

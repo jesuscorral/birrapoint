@@ -46,8 +46,11 @@ public class ModuleBoundaryTests
     ];
 
     [Fact]
-    public void EveryModuleIsScanned() =>
-        Assert.Equal(["Catalog", "Judging", "Organization", "Publication"], ArchitectureScope.Modules);
+    public void EveryModuleIsScanned()
+    {
+        Assert.NotEmpty(ModuleAssemblies);
+        Assert.Equal(ArchitectureScope.Modules.Select(m => $"BirraPoint.{m}"), ModuleAssemblies.Select(a => a.GetName().Name));
+    }
 
     [Fact]
     public void ModulesReferenceOtherModulesOnlyThroughContracts()

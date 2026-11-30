@@ -89,7 +89,9 @@ locals {
   }
 
   api_environment = {
-    ASPNETCORE_ENVIRONMENT          = "Production"
+    ASPNETCORE_ENVIRONMENT = "Production"
+    # Keeps the telemetry service.name stable across the host project rename (ADR-0044).
+    OTEL_SERVICE_NAME               = "BirraPoint.Api"
     Dapr__SecretStore               = var.dapr_secret_store_name
     DAPR_HTTP_PORT                  = tostring(local.dapr_http_port)
     DAPR_GRPC_PORT                  = tostring(local.dapr_grpc_port)
