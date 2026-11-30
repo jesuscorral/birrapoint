@@ -1,5 +1,5 @@
-using BirraPoint.Api.Modules.Organization.Features.Competitions.Features.ChangeCompetitionState;
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Organization.Features.Competitions.Features.ChangeCompetitionState;
 
 namespace BirraPoint.Api.UnitTests.Modules.Organization.Competitions.Features.ChangeCompetitionState;
 

@@ -1,4 +1,4 @@
-using BirraPoint.Api.Modules.Organization.Features.Import.Features.ConsolidateBeerImport;
+using BirraPoint.Organization.Features.Import.Features.ConsolidateBeerImport;
 
 namespace BirraPoint.Api.UnitTests.Modules.Organization.Import.Features.ConsolidateBeerImport;
 

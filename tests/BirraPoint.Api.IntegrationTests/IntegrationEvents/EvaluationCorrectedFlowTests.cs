@@ -2,7 +2,6 @@ using System.IO.Compression;
 using System.Net;
 using System.Text.Json;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Organization.Domain;
 using BirraPoint.Common.Domain;
 using BirraPoint.Contracts.Organization;
 using BuildingBlocks.EmailSender;

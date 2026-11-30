@@ -1,10 +1,10 @@
 using BirraPoint.Api.Common.Persistence;
-using BirraPoint.Api.Modules.Organization.Persistence;
 using BirraPoint.Catalog.Persistence;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Common.Persistence.Audit;
 using BirraPoint.Common.Persistence.Jobs;
 using BirraPoint.Judging.Persistence;
+using BirraPoint.Organization.Persistence;
 using BirraPoint.Publication.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;

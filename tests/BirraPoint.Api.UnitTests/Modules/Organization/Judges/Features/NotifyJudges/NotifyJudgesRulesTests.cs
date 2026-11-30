@@ -1,6 +1,6 @@
 using System.Text.Json;
-using BirraPoint.Api.Modules.Organization.Features.Judges;
-using BirraPoint.Api.Modules.Organization.Features.Judges.Features.NotifyJudges;
+using BirraPoint.Organization.Features.Judges;
+using BirraPoint.Organization.Features.Judges.Features.NotifyJudges;
 
 namespace BirraPoint.Api.UnitTests.Modules.Organization.Judges.Features.NotifyJudges;
 

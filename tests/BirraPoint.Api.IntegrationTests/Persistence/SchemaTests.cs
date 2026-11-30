@@ -1,8 +1,8 @@
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Organization.Domain;
 using BirraPoint.Catalog.Domain;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Domain;
+using BirraPoint.Organization.Domain;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Testcontainers.PostgreSql;

@@ -1,4 +1,4 @@
-using BirraPoint.Api.Modules.Organization.Features.Judges.Features.RegisterJudges;
+using BirraPoint.Organization.Features.Judges.Features.RegisterJudges;
 
 namespace BirraPoint.Api.UnitTests.Modules.Organization.Judges.Features.RegisterJudges;
 

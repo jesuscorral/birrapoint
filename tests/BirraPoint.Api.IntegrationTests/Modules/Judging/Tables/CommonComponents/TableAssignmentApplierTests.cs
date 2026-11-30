@@ -1,13 +1,13 @@
 using System.Text.Json;
 using BirraPoint.Api.IntegrationTests.IntegrationEvents;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Organization.Domain;
-using BirraPoint.Api.Modules.Organization.Integration;
 using BirraPoint.Contracts.Judging.IntegrationEvents;
 using BirraPoint.Judging.Domain;
 using BirraPoint.Judging.Errors;
 using BirraPoint.Judging.Persistence;
 using BirraPoint.Judging.Tables.Shared;
+using BirraPoint.Organization.Domain;
+using BirraPoint.Organization.Integration;
 using BuildingBlocks.Messaging;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;

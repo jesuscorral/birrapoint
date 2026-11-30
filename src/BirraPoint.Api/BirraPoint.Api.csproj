@@ -24,6 +24,7 @@
     <ProjectReference Include="..\BirraPoint.Contracts\BirraPoint.Contracts.csproj" />
     <ProjectReference Include="..\Modules\BirraPoint.Catalog\BirraPoint.Catalog.csproj" />
     <ProjectReference Include="..\Modules\BirraPoint.Judging\BirraPoint.Judging.csproj" />
+    <ProjectReference Include="..\Modules\BirraPoint.Organization\BirraPoint.Organization.csproj" />
     <ProjectReference Include="..\Modules\BirraPoint.Publication\BirraPoint.Publication.csproj" />
     <ProjectReference Include="..\Aspire\BirraPoint.ServiceDefaults\BirraPoint.ServiceDefaults.csproj" />
     <ProjectReference Include="..\BuildingBlocks\BuildingBlocks.Audit\BuildingBlocks.Audit.csproj" />

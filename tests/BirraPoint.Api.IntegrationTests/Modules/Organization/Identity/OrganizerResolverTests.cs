@@ -1,7 +1,7 @@
 using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Api.Modules.Organization.Identity;
+using BirraPoint.Organization.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Api.IntegrationTests.Modules.Organization.Identity;

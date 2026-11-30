@@ -1,4 +1,4 @@
-using BirraPoint.Api.Modules.Organization.Features.Import.CommonComponents;
+using BirraPoint.Organization.Features.Import.CommonComponents;
 
 namespace BirraPoint.Api.UnitTests.Modules.Organization.Import.CommonComponents;
 

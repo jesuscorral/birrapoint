@@ -1,6 +1,6 @@
-using BirraPoint.Api.Modules.Organization.Errors;
-using BirraPoint.Api.Modules.Organization.Features.Import;
-using BirraPoint.Api.Modules.Organization.Features.Import.CommonComponents;
+using BirraPoint.Organization.Domain;
+using BirraPoint.Organization.Errors;
+using BirraPoint.Organization.Features.Import.CommonComponents;
 using ClosedXML.Excel;
 
 namespace BirraPoint.Api.UnitTests.Modules.Organization.Import.CommonComponents;

@@ -1,4 +1,4 @@
-using BirraPoint.Api.Modules.Organization.Features.Competitions.Features.CreateCompetition;
+using BirraPoint.Organization.Features.Competitions.Features.CreateCompetition;
 
 namespace BirraPoint.Api.UnitTests.Modules.Organization.Competitions.Features.CreateCompetition;
 

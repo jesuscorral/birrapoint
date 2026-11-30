@@ -1,8 +1,8 @@
-using BirraPoint.Api.Modules.Organization.Domain;
-using BirraPoint.Api.Modules.Organization.Identity;
-using BirraPoint.Api.Modules.Organization.Integration;
-using BirraPoint.Api.Modules.Organization.Persistence;
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Organization.Domain;
+using BirraPoint.Organization.Identity;
+using BirraPoint.Organization.Integration;
+using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
 using Microsoft.EntityFrameworkCore;
 

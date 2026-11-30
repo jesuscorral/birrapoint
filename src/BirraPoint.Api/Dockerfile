@@ -28,6 +28,7 @@ COPY src/BirraPoint.Common/BirraPoint.Common.csproj src/BirraPoint.Common/
 COPY src/BirraPoint.Contracts/BirraPoint.Contracts.csproj src/BirraPoint.Contracts/
 COPY src/Modules/BirraPoint.Catalog/BirraPoint.Catalog.csproj src/Modules/BirraPoint.Catalog/
 COPY src/Modules/BirraPoint.Judging/BirraPoint.Judging.csproj src/Modules/BirraPoint.Judging/
+COPY src/Modules/BirraPoint.Organization/BirraPoint.Organization.csproj src/Modules/BirraPoint.Organization/
 COPY src/Modules/BirraPoint.Publication/BirraPoint.Publication.csproj src/Modules/BirraPoint.Publication/
 COPY src/BirraPoint.Api/BirraPoint.Api.csproj src/BirraPoint.Api/
 RUN dotnet restore src/BirraPoint.Api/BirraPoint.Api.csproj

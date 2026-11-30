@@ -2,7 +2,6 @@ using System.Text.Json.Serialization;
 using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.Composition;
 using BirraPoint.Api.Extensions;
-using BirraPoint.Api.Modules.Organization;
 using BirraPoint.Api.Realtime;
 using BirraPoint.Catalog;
 using BirraPoint.Common.Modules;
@@ -12,6 +11,7 @@ using BirraPoint.Common.Persistence.Jobs;
 using BirraPoint.Common.Realtime;
 using BirraPoint.Common.Security;
 using BirraPoint.Judging;
+using BirraPoint.Organization;
 using BirraPoint.Publication;
 using BirraPoint.ServiceDefaults;
 using BuildingBlocks.Audit;
@@ -78,7 +78,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // MediatR + FluentValidation ValidationBehavior pipeline.
-builder.Services.AddMediatRWithValidation(typeof(Program).Assembly, typeof(CatalogModule).Assembly, typeof(PublicationModule).Assembly, typeof(JudgingModule).Assembly);
+builder.Services.AddMediatRWithValidation(typeof(Program).Assembly, typeof(CatalogModule).Assembly, typeof(PublicationModule).Assembly, typeof(JudgingModule).Assembly, typeof(OrganizationModule).Assembly);
 
 // Immutable audit trail writer (BuildingBlocks.Audit, ADR-0035); the actor is the Keycloak subject.
 builder.Services.AddAudit<AuditDbContext, CurrentUserAuditActor>();

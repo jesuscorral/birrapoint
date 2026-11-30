@@ -1,5 +1,5 @@
-using BirraPoint.Api.Modules.Organization.Features.Judges.Features.UpdateJudgeEmail;
-using BirraPoint.Api.Modules.Organization.Persistence;
+using BirraPoint.Organization.Features.Judges.Features.UpdateJudgeEmail;
+using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
 using Microsoft.EntityFrameworkCore;
 

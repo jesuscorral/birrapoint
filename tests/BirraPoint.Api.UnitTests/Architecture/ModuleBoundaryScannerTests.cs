@@ -25,7 +25,7 @@ public class ModuleBoundaryScannerTests
     [InlineData("using static BirraPoint.Api.Modules.Organization.Domain.Rules;")]
     [InlineData("global using BirraPoint.Api.Modules.Organization.Domain;")]
     [InlineData("using Org = BirraPoint.Api.Modules.Organization.Domain;")]
-    [InlineData("using Competition = BirraPoint.Api.Modules.Organization.Domain.Competition;")]
+    [InlineData("using Competition = BirraPoint.Organization.Domain.Competition;")]
     public void UsingVariantsOfForeignModuleAreFlagged(string source)
     {
         var violation = Assert.Single(Scan(source));
@@ -54,7 +54,7 @@ public class ModuleBoundaryScannerTests
     [Fact]
     public void FullyQualifiedForeignNameInCodeIsFlagged()
     {
-        var violation = Assert.Single(Scan("var x = new BirraPoint.Api.Modules.Organization.Domain.BeerEntry();"));
+        var violation = Assert.Single(Scan("var x = new BirraPoint.Organization.Domain.BeerEntry();"));
 
         Assert.Equal("Organization", violation.Module);
         Assert.Contains("fqn:Domain.BeerEntry", violation.Members);
@@ -62,7 +62,7 @@ public class ModuleBoundaryScannerTests
 
     [Fact]
     public void FullyQualifiedGlobalForeignNameIsFlagged() =>
-        Assert.Single(Scan("global::BirraPoint.Api.Modules.Organization.Domain.BeerEntry e;"));
+        Assert.Single(Scan("global::BirraPoint.Organization.Domain.BeerEntry e;"));
 
     [Fact]
     public void FullyQualifiedForeignModuleContractsNameIsFlagged() =>
@@ -70,7 +70,7 @@ public class ModuleBoundaryScannerTests
 
     [Fact]
     public void FullyQualifiedNameInCommentIsIgnored() =>
-        Assert.Empty(Scan("// see BirraPoint.Api.Modules.Organization.Domain.BeerEntry\n/* BirraPoint.Api.Modules.Organization.Domain.X */"));
+        Assert.Empty(Scan("// see BirraPoint.Organization.Domain.BeerEntry\n/* BirraPoint.Api.Modules.Organization.Domain.X */"));
 
     [Fact]
     public void NamespaceDeclarationIsNotAReference() =>

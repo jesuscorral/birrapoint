@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using BirraPoint.Api.Common.Errors;
-using BirraPoint.Api.Modules.Organization.Errors;
 using BirraPoint.Judging.Errors;
+using BirraPoint.Organization.Errors;
 
 namespace BirraPoint.Api.UnitTests.Common.Errors;
 
