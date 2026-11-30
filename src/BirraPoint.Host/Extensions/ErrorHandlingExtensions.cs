@@ -1,8 +1,8 @@
-using BirraPoint.Api.Common.Errors;
+using BirraPoint.Host.Common.Errors;
 using BuildingBlocks.ProblemDetails;
 using BuildingBlocks.Validation.MediatR;
 
-namespace BirraPoint.Api.Extensions;
+namespace BirraPoint.Host.Extensions;
 
 internal static class ErrorHandlingExtensions
 {

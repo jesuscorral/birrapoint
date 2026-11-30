@@ -2,7 +2,7 @@ using System.Data;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Npgsql;
 
-namespace BirraPoint.Api.Common.Persistence;
+namespace BirraPoint.Host.Common.Persistence;
 
 /// <summary>
 /// Readiness check "db" (FR-048): can the API open a connection to Postgres. Uses the scope's shared connection, so it

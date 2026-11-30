@@ -3,7 +3,7 @@ using BuildingBlocks.Identity;
 using BuildingBlocks.Keycloak.Authentication;
 using Microsoft.AspNetCore.Authorization;
 
-namespace BirraPoint.Api.Extensions;
+namespace BirraPoint.Host.Extensions;
 
 internal static class AuthenticationExtensions
 {

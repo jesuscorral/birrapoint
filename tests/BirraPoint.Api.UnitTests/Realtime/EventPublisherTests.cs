@@ -1,5 +1,5 @@
-using BirraPoint.Api.Realtime;
 using BirraPoint.Common.Realtime;
+using BirraPoint.Host.Realtime;
 using Microsoft.AspNetCore.SignalR;
 
 namespace BirraPoint.Api.UnitTests.Realtime;

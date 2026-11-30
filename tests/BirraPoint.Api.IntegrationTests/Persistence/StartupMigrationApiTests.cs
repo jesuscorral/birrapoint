@@ -1,8 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
-using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
+using BirraPoint.Host.Common.Persistence;
 using BuildingBlocks.EmailSender;
 using BuildingBlocks.Keycloak.Admin;
 using Microsoft.AspNetCore.Authentication.JwtBearer;

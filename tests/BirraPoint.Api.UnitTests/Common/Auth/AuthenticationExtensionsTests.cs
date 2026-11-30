@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using BirraPoint.Api.Extensions;
 using BirraPoint.Organization.Identity;
 using BuildingBlocks.Identity;
 using Microsoft.AspNetCore.Authentication;

@@ -1,4 +1,3 @@
-using BirraPoint.Api.Common.Persistence;
 using BirraPoint.Api.IntegrationTests.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Organization.Identity;

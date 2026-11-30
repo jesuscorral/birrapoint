@@ -1,4 +1,4 @@
-using BirraPoint.Api.Common.Persistence;
+using BirraPoint.Host.Common.Persistence;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Npgsql;
 

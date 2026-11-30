@@ -4,7 +4,7 @@ using BirraPoint.Contracts.Organization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
-namespace BirraPoint.Api.Realtime;
+namespace BirraPoint.Host.Realtime;
 
 /// <summary>
 /// Server → client only (contracts/signalr-hub.md) — clients invoke only the group-join methods

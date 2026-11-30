@@ -1,4 +1,4 @@
-namespace BirraPoint.Api.Common.Errors;
+namespace BirraPoint.Host.Common.Errors;
 
 /// <summary>Urn/status/title metadata for each <see cref="HostError"/>, per contracts/rest-api.md §Error catalog.</summary>
 internal static class HostErrorCatalog

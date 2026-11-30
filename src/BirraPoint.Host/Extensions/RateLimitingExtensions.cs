@@ -1,12 +1,12 @@
 using System.Globalization;
 using System.Threading.RateLimiting;
-using BirraPoint.Api.Common.Errors;
 using BirraPoint.Common.Security;
+using BirraPoint.Host.Common.Errors;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 
-namespace BirraPoint.Api.Extensions;
+namespace BirraPoint.Host.Extensions;
 
 /// <summary>Bound from <c>RateLimiting:NotifyJudges</c> (FR-065).</summary>
 internal sealed class NotifyJudgesRateLimitOptions

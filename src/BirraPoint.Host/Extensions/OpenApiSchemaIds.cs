@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace BirraPoint.Api.Extensions;
+namespace BirraPoint.Host.Extensions;
 
 /// <summary>Schema ids for slice types: every slice names its types <c>Request</c>/<c>Response</c>, so the id is built
 /// from the namespace (<c>BirraPoint.Judging.Tables.Create.Response</c> becomes <c>JudgingTablesCreateResponse</c>).</summary>

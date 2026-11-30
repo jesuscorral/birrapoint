@@ -1,7 +1,7 @@
 using BirraPoint.Common.Realtime;
 using BuildingBlocks.Jobs;
 
-namespace BirraPoint.Api.Realtime;
+namespace BirraPoint.Host.Realtime;
 
 /// <summary>`{ jobType, status, detail? }` per contracts/signalr-hub.md's `DispatchProgress` event.</summary>
 internal sealed record DispatchProgressPayload(string JobType, JobStatus Status, string? Detail);
