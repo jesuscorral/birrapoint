@@ -93,7 +93,7 @@ async function waitForMailpitMessageTo(
   throw new Error(`Timed out waiting for a Mailpit message addressed to ${email}`);
 }
 
-// SendInvitationHandler (Features/Judges) resets the invited judge's Keycloak password to a fresh
+// SendInvitationHandler (BirraPoint.Organization Judges/Jobs) resets the invited judge's Keycloak password to a fresh
 // one on every call, unconditionally -- including when the Keycloak account already exists (e.g.
 // pre-provisioned by createJudgeUser below, purely to get the JUDGE realm role assigned; see the
 // defect note near its call site). That makes the ProvisionedJudge.tempPassword captured at
@@ -233,7 +233,7 @@ test.describe('US6 — blind table dynamics: shared fixed order', () => {
   test.beforeAll(async () => {
     // Provisioned here purely to get the JUDGE realm role assigned (createJudgeUser does this via
     // the role-mappings endpoint, see support/keycloak-admin.ts). This exposes a real gap: the
-    // app's own invitation path (Features/Judges/SendInvitationHandler ->
+    // app's own invitation path (Judges/Jobs/SendInvitationHandler ->
     // Common/Keycloak/KeycloakAdminClient.CreateUserAsync) never assigns any realm role to a newly
     // created Keycloak user, so a judge invited purely through the organizer's "Register judges"
     // UI -- with no Keycloak account pre-existing -- would get RequireRole("JUDGE") = 403 forever,
@@ -423,7 +423,7 @@ test.describe('US6 — blind table dynamics: shared fixed order', () => {
       // response, not dependent on the hub round-trip). Note: judgeADisplayName (the email
       // local-part, used above for the organizer's pre-login table assignment) no longer applies
       // here -- JudgeResolver backfills Judge.DisplayName from the Keycloak token's `name` claim
-      // on first login (Modules/Organization/Identity/JudgeResolver.cs), so once a judge has actually authenticated
+      // on first login (src/Modules/BirraPoint.Organization/Identity/JudgeResolver.cs), so once a judge has actually authenticated
       // their "fixed by" label is their real Keycloak name ("Test Judge" for both judges
       // provisioned by createJudgeUser, since it hardcodes that firstName/lastName). Rather than
       // pin that incidental test-data value, assert the format and then assert judge B's session

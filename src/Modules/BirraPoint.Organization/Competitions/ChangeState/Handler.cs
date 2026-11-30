@@ -21,7 +21,7 @@ internal sealed class Handler(
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
-        // Row lock serializes concurrent transitions: racing requests must not all pass CanTransition on
+        // Row lock serializes concurrent transitions: racing requests must not all pass Competition.ChangeState on
         // the same stale state and each stage an audit row (or a GeneratePdfs job). Losers re-read the
         // committed state after the winner releases the lock and get a 409. The ownership filter stays in
         // the locked query so an unowned competition is still a plain 404.

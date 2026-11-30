@@ -19,7 +19,7 @@ namespace BirraPoint.Api.IntegrationTests.Modules.Publication.Dispatch;
 /// §Results &amp; dispatch, FR-036/FR-040/FR-041) — this drives the real GeneratePdfs -> BundleZip ->
 /// SendResultEmail pipeline end-to-end through the live job worker hosted service (same
 /// approach as the Judges feature tests' async invitation checks), plus backfills HTTP-level coverage for the
-/// pre-existing Finalize "tables-still-open" gate (Modules/Organization/Features/Competitions/Features/ChangeCompetitionState/ChangeCompetitionStateCommand.cs), which
+/// pre-existing Finalize "tables-still-open" gate (Competition.ChangeState in BirraPoint.Organization/Domain/Competition.cs), which
 /// previously had zero unit/integration coverage.
 /// </summary>
 public sealed class DispatchPipelineApiTests(ApiFactory factory) : DispatchApiTestBase(factory), IClassFixture<ApiFactory>
