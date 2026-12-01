@@ -1,6 +1,6 @@
 # 0042 - Integration events with a transactional outbox
 
-**Status:** Accepted
+**Status:** Accepted (to be superseded by [ADR-0045](0045-masstransit-for-integration-events.md), Proposed: MassTransit replaces the custom outbox, the outbox pattern stays)
 **Date:** 2026-11-09
 
 ## Context
