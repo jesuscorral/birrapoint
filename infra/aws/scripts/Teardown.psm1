@@ -6,7 +6,7 @@
 $ErrorActionPreference = 'Stop'
 
 # Names of everything the sweep looks for; must match the locals in infra/aws/environments/<env>/main.tf and
-# the resources in alb.tf, ecs.tf, secrets.tf and cloudfront.tf (ADR-0021, ADR-0023).
+# the resources in infra/aws/modules/{alb,ecs-cluster,ecs-service,secrets,cloudfront}/main.tf (ADR-0021, ADR-0023, ADR-0046).
 # {0} is birrapoint-<environment>; LogGroupPrefix and the Neon project use the environment alone.
 $script:ResourceNameFormats = @{
     Deployment            = '{0}'
@@ -31,7 +31,7 @@ $script:ResourceNameFormats = @{
     NeonProject           = '{0}-aws-neon'
 }
 
-# Application secrets have the generic names the apps ask Dapr for (secrets.tf), so they are NOT
+# Application secrets have the generic names the apps ask Dapr for (infra/aws/modules/secrets/main.tf), so they are NOT
 # environment-qualified: only their tags say which deployment they belong to.
 $script:GenericSecretNames = @(
     'ConnectionStrings--db',
