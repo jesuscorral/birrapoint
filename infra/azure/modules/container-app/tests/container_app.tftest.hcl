@@ -5,11 +5,11 @@
 mock_provider "azurerm" {
   mock_resource "azurerm_container_app" {
     defaults = {
-      identity = [{
+      identity = {
         type         = "SystemAssigned"
         principal_id = "00000000-0000-0000-0000-000000000005"
         tenant_id    = "00000000-0000-0000-0000-000000000001"
-      }]
+      }
     }
   }
 }

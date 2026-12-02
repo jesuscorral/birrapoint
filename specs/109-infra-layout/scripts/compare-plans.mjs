@@ -114,6 +114,9 @@ function normalize(text) {
       while (j < lines.length && lines[j].trim() === '') j += 1;
       const resourceHeader = lines[j].trim();
       const [node, next] = parseBlock(lines, j);
+      // keep the resource header consistent with the renamed address (type.this -> type.<module>)
+      const localName = /^[a-z0-9_]+\.([A-Za-z0-9_-]+)/.exec(address);
+      if (localName) node.header = node.header.replace(/^(.* ")this(" \{)$/, `$1${localName[1]}$2`);
       blocks.push({ address, text: [`# ${address} ${heading[2]}`, ...render(node)].join('\n') });
       i = next - 1;
       continue;

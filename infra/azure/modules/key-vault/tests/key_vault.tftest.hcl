@@ -179,3 +179,16 @@ run "dapr_component_name_is_configurable" {
     error_message = "dapr_secret_store_name must name the component"
   }
 }
+
+run "each_secret_holds_its_own_value" {
+  command = plan
+
+  assert {
+    condition     = azurerm_key_vault_secret.app["ConnectionStrings--db"].value == "Host=pooler;Database=birrapoint" && azurerm_key_vault_secret.app["ConnectionStrings--dbDirect"].value == "Host=direct;Database=birrapoint"
+    error_message = "the pooled and direct connection strings must not be swapped"
+  }
+  assert {
+    condition     = azurerm_key_vault_secret.app["Keycloak--AdminClientSecret"].value == "api-admin-secret" && azurerm_key_vault_secret.app["keycloak-db-password"].value == "keycloak-db-secret" && azurerm_key_vault_secret.app["keycloak-bootstrap-admin-password"].value == "keycloak-admin-secret" && azurerm_key_vault_secret.app["Smtp--Password"].value == "not-a-real-password"
+    error_message = "each secret must hold the value its name says"
+  }
+}

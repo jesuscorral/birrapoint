@@ -49,7 +49,10 @@ Thumbs.db
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
-!infra/azure/terraform/environments/*.tfvars
+!infra/*/environments/*/*.tfvars
 !infra/aws/terraform/environments/*.tfvars
+# Only environment roots commit a dependency lock file; modules are initialised for their tests only.
+infra/**/modules/**/.terraform.lock.hcl
+infra/shared/**/.terraform.lock.hcl
 crash.log
 *.tfplan

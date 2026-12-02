@@ -15,7 +15,7 @@ output "api_internal_url" {
 
 output "resource_group_name" {
   description = "Resource group holding every Azure resource of this deployment."
-  value       = azurerm_resource_group.main.name
+  value       = module.platform.resource_group_name
 }
 
 output "environment" {
@@ -24,22 +24,22 @@ output "environment" {
 }
 
 output "key_vault_name" {
-  description = "Key Vault holding every application secret (read by the apps through Dapr; infra/azure/teardown.ps1 purges it)."
-  value       = azurerm_key_vault.main.name
+  description = "Key Vault holding every application secret (read by the apps through Dapr; infra/azure/scripts/teardown.ps1 purges it)."
+  value       = module.key_vault.name
 }
 
 output "container_app_names" {
   description = "Container App name per component; used by the deploy workflow summary."
   value = {
-    api      = azurerm_container_app.api.name
-    web      = azurerm_container_app.web.name
-    keycloak = azurerm_container_app.keycloak.name
+    api      = module.api.name
+    web      = module.web.name
+    keycloak = module.keycloak.name
   }
 }
 
 output "neon_project_id" {
   description = "Neon project id (point-in-time restore is done against this project — see README)."
-  value       = neon_project.main.id
+  value       = module.neon.project_id
 }
 
 output "keycloak_admin_password" {

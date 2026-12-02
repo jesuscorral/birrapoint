@@ -2,7 +2,14 @@
 # Container Apps environment. The provider is mocked:
 #   terraform -chdir=infra/azure/modules/platform init -backend=false && terraform -chdir=infra/azure/modules/platform test
 
-mock_provider "azurerm" {}
+mock_provider "azurerm" {
+  # Provider-side validation rejects the random strings mocks generate for resource ids.
+  mock_resource "azurerm_log_analytics_workspace" {
+    defaults = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000004/resourceGroups/birrapoint-prod-rg/providers/Microsoft.OperationalInsights/workspaces/birrapoint-prod-log"
+    }
+  }
+}
 
 variables {
   resource_group_name            = "birrapoint-prod-rg"

@@ -1,15 +1,22 @@
-# Production PostgreSQL on Neon (R-18/FR-047): one project, its default branch holding two
-# databases — `birrapoint` (the API) and `keycloak` (R-19) — each owned by its own role.
+# Production PostgreSQL on Neon (R-18/FR-047), shared by both clouds: one project, its default
+# branch holding two databases - `birrapoint` (the API) and `keycloak` (R-19) - each owned by its
+# own role.
+
+locals {
+  # TF_VAR_neon_org_id="" (an unset GitHub variable) means "the API key's default organization".
+  org_id = var.org_id == "" ? null : var.org_id
+}
 
 resource "neon_project" "main" {
-  name                      = local.names.neon_project
-  region_id                 = var.neon_region
+  name                      = var.project_name
+  region_id                 = var.region
   pg_version                = 16
-  org_id                    = local.neon_org_id
-  history_retention_seconds = var.neon_history_retention_seconds
+  org_id                    = local.org_id
+  history_retention_seconds = var.history_retention_seconds
 
-  # Explicit smallest compute floor (0.25 CU): the budget estimate in the README assumes it. Neon
-  # autoscaling may still scale up under load; scale-to-zero stays at the plan default (5 min).
+  # Explicit smallest compute floor (0.25 CU): the compute budget estimate in the deployment docs
+  # assumes it. Neon autoscaling may still scale up under load; scale-to-zero stays at the plan
+  # default (5 min).
   primary_compute {
     autoscaling_limit_min_cu = 0.25
   }
