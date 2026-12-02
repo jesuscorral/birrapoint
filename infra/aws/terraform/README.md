@@ -2,10 +2,11 @@
 
 Constitution v1.5.1, research R-17/R-18/R-19/R-21, ADR-0016/ADR-0021/ADR-0022/ADR-0023, FR-043–FR-047.
 
-This root is independent of `infra/azure/environments/prod`: a deployment targets one cloud, with its own
-HCP Terraform workspace, `environments/<env>.tfvars` and tests. Only the Docker Hub images,
+The environment root `infra/aws/environments/prod` (composing `infra/aws/modules/*` and `infra/shared/modules/neon`) is
+independent of `infra/azure/environments/prod`: a deployment targets one cloud, with its own
+HCP Terraform workspace, `<env>.tfvars` and tests. Only the Docker Hub images,
 `infra/keycloak` and the Neon account are shared. Deploys run from a workstation (below) or through
-`deploy-aws.yml`; `infra/aws/teardown.ps1` removes everything.
+`deploy-aws.yml`; `infra/aws/scripts/teardown.ps1` removes everything.
 
 First deploy from scratch? Follow the end-to-end checklist in [`infra/aws/deployment-runbook.md`](../deployment-runbook.md)
 (accounts, keys, order). The one-time GitHub setup (OIDC role, `aws-production` environment, secrets)
@@ -79,12 +80,12 @@ is in [`infra/aws/github-actions-setup.md`](../github-actions-setup.md); what is
     from the task role through the AWS default chain). An init container (`dapr-init`) writes the
     component YAML into a task-level volume that daprd reads; daprd listens on loopback only;
   - each service has an IAM **task role** with `secretsmanager:GetSecretValue` on its own secrets'
-    ARNs only (`app_secret_names` in `secrets.tf`; no wildcards). The **web** reads no secret and
+    ARNs only (`app_secret_names` in `infra/aws/modules/secrets/main.tf`; no wildcards). The **web** reads no secret and
     has no task role;
   - the API loads `ConnectionStrings--db`, `ConnectionStrings--dbDirect`,
     `Keycloak--AdminClientSecret` and (optional) `Smtp--Password` at startup; Keycloak's entrypoint
     loads the secrets listed in `DAPR_SECRETS` into its environment (same names and code as Azure).
-- **Neon** is identical to the Azure root (`neon.tf`): one project per deployment, databases
+- **Neon** is identical to the Azure root (`infra/shared/modules/neon`): one project per deployment, databases
   `birrapoint` and `keycloak`, 6 h point-in-time recovery on the free plan.
 
 ## Prerequisites
@@ -97,24 +98,24 @@ is in [`infra/aws/github-actions-setup.md`](../github-actions-setup.md); what is
    `TF_CLOUD_ORGANIZATION` and `TF_WORKSPACE`, and run `terraform login`.
 3. **Neon**: `NEON_API_KEY` in the environment; `TF_VAR_neon_org_id` if the key spans several
    organizations.
-4. **SMTP relay**: values in `environments/prod.tfvars`, `smtp_password` in `terraform.tfvars`
-   (copy `terraform.tfvars.example`, gitignored) or `TF_VAR_smtp_password`.
-5. Set a real `image_namespace` in `environments/prod.tfvars` (`CHANGE-ME` is rejected).
+4. **SMTP relay**: values in `infra/aws/environments/prod/prod.tfvars`, `smtp_password` in
+   `infra/aws/environments/prod/terraform.tfvars` (copy `terraform.tfvars.example`, gitignored) or `TF_VAR_smtp_password`.
+5. Set a real `image_namespace` in `infra/aws/environments/prod/prod.tfvars` (`CHANGE-ME` is rejected).
 
 ## Deploy
 
 PowerShell (quote the arguments):
 
 ```powershell
-terraform -chdir=infra/aws/terraform init
-terraform -chdir=infra/aws/terraform apply "-var-file=prod.tfvars" "-var=release_version=X.Y.Z"
+terraform -chdir=infra/aws/environments/prod init
+terraform -chdir=infra/aws/environments/prod apply "-var-file=prod.tfvars" "-var=release_version=X.Y.Z"
 ```
 
 Bash:
 
 ```bash
-terraform -chdir=infra/aws/terraform init
-terraform -chdir=infra/aws/terraform apply -var-file=prod.tfvars -var release_version=X.Y.Z
+terraform -chdir=infra/aws/environments/prod init
+terraform -chdir=infra/aws/environments/prod apply -var-file=prod.tfvars -var release_version=X.Y.Z
 ```
 
 `release_version` is always explicit (`latest` or `X.Y.Z`). The **first apply takes 15-20 minutes**
@@ -137,9 +138,10 @@ Outputs: `web_url`, `keycloak_url` (CloudFront domains), `environment`, `region`
 `admin`). The production Keycloak has no admin console: replace the bootstrap admin through the Admin
 REST API as described in [`../../keycloak/admin-runbook.md`](../../keycloak/admin-runbook.md).
 
-Tests, with no credentials: `terraform -chdir=infra/aws/terraform init -backend=false`, then
-`terraform -chdir=infra/aws/terraform test` (mocked providers), and the Pester tests of the teardown
-logic: `Invoke-Pester infra/aws/tests` (Pester 5+). Both run in `infra.yml` when `infra/**` changes.
+Tests, with no credentials: `terraform -chdir=infra/aws/environments/prod init -backend=false`, then
+`terraform -chdir=infra/aws/environments/prod test` (mocked providers; every module under
+`infra/aws/modules/*` has its own suite the same way), and the Pester tests of the teardown
+logic: `Invoke-Pester infra/aws/scripts/tests` (Pester 5+). Both run in `infra.yml` when `infra/**` changes.
 
 **Tags.** Every resource carries the provider `default_tags`: `var.tags` (`application=birrapoint`,
 `managed-by=terraform`) plus `environment=<lower-cased environment>`, which cannot be overridden
@@ -150,13 +152,13 @@ existing deployment adds the `environment` tag in place (no replacement).
 
 ```powershell
 $env:NEON_API_KEY = "<key>"   # plus TF_CLOUD_ORGANIZATION, TF_WORKSPACE (the AWS workspace), terraform login, aws sso login
-./infra/aws/teardown.ps1 -WhatIf   # preview, changes nothing
-./infra/aws/teardown.ps1           # wipes everything; type birrapoint-<env> to confirm (-Force skips it)
+./infra/aws/scripts/teardown.ps1 -WhatIf   # preview, changes nothing
+./infra/aws/scripts/teardown.ps1           # wipes everything; type birrapoint-<env> to confirm (-Force skips it)
 ```
 
 Always a full wipe, Neon data included, independent from `infra/azure/scripts/teardown.ps1`. The script
 (Windows PowerShell 5.1 and PowerShell 7; the decisions are in `Teardown.psm1`, tested in
-`infra/aws/tests`):
+`infra/aws/scripts/tests`):
 
 1. runs `terraform init` and **guards** the HCP workspace: it must hold the requested environment
    (or be empty); an unreadable state aborts. It also reads `terraform output -raw neon_project_id`
@@ -189,7 +191,7 @@ Region: `-Region`, then `AWS_REGION` / `AWS_DEFAULT_REGION`, then `region` in th
 mismatch with the var file's region aborts, unless `-Region` is given); the resolved region is always
 passed to `terraform destroy`. Not touched: Docker Hub
 images, GitHub secrets, the IAM OIDC provider and deploy role, the HCP workspace itself.
-Manual alternative: `terraform -chdir=infra/aws/terraform destroy "-var-file=prod.tfvars" "-var=release_version=latest"`.
+Manual alternative: `terraform -chdir=infra/aws/environments/prod destroy "-var-file=prod.tfvars" "-var=release_version=latest"`.
 
 ## Neon compute budget
 
@@ -198,7 +200,7 @@ is exhausted the compute is **suspended until the next billing period or an upgr
 kept, but the API and Keycloak cannot reach the database). Free also fixes scale-to-zero at 5
 minutes of inactivity (no active queries; idle connections alone should not keep it awake, per
 Neon's docs - confirm in the console, Monitoring). Launch ($0.106/CU-hour) can disable scale-to-zero
-and has no monthly cap. The project pins a 0.25 CU floor (`primary_compute` in `neon.tf`).
+and has no monthly cap. The project pins a 0.25 CU floor (`primary_compute` in `infra/shared/modules/neon/main.tf`).
 
 Wake sources, and what this deployment does about each:
 
@@ -226,7 +228,7 @@ console, Monitoring, CU-hours, before an event.
 
 Change the poll with the `dispatch_poll_interval` variable (TimeSpan `hh:mm:ss`, `00:00:01` to
 `23:59:59`, passed to the API as `Dispatch__SafetyNetPollInterval`), e.g. in
-`environments/prod.tfvars`: `dispatch_poll_interval = "00:05:00"` for faster recovery of missed
+`infra/aws/environments/prod/prod.tfvars`: `dispatch_poll_interval = "00:05:00"` for faster recovery of missed
 dispatch wake-ups on a paid plan, then apply as usual.
 
 ## Known limitations and risks

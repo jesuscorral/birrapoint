@@ -1,5 +1,5 @@
-# Copy to terraform.tfvars (gitignored, loaded automatically) and fill in. SECRETS ONLY: every
-# non-secret input lives in the committed environments/<env>.tfvars, shared with deploy-aws.yml.
+# Copy to infra/aws/environments/prod/terraform.tfvars (gitignored, loaded automatically) and fill in. SECRETS ONLY: every
+# non-secret input lives in the committed <env>.tfvars of the environment root, shared with deploy-aws.yml.
 #   - state:   HCP Terraform (Local execution mode, this root's own workspace): TF_CLOUD_ORGANIZATION
 #              and TF_WORKSPACE environment variables, `terraform login` or TF_TOKEN_app_terraform_io
 #   - AWS:     the standard credential chain (`aws configure sso`, AWS_PROFILE, or AWS_* variables)

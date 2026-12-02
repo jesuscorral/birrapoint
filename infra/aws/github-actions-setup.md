@@ -39,9 +39,9 @@ environment-scoped: the early check runs in the `resolve` job, which has no envi
 | secret | `SMTP_PASSWORD` | SMTP relay password |
 | secret (repository) | `DOCKERHUB_READ_TOKEN` | read-only Docker Hub token |
 | variable | `TF_CLOUD_ORGANIZATION`, `TF_WORKSPACE` | HCP organization and the **AWS** workspace |
-| variable | `AWS_REGION` | region of the deployment, default `eu-central-1`; must match `region` in `environments/<env>.tfvars` |
+| variable | `AWS_REGION` | region of the deployment, default `eu-central-1`; must match `region` in `infra/aws/environments/<env>/<env>.tfvars` |
 | variable (optional) | `NEON_ORG_ID` | Neon organization id (not committed); needed when the account uses organizations |
-| variable (optional) | `BIRRAPOINT_ENVIRONMENT` | environment name, default `PROD`; selects `terraform/environments/<env>.tfvars` |
+| variable (optional) | `BIRRAPOINT_ENVIRONMENT` | environment name, default `PROD`; selects `infra/aws/environments/<env>/<env>.tfvars` |
 
 Set the variables on the **environment** (step 4), not on the repository: a repository-level
 `TF_WORKSPACE` already exists when the Azure deployment is configured, and an environment variable
@@ -49,7 +49,7 @@ overrides it only for jobs that run in that environment.
 
 Non-secret inputs (`image_namespace`, `smtp_host`, `smtp_port`, `smtp_username`,
 `smtp_from_address`, `region`, Neon and sizing settings) live in the committed
-`terraform/environments/<env>.tfvars`, which `deploy-aws.yml` and a local apply share. Edit and
+`infra/aws/environments/<env>/<env>.tfvars`, which `deploy-aws.yml` and a local apply share. Edit and
 commit it before the first deploy; `image_namespace` there is also what the Docker Hub existence
 check uses. The HCP workspace must hold the same environment as `BIRRAPOINT_ENVIRONMENT`; the
 workflow stops when it does not.

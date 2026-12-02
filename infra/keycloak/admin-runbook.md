@@ -34,7 +34,7 @@ output `keycloak_admin_password`.
 
 ```powershell
 $kc = '<keycloak_url>'                                    # Terraform output keycloak_url
-$boot = terraform -chdir=infra/<azure/environments/prod|aws/terraform> output -raw keycloak_admin_password
+$boot = terraform -chdir=infra/<azure|aws>/environments/prod output -raw keycloak_admin_password
 
 function Get-KcToken($user, $pass) {
   (Invoke-RestMethod -Method Post -Uri "$kc/realms/master/protocol/openid-connect/token" -Body @{

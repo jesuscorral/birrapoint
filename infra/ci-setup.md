@@ -44,7 +44,7 @@ check them early in the `resolve` job, which runs without a GitHub environment (
 environment-scoped secret would read as empty there and the run would fail).
 
 `IMAGE_NAMESPACE` is used by `ci.yml` and `release.yml` only (`deploy-azure.yml` and `deploy-aws.yml`
-read the namespace from `infra/azure/environments/<env>/<env>.tfvars` or `infra/aws/terraform/environments/<env>.tfvars`; keep them equal). It must be a **variable**, not a
+read the namespace from `infra/azure/environments/<env>/<env>.tfvars` or `infra/aws/environments/<env>/<env>.tfvars`; keep them equal). It must be a **variable**, not a
 secret. The workflows read `vars.IMAGE_NAMESPACE`,
 and a secret would also mask every image name in the logs as `***`. The six repositories
 (`birrapoint-{api,web,keycloak}` and `birrapoint-{api,web,keycloak}-release`) are created by the
