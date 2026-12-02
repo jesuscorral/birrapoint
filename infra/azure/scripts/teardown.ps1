@@ -14,7 +14,7 @@
          `az group delete` of birrapoint-<environment>-rg, purge of the soft-deleted Key Vault,
          deletion of the Neon project whose id is in the Terraform state (its name must be
          birrapoint-<environment>-neon; never chosen by name alone, see -NeonProjectId);
-      4. removal of the local infra/azure/terraform/.terraform folder; final verification.
+      4. removal of the local infra/azure/environments/<env>/.terraform folder; final verification.
     Docker Hub images, GitHub secrets/variables and the HCP Terraform workspace itself are not
     touched.
 
@@ -26,10 +26,10 @@
     set, NEON_API_KEY. The subscription is ARM_SUBSCRIPTION_ID or the `az login` default.
 
 .EXAMPLE
-    ./infra/azure/teardown.ps1 -WhatIf
+    ./infra/azure/scripts/teardown.ps1 -WhatIf
     Shows what would be removed and changes nothing.
 .EXAMPLE
-    ./infra/azure/teardown.ps1
+    ./infra/azure/scripts/teardown.ps1
     Deletes everything, data included, after asking for confirmation.
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
@@ -37,8 +37,8 @@ param(
     # Deployment environment (resources are named birrapoint-<environment>-<acronym>).
     [string] $Environment = 'PROD',
 
-    # Defaults to infra/azure/terraform/environments/<environment>.tfvars when it exists; Terraform also
-    # loads the gitignored infra/azure/terraform/terraform.tfvars on its own.
+    # Defaults to infra/azure/environments/<environment>/<environment>.tfvars when it exists; Terraform also
+    # loads the gitignored terraform.tfvars of that folder on its own.
     [string] $VarFile,
 
     # Passed to Terraform only when given; otherwise tfvars or the variable default apply.
@@ -58,9 +58,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$terraformDir = Join-Path $PSScriptRoot 'terraform'
 Import-Module (Join-Path $PSScriptRoot 'Teardown.psm1') -Force
 $environmentName = ConvertTo-EnvironmentName $Environment
+# Terraform runs in the environment root next to this scripts folder (infra/azure/environments/<env>).
+$terraformDir = Get-EnvironmentDirectory -AzureRoot (Split-Path -Parent $PSScriptRoot) -Environment $environmentName
 # Resolved here, not as a param default: Windows PowerShell 5.1 leaves $PSScriptRoot empty in
 # param defaults when the script is run with `powershell -File`.
 if (-not $VarFile) {
@@ -225,7 +226,7 @@ else {
     Write-Host "  - Neon project $neonProjectName - none to delete"
 }
 Write-Host '  - everything Terraform manages in the HCP Terraform workspace (terraform destroy)'
-Write-Host '  - local infra/azure/terraform/.terraform'
+Write-Host '  - local infra/azure/environments/<env>/.terraform'
 Write-Host ''
 
 # --- 2. Confirmation -------------------------------------------------------------------------
@@ -239,7 +240,7 @@ $problems = @()
 
 # --- 3. terraform destroy ---------------------------------------------------------------------
 
-if ($PSCmdlet.ShouldProcess('infra/azure/terraform', 'terraform destroy (everything)')) {
+if ($PSCmdlet.ShouldProcess("infra/azure/environments/$environmentName", 'terraform destroy (everything)')) {
     try {
         $resolvedVarFile = if ($VarFile) { (Resolve-Path $VarFile).Path } else { $null }
         $destroyArgs = Get-DestroyArgument -TerraformDir $terraformDir -Environment $environmentName `
@@ -313,7 +314,7 @@ if ($neonId -and (Get-NeonProjectById $neonId)) { $remaining += "Neon project $n
 
 foreach ($problem in $problems) { Write-Warning $problem }
 if ($remaining.Count -gt 0) {
-    throw "Still present: $($remaining -join ', '). Re-run ./infra/azure/teardown.ps1 to retry."
+    throw "Still present: $($remaining -join ', '). Re-run ./infra/azure/scripts/teardown.ps1 to retry."
 }
 
 Write-Host 'Environment removed. The next deploy starts from scratch.' -ForegroundColor Green

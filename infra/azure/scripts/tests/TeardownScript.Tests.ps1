@@ -1,18 +1,21 @@
-# Pester 5+ orchestration tests for infra/azure/teardown.ps1: the script runs end to end against stub
+# Pester 5+ orchestration tests for infra/azure/scripts/teardown.ps1: the script runs end to end against stub
 # `az`, `terraform` and Invoke-RestMethod, so what it calls (and does not call) is asserted without
 # credentials. The stubs are global functions (they override the executables and the cmdlet for the
 # script run), which works on Windows PowerShell 5.1 and PowerShell 7.
-# Run: Invoke-Pester infra/azure/tests
+# Run: Invoke-Pester infra/azure/scripts/tests
 
 BeforeAll {
     $script:Repo = Join-Path $TestDrive 'repo'
-    New-Item -ItemType Directory -Path (Join-Path $script:Repo 'terraform') -Force | Out-Null
-    # A copy, so the script's removal of terraform/.terraform never touches the real working tree.
-    Copy-Item (Join-Path $PSScriptRoot '../teardown.ps1') $script:Repo
-    Copy-Item (Join-Path $PSScriptRoot '../Teardown.psm1') $script:Repo
+    $script:ScriptDir = Join-Path $script:Repo 'scripts'
+    New-Item -ItemType Directory -Path $script:ScriptDir -Force | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $script:Repo 'environments/prod') -Force | Out-Null
+    # A copy, so the script's removal of environments/prod/.terraform never touches the real working tree.
+    Copy-Item (Join-Path $PSScriptRoot '../teardown.ps1') $script:ScriptDir
+    Copy-Item (Join-Path $PSScriptRoot '../Teardown.psm1') $script:ScriptDir
 
     $global:Td = $null
     $global:TdCalls = New-Object System.Collections.ArrayList
+    $global:TdChdir = New-Object System.Collections.ArrayList
 
     function global:az {
         $global:LASTEXITCODE = 0
@@ -30,6 +33,7 @@ BeforeAll {
         $global:LASTEXITCODE = 0
         $sub = $args[1]
         [void] $global:TdCalls.Add('terraform ' + (($args | Select-Object -Skip 1) -join ' '))
+        [void] $global:TdChdir.Add($args[0])
         switch ($sub) {
             'state' { $global:Td.StateList }
             'output' {
@@ -84,11 +88,12 @@ BeforeAll {
         param([hashtable] $Scenario, [hashtable] $Parameters = @{})
         $global:Td = $Scenario
         $global:TdCalls.Clear()
+        $global:TdChdir.Clear()
         $saved = @{}
         foreach ($name in 'NEON_API_KEY', 'TF_VAR_neon_org_id', 'TF_WORKSPACE') { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
         $env:NEON_API_KEY = 'test-key'; $env:TF_VAR_neon_org_id = 'org-1'; $env:TF_WORKSPACE = 'ws'
         $thrown = $null
-        try { & (Join-Path $script:Repo 'teardown.ps1') -Environment prod @Parameters *>&1 | Out-Null }
+        try { & (Join-Path $script:ScriptDir 'teardown.ps1') -Environment prod @Parameters *>&1 | Out-Null }
         catch { $thrown = $_.Exception.Message }
         finally { foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) } }
         $thrown
@@ -107,10 +112,18 @@ AfterAll {
     foreach ($name in 'az', 'terraform', 'Invoke-RestMethod') {
         Remove-Item "Function:\global:$name" -ErrorAction SilentlyContinue
     }
-    Remove-Variable Td, TdCalls -Scope Global -ErrorAction SilentlyContinue
+    Remove-Variable Td, TdCalls, TdChdir -Scope Global -ErrorAction SilentlyContinue
 }
 
 Describe 'teardown.ps1 orchestration' {
+    It 'runs Terraform in the environment directory next to the scripts folder' {
+        $null = Invoke-Teardown (New-Scenario) @{ WhatIf = $true }
+
+        $global:TdChdir.Count | Should -BeGreaterThan 0
+        $expected = '-chdir=' + (Join-Path (Join-Path $script:Repo 'environments') 'prod')
+        @($global:TdChdir | Select-Object -Unique) | Should -Be @($expected)
+    }
+
     It '-WhatIf issues no mutating call (no az delete/purge, no destroy, no Neon DELETE)' {
         $thrown = Invoke-Teardown (New-Scenario) @{ WhatIf = $true }
 

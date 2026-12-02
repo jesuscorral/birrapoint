@@ -1,11 +1,11 @@
-# Pure helpers behind infra/azure/teardown.ps1: the confirmation check, resource names,
+# Pure helpers behind infra/azure/scripts/teardown.ps1: the confirmation check, resource names,
 # which Neon project may be deleted, and the `terraform destroy` arguments. Kept free of
-# Azure/Neon calls so they are unit-testable (infra/azure/tests/Teardown.Tests.ps1). Windows PowerShell
+# Azure/Neon calls so they are unit-testable (infra/azure/scripts/tests/Teardown.Tests.ps1). Windows PowerShell
 # 5.1 and PowerShell 7.
 
 $ErrorActionPreference = 'Stop'
 
-# Resource acronyms; must match the locals in infra/azure/terraform/main.tf (ADR-0021).
+# Resource acronyms; must match the locals in infra/azure/environments/<env>/main.tf (ADR-0021).
 $script:ResourceAcronyms = @{
     ResourceGroup = 'rg'
     KeyVault      = 'kv'
@@ -80,6 +80,16 @@ function Resolve-StateEnvironment {
     $Output.Trim()
 }
 
+function Get-EnvironmentDirectory {
+    # The environment root of an environment (infra/azure/environments/<env>), where Terraform runs.
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)] [string] $AzureRoot,
+        [Parameter(Mandatory = $true)] [string] $Environment
+    )
+    [System.IO.Path]::Combine($AzureRoot, 'environments', (ConvertTo-EnvironmentName $Environment))
+}
+
 function Get-EnvironmentVarFile {
     # The committed, non-secret inputs of an environment, shared with deploy-azure.yml (ADR-0022).
     [CmdletBinding()]
@@ -87,7 +97,7 @@ function Get-EnvironmentVarFile {
         [Parameter(Mandatory = $true)] [string] $TerraformDir,
         [Parameter(Mandatory = $true)] [string] $Environment
     )
-    [System.IO.Path]::Combine($TerraformDir, 'environments', ('{0}.tfvars' -f (ConvertTo-EnvironmentName $Environment)))
+    [System.IO.Path]::Combine($TerraformDir, ('{0}.tfvars' -f (ConvertTo-EnvironmentName $Environment)))
 }
 
 function Select-NeonProjectToDelete {
@@ -204,4 +214,5 @@ function Get-DestroyArgument {
 
 Export-ModuleMember -Function Test-TeardownConfirmation, ConvertTo-EnvironmentName, Get-TeardownResourceName,
     Select-NeonProjectToDelete, Resolve-NeonDeletionTarget, Get-DestroyArgument,
-    Test-StateEnvironment, Resolve-StateEnvironment, Get-EnvironmentVarFile, Resolve-NeonOrgId
+    Test-StateEnvironment, Resolve-StateEnvironment, Get-EnvironmentDirectory, Get-EnvironmentVarFile,
+    Resolve-NeonOrgId
