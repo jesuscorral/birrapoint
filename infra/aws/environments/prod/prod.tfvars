@@ -2,7 +2,7 @@
 # the same values (ADR-0022, ADR-0023). deploy-aws.yml loads the <environment lower-cased>.tfvars of its environment root:
 #   terraform -chdir=infra/aws/environments/prod apply -var-file=prod.tfvars -var release_version=X.Y.Z
 # Secrets never go here: smtp_password, dockerhub_username and dockerhub_token live in the gitignored
-# terraform.tfvars (see terraform.tfvars.example) or in TF_VAR_* environment variables.
+# terraform.tfvars (see Docs/deployment/aws.md) or in TF_VAR_* environment variables.
 
 environment = "PROD"
 region      = "eu-central-1"

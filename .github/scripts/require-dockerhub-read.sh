@@ -11,7 +11,7 @@ status=0
 for name in DOCKERHUB_USERNAME DOCKERHUB_READ_TOKEN; do
   value="${!name:-}"
   if [ -z "${value//[[:space:]]/}" ]; then
-    echo "::error::The $name repository secret is missing or empty; the deployment needs Docker Hub credentials to pull images (see infra/ci-setup.md)."
+    echo "::error::The $name repository secret is missing or empty; the deployment needs Docker Hub credentials to pull images (see Docs/deployment/ci-setup.md)."
     status=1
   fi
 done

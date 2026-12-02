@@ -53,3 +53,4 @@ jobs:
       - run: bash .github/scripts/terraform-targets.test.sh
       - run: bash .github/scripts/gitignore-secrets.test.sh
       - run: bash .github/scripts/check-secret-ordering.test.sh
+      - run: bash .github/scripts/check-infra-layout.test.sh

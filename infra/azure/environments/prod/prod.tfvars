@@ -2,7 +2,7 @@
 # the same values (ADR-0022). deploy-azure.yml loads environments/<BIRRAPOINT_ENVIRONMENT lower-cased>/<BIRRAPOINT_ENVIRONMENT lower-cased>.tfvars:
 #   terraform -chdir=infra/azure/environments/prod apply -var-file=prod.tfvars -var release_version=X.Y.Z
 # Secrets never go here: smtp_password, dockerhub_username and dockerhub_token live in the gitignored
-# terraform.tfvars (see terraform.tfvars.example) or in TF_VAR_* environment variables.
+# terraform.tfvars (see Docs/deployment/azure.md) or in TF_VAR_* environment variables.
 
 environment = "PROD"
 location    = "northeurope"
