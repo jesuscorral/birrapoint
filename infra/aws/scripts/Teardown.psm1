@@ -1,11 +1,11 @@
-# Pure helpers behind infra/aws/teardown.ps1: the confirmation check, resource names, which
+# Pure helpers behind infra/aws/scripts/teardown.ps1: the confirmation check, resource names, which
 # AWS resources and Neon project the teardown may delete, and the `terraform destroy` arguments.
-# Kept free of AWS/Neon calls so they are unit-testable (infra/aws/tests/Teardown.Tests.ps1).
+# Kept free of AWS/Neon calls so they are unit-testable (infra/aws/scripts/tests/Teardown.Tests.ps1).
 # Windows PowerShell 5.1 and PowerShell 7.
 
 $ErrorActionPreference = 'Stop'
 
-# Names of everything the sweep looks for; must match the locals in infra/aws/terraform/main.tf and
+# Names of everything the sweep looks for; must match the locals in infra/aws/environments/<env>/main.tf and
 # the resources in alb.tf, ecs.tf, secrets.tf and cloudfront.tf (ADR-0021, ADR-0023).
 # {0} is birrapoint-<environment>; LogGroupPrefix and the Neon project use the environment alone.
 $script:ResourceNameFormats = @{
@@ -246,6 +246,16 @@ function Resolve-StateEnvironment {
     $Output.Trim()
 }
 
+function Get-EnvironmentDirectory {
+    # The environment root of an environment (infra/aws/environments/<env>), where Terraform runs.
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)] [string] $AwsRoot,
+        [Parameter(Mandatory = $true)] [string] $Environment
+    )
+    [System.IO.Path]::Combine($AwsRoot, 'environments', (ConvertTo-EnvironmentName $Environment))
+}
+
 function Get-EnvironmentVarFile {
     # The committed, non-secret inputs of an environment, shared with deploy-aws.yml (ADR-0022).
     [CmdletBinding()]
@@ -253,7 +263,7 @@ function Get-EnvironmentVarFile {
         [Parameter(Mandatory = $true)] [string] $TerraformDir,
         [Parameter(Mandatory = $true)] [string] $Environment
     )
-    [System.IO.Path]::Combine($TerraformDir, 'environments', ('{0}.tfvars' -f (ConvertTo-EnvironmentName $Environment)))
+    [System.IO.Path]::Combine($TerraformDir, ('{0}.tfvars' -f (ConvertTo-EnvironmentName $Environment)))
 }
 
 function Select-NeonProjectToDelete {
@@ -376,4 +386,5 @@ Export-ModuleMember -Function Test-TeardownConfirmation, ConvertTo-EnvironmentNa
     Get-TeardownSecretName, Get-TeardownTag, ConvertTo-TagMap, Select-OwnedResource, Select-OwnedSecret,
     Test-AwsNotFoundError, Get-VarFileRegion, Resolve-AwsRegion,
     Select-NeonProjectToDelete, Resolve-NeonDeletionTarget, Get-DestroyArgument,
-    Test-StateEnvironment, Resolve-StateEnvironment, Get-EnvironmentVarFile, Resolve-NeonOrgId
+    Test-StateEnvironment, Resolve-StateEnvironment, Get-EnvironmentDirectory, Get-EnvironmentVarFile,
+    Resolve-NeonOrgId

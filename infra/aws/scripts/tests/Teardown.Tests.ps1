@@ -1,5 +1,5 @@
-# Pester 5+ tests for infra/aws/Teardown.psm1 - the pure decisions behind infra/aws/teardown.ps1.
-# Run: Invoke-Pester infra/aws/tests
+# Pester 5+ tests for infra/aws/scripts/Teardown.psm1 - the pure decisions behind infra/aws/scripts/teardown.ps1.
+# Run: Invoke-Pester infra/aws/scripts/tests
 # (Windows PowerShell 5.1 ships Pester 3.4: Install-Module Pester -MinimumVersion 5.0 -Scope CurrentUser)
 
 BeforeAll {
@@ -48,7 +48,7 @@ Describe 'ConvertTo-EnvironmentName' {
 }
 
 Describe 'Get-TeardownResourceName' {
-    It 'matches the names in infra/aws/terraform (ADR-0021): <resource>' -ForEach @(
+    It 'matches the names in infra/aws/environments/<env> (ADR-0021): <resource>' -ForEach @(
         @{ resource = 'Deployment'; expected = 'birrapoint-prod' },
         @{ resource = 'Vpc'; expected = 'birrapoint-prod-vpc' },
         @{ resource = 'Alb'; expected = 'birrapoint-prod-alb' },
@@ -327,14 +327,14 @@ Describe 'Get-VarFileRegion' {
 
 Describe 'Get-DestroyArgument' {
     BeforeAll {
-        $common = @{ TerraformDir = 'C:/repo/infra/aws/terraform'; Environment = 'prod' }
+        $common = @{ TerraformDir = 'C:/repo/infra/aws/environments/prod'; Environment = 'prod' }
     }
 
     It 'always destroys everything: never a -target' {
-        $arguments = Get-DestroyArgument @common -VarFile 'C:/repo/infra/aws/terraform/terraform.tfvars'
+        $arguments = Get-DestroyArgument @common -VarFile 'C:/repo/infra/aws/environments/prod/terraform.tfvars'
 
         ($arguments | Where-Object { $_ -like '-target*' }) | Should -BeNullOrEmpty
-        $arguments[0..1] | Should -Be @('-chdir=C:/repo/infra/aws/terraform', 'destroy')
+        $arguments[0..1] | Should -Be @('-chdir=C:/repo/infra/aws/environments/prod', 'destroy')
         $arguments | Should -Contain '-input=false'
         $arguments | Should -Contain '-auto-approve'
     }
@@ -369,9 +369,9 @@ Describe 'Get-DestroyArgument' {
     }
 
     It 'uses the var file when there is one' {
-        $arguments = Get-DestroyArgument @common -VarFile 'C:/repo/infra/aws/terraform/terraform.tfvars'
+        $arguments = Get-DestroyArgument @common -VarFile 'C:/repo/infra/aws/environments/prod/terraform.tfvars'
 
-        $arguments | Should -Contain '-var-file=C:/repo/infra/aws/terraform/terraform.tfvars'
+        $arguments | Should -Contain '-var-file=C:/repo/infra/aws/environments/prod/terraform.tfvars'
         ($arguments | Where-Object { $_ -like '-var=smtp_*' }) | Should -BeNullOrEmpty
     }
 
@@ -499,10 +499,18 @@ Describe 'Test-StateEnvironment' {
     }
 }
 
+Describe 'Get-EnvironmentDirectory' {
+    It 'is environments/ENV (lower-cased) under the AWS root' {
+        # No drive letter: Join-Path throws DriveNotFound for a drive that does not exist (C: on Linux).
+        $dir = Get-EnvironmentDirectory -AwsRoot 'repo/infra/aws' -Environment 'PROD'
+        ($dir -replace '\\', '/') | Should -Be 'repo/infra/aws/environments/prod'
+    }
+}
+
 Describe 'Get-EnvironmentVarFile' {
-    It 'is environments/ENV.tfvars (lower-cased) under the Terraform directory' {
-        $file = Get-EnvironmentVarFile -TerraformDir 'repo/infra/aws/terraform' -Environment 'PROD'
-        ($file -replace '\\', '/') | Should -Be 'repo/infra/aws/terraform/environments/prod.tfvars'
+    It 'is ENV.tfvars (lower-cased) inside the environment directory' {
+        $file = Get-EnvironmentVarFile -TerraformDir 'repo/infra/aws/environments/prod' -Environment 'PROD'
+        ($file -replace '\\', '/') | Should -Be 'repo/infra/aws/environments/prod/prod.tfvars'
     }
 }
 

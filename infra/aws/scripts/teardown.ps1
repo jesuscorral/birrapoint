@@ -17,7 +17,7 @@
          minutes) and the response headers policy, the VPC with its subnets, route tables, internet
          gateway and security groups, and the Neon project whose id is in the Terraform state (its name
          must be birrapoint-<environment>-aws-neon; never chosen by name alone, see -NeonProjectId);
-      4. removal of the local infra/aws/terraform/.terraform folder, then a verification through the
+      4. removal of the local infra/aws/environments/<env>/.terraform folder, then a verification through the
          resource groups tagging API and direct probes of the IAM roles: anything still there for the
          deployment is listed and the script exits with an error.
     Docker Hub images, GitHub secrets/variables, the IAM OIDC provider and deploy role, and the HCP
@@ -32,10 +32,10 @@
     AWS_DEFAULT_REGION, then the var file's region.
 
 .EXAMPLE
-    ./infra/aws/teardown.ps1 -WhatIf
+    ./infra/aws/scripts/teardown.ps1 -WhatIf
     Shows what would be removed and changes nothing.
 .EXAMPLE
-    ./infra/aws/teardown.ps1
+    ./infra/aws/scripts/teardown.ps1
     Deletes everything, data included, after asking for confirmation.
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
@@ -43,8 +43,8 @@ param(
     # Deployment environment (resources are named birrapoint-<environment>-<acronym>).
     [string] $Environment = 'PROD',
 
-    # Defaults to infra/aws/terraform/environments/<environment>.tfvars when it exists; Terraform also
-    # loads the gitignored infra/aws/terraform/terraform.tfvars on its own.
+    # Defaults to infra/aws/environments/<environment>/<environment>.tfvars when it exists; Terraform also
+    # loads the gitignored terraform.tfvars of that folder on its own.
     [string] $VarFile,
 
     # AWS region of the deployment. Defaults to AWS_REGION / AWS_DEFAULT_REGION, then the var file.
@@ -65,9 +65,13 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$terraformDir = Join-Path $PSScriptRoot 'terraform'
 Import-Module (Join-Path $PSScriptRoot 'Teardown.psm1') -Force
 $environmentName = ConvertTo-EnvironmentName $Environment
+# Terraform runs in the environment root next to this scripts folder (infra/aws/environments/<env>).
+$terraformDir = Get-EnvironmentDirectory -AwsRoot (Split-Path -Parent $PSScriptRoot) -Environment $environmentName
+if (-not (Test-Path -LiteralPath $terraformDir -PathType Container)) {
+    throw "The environment root of '$environmentName' does not exist: $terraformDir. Nothing was changed."
+}
 # Resolved here, not as a param default: Windows PowerShell 5.1 leaves $PSScriptRoot empty in
 # param defaults when the script is run with `powershell -File`.
 if (-not $VarFile) {
@@ -667,7 +671,7 @@ else {
     Write-Host "  - Neon project $neonProjectName - none to delete"
 }
 Write-Host '  - everything Terraform manages in the HCP Terraform workspace (terraform destroy)'
-Write-Host '  - local infra/aws/terraform/.terraform'
+Write-Host '  - local infra/aws/environments/<env>/.terraform'
 Write-Host ''
 
 # --- 2. Confirmation -------------------------------------------------------------------------
@@ -681,7 +685,7 @@ $script:Problems = @()
 
 # --- 3. terraform destroy ---------------------------------------------------------------------
 
-if ($PSCmdlet.ShouldProcess('infra/aws/terraform', 'terraform destroy (everything)')) {
+if ($PSCmdlet.ShouldProcess("infra/aws/environments/$environmentName", 'terraform destroy (everything)')) {
     try {
         $resolvedVarFile = if ($VarFile) { (Resolve-Path $VarFile).Path } else { $null }
         $destroyArgs = Get-DestroyArgument -TerraformDir $terraformDir -Environment $environmentName `
@@ -758,7 +762,7 @@ foreach ($problem in $script:Problems) { Write-Warning $problem }
 $allRemaining = @($remaining) + $neonRemaining
 if ($allRemaining.Count -gt 0) {
     Write-Warning "Still present:`n  $($allRemaining -join "`n  ")"
-    throw 'Resources are still tagged for the deployment (the tagging index can lag a few minutes). Re-run ./infra/aws/teardown.ps1 to retry.'
+    throw 'Resources are still tagged for the deployment (the tagging index can lag a few minutes). Re-run ./infra/aws/scripts/teardown.ps1 to retry.'
 }
 if ($script:Problems.Count -gt 0) {
     throw 'Nothing is tagged for the deployment any more, but some steps reported errors (see warnings above).'
