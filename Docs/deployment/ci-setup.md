@@ -2,10 +2,10 @@
 
 The one-time GitHub configuration that does not depend on the cloud: Docker Hub, the image
 namespace and the release bot. Cloud-specific setup (identity, environment, Terraform inputs)
-lives next to each deployment:
+lives in each deployment guide (GitHub Actions setup section):
 
-- Azure: [`azure/github-actions-setup.md`](azure/github-actions-setup.md), runbook [`azure/deployment-runbook.md`](azure/deployment-runbook.md)
-- AWS: [`aws/github-actions-setup.md`](aws/github-actions-setup.md), runbook [`aws/deployment-runbook.md`](aws/deployment-runbook.md)
+- Azure: [`azure.md`](azure.md)
+- AWS: [`aws.md`](aws.md)
 
 A deployment targets one cloud; each has its own independent deploy workflow, GitHub environment,
 HCP Terraform workspace and the environment's committed `.tfvars`. Nothing below is stored in the repository.
