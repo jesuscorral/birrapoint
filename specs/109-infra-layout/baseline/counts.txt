@@ -1,0 +1,4 @@
+azure infra/azure/terraform/tests/deploy.tftest.hcl: 23 runs, 26 asserts, 10 expect_failures
+azure total: 23 runs, 26 asserts, 10 expect_failures
+aws infra/aws/terraform/tests/deploy.tftest.hcl: 45 runs, 90 asserts, 11 expect_failures
+aws total: 45 runs, 90 asserts, 11 expect_failures

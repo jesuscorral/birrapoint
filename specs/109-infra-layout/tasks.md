@@ -20,9 +20,9 @@ weakened: only addresses (`module.<x>.…`) and inputs change (SC-036).
 
 ### Baseline (before any move)
 
-- [ ] T001 [P] [US29] `AZ/terraform/tests/equivalence.tftest.hcl` and `AWS/terraform/tests/equivalence.tftest.hcl`: same `mock_provider` blocks and `variables` as `deploy.tftest.hcl`, plus `release_version = "1.2.3"` and every optional variable set (smtp username/password, neon org id) so every conditional resource is planned; one `run "equivalence" { command = plan }` (R-109-01)
-- [ ] T002 [US29] `S/scripts/compare-plans.mjs` (Node, no packages): `capture <cloud> <dir>` runs `terraform test -verbose -filter=tests/equivalence.tftest.hcl`, extracts resource blocks, strips `module.<name>.` prefixes and module instance keys, sorts blocks and attributes, writes `S/baseline/<cloud>-plan.txt`; `compare <cloud> <dir>` does the same and prints a unified diff + "N differences"; `count <cloud> <dir...>` counts `run` and `assert` blocks across `*.tftest.hcl` (R-109-01, R-109-05)
-- [ ] T003 [US29] Run `capture` for both old roots and `count` (expect Azure 23 runs / AWS 45 runs in `deploy.tftest.hcl`); commit `S/baseline/{azure,aws}-plan.txt` and `S/baseline/counts.txt`; self-check: `compare` of an old root against its own baseline = 0 differences
+- [X] T001 [P] [US29] `AZ/terraform/tests/equivalence.tftest.hcl` and `AWS/terraform/tests/equivalence.tftest.hcl`: same `mock_provider` blocks and `variables` as `deploy.tftest.hcl`, plus `release_version = "1.2.3"` and every optional variable set (smtp username/password, neon org id) so every conditional resource is planned; one `run "equivalence" { command = plan }` (R-109-01)
+- [X] T002 [US29] `S/scripts/compare-plans.mjs` (Node, no packages): `capture <cloud> <dir>` runs `terraform test -verbose -filter=tests/equivalence.tftest.hcl`, extracts resource blocks, strips `module.<name>.` prefixes and module instance keys, sorts blocks and attributes, writes `S/baseline/<cloud>-plan.txt`; `compare <cloud> <dir>` does the same and prints a unified diff + "N differences"; `count <cloud> <dir...>` counts `run` and `assert` blocks across `*.tftest.hcl` (R-109-01, R-109-05)
+- [X] T003 [US29] Run `capture` for both old roots and `count` (expect Azure 23 runs / AWS 45 runs in `deploy.tftest.hcl`); commit `S/baseline/{azure,aws}-plan.txt` and `S/baseline/counts.txt`; self-check: `compare` of an old root against its own baseline = 0 differences
 
 ### Tests first
 

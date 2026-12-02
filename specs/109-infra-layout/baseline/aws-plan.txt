@@ -1,0 +1,1334 @@
+70 resources
+Plan: 70 to add, 0 to change, 0 to destroy.
+# aws_cloudfront_distribution.keycloak will be created
++ resource "aws_cloudfront_distribution" "keycloak" {
+  
+  
+  
+  
+  # (1 unchanged attribute hidden)
+  + arn                             = (known after apply)
+  + caller_reference                = (known after apply)
+  + comment                         = "birrapoint-prod-kc"
+  + continuous_deployment_policy_id = (known after apply)
+  + domain_name                     = (known after apply)
+  + enabled                         = true
+  + etag                            = (known after apply)
+  + hosted_zone_id                  = (known after apply)
+  + id                              = (known after apply)
+  + in_progress_validation_batches  = (known after apply)
+  + last_modified_time              = (known after apply)
+  + logging_v1_enabled              = (known after apply)
+  + price_class                     = "PriceClass_100"
+  + status                          = (known after apply)
+  + tags_all                        = (known after apply)
+  + trusted_key_groups              = (known after apply)
+  + trusted_signers                 = (known after apply)
+  + tags                            = {
+    + "Name" = "birrapoint-prod-kc"
+  }
+  + default_cache_behavior {
+    + compress                   = true
+    + default_ttl                = (known after apply)
+    + max_ttl                    = (known after apply)
+    + response_headers_policy_id = (known after apply)
+    + target_origin_id           = "alb"
+    + trusted_key_groups         = (known after apply)
+    + trusted_signers            = (known after apply)
+    + viewer_protocol_policy     = "redirect-to-https"
+    + allowed_methods            = [
+      + "DELETE",
+      + "GET",
+      + "HEAD",
+      + "OPTIONS",
+      + "PATCH",
+      + "POST",
+      + "PUT",
+    ]
+    + cached_methods             = [
+      + "GET",
+      + "HEAD",
+    ]
+  }
+  + origin {
+    # At least one attribute in this block is (or was) sensitive,
+    # so its contents will not be displayed.
+  }
+  + restrictions {
+    + geo_restriction {
+      + locations        = (known after apply)
+      + restriction_type = "none"
+    }
+  }
+  + viewer_certificate {
+    + cloudfront_default_certificate = true
+  }
+}
+# aws_cloudfront_distribution.web will be created
++ resource "aws_cloudfront_distribution" "web" {
+  
+  
+  
+  
+  # (1 unchanged attribute hidden)
+  + arn                             = (known after apply)
+  + caller_reference                = (known after apply)
+  + comment                         = "birrapoint-prod-web"
+  + continuous_deployment_policy_id = (known after apply)
+  + domain_name                     = (known after apply)
+  + enabled                         = true
+  + etag                            = (known after apply)
+  + hosted_zone_id                  = (known after apply)
+  + id                              = (known after apply)
+  + in_progress_validation_batches  = (known after apply)
+  + last_modified_time              = (known after apply)
+  + logging_v1_enabled              = (known after apply)
+  + price_class                     = "PriceClass_100"
+  + status                          = (known after apply)
+  + tags_all                        = (known after apply)
+  + trusted_key_groups              = (known after apply)
+  + trusted_signers                 = (known after apply)
+  + tags                            = {
+    + "Name" = "birrapoint-prod-web"
+  }
+  + default_cache_behavior {
+    + compress                   = true
+    + default_ttl                = (known after apply)
+    + max_ttl                    = (known after apply)
+    + response_headers_policy_id = (known after apply)
+    + target_origin_id           = "alb"
+    + trusted_key_groups         = (known after apply)
+    + trusted_signers            = (known after apply)
+    + viewer_protocol_policy     = "redirect-to-https"
+    + allowed_methods            = [
+      + "DELETE",
+      + "GET",
+      + "HEAD",
+      + "OPTIONS",
+      + "PATCH",
+      + "POST",
+      + "PUT",
+    ]
+    + cached_methods             = [
+      + "GET",
+      + "HEAD",
+    ]
+  }
+  + origin {
+    # At least one attribute in this block is (or was) sensitive,
+    # so its contents will not be displayed.
+  }
+  + restrictions {
+    + geo_restriction {
+      + locations        = (known after apply)
+      + restriction_type = "none"
+    }
+  }
+  + viewer_certificate {
+    + cloudfront_default_certificate = true
+  }
+}
+# aws_cloudfront_response_headers_policy.security will be created
++ resource "aws_cloudfront_response_headers_policy" "security" {
+  
+  + arn  = (known after apply)
+  + etag = (known after apply)
+  + id   = (known after apply)
+  + name = "birrapoint-prod-security"
+  + security_headers_config {
+    + strict_transport_security {
+      + access_control_max_age_sec = 31536000
+      + include_subdomains         = false
+      + override                   = true
+      + preload                    = false
+    }
+  }
+}
+# aws_cloudwatch_log_group.app["api"] will be created
++ resource "aws_cloudwatch_log_group" "app" {
+  + arn                         = (known after apply)
+  + deletion_protection_enabled = (known after apply)
+  + id                          = (known after apply)
+  + log_group_class             = (known after apply)
+  + name                        = "/birrapoint/prod/api"
+  + name_prefix                 = (known after apply)
+  + region                      = (known after apply)
+  + retention_in_days           = 30
+  + tags_all                    = (known after apply)
+}
+# aws_cloudwatch_log_group.app["keycloak"] will be created
++ resource "aws_cloudwatch_log_group" "app" {
+  + arn                         = (known after apply)
+  + deletion_protection_enabled = (known after apply)
+  + id                          = (known after apply)
+  + log_group_class             = (known after apply)
+  + name                        = "/birrapoint/prod/keycloak"
+  + name_prefix                 = (known after apply)
+  + region                      = (known after apply)
+  + retention_in_days           = 30
+  + tags_all                    = (known after apply)
+}
+# aws_cloudwatch_log_group.app["web"] will be created
++ resource "aws_cloudwatch_log_group" "app" {
+  + arn                         = (known after apply)
+  + deletion_protection_enabled = (known after apply)
+  + id                          = (known after apply)
+  + log_group_class             = (known after apply)
+  + name                        = "/birrapoint/prod/web"
+  + name_prefix                 = (known after apply)
+  + region                      = (known after apply)
+  + retention_in_days           = 30
+  + tags_all                    = (known after apply)
+}
+# aws_ecs_cluster.main will be created
++ resource "aws_ecs_cluster" "main" {
+  
+  + arn      = (known after apply)
+  + id       = (known after apply)
+  + name     = "birrapoint-prod-ecs"
+  + region   = (known after apply)
+  + tags_all = (known after apply)
+  + setting {
+    + name  = "containerInsights"
+    + value = "disabled"
+  }
+}
+# aws_ecs_service.api will be created
++ resource "aws_ecs_service" "api" {
+  
+  
+  
+  + arn                                = (known after apply)
+  + availability_zone_rebalancing      = (known after apply)
+  + cluster                            = (known after apply)
+  + deployment_maximum_percent         = 100
+  + deployment_minimum_healthy_percent = 0
+  + desired_count                      = 1
+  + iam_role                           = (known after apply)
+  + id                                 = (known after apply)
+  + launch_type                        = "FARGATE"
+  + name                               = "birrapoint-prod-api"
+  + platform_version                   = (known after apply)
+  + propagate_tags                     = "SERVICE"
+  + region                             = (known after apply)
+  + tags_all                           = (known after apply)
+  + task_definition                    = (known after apply)
+  + triggers                           = (known after apply)
+  + deployment_circuit_breaker {
+    + enable   = true
+    + rollback = true
+  }
+  + network_configuration {
+    + assign_public_ip = true
+    + security_groups  = [
+      + (known after apply),
+    ]
+    + subnets          = [
+      + (known after apply),
+      + (known after apply),
+    ]
+  }
+  + service_registries {
+    + registry_arn = (known after apply)
+  }
+}
+# aws_ecs_service.keycloak will be created
++ resource "aws_ecs_service" "keycloak" {
+  
+  
+  
+  + arn                                = (known after apply)
+  + availability_zone_rebalancing      = (known after apply)
+  + cluster                            = (known after apply)
+  + deployment_maximum_percent         = 100
+  + deployment_minimum_healthy_percent = 0
+  + desired_count                      = 1
+  + health_check_grace_period_seconds  = 600
+  + iam_role                           = (known after apply)
+  + id                                 = (known after apply)
+  + launch_type                        = "FARGATE"
+  + name                               = "birrapoint-prod-kc"
+  + platform_version                   = (known after apply)
+  + propagate_tags                     = "SERVICE"
+  + region                             = (known after apply)
+  + tags_all                           = (known after apply)
+  + task_definition                    = (known after apply)
+  + triggers                           = (known after apply)
+  + deployment_circuit_breaker {
+    + enable   = true
+    + rollback = true
+  }
+  + load_balancer {
+    + container_name   = "keycloak"
+    + container_port   = 8080
+    + target_group_arn = (known after apply)
+  }
+  + network_configuration {
+    + assign_public_ip = true
+    + security_groups  = [
+      + (known after apply),
+    ]
+    + subnets          = [
+      + (known after apply),
+      + (known after apply),
+    ]
+  }
+}
+# aws_ecs_service.web will be created
++ resource "aws_ecs_service" "web" {
+  
+  
+  
+  + arn                           = (known after apply)
+  + availability_zone_rebalancing = (known after apply)
+  + cluster                       = (known after apply)
+  + desired_count                 = 1
+  + iam_role                      = (known after apply)
+  + id                            = (known after apply)
+  + launch_type                   = "FARGATE"
+  + name                          = "birrapoint-prod-web"
+  + platform_version              = (known after apply)
+  + propagate_tags                = "SERVICE"
+  + region                        = (known after apply)
+  + tags_all                      = (known after apply)
+  + task_definition               = (known after apply)
+  + triggers                      = (known after apply)
+  + deployment_circuit_breaker {
+    + enable   = true
+    + rollback = true
+  }
+  + load_balancer {
+    + container_name   = "web"
+    + container_port   = 8080
+    + target_group_arn = (known after apply)
+  }
+  + network_configuration {
+    + assign_public_ip = true
+    + security_groups  = [
+      + (known after apply),
+    ]
+    + subnets          = [
+      + (known after apply),
+      + (known after apply),
+    ]
+  }
+}
+# aws_ecs_task_definition.api will be created
++ resource "aws_ecs_task_definition" "api" {
+  
+  
+  + arn                      = (known after apply)
+  + arn_without_revision     = (known after apply)
+  + container_definitions    = (known after apply)
+  + cpu                      = "512"
+  + enable_fault_injection   = (known after apply)
+  + execution_role_arn       = (known after apply)
+  + family                   = "birrapoint-prod-api"
+  + id                       = (known after apply)
+  + memory                   = "1024"
+  + network_mode             = "awsvpc"
+  + region                   = (known after apply)
+  + revision                 = (known after apply)
+  + tags_all                 = (known after apply)
+  + task_role_arn            = (known after apply)
+  + requires_compatibilities = [
+    + "FARGATE",
+  ]
+  + runtime_platform {
+    + cpu_architecture        = "X86_64"
+    + operating_system_family = "LINUX"
+  }
+  + volume {
+    + configure_at_launch = (known after apply)
+    + name                = "dapr-components"
+  }
+}
+# aws_ecs_task_definition.keycloak will be created
++ resource "aws_ecs_task_definition" "keycloak" {
+  
+  
+  + arn                      = (known after apply)
+  + arn_without_revision     = (known after apply)
+  + container_definitions    = (known after apply)
+  + cpu                      = "1024"
+  + enable_fault_injection   = (known after apply)
+  + execution_role_arn       = (known after apply)
+  + family                   = "birrapoint-prod-kc"
+  + id                       = (known after apply)
+  + memory                   = "2048"
+  + network_mode             = "awsvpc"
+  + region                   = (known after apply)
+  + revision                 = (known after apply)
+  + tags_all                 = (known after apply)
+  + task_role_arn            = (known after apply)
+  + requires_compatibilities = [
+    + "FARGATE",
+  ]
+  + runtime_platform {
+    + cpu_architecture        = "X86_64"
+    + operating_system_family = "LINUX"
+  }
+  + volume {
+    + configure_at_launch = (known after apply)
+    + name                = "dapr-components"
+  }
+}
+# aws_ecs_task_definition.web will be created
++ resource "aws_ecs_task_definition" "web" {
+  
+  + arn                      = (known after apply)
+  + arn_without_revision     = (known after apply)
+  + container_definitions    = (known after apply)
+  + cpu                      = "256"
+  + enable_fault_injection   = (known after apply)
+  + execution_role_arn       = (known after apply)
+  + family                   = "birrapoint-prod-web"
+  + id                       = (known after apply)
+  + memory                   = "512"
+  + network_mode             = "awsvpc"
+  + region                   = (known after apply)
+  + revision                 = (known after apply)
+  + tags_all                 = (known after apply)
+  + requires_compatibilities = [
+    + "FARGATE",
+  ]
+  + runtime_platform {
+    + cpu_architecture        = "X86_64"
+    + operating_system_family = "LINUX"
+  }
+}
+# aws_iam_role.execution will be created
++ resource "aws_iam_role" "execution" {
+  )
+  + arn                 = (known after apply)
+  + assume_role_policy  = jsonencode(
+  + create_date         = (known after apply)
+  + id                  = (known after apply)
+  + managed_policy_arns = (known after apply)
+  + name                = "birrapoint-prod-ecs-exec"
+  + name_prefix         = (known after apply)
+  + tags_all            = (known after apply)
+  + unique_id           = (known after apply)
+  {
+    + Version   = "2012-10-17"
+    + Statement = [
+      + {
+        + Action    = "sts:AssumeRole"
+        + Effect    = "Allow"
+        + Principal = {
+          + Service = "ecs-tasks.amazonaws.com"
+        }
+      },
+    ]
+  }
+}
+# aws_iam_role.task["api"] will be created
++ resource "aws_iam_role" "task" {
+  )
+  + arn                 = (known after apply)
+  + assume_role_policy  = jsonencode(
+  + create_date         = (known after apply)
+  + id                  = (known after apply)
+  + managed_policy_arns = (known after apply)
+  + name                = "birrapoint-prod-api-task"
+  + name_prefix         = (known after apply)
+  + tags_all            = (known after apply)
+  + unique_id           = (known after apply)
+  {
+    + Version   = "2012-10-17"
+    + Statement = [
+      + {
+        + Action    = "sts:AssumeRole"
+        + Effect    = "Allow"
+        + Principal = {
+          + Service = "ecs-tasks.amazonaws.com"
+        }
+      },
+    ]
+  }
+}
+# aws_iam_role.task["keycloak"] will be created
++ resource "aws_iam_role" "task" {
+  )
+  + arn                 = (known after apply)
+  + assume_role_policy  = jsonencode(
+  + create_date         = (known after apply)
+  + id                  = (known after apply)
+  + managed_policy_arns = (known after apply)
+  + name                = "birrapoint-prod-kc-task"
+  + name_prefix         = (known after apply)
+  + tags_all            = (known after apply)
+  + unique_id           = (known after apply)
+  {
+    + Version   = "2012-10-17"
+    + Statement = [
+      + {
+        + Action    = "sts:AssumeRole"
+        + Effect    = "Allow"
+        + Principal = {
+          + Service = "ecs-tasks.amazonaws.com"
+        }
+      },
+    ]
+  }
+}
+# aws_iam_role_policy.execution will be created
++ resource "aws_iam_role_policy" "execution" {
+  + id          = (known after apply)
+  + name        = "logs-and-registry"
+  + name_prefix = (known after apply)
+  + policy      = (known after apply)
+  + role        = (known after apply)
+}
+# aws_iam_role_policy.task_secrets["api"] will be created
++ resource "aws_iam_role_policy" "task_secrets" {
+  + id          = (known after apply)
+  + name        = "read-own-secrets"
+  + name_prefix = (known after apply)
+  + policy      = (known after apply)
+  + role        = (known after apply)
+}
+# aws_iam_role_policy.task_secrets["keycloak"] will be created
++ resource "aws_iam_role_policy" "task_secrets" {
+  + id          = (known after apply)
+  + name        = "read-own-secrets"
+  + name_prefix = (known after apply)
+  + policy      = (known after apply)
+  + role        = (known after apply)
+}
+# aws_internet_gateway.main will be created
++ resource "aws_internet_gateway" "main" {
+  + arn      = (known after apply)
+  + id       = (known after apply)
+  + owner_id = (known after apply)
+  + region   = (known after apply)
+  + tags_all = (known after apply)
+  + vpc_id   = (known after apply)
+  + tags     = {
+    + "Name" = "birrapoint-prod-igw"
+  }
+}
+# aws_lb.main will be created
++ resource "aws_lb" "main" {
+  + arn                                                          = (known after apply)
+  + arn_suffix                                                   = (known after apply)
+  + dns_name                                                     = (known after apply)
+  + drop_invalid_header_fields                                   = true
+  + enable_prefix_for_ipv6_source_nat                            = (known after apply)
+  + enforce_security_group_inbound_rules_on_private_link_traffic = (known after apply)
+  + id                                                           = (known after apply)
+  + idle_timeout                                                 = 3600
+  + internal                                                     = false
+  + ip_address_type                                              = (known after apply)
+  + load_balancer_type                                           = "application"
+  + name                                                         = "birrapoint-prod-alb"
+  + name_prefix                                                  = (known after apply)
+  + region                                                       = (known after apply)
+  + secondary_ips_auto_assigned_per_subnet                       = (known after apply)
+  + tags_all                                                     = (known after apply)
+  + vpc_id                                                       = (known after apply)
+  + zone_id                                                      = (known after apply)
+  + security_groups                                              = [
+    + (known after apply),
+  ]
+  + subnets                                                      = [
+    + (known after apply),
+    + (known after apply),
+  ]
+  + tags                                                         = {
+    + "Name" = "birrapoint-prod-alb"
+  }
+}
+# aws_lb_listener.http will be created
++ resource "aws_lb_listener" "http" {
+  
+  + arn                                                                   = (known after apply)
+  + id                                                                    = (known after apply)
+  + load_balancer_arn                                                     = (known after apply)
+  + port                                                                  = 80
+  + protocol                                                              = "HTTP"
+  + region                                                                = (known after apply)
+  + routing_http_request_x_amzn_mtls_clientcert_header_name               = (known after apply)
+  + routing_http_request_x_amzn_mtls_clientcert_issuer_header_name        = (known after apply)
+  + routing_http_request_x_amzn_mtls_clientcert_leaf_header_name          = (known after apply)
+  + routing_http_request_x_amzn_mtls_clientcert_serial_number_header_name = (known after apply)
+  + routing_http_request_x_amzn_mtls_clientcert_subject_header_name       = (known after apply)
+  + routing_http_request_x_amzn_mtls_clientcert_validity_header_name      = (known after apply)
+  + routing_http_request_x_amzn_tls_cipher_suite_header_name              = (known after apply)
+  + routing_http_request_x_amzn_tls_version_header_name                   = (known after apply)
+  + routing_http_response_access_control_allow_credentials_header_value   = (known after apply)
+  + routing_http_response_access_control_allow_headers_header_value       = (known after apply)
+  + routing_http_response_access_control_allow_methods_header_value       = (known after apply)
+  + routing_http_response_access_control_allow_origin_header_value        = (known after apply)
+  + routing_http_response_access_control_expose_headers_header_value      = (known after apply)
+  + routing_http_response_access_control_max_age_header_value             = (known after apply)
+  + routing_http_response_content_security_policy_header_value            = (known after apply)
+  + routing_http_response_server_enabled                                  = (known after apply)
+  + routing_http_response_strict_transport_security_header_value          = (known after apply)
+  + routing_http_response_x_content_type_options_header_value             = (known after apply)
+  + routing_http_response_x_frame_options_header_value                    = (known after apply)
+  + ssl_policy                                                            = (known after apply)
+  + tags_all                                                              = (known after apply)
+  + tcp_idle_timeout_seconds                                              = (known after apply)
+  + default_action {
+    
+    + order = (known after apply)
+    + type  = "fixed-response"
+    + fixed_response {
+      + content_type = "text/plain"
+      + message_body = "Forbidden"
+      + status_code  = "403"
+    }
+  }
+}
+# aws_lb_listener_rule.keycloak will be created
++ resource "aws_lb_listener_rule" "keycloak" {
+  
+  
+  + arn          = (known after apply)
+  + id           = (known after apply)
+  + listener_arn = (known after apply)
+  + priority     = 20
+  + region       = (known after apply)
+  + tags_all     = (known after apply)
+  + action {
+    + order            = (known after apply)
+    + target_group_arn = (known after apply)
+    + type             = "forward"
+  }
+  + condition {
+    # At least one attribute in this block is (or was) sensitive,
+    # so its contents will not be displayed.
+  }
+}
+# aws_lb_listener_rule.web will be created
++ resource "aws_lb_listener_rule" "web" {
+  
+  
+  + arn          = (known after apply)
+  + id           = (known after apply)
+  + listener_arn = (known after apply)
+  + priority     = 10
+  + region       = (known after apply)
+  + tags_all     = (known after apply)
+  + action {
+    + order            = (known after apply)
+    + target_group_arn = (known after apply)
+    + type             = "forward"
+  }
+  + condition {
+    # At least one attribute in this block is (or was) sensitive,
+    # so its contents will not be displayed.
+  }
+}
+# aws_lb_target_group.keycloak will be created
++ resource "aws_lb_target_group" "keycloak" {
+  
+  + arn                               = (known after apply)
+  + arn_suffix                        = (known after apply)
+  + connection_termination            = (known after apply)
+  + deregistration_delay              = "30"
+  + id                                = (known after apply)
+  + ip_address_type                   = (known after apply)
+  + load_balancer_arns                = (known after apply)
+  + load_balancing_algorithm_type     = (known after apply)
+  + load_balancing_anomaly_mitigation = (known after apply)
+  + load_balancing_cross_zone_enabled = (known after apply)
+  + name                              = "birrapoint-prod-kc-tg"
+  + name_prefix                       = (known after apply)
+  + port                              = 8080
+  + preserve_client_ip                = (known after apply)
+  + protocol                          = "HTTP"
+  + protocol_version                  = (known after apply)
+  + region                            = (known after apply)
+  + tags_all                          = (known after apply)
+  + target_type                       = "ip"
+  + vpc_id                            = (known after apply)
+  + tags                              = {
+    + "Name" = "birrapoint-prod-kc-tg"
+  }
+  + health_check {
+    + interval = 30
+    + matcher  = "200"
+    + path     = "/health/live"
+    + port     = "9000"
+    + timeout  = (known after apply)
+  }
+}
+# aws_lb_target_group.web will be created
++ resource "aws_lb_target_group" "web" {
+  
+  + arn                               = (known after apply)
+  + arn_suffix                        = (known after apply)
+  + connection_termination            = (known after apply)
+  + deregistration_delay              = "30"
+  + id                                = (known after apply)
+  + ip_address_type                   = (known after apply)
+  + load_balancer_arns                = (known after apply)
+  + load_balancing_algorithm_type     = (known after apply)
+  + load_balancing_anomaly_mitigation = (known after apply)
+  + load_balancing_cross_zone_enabled = (known after apply)
+  + name                              = "birrapoint-prod-web-tg"
+  + name_prefix                       = (known after apply)
+  + port                              = 8080
+  + preserve_client_ip                = (known after apply)
+  + protocol                          = "HTTP"
+  + protocol_version                  = (known after apply)
+  + region                            = (known after apply)
+  + tags_all                          = (known after apply)
+  + target_type                       = "ip"
+  + vpc_id                            = (known after apply)
+  + tags                              = {
+    + "Name" = "birrapoint-prod-web-tg"
+  }
+  + health_check {
+    + interval = 30
+    + matcher  = "200"
+    + path     = "/"
+    + timeout  = (known after apply)
+  }
+}
+# aws_route_table.public will be created
++ resource "aws_route_table" "public" {
+  + arn              = (known after apply)
+  + id               = (known after apply)
+  + owner_id         = (known after apply)
+  + propagating_vgws = (known after apply)
+  + region           = (known after apply)
+  + tags_all         = (known after apply)
+  + vpc_id           = (known after apply)
+  + route            = [
+    + {
+      + cidr_block = "0.0.0.0/0"
+      + gateway_id = (known after apply)
+    },
+  ]
+  + tags             = {
+    + "Name" = "birrapoint-prod-public-rt"
+  }
+}
+# aws_route_table_association.public[0] will be created
++ resource "aws_route_table_association" "public" {
+  + id             = (known after apply)
+  + region         = (known after apply)
+  + route_table_id = (known after apply)
+  + subnet_id      = (known after apply)
+}
+# aws_route_table_association.public[1] will be created
++ resource "aws_route_table_association" "public" {
+  + id             = (known after apply)
+  + region         = (known after apply)
+  + route_table_id = (known after apply)
+  + subnet_id      = (known after apply)
+}
+# aws_secretsmanager_secret.app["ConnectionStrings--db"] will be created
++ resource "aws_secretsmanager_secret" "app" {
+  + arn                     = (known after apply)
+  + id                      = (known after apply)
+  + name                    = "ConnectionStrings--db"
+  + name_prefix             = (known after apply)
+  + policy                  = (known after apply)
+  + recovery_window_in_days = 0
+  + region                  = (known after apply)
+  + tags_all                = (known after apply)
+}
+# aws_secretsmanager_secret.app["ConnectionStrings--dbDirect"] will be created
++ resource "aws_secretsmanager_secret" "app" {
+  + arn                     = (known after apply)
+  + id                      = (known after apply)
+  + name                    = "ConnectionStrings--dbDirect"
+  + name_prefix             = (known after apply)
+  + policy                  = (known after apply)
+  + recovery_window_in_days = 0
+  + region                  = (known after apply)
+  + tags_all                = (known after apply)
+}
+# aws_secretsmanager_secret.app["Keycloak--AdminClientSecret"] will be created
++ resource "aws_secretsmanager_secret" "app" {
+  + arn                     = (known after apply)
+  + id                      = (known after apply)
+  + name                    = "Keycloak--AdminClientSecret"
+  + name_prefix             = (known after apply)
+  + policy                  = (known after apply)
+  + recovery_window_in_days = 0
+  + region                  = (known after apply)
+  + tags_all                = (known after apply)
+}
+# aws_secretsmanager_secret.app["Smtp--Password"] will be created
++ resource "aws_secretsmanager_secret" "app" {
+  + arn                     = (known after apply)
+  + id                      = (known after apply)
+  + name                    = "Smtp--Password"
+  + name_prefix             = (known after apply)
+  + policy                  = (known after apply)
+  + recovery_window_in_days = 0
+  + region                  = (known after apply)
+  + tags_all                = (known after apply)
+}
+# aws_secretsmanager_secret.app["keycloak-bootstrap-admin-password"] will be created
++ resource "aws_secretsmanager_secret" "app" {
+  + arn                     = (known after apply)
+  + id                      = (known after apply)
+  + name                    = "keycloak-bootstrap-admin-password"
+  + name_prefix             = (known after apply)
+  + policy                  = (known after apply)
+  + recovery_window_in_days = 0
+  + region                  = (known after apply)
+  + tags_all                = (known after apply)
+}
+# aws_secretsmanager_secret.app["keycloak-db-password"] will be created
++ resource "aws_secretsmanager_secret" "app" {
+  + arn                     = (known after apply)
+  + id                      = (known after apply)
+  + name                    = "keycloak-db-password"
+  + name_prefix             = (known after apply)
+  + policy                  = (known after apply)
+  + recovery_window_in_days = 0
+  + region                  = (known after apply)
+  + tags_all                = (known after apply)
+}
+# aws_secretsmanager_secret.dockerhub will be created
++ resource "aws_secretsmanager_secret" "dockerhub" {
+  + arn                     = (known after apply)
+  + id                      = (known after apply)
+  + name                    = "birrapoint-prod-dockerhub"
+  + name_prefix             = (known after apply)
+  + policy                  = (known after apply)
+  + recovery_window_in_days = 0
+  + region                  = (known after apply)
+  + tags_all                = (known after apply)
+}
+# aws_secretsmanager_secret_version.app["ConnectionStrings--db"] will be created
++ resource "aws_secretsmanager_secret_version" "app" {
+  + arn                  = (known after apply)
+  + has_secret_string_wo = (known after apply)
+  + id                   = (known after apply)
+  + region               = (known after apply)
+  + secret_arn           = (known after apply)
+  + secret_id            = (known after apply)
+  + secret_string        = (sensitive value)
+  + secret_string_wo     = (write-only attribute)
+  + version_id           = (known after apply)
+  + version_stages       = (known after apply)
+}
+# aws_secretsmanager_secret_version.app["ConnectionStrings--dbDirect"] will be created
++ resource "aws_secretsmanager_secret_version" "app" {
+  + arn                  = (known after apply)
+  + has_secret_string_wo = (known after apply)
+  + id                   = (known after apply)
+  + region               = (known after apply)
+  + secret_arn           = (known after apply)
+  + secret_id            = (known after apply)
+  + secret_string        = (sensitive value)
+  + secret_string_wo     = (write-only attribute)
+  + version_id           = (known after apply)
+  + version_stages       = (known after apply)
+}
+# aws_secretsmanager_secret_version.app["Keycloak--AdminClientSecret"] will be created
++ resource "aws_secretsmanager_secret_version" "app" {
+  + arn                  = (known after apply)
+  + has_secret_string_wo = (known after apply)
+  + id                   = (known after apply)
+  + region               = (known after apply)
+  + secret_arn           = (known after apply)
+  + secret_id            = (known after apply)
+  + secret_string        = (sensitive value)
+  + secret_string_wo     = (write-only attribute)
+  + version_id           = (known after apply)
+  + version_stages       = (known after apply)
+}
+# aws_secretsmanager_secret_version.app["Smtp--Password"] will be created
++ resource "aws_secretsmanager_secret_version" "app" {
+  + arn                  = (known after apply)
+  + has_secret_string_wo = (known after apply)
+  + id                   = (known after apply)
+  + region               = (known after apply)
+  + secret_arn           = (known after apply)
+  + secret_id            = (known after apply)
+  + secret_string        = (sensitive value)
+  + secret_string_wo     = (write-only attribute)
+  + version_id           = (known after apply)
+  + version_stages       = (known after apply)
+}
+# aws_secretsmanager_secret_version.app["keycloak-bootstrap-admin-password"] will be created
++ resource "aws_secretsmanager_secret_version" "app" {
+  + arn                  = (known after apply)
+  + has_secret_string_wo = (known after apply)
+  + id                   = (known after apply)
+  + region               = (known after apply)
+  + secret_arn           = (known after apply)
+  + secret_id            = (known after apply)
+  + secret_string        = (sensitive value)
+  + secret_string_wo     = (write-only attribute)
+  + version_id           = (known after apply)
+  + version_stages       = (known after apply)
+}
+# aws_secretsmanager_secret_version.app["keycloak-db-password"] will be created
++ resource "aws_secretsmanager_secret_version" "app" {
+  + arn                  = (known after apply)
+  + has_secret_string_wo = (known after apply)
+  + id                   = (known after apply)
+  + region               = (known after apply)
+  + secret_arn           = (known after apply)
+  + secret_id            = (known after apply)
+  + secret_string        = (sensitive value)
+  + secret_string_wo     = (write-only attribute)
+  + version_id           = (known after apply)
+  + version_stages       = (known after apply)
+}
+# aws_secretsmanager_secret_version.dockerhub will be created
++ resource "aws_secretsmanager_secret_version" "dockerhub" {
+  + arn                  = (known after apply)
+  + has_secret_string_wo = (known after apply)
+  + id                   = (known after apply)
+  + region               = (known after apply)
+  + secret_arn           = (known after apply)
+  + secret_id            = (known after apply)
+  + secret_string        = (sensitive value)
+  + secret_string_wo     = (write-only attribute)
+  + version_id           = (known after apply)
+  + version_stages       = (known after apply)
+}
+# aws_security_group.alb will be created
++ resource "aws_security_group" "alb" {
+  + arn         = (known after apply)
+  + description = "BirraPoint ALB: HTTP only from CloudFront"
+  + egress      = (known after apply)
+  + id          = (known after apply)
+  + ingress     = (known after apply)
+  + name        = "birrapoint-prod-alb-sg"
+  + name_prefix = (known after apply)
+  + owner_id    = (known after apply)
+  + region      = (known after apply)
+  + tags_all    = (known after apply)
+  + vpc_id      = (known after apply)
+  + tags        = {
+    + "Name" = "birrapoint-prod-alb-sg"
+  }
+}
+# aws_security_group.api will be created
++ resource "aws_security_group" "api" {
+  + arn         = (known after apply)
+  + description = "BirraPoint API tasks: 8080 only from the web tasks"
+  + egress      = (known after apply)
+  + id          = (known after apply)
+  + ingress     = (known after apply)
+  + name        = "birrapoint-prod-api-sg"
+  + name_prefix = (known after apply)
+  + owner_id    = (known after apply)
+  + region      = (known after apply)
+  + tags_all    = (known after apply)
+  + vpc_id      = (known after apply)
+  + tags        = {
+    + "Name" = "birrapoint-prod-api-sg"
+  }
+}
+# aws_security_group.keycloak will be created
++ resource "aws_security_group" "keycloak" {
+  + arn         = (known after apply)
+  + description = "BirraPoint Keycloak tasks: 8080 and 9000 only from the ALB"
+  + egress      = (known after apply)
+  + id          = (known after apply)
+  + ingress     = (known after apply)
+  + name        = "birrapoint-prod-kc-sg"
+  + name_prefix = (known after apply)
+  + owner_id    = (known after apply)
+  + region      = (known after apply)
+  + tags_all    = (known after apply)
+  + vpc_id      = (known after apply)
+  + tags        = {
+    + "Name" = "birrapoint-prod-kc-sg"
+  }
+}
+# aws_security_group.web will be created
++ resource "aws_security_group" "web" {
+  + arn         = (known after apply)
+  + description = "BirraPoint web tasks: 8080 only from the ALB"
+  + egress      = (known after apply)
+  + id          = (known after apply)
+  + ingress     = (known after apply)
+  + name        = "birrapoint-prod-web-sg"
+  + name_prefix = (known after apply)
+  + owner_id    = (known after apply)
+  + region      = (known after apply)
+  + tags_all    = (known after apply)
+  + vpc_id      = (known after apply)
+  + tags        = {
+    + "Name" = "birrapoint-prod-web-sg"
+  }
+}
+# aws_service_discovery_private_dns_namespace.main will be created
++ resource "aws_service_discovery_private_dns_namespace" "main" {
+  + arn         = (known after apply)
+  + hosted_zone = (known after apply)
+  + id          = (known after apply)
+  + name        = "birrapoint-prod.local"
+  + region      = (known after apply)
+  + tags_all    = (known after apply)
+  + vpc         = (known after apply)
+}
+# aws_service_discovery_service.api will be created
++ resource "aws_service_discovery_service" "api" {
+  
+  + arn          = (known after apply)
+  + id           = (known after apply)
+  + name         = "api"
+  + namespace_id = (known after apply)
+  + region       = (known after apply)
+  + tags_all     = (known after apply)
+  + type         = (known after apply)
+  + dns_config {
+    
+    + namespace_id   = (known after apply)
+    + routing_policy = "MULTIVALUE"
+    + dns_records {
+      + ttl  = 10
+      + type = "A"
+    }
+  }
+}
+# aws_subnet.public[0] will be created
++ resource "aws_subnet" "public" {
+  + arn                                 = (known after apply)
+  + availability_zone                   = "eu-central-1a"
+  + availability_zone_id                = (known after apply)
+  + cidr_block                          = "10.40.0.0/24"
+  + id                                  = (known after apply)
+  + ipv6_cidr_block                     = (known after apply)
+  + ipv6_cidr_block_association_id      = (known after apply)
+  + map_public_ip_on_launch             = false
+  + owner_id                            = (known after apply)
+  + private_dns_hostname_type_on_launch = (known after apply)
+  + region                              = (known after apply)
+  + tags_all                            = (known after apply)
+  + vpc_id                              = (known after apply)
+  + tags                                = {
+    + "Name" = "birrapoint-prod-public-1"
+  }
+}
+# aws_subnet.public[1] will be created
++ resource "aws_subnet" "public" {
+  + arn                                 = (known after apply)
+  + availability_zone                   = "eu-central-1b"
+  + availability_zone_id                = (known after apply)
+  + cidr_block                          = "10.40.1.0/24"
+  + id                                  = (known after apply)
+  + ipv6_cidr_block                     = (known after apply)
+  + ipv6_cidr_block_association_id      = (known after apply)
+  + map_public_ip_on_launch             = false
+  + owner_id                            = (known after apply)
+  + private_dns_hostname_type_on_launch = (known after apply)
+  + region                              = (known after apply)
+  + tags_all                            = (known after apply)
+  + vpc_id                              = (known after apply)
+  + tags                                = {
+    + "Name" = "birrapoint-prod-public-2"
+  }
+}
+# aws_vpc.main will be created
++ resource "aws_vpc" "main" {
+  + arn                                  = (known after apply)
+  + cidr_block                           = "10.40.0.0/16"
+  + default_network_acl_id               = (known after apply)
+  + default_route_table_id               = (known after apply)
+  + default_security_group_id            = (known after apply)
+  + dhcp_options_id                      = (known after apply)
+  + enable_dns_hostnames                 = true
+  + enable_dns_support                   = true
+  + enable_network_address_usage_metrics = (known after apply)
+  + id                                   = (known after apply)
+  + ipv6_association_id                  = (known after apply)
+  + ipv6_cidr_block                      = (known after apply)
+  + ipv6_cidr_block_network_border_group = (known after apply)
+  + main_route_table_id                  = (known after apply)
+  + owner_id                             = (known after apply)
+  + region                               = (known after apply)
+  + tags_all                             = (known after apply)
+  + tags                                 = {
+    + "Name" = "birrapoint-prod-vpc"
+  }
+}
+# aws_vpc_security_group_egress_rule.alb_to_keycloak will be created
++ resource "aws_vpc_security_group_egress_rule" "alb_to_keycloak" {
+  + arn                          = (known after apply)
+  + description                  = "To the Keycloak tasks"
+  + from_port                    = 8080
+  + id                           = (known after apply)
+  + ip_protocol                  = "tcp"
+  + referenced_security_group_id = (known after apply)
+  + region                       = (known after apply)
+  + security_group_id            = (known after apply)
+  + security_group_rule_id       = (known after apply)
+  + tags_all                     = (known after apply)
+  + to_port                      = 8080
+}
+# aws_vpc_security_group_egress_rule.alb_to_keycloak_health will be created
++ resource "aws_vpc_security_group_egress_rule" "alb_to_keycloak_health" {
+  + arn                          = (known after apply)
+  + description                  = "Keycloak health checks"
+  + from_port                    = 9000
+  + id                           = (known after apply)
+  + ip_protocol                  = "tcp"
+  + referenced_security_group_id = (known after apply)
+  + region                       = (known after apply)
+  + security_group_id            = (known after apply)
+  + security_group_rule_id       = (known after apply)
+  + tags_all                     = (known after apply)
+  + to_port                      = 9000
+}
+# aws_vpc_security_group_egress_rule.alb_to_web will be created
++ resource "aws_vpc_security_group_egress_rule" "alb_to_web" {
+  + arn                          = (known after apply)
+  + description                  = "To the web tasks"
+  + from_port                    = 8080
+  + id                           = (known after apply)
+  + ip_protocol                  = "tcp"
+  + referenced_security_group_id = (known after apply)
+  + region                       = (known after apply)
+  + security_group_id            = (known after apply)
+  + security_group_rule_id       = (known after apply)
+  + tags_all                     = (known after apply)
+  + to_port                      = 8080
+}
+# aws_vpc_security_group_egress_rule.tasks_all["api"] will be created
++ resource "aws_vpc_security_group_egress_rule" "tasks_all" {
+  + arn                    = (known after apply)
+  + cidr_ipv4              = "0.0.0.0/0"
+  + description            = "All outbound (no NAT gateway)"
+  + id                     = (known after apply)
+  + ip_protocol            = "-1"
+  + region                 = (known after apply)
+  + security_group_id      = (known after apply)
+  + security_group_rule_id = (known after apply)
+  + tags_all               = (known after apply)
+}
+# aws_vpc_security_group_egress_rule.tasks_all["keycloak"] will be created
++ resource "aws_vpc_security_group_egress_rule" "tasks_all" {
+  + arn                    = (known after apply)
+  + cidr_ipv4              = "0.0.0.0/0"
+  + description            = "All outbound (no NAT gateway)"
+  + id                     = (known after apply)
+  + ip_protocol            = "-1"
+  + region                 = (known after apply)
+  + security_group_id      = (known after apply)
+  + security_group_rule_id = (known after apply)
+  + tags_all               = (known after apply)
+}
+# aws_vpc_security_group_egress_rule.tasks_all["web"] will be created
++ resource "aws_vpc_security_group_egress_rule" "tasks_all" {
+  + arn                    = (known after apply)
+  + cidr_ipv4              = "0.0.0.0/0"
+  + description            = "All outbound (no NAT gateway)"
+  + id                     = (known after apply)
+  + ip_protocol            = "-1"
+  + region                 = (known after apply)
+  + security_group_id      = (known after apply)
+  + security_group_rule_id = (known after apply)
+  + tags_all               = (known after apply)
+}
+# aws_vpc_security_group_ingress_rule.alb_from_cloudfront will be created
++ resource "aws_vpc_security_group_ingress_rule" "alb_from_cloudfront" {
+  + arn                    = (known after apply)
+  + description            = "HTTP from CloudFront origin-facing addresses"
+  + from_port              = 80
+  + id                     = (known after apply)
+  + ip_protocol            = "tcp"
+  + prefix_list_id         = "pl-00000000"
+  + region                 = (known after apply)
+  + security_group_id      = (known after apply)
+  + security_group_rule_id = (known after apply)
+  + tags_all               = (known after apply)
+  + to_port                = 80
+}
+# aws_vpc_security_group_ingress_rule.api_from_web will be created
++ resource "aws_vpc_security_group_ingress_rule" "api_from_web" {
+  + arn                          = (known after apply)
+  + description                  = "API from the web tasks (nginx reverse proxy)"
+  + from_port                    = 8080
+  + id                           = (known after apply)
+  + ip_protocol                  = "tcp"
+  + referenced_security_group_id = (known after apply)
+  + region                       = (known after apply)
+  + security_group_id            = (known after apply)
+  + security_group_rule_id       = (known after apply)
+  + tags_all                     = (known after apply)
+  + to_port                      = 8080
+}
+# aws_vpc_security_group_ingress_rule.keycloak_from_alb will be created
++ resource "aws_vpc_security_group_ingress_rule" "keycloak_from_alb" {
+  + arn                          = (known after apply)
+  + description                  = "Keycloak HTTP from the ALB"
+  + from_port                    = 8080
+  + id                           = (known after apply)
+  + ip_protocol                  = "tcp"
+  + referenced_security_group_id = (known after apply)
+  + region                       = (known after apply)
+  + security_group_id            = (known after apply)
+  + security_group_rule_id       = (known after apply)
+  + tags_all                     = (known after apply)
+  + to_port                      = 8080
+}
+# aws_vpc_security_group_ingress_rule.keycloak_health_from_alb will be created
++ resource "aws_vpc_security_group_ingress_rule" "keycloak_health_from_alb" {
+  + arn                          = (known after apply)
+  + description                  = "Keycloak health checks from the ALB"
+  + from_port                    = 9000
+  + id                           = (known after apply)
+  + ip_protocol                  = "tcp"
+  + referenced_security_group_id = (known after apply)
+  + region                       = (known after apply)
+  + security_group_id            = (known after apply)
+  + security_group_rule_id       = (known after apply)
+  + tags_all                     = (known after apply)
+  + to_port                      = 9000
+}
+# aws_vpc_security_group_ingress_rule.web_from_alb will be created
++ resource "aws_vpc_security_group_ingress_rule" "web_from_alb" {
+  + arn                          = (known after apply)
+  + description                  = "nginx from the ALB"
+  + from_port                    = 8080
+  + id                           = (known after apply)
+  + ip_protocol                  = "tcp"
+  + referenced_security_group_id = (known after apply)
+  + region                       = (known after apply)
+  + security_group_id            = (known after apply)
+  + security_group_rule_id       = (known after apply)
+  + tags_all                     = (known after apply)
+  + to_port                      = 8080
+}
+# neon_database.keycloak will be created
++ resource "neon_database" "keycloak" {
+  + branch_id  = (known after apply)
+  + id         = (known after apply)
+  + name       = "keycloak"
+  + owner_name = "keycloak"
+  + project_id = (known after apply)
+}
+# neon_project.main will be created
++ resource "neon_project" "main" {
+  
+  
+  + autoscaling_limit_max_cu  = (known after apply)
+  + autoscaling_limit_min_cu  = (known after apply)
+  + compute_provisioner       = (known after apply)
+  + connection_uri            = (sensitive value)
+  + connection_uri_pooler     = (sensitive value)
+  + database_host             = (known after apply)
+  + database_host_pooler      = (known after apply)
+  + database_name             = (known after apply)
+  + database_password         = (sensitive value)
+  + database_user             = (known after apply)
+  + default_branch_id         = (known after apply)
+  + default_endpoint_id       = (known after apply)
+  + history_retention_seconds = 21600
+  + id                        = (known after apply)
+  + name                      = "birrapoint-prod-aws-neon"
+  + org_id                    = "org-equivalence-1"
+  + pg_version                = 16
+  + region_id                 = "aws-eu-central-1"
+  + suspend_timeout_seconds   = (known after apply)
+  + branch {
+    + database_name = "birrapoint"
+    + id            = (known after apply)
+    + name          = "main"
+    + role_name     = "birrapoint"
+  }
+  + primary_compute {
+    + autoscaling_limit_max_cu = (known after apply)
+    + autoscaling_limit_min_cu = 0.25
+    + id                       = (known after apply)
+    + name                     = (known after apply)
+    + suspend_timeout_seconds  = (known after apply)
+  }
+}
+# neon_role.keycloak will be created
++ resource "neon_role" "keycloak" {
+  + branch_id  = (known after apply)
+  + id         = (known after apply)
+  + name       = "keycloak"
+  + password   = (sensitive value)
+  + project_id = (known after apply)
+  + protected  = (known after apply)
+}
+# random_password.api_admin_client_secret will be created
++ resource "random_password" "api_admin_client_secret" {
+  + bcrypt_hash = (sensitive value)
+  + id          = (known after apply)
+  + length      = 48
+  + lower       = (known after apply)
+  + min_lower   = (known after apply)
+  + min_numeric = (known after apply)
+  + min_special = (known after apply)
+  + min_upper   = (known after apply)
+  + number      = (known after apply)
+  + numeric     = (known after apply)
+  + result      = (sensitive value)
+  + special     = false
+  + upper       = (known after apply)
+}
+# random_password.keycloak_admin will be created
++ resource "random_password" "keycloak_admin" {
+  + bcrypt_hash = (sensitive value)
+  + id          = (known after apply)
+  + length      = 32
+  + lower       = (known after apply)
+  + min_lower   = (known after apply)
+  + min_numeric = (known after apply)
+  + min_special = (known after apply)
+  + min_upper   = (known after apply)
+  + number      = (known after apply)
+  + numeric     = (known after apply)
+  + result      = (sensitive value)
+  + special     = false
+  + upper       = (known after apply)
+}
+# random_password.origin_verify_keycloak will be created
++ resource "random_password" "origin_verify_keycloak" {
+  + bcrypt_hash = (sensitive value)
+  + id          = (known after apply)
+  + length      = 48
+  + lower       = (known after apply)
+  + min_lower   = (known after apply)
+  + min_numeric = (known after apply)
+  + min_special = (known after apply)
+  + min_upper   = (known after apply)
+  + number      = (known after apply)
+  + numeric     = (known after apply)
+  + result      = (sensitive value)
+  + special     = false
+  + upper       = (known after apply)
+}
+# random_password.origin_verify_web will be created
++ resource "random_password" "origin_verify_web" {
+  + bcrypt_hash = (sensitive value)
+  + id          = (known after apply)
+  + length      = 48
+  + lower       = (known after apply)
+  + min_lower   = (known after apply)
+  + min_numeric = (known after apply)
+  + min_special = (known after apply)
+  + min_upper   = (known after apply)
+  + number      = (known after apply)
+  + numeric     = (known after apply)
+  + result      = (sensitive value)
+  + special     = false
+  + upper       = (known after apply)
+}
+Outputs:
++ api      = "birrapoint-prod-api"
++ api      = (known after apply)
++ ecs_cluster_name         = "birrapoint-prod-ecs"
++ ecs_service_names        = {
++ ecs_task_definition_arns = {
++ environment              = "prod"
++ keycloak = "birrapoint-prod-kc"
++ keycloak = (known after apply)
++ keycloak_admin_password  = (sensitive value)
++ keycloak_url             = (known after apply)
++ neon_project_id          = (known after apply)
++ region                   = "eu-central-1"
++ web      = "birrapoint-prod-web"
++ web      = (known after apply)
++ web_url                  = (known after apply)
+}
+}

@@ -1,0 +1,783 @@
+30 resources
+Plan: 30 to add, 0 to change, 0 to destroy.
+# azurerm_container_app.api will be created
++ resource "azurerm_container_app" "api" {
+  
+  
+  
+  
+  
+  
+  + container_app_environment_id  = (known after apply)
+  + custom_domain_verification_id = (sensitive value)
+  + id                            = (known after apply)
+  + latest_revision_fqdn          = (known after apply)
+  + latest_revision_name          = (known after apply)
+  + location                      = (known after apply)
+  + name                          = "birrapoint-prod-api"
+  + outbound_ip_addresses         = (known after apply)
+  + resource_group_name           = "birrapoint-prod-rg"
+  + revision_mode                 = "Single"
+  + tags                          = {
+    + "application" = "birrapoint"
+    + "managed-by"  = "terraform"
+  }
+  + dapr {
+    + app_id = "birrapoint-prod-api"
+  }
+  + identity {
+    + principal_id = (known after apply)
+    + tenant_id    = (known after apply)
+    + type         = "SystemAssigned"
+  }
+  + ingress {
+    
+    + custom_domain    = (known after apply)
+    + external_enabled = false
+    + fqdn             = (known after apply)
+    + target_port      = 8080
+    + transport        = "auto"
+    + traffic_weight {
+      + latest_revision = true
+      + percentage      = 100
+    }
+  }
+  + registry {
+    + password_secret_name = "dockerhub-token"
+    + server               = "docker.io"
+    + username             = "hubuser"
+  }
+  + secret {
+    # At least one attribute in this block is (or was) sensitive,
+    # so its contents will not be displayed.
+  }
+  + template {
+    
+    + max_replicas    = 1
+    + min_replicas    = 1
+    + revision_suffix = (known after apply)
+    + container {
+      
+      
+      
+      
+      + cpu               = 0.5
+      + ephemeral_storage = (known after apply)
+      + image             = "docker.io/acme/birrapoint-api-release:1.2.3"
+      + memory            = "1Gi"
+      + name              = "api"
+      + env {
+        + name  = "ASPNETCORE_ENVIRONMENT"
+        + value = "Production"
+      }
+      + env {
+        + name  = "OTEL_SERVICE_NAME"
+        + value = "BirraPoint.Api"
+      }
+      + env {
+        + name  = "Dapr__SecretStore"
+        + value = "secretstore"
+      }
+      + env {
+        + name  = "Database__MigrateOnStartup"
+        + value = "true"
+      }
+      + env {
+        + name  = "Keycloak__Authority"
+        + value = (known after apply)
+      }
+      + env {
+        + name  = "Keycloak__ApiAudience"
+        + value = "birrapoint-api"
+      }
+      + env {
+        + name  = "Keycloak__AdminClientId"
+        + value = "birrapoint-api-admin"
+      }
+      + env {
+        + name  = "Dispatch__SafetyNetPollInterval"
+        + value = "01:00:00"
+      }
+      + env {
+        + name  = "Smtp__Host"
+        + value = "smtp.example.com"
+      }
+      + env {
+        + name  = "Smtp__Port"
+        + value = "587"
+      }
+      + env {
+        + name  = "Smtp__Username"
+        + value = "apikey"
+      }
+      + env {
+        + name  = "Smtp__UseStartTls"
+        + value = "true"
+      }
+      + env {
+        + name  = "Smtp__From"
+        + value = "BirraPoint <no-reply@example.com>"
+      }
+      + env {
+        + name  = "Frontend__BaseUrl"
+        + value = (known after apply)
+      }
+      + liveness_probe {
+        + failure_count_threshold          = 3
+        + interval_seconds                 = 30
+        + path                             = "/alive"
+        + port                             = 8080
+        + termination_grace_period_seconds = (known after apply)
+        + timeout                          = 5
+        + transport                        = "HTTP"
+      }
+      + readiness_probe {
+        + failure_count_threshold = 3
+        + interval_seconds        = 10
+        + path                    = "/alive"
+        + port                    = 8080
+        + timeout                 = 5
+        + transport               = "HTTP"
+      }
+      + startup_probe {
+        + failure_count_threshold          = 10
+        + interval_seconds                 = 25
+        + path                             = "/alive"
+        + port                             = 8080
+        + termination_grace_period_seconds = (known after apply)
+        + timeout                          = 5
+        + transport                        = "HTTP"
+      }
+    }
+  }
+}
+# azurerm_container_app.keycloak will be created
++ resource "azurerm_container_app" "keycloak" {
+  
+  
+  
+  
+  
+  
+  + container_app_environment_id  = (known after apply)
+  + custom_domain_verification_id = (sensitive value)
+  + id                            = (known after apply)
+  + latest_revision_fqdn          = (known after apply)
+  + latest_revision_name          = (known after apply)
+  + location                      = (known after apply)
+  + name                          = "birrapoint-prod-kc"
+  + outbound_ip_addresses         = (known after apply)
+  + resource_group_name           = "birrapoint-prod-rg"
+  + revision_mode                 = "Single"
+  + tags                          = {
+    + "application" = "birrapoint"
+    + "managed-by"  = "terraform"
+  }
+  + dapr {
+    + app_id = "birrapoint-prod-kc"
+  }
+  + identity {
+    + principal_id = (known after apply)
+    + tenant_id    = (known after apply)
+    + type         = "SystemAssigned"
+  }
+  + ingress {
+    
+    + custom_domain    = (known after apply)
+    + external_enabled = true
+    + fqdn             = (known after apply)
+    + target_port      = 8080
+    + transport        = "auto"
+    + traffic_weight {
+      + latest_revision = true
+      + percentage      = 100
+    }
+  }
+  + registry {
+    + password_secret_name = "dockerhub-token"
+    + server               = "docker.io"
+    + username             = "hubuser"
+  }
+  + secret {
+    # At least one attribute in this block is (or was) sensitive,
+    # so its contents will not be displayed.
+  }
+  + template {
+    
+    + max_replicas    = 1
+    + min_replicas    = 1
+    + revision_suffix = (known after apply)
+    + container {
+      
+      
+      
+      
+      + cpu               = 1
+      + ephemeral_storage = (known after apply)
+      + image             = "docker.io/acme/birrapoint-keycloak-release:1.2.3"
+      + memory            = "2Gi"
+      + name              = "keycloak"
+      + env {
+        + name  = "KC_DB_URL"
+        + value = (known after apply)
+      }
+      + env {
+        + name  = "KC_DB_USERNAME"
+        + value = "keycloak"
+      }
+      + env {
+        + name  = "KC_HOSTNAME"
+        + value = (known after apply)
+      }
+      + env {
+        + name  = "KC_HTTP_ENABLED"
+        + value = "true"
+      }
+      + env {
+        + name  = "KC_PROXY_HEADERS"
+        + value = "xforwarded"
+      }
+      + env {
+        + name  = "KC_BOOTSTRAP_ADMIN_USERNAME"
+        + value = "admin"
+      }
+      + env {
+        + name  = "KC_SPI_SCHEDULED_INTERVAL"
+        + value = "21600"
+      }
+      + env {
+        + name  = "SPA_URL"
+        + value = (known after apply)
+      }
+      + env {
+        + name  = "SMTP_HOST"
+        + value = "smtp.example.com"
+      }
+      + env {
+        + name  = "SMTP_PORT"
+        + value = "587"
+      }
+      + env {
+        + name  = "SMTP_FROM"
+        + value = "no-reply@example.com"
+      }
+      + env {
+        + name  = "SMTP_AUTH"
+        + value = "true"
+      }
+      + env {
+        + name  = "SMTP_STARTTLS"
+        + value = "true"
+      }
+      + env {
+        + name  = "SMTP_USER"
+        + value = "apikey"
+      }
+      + env {
+        + name  = "DAPR_SECRET_STORE"
+        + value = "secretstore"
+      }
+      + env {
+        + name  = "DAPR_SECRETS"
+        + value = "API_ADMIN_CLIENT_SECRET=Keycloak--AdminClientSecret,KC_BOOTSTRAP_ADMIN_PASSWORD=keycloak-bootstrap-admin-password,KC_DB_PASSWORD=keycloak-db-password,SMTP_PASSWORD=Smtp--Password"
+      }
+      + env {
+        + name  = "DAPR_SECRETS_TIMEOUT_SECONDS"
+        + value = "180"
+      }
+      + liveness_probe {
+        + path                             = "/health/live"
+        + port                             = 9000
+        + termination_grace_period_seconds = (known after apply)
+        + transport                        = "HTTP"
+      }
+      + readiness_probe {
+        + path      = "/health/live"
+        + port      = 9000
+        + transport = "HTTP"
+      }
+      + startup_probe {
+        + failure_count_threshold          = 30
+        + interval_seconds                 = 10
+        + path                             = "/health/started"
+        + port                             = 9000
+        + termination_grace_period_seconds = (known after apply)
+        + transport                        = "HTTP"
+      }
+    }
+  }
+}
+# azurerm_container_app.web will be created
++ resource "azurerm_container_app" "web" {
+  
+  
+  
+  
+  
+  + container_app_environment_id  = (known after apply)
+  + custom_domain_verification_id = (sensitive value)
+  + id                            = (known after apply)
+  + latest_revision_fqdn          = (known after apply)
+  + latest_revision_name          = (known after apply)
+  + location                      = (known after apply)
+  + name                          = "birrapoint-prod-web"
+  + outbound_ip_addresses         = (known after apply)
+  + resource_group_name           = "birrapoint-prod-rg"
+  + revision_mode                 = "Single"
+  + tags                          = {
+    + "application" = "birrapoint"
+    + "managed-by"  = "terraform"
+  }
+  + identity {
+    + principal_id = (known after apply)
+    + tenant_id    = (known after apply)
+    + type         = "SystemAssigned"
+  }
+  + ingress {
+    
+    + custom_domain    = (known after apply)
+    + external_enabled = true
+    + fqdn             = (known after apply)
+    + target_port      = 8080
+    + transport        = "auto"
+    + traffic_weight {
+      + latest_revision = true
+      + percentage      = 100
+    }
+  }
+  + registry {
+    + password_secret_name = "dockerhub-token"
+    + server               = "docker.io"
+    + username             = "hubuser"
+  }
+  + secret {
+    # At least one attribute in this block is (or was) sensitive,
+    # so its contents will not be displayed.
+  }
+  + template {
+    
+    + max_replicas    = 3
+    + min_replicas    = 1
+    + revision_suffix = (known after apply)
+    + container {
+      
+      + cpu               = 0.25
+      + ephemeral_storage = (known after apply)
+      + image             = "docker.io/acme/birrapoint-web-release:1.2.3"
+      + memory            = "0.5Gi"
+      + name              = "web"
+      + env {
+        + name  = "API_UPSTREAM"
+        + value = (known after apply)
+      }
+      + env {
+        + name  = "KEYCLOAK_URL"
+        + value = (known after apply)
+      }
+    }
+  }
+}
+# azurerm_container_app_environment.main will be created
++ resource "azurerm_container_app_environment" "main" {
+  + custom_domain_verification_id    = (known after apply)
+  + default_domain                   = (known after apply)
+  + docker_bridge_cidr               = (known after apply)
+  + id                               = (known after apply)
+  + location                         = "northeurope"
+  + log_analytics_workspace_id       = (known after apply)
+  + logs_destination                 = (known after apply)
+  + name                             = "birrapoint-prod-cae"
+  + platform_reserved_cidr           = (known after apply)
+  + platform_reserved_dns_ip_address = (known after apply)
+  + public_network_access            = (known after apply)
+  + resource_group_name              = "birrapoint-prod-rg"
+  + static_ip_address                = (known after apply)
+  + tags                             = {
+    + "application" = "birrapoint"
+    + "managed-by"  = "terraform"
+  }
+}
+# azurerm_container_app_environment_dapr_component.secret_store will be created
++ resource "azurerm_container_app_environment_dapr_component" "secret_store" {
+  
+  + component_type               = "secretstores.azure.keyvault"
+  + container_app_environment_id = (known after apply)
+  + id                           = (known after apply)
+  + name                         = "secretstore"
+  + version                      = "v1"
+  + scopes                       = [
+    + "birrapoint-prod-api",
+    + "birrapoint-prod-kc",
+  ]
+  + metadata {
+    + name  = "vaultName"
+    + value = "birrapoint-prod-kv"
+  }
+}
+# azurerm_key_vault.main will be created
++ resource "azurerm_key_vault" "main" {
+  + access_policy              = (known after apply)
+  + enable_rbac_authorization  = (known after apply)
+  + id                         = (known after apply)
+  + location                   = "northeurope"
+  + name                       = "birrapoint-prod-kv"
+  + purge_protection_enabled   = false
+  + rbac_authorization_enabled = true
+  + resource_group_name        = "birrapoint-prod-rg"
+  + sku_name                   = "standard"
+  + soft_delete_retention_days = 7
+  + tenant_id                  = "00000000-0000-0000-0000-000000000001"
+  + vault_uri                  = (known after apply)
+  + tags                       = {
+    + "application" = "birrapoint"
+    + "managed-by"  = "terraform"
+  }
+}
+# azurerm_key_vault_secret.app["ConnectionStrings--db"] will be created
++ resource "azurerm_key_vault_secret" "app" {
+  + id                      = (known after apply)
+  + key_vault_id            = (known after apply)
+  + name                    = "ConnectionStrings--db"
+  + resource_id             = (known after apply)
+  + resource_versionless_id = (known after apply)
+  + value                   = (sensitive value)
+  + value_wo                = (write-only attribute)
+  + version                 = (known after apply)
+  + versionless_id          = (known after apply)
+  + tags                    = {
+    + "application" = "birrapoint"
+    + "managed-by"  = "terraform"
+  }
+}
+# azurerm_key_vault_secret.app["ConnectionStrings--dbDirect"] will be created
++ resource "azurerm_key_vault_secret" "app" {
+  + id                      = (known after apply)
+  + key_vault_id            = (known after apply)
+  + name                    = "ConnectionStrings--dbDirect"
+  + resource_id             = (known after apply)
+  + resource_versionless_id = (known after apply)
+  + value                   = (sensitive value)
+  + value_wo                = (write-only attribute)
+  + version                 = (known after apply)
+  + versionless_id          = (known after apply)
+  + tags                    = {
+    + "application" = "birrapoint"
+    + "managed-by"  = "terraform"
+  }
+}
+# azurerm_key_vault_secret.app["Keycloak--AdminClientSecret"] will be created
++ resource "azurerm_key_vault_secret" "app" {
+  + id                      = (known after apply)
+  + key_vault_id            = (known after apply)
+  + name                    = "Keycloak--AdminClientSecret"
+  + resource_id             = (known after apply)
+  + resource_versionless_id = (known after apply)
+  + value                   = (sensitive value)
+  + value_wo                = (write-only attribute)
+  + version                 = (known after apply)
+  + versionless_id          = (known after apply)
+  + tags                    = {
+    + "application" = "birrapoint"
+    + "managed-by"  = "terraform"
+  }
+}
+# azurerm_key_vault_secret.app["Smtp--Password"] will be created
++ resource "azurerm_key_vault_secret" "app" {
+  + id                      = (known after apply)
+  + key_vault_id            = (known after apply)
+  + name                    = "Smtp--Password"
+  + resource_id             = (known after apply)
+  + resource_versionless_id = (known after apply)
+  + value                   = (sensitive value)
+  + value_wo                = (write-only attribute)
+  + version                 = (known after apply)
+  + versionless_id          = (known after apply)
+  + tags                    = {
+    + "application" = "birrapoint"
+    + "managed-by"  = "terraform"
+  }
+}
+# azurerm_key_vault_secret.app["keycloak-bootstrap-admin-password"] will be created
++ resource "azurerm_key_vault_secret" "app" {
+  + id                      = (known after apply)
+  + key_vault_id            = (known after apply)
+  + name                    = "keycloak-bootstrap-admin-password"
+  + resource_id             = (known after apply)
+  + resource_versionless_id = (known after apply)
+  + value                   = (sensitive value)
+  + value_wo                = (write-only attribute)
+  + version                 = (known after apply)
+  + versionless_id          = (known after apply)
+  + tags                    = {
+    + "application" = "birrapoint"
+    + "managed-by"  = "terraform"
+  }
+}
+# azurerm_key_vault_secret.app["keycloak-db-password"] will be created
++ resource "azurerm_key_vault_secret" "app" {
+  + id                      = (known after apply)
+  + key_vault_id            = (known after apply)
+  + name                    = "keycloak-db-password"
+  + resource_id             = (known after apply)
+  + resource_versionless_id = (known after apply)
+  + value                   = (sensitive value)
+  + value_wo                = (write-only attribute)
+  + version                 = (known after apply)
+  + versionless_id          = (known after apply)
+  + tags                    = {
+    + "application" = "birrapoint"
+    + "managed-by"  = "terraform"
+  }
+}
+# azurerm_log_analytics_workspace.main will be created
++ resource "azurerm_log_analytics_workspace" "main" {
+  + id                            = (known after apply)
+  + local_authentication_disabled = (known after apply)
+  + local_authentication_enabled  = (known after apply)
+  + location                      = "northeurope"
+  + name                          = "birrapoint-prod-log"
+  + primary_shared_key            = (sensitive value)
+  + resource_group_name           = "birrapoint-prod-rg"
+  + retention_in_days             = 30
+  + secondary_shared_key          = (sensitive value)
+  + sku                           = "PerGB2018"
+  + workspace_id                  = (known after apply)
+  + tags                          = {
+    + "application" = "birrapoint"
+    + "managed-by"  = "terraform"
+  }
+}
+# azurerm_resource_group.main will be created
++ resource "azurerm_resource_group" "main" {
+  + id       = (known after apply)
+  + location = "northeurope"
+  + name     = "birrapoint-prod-rg"
+  + tags     = {
+    + "application" = "birrapoint"
+    + "managed-by"  = "terraform"
+  }
+}
+# azurerm_role_assignment.app_key_vault_secrets_user["api/ConnectionStrings--db"] will be created
++ resource "azurerm_role_assignment" "app_key_vault_secrets_user" {
+  + condition_version                = (known after apply)
+  + id                               = (known after apply)
+  + name                             = (known after apply)
+  + principal_id                     = (known after apply)
+  + principal_type                   = "ServicePrincipal"
+  + role_definition_id               = (known after apply)
+  + role_definition_name             = "Key Vault Secrets User"
+  + scope                            = (known after apply)
+  + skip_service_principal_aad_check = (known after apply)
+}
+# azurerm_role_assignment.app_key_vault_secrets_user["api/ConnectionStrings--dbDirect"] will be created
++ resource "azurerm_role_assignment" "app_key_vault_secrets_user" {
+  + condition_version                = (known after apply)
+  + id                               = (known after apply)
+  + name                             = (known after apply)
+  + principal_id                     = (known after apply)
+  + principal_type                   = "ServicePrincipal"
+  + role_definition_id               = (known after apply)
+  + role_definition_name             = "Key Vault Secrets User"
+  + scope                            = (known after apply)
+  + skip_service_principal_aad_check = (known after apply)
+}
+# azurerm_role_assignment.app_key_vault_secrets_user["api/Keycloak--AdminClientSecret"] will be created
++ resource "azurerm_role_assignment" "app_key_vault_secrets_user" {
+  + condition_version                = (known after apply)
+  + id                               = (known after apply)
+  + name                             = (known after apply)
+  + principal_id                     = (known after apply)
+  + principal_type                   = "ServicePrincipal"
+  + role_definition_id               = (known after apply)
+  + role_definition_name             = "Key Vault Secrets User"
+  + scope                            = (known after apply)
+  + skip_service_principal_aad_check = (known after apply)
+}
+# azurerm_role_assignment.app_key_vault_secrets_user["api/Smtp--Password"] will be created
++ resource "azurerm_role_assignment" "app_key_vault_secrets_user" {
+  + condition_version                = (known after apply)
+  + id                               = (known after apply)
+  + name                             = (known after apply)
+  + principal_id                     = (known after apply)
+  + principal_type                   = "ServicePrincipal"
+  + role_definition_id               = (known after apply)
+  + role_definition_name             = "Key Vault Secrets User"
+  + scope                            = (known after apply)
+  + skip_service_principal_aad_check = (known after apply)
+}
+# azurerm_role_assignment.app_key_vault_secrets_user["keycloak/Keycloak--AdminClientSecret"] will be created
++ resource "azurerm_role_assignment" "app_key_vault_secrets_user" {
+  + condition_version                = (known after apply)
+  + id                               = (known after apply)
+  + name                             = (known after apply)
+  + principal_id                     = (known after apply)
+  + principal_type                   = "ServicePrincipal"
+  + role_definition_id               = (known after apply)
+  + role_definition_name             = "Key Vault Secrets User"
+  + scope                            = (known after apply)
+  + skip_service_principal_aad_check = (known after apply)
+}
+# azurerm_role_assignment.app_key_vault_secrets_user["keycloak/Smtp--Password"] will be created
++ resource "azurerm_role_assignment" "app_key_vault_secrets_user" {
+  + condition_version                = (known after apply)
+  + id                               = (known after apply)
+  + name                             = (known after apply)
+  + principal_id                     = (known after apply)
+  + principal_type                   = "ServicePrincipal"
+  + role_definition_id               = (known after apply)
+  + role_definition_name             = "Key Vault Secrets User"
+  + scope                            = (known after apply)
+  + skip_service_principal_aad_check = (known after apply)
+}
+# azurerm_role_assignment.app_key_vault_secrets_user["keycloak/keycloak-bootstrap-admin-password"] will be created
++ resource "azurerm_role_assignment" "app_key_vault_secrets_user" {
+  + condition_version                = (known after apply)
+  + id                               = (known after apply)
+  + name                             = (known after apply)
+  + principal_id                     = (known after apply)
+  + principal_type                   = "ServicePrincipal"
+  + role_definition_id               = (known after apply)
+  + role_definition_name             = "Key Vault Secrets User"
+  + scope                            = (known after apply)
+  + skip_service_principal_aad_check = (known after apply)
+}
+# azurerm_role_assignment.app_key_vault_secrets_user["keycloak/keycloak-db-password"] will be created
++ resource "azurerm_role_assignment" "app_key_vault_secrets_user" {
+  + condition_version                = (known after apply)
+  + id                               = (known after apply)
+  + name                             = (known after apply)
+  + principal_id                     = (known after apply)
+  + principal_type                   = "ServicePrincipal"
+  + role_definition_id               = (known after apply)
+  + role_definition_name             = "Key Vault Secrets User"
+  + scope                            = (known after apply)
+  + skip_service_principal_aad_check = (known after apply)
+}
+# azurerm_role_assignment.key_vault_secrets_officer["00000000-0000-0000-0000-000000000002"] will be created
++ resource "azurerm_role_assignment" "key_vault_secrets_officer" {
+  + condition_version                = (known after apply)
+  + id                               = (known after apply)
+  + name                             = (known after apply)
+  + principal_id                     = "00000000-0000-0000-0000-000000000002"
+  + principal_type                   = (known after apply)
+  + role_definition_id               = (known after apply)
+  + role_definition_name             = "Key Vault Secrets Officer"
+  + scope                            = (known after apply)
+  + skip_service_principal_aad_check = (known after apply)
+}
+# neon_database.keycloak will be created
++ resource "neon_database" "keycloak" {
+  + branch_id  = (known after apply)
+  + id         = (known after apply)
+  + name       = "keycloak"
+  + owner_name = "keycloak"
+  + project_id = (known after apply)
+}
+# neon_project.main will be created
++ resource "neon_project" "main" {
+  
+  
+  + autoscaling_limit_max_cu  = (known after apply)
+  + autoscaling_limit_min_cu  = (known after apply)
+  + compute_provisioner       = (known after apply)
+  + connection_uri            = (sensitive value)
+  + connection_uri_pooler     = (sensitive value)
+  + database_host             = (known after apply)
+  + database_host_pooler      = (known after apply)
+  + database_name             = (known after apply)
+  + database_password         = (sensitive value)
+  + database_user             = (known after apply)
+  + default_branch_id         = (known after apply)
+  + default_endpoint_id       = (known after apply)
+  + history_retention_seconds = 21600
+  + id                        = (known after apply)
+  + name                      = "birrapoint-prod-neon"
+  + org_id                    = "org-equivalence-1"
+  + pg_version                = 16
+  + region_id                 = "aws-eu-central-1"
+  + suspend_timeout_seconds   = (known after apply)
+  + branch {
+    + database_name = "birrapoint"
+    + id            = (known after apply)
+    + name          = "main"
+    + role_name     = "birrapoint"
+  }
+  + primary_compute {
+    + autoscaling_limit_max_cu = (known after apply)
+    + autoscaling_limit_min_cu = 0.25
+    + id                       = (known after apply)
+    + name                     = (known after apply)
+    + suspend_timeout_seconds  = (known after apply)
+  }
+}
+# neon_role.keycloak will be created
++ resource "neon_role" "keycloak" {
+  + branch_id  = (known after apply)
+  + id         = (known after apply)
+  + name       = "keycloak"
+  + password   = (sensitive value)
+  + project_id = (known after apply)
+  + protected  = (known after apply)
+}
+# random_password.api_admin_client_secret will be created
++ resource "random_password" "api_admin_client_secret" {
+  + bcrypt_hash = (sensitive value)
+  + id          = (known after apply)
+  + length      = 48
+  + lower       = (known after apply)
+  + min_lower   = (known after apply)
+  + min_numeric = (known after apply)
+  + min_special = (known after apply)
+  + min_upper   = (known after apply)
+  + number      = (known after apply)
+  + numeric     = (known after apply)
+  + result      = (sensitive value)
+  + special     = false
+  + upper       = (known after apply)
+}
+# random_password.keycloak_admin will be created
++ resource "random_password" "keycloak_admin" {
+  + bcrypt_hash = (sensitive value)
+  + id          = (known after apply)
+  + length      = 32
+  + lower       = (known after apply)
+  + min_lower   = (known after apply)
+  + min_numeric = (known after apply)
+  + min_special = (known after apply)
+  + min_upper   = (known after apply)
+  + number      = (known after apply)
+  + numeric     = (known after apply)
+  + result      = (sensitive value)
+  + special     = false
+  + upper       = (known after apply)
+}
+# time_sleep.app_rbac_propagation will be created
++ resource "time_sleep" "app_rbac_propagation" {
+  + create_duration = "120s"
+  + id              = (known after apply)
+  + triggers        = {
+    + "role_assignment_ids" = (known after apply)
+  }
+}
+# time_sleep.key_vault_rbac_propagation will be created
++ resource "time_sleep" "key_vault_rbac_propagation" {
+  + create_duration = "90s"
+  + id              = (known after apply)
+  + triggers        = {
+    + "role_assignment_ids" = (known after apply)
+  }
+}
+Outputs:
++ api      = "birrapoint-prod-api"
++ api_internal_url        = (known after apply)
++ container_app_names     = {
++ environment             = "prod"
++ key_vault_name          = "birrapoint-prod-kv"
++ keycloak = "birrapoint-prod-kc"
++ keycloak_admin_password = (sensitive value)
++ keycloak_url            = (known after apply)
++ neon_project_id         = (known after apply)
++ resource_group_name     = "birrapoint-prod-rg"
++ web      = "birrapoint-prod-web"
++ web_url                 = (known after apply)
+}
