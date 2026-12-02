@@ -45,9 +45,9 @@ weakened: only addresses (`module.<x>.…`) and inputs change (SC-036).
 - [X] T017 [US29] Run T004–T008 suites → green; `compare-plans.mjs compare azure AZ/environments/prod` → 0 differences; fix the modules (never the baseline) until both hold
 - [X] T018 [US29] Teardown scripts: update paths they resolve (Terraform dir → `environments/<env>`), `AZ/scripts/tests` Pester green
 - [X] T019 [US29] `.github/workflows/infra.yml`: discovery job (environment roots + modules with `tests/`) → matrix (fmt, init, validate, test); AWS still on its old root until Phase 2; Pester path `infra/azure/scripts/tests`; `.github/workflows/deploy-azure.yml` → `infra/azure/environments/prod`, same names, inputs, secrets, environment guard; `.github/scripts/*` and error messages (R-109-08)
-- [ ] T020 [US29] Main session: `.claude/settings.json` Terraform allow rules for `infra/azure/environments/prod` (+ module test rule), `CLAUDE.md` (Commands, Layout), `.claude/agents/infra-engineer.md`, `node .claude/hooks/guard.test.js` fixtures; Markdown still under `infra/` (runbooks, README) updated for the new Azure paths
-- [ ] T021 [US28] Docs-keeper: `Docs/adrs/0046-infrastructure-layout-environments-modules.md` (environment roots, cloud modules, shared modules, docs location, equivalence check; FR-120)
-- [ ] T022 Gate: quickstart US29 (Azure) + AWS old-root suite green; `fmt -check -recursive` on `infra/`; Pester both clouds; `check-no-task-ids.sh`; `guard.test.js`; `git grep 'infra/azure/terraform\|infra/azure/tests'` = 0 outside `specs/`; US28 dev-copy check for Azure
+- [X] T020 [US29] Main session: `.claude/settings.json` Terraform allow rules for `infra/azure/environments/prod` (+ module test rule), `CLAUDE.md` (Commands, Layout), `.claude/agents/infra-engineer.md`, `node .claude/hooks/guard.test.js` fixtures; Markdown still under `infra/` (runbooks, README) updated for the new Azure paths
+- [X] T021 [US28] Docs-keeper: `Docs/adrs/0046-infrastructure-layout-environments-modules.md` (environment roots, cloud modules, shared modules, docs location, equivalence check; FR-120)
+- [X] T022 Gate: quickstart US29 (Azure) + AWS old-root suite green; `fmt -check -recursive` on `infra/`; Pester both clouds; `check-no-task-ids.sh`; `guard.test.js`; `git grep 'infra/azure/terraform\|infra/azure/tests'` = 0 outside `specs/`; US28 dev-copy check for Azure
 
 ## Phase 2 (PR 2): AWS environment root and modules
 

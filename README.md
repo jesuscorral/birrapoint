@@ -52,19 +52,19 @@ BirraPoint deploys to Azure or to AWS, one cloud per deployment (ADR-0023). Both
 (`infra/azure/`, `infra/aws/`); the sections below cover Azure, then AWS.
 
 One-time prerequisites: Azure CLI logged in as Owner (or Contributor + User Access Administrator),
-Terraform ≥ 1.9, a Neon API key, the non-secret inputs in `infra/azure/terraform/environments/prod.tfvars`
-(set `image_namespace` and the SMTP host/sender) and the secrets in `infra/azure/terraform/terraform.tfvars` (copy
-`terraform.tfvars.example`). Images are built by CI; no local Docker is needed.
+Terraform ≥ 1.9, a Neon API key, the non-secret inputs in `infra/azure/environments/prod/prod.tfvars`
+(set `image_namespace` and the SMTP host/sender) and the secrets in `infra/azure/environments/prod/terraform.tfvars` (copy
+`infra/azure/terraform/terraform.tfvars.example`). Images are built by CI; no local Docker is needed.
 
 Deployment is Terraform only (ADR-0022); state is in HCP Terraform (workspace in Local execution
 mode: `TF_CLOUD_ORGANIZATION`, `TF_WORKSPACE`, `terraform login`).
 
 ```bash
 export NEON_API_KEY=<key>
-terraform -chdir=infra/azure/terraform init
-terraform -chdir=infra/azure/terraform apply -var-file=environments/prod.tfvars -var release_version=1.2.3   # release images
-terraform -chdir=infra/azure/terraform apply -var-file=environments/prod.tfvars -var release_version=latest   # CI images
-./infra/azure/teardown.ps1 [-WhatIf]                                 # removes everything, data included
+terraform -chdir=infra/azure/environments/prod init
+terraform -chdir=infra/azure/environments/prod apply -var-file=prod.tfvars -var release_version=1.2.3   # release images
+terraform -chdir=infra/azure/environments/prod apply -var-file=prod.tfvars -var release_version=latest   # CI images
+./infra/azure/scripts/teardown.ps1 [-WhatIf]                                 # removes everything, data included
 ```
 
 Releases and production deployments run from GitHub Actions:
