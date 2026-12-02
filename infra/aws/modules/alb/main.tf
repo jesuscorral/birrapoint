@@ -1,6 +1,6 @@
 # Internet-facing ALB in front of web and Keycloak (the API has no target group). It speaks HTTP
-# only and admits only CloudFront (network.tf); on top of that, a request is forwarded only with
-# the secret X-Origin-Verify header a distribution adds (cloudfront.tf), so the listener's
+# only and admits only CloudFront (network module); on top of that, a request is forwarded only with
+# the secret X-Origin-Verify header a distribution adds (cloudfront module), so the listener's
 # default is a fixed 403.
 
 locals {
@@ -8,22 +8,22 @@ locals {
 }
 
 resource "aws_lb" "main" {
-  name               = local.names.alb
+  name               = var.name
   load_balancer_type = "application"
   internal           = false
-  subnets            = aws_subnet.public[*].id
-  security_groups    = [aws_security_group.alb.id]
+  subnets            = var.subnet_ids
+  security_groups    = [var.security_group_id]
 
   # SignalR WebSockets and long polls must outlive the 60 s default.
   idle_timeout               = 3600
   drop_invalid_header_fields = true
 
-  tags = { Name = local.names.alb }
+  tags = { Name = var.name }
 }
 
 resource "aws_lb_target_group" "web" {
-  name        = "${local.name_prefix}-web-tg"
-  vpc_id      = aws_vpc.main.id
+  name        = "${var.name_prefix}-web-tg"
+  vpc_id      = var.vpc_id
   target_type = "ip"
   protocol    = "HTTP"
   port        = 8080
@@ -36,12 +36,12 @@ resource "aws_lb_target_group" "web" {
     interval = 30
   }
 
-  tags = { Name = "${local.name_prefix}-web-tg" }
+  tags = { Name = "${var.name_prefix}-web-tg" }
 }
 
 resource "aws_lb_target_group" "keycloak" {
-  name        = "${local.name_prefix}-kc-tg"
-  vpc_id      = aws_vpc.main.id
+  name        = "${var.name_prefix}-kc-tg"
+  vpc_id      = var.vpc_id
   target_type = "ip"
   protocol    = "HTTP"
   port        = 8080
@@ -50,7 +50,7 @@ resource "aws_lb_target_group" "keycloak" {
 
   # Keycloak serves its health endpoints on the management port, not the HTTP one. /health/live,
   # not /health/ready: ready validates the pooled DB connections on every call, which would keep
-  # Neon compute awake 24/7 (README "Neon compute budget").
+  # Neon compute awake 24/7 (see "Neon compute budget" in the deployment docs).
   health_check {
     path     = "/health/live"
     port     = "9000"
@@ -58,7 +58,7 @@ resource "aws_lb_target_group" "keycloak" {
     interval = 30
   }
 
-  tags = { Name = "${local.name_prefix}-kc-tg" }
+  tags = { Name = "${var.name_prefix}-kc-tg" }
 }
 
 resource "aws_lb_listener" "http" {
@@ -89,7 +89,7 @@ resource "aws_lb_listener_rule" "web" {
   condition {
     http_header {
       http_header_name = local.origin_verify_header
-      values           = [random_password.origin_verify_web.result]
+      values           = [var.origin_verify_secrets["web"]]
     }
   }
 }
@@ -106,7 +106,7 @@ resource "aws_lb_listener_rule" "keycloak" {
   condition {
     http_header {
       http_header_name = local.origin_verify_header
-      values           = [random_password.origin_verify_keycloak.result]
+      values           = [var.origin_verify_secrets["keycloak"]]
     }
   }
 }

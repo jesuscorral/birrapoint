@@ -20,30 +20,30 @@ output "region" {
 
 output "ecs_cluster_name" {
   description = "ECS cluster; used by the deploy workflow's `aws ecs wait services-stable`."
-  value       = aws_ecs_cluster.main.name
+  value       = module.ecs_cluster.name
 }
 
 output "ecs_service_names" {
   description = "ECS service name per component; used by the deploy workflow summary and health gate."
   value = {
-    api      = aws_ecs_service.api.name
-    web      = aws_ecs_service.web.name
-    keycloak = aws_ecs_service.keycloak.name
+    api      = module.api.name
+    web      = module.web.name
+    keycloak = module.keycloak.name
   }
 }
 
 output "ecs_task_definition_arns" {
   description = "Task definition ARN each ECS service runs after this apply; the deploy workflow's health gate (ecs-health.sh) fails when a service's PRIMARY deployment is another one (circuit-breaker rollback)."
   value = {
-    api      = aws_ecs_service.api.task_definition
-    web      = aws_ecs_service.web.task_definition
-    keycloak = aws_ecs_service.keycloak.task_definition
+    api      = module.api.service.task_definition
+    web      = module.web.service.task_definition
+    keycloak = module.keycloak.service.task_definition
   }
 }
 
 output "neon_project_id" {
   description = "Neon project id (point-in-time restore is done against this project — see README)."
-  value       = neon_project.main.id
+  value       = module.neon.project_id
 }
 
 output "keycloak_admin_password" {

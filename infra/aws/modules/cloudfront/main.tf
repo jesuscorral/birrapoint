@@ -14,7 +14,7 @@ data "aws_cloudfront_origin_request_policy" "all_viewer" {
 # ASP.NET's UseHsts never emits the header on AWS. include_subdomains stays off because
 # cloudfront.net is a shared domain. Other security headers come from nginx / the API unchanged.
 resource "aws_cloudfront_response_headers_policy" "security" {
-  name = "${local.name_prefix}-security"
+  name = "${var.name_prefix}-security"
 
   security_headers_config {
     strict_transport_security {
@@ -29,12 +29,12 @@ resource "aws_cloudfront_response_headers_policy" "security" {
 locals {
   distributions = {
     web = {
-      comment       = local.names.web
-      origin_secret = random_password.origin_verify_web.result
+      comment       = var.web_comment
+      origin_secret = var.origin_verify_secrets["web"]
     }
     keycloak = {
-      comment       = local.names.keycloak
-      origin_secret = random_password.origin_verify_keycloak.result
+      comment       = var.keycloak_comment
+      origin_secret = var.origin_verify_secrets["keycloak"]
     }
   }
 }
@@ -47,7 +47,7 @@ resource "aws_cloudfront_distribution" "web" {
 
   origin {
     origin_id   = "alb"
-    domain_name = aws_lb.main.dns_name
+    domain_name = var.alb_dns_name
 
     custom_origin_config {
       http_port              = 80
@@ -55,13 +55,13 @@ resource "aws_cloudfront_distribution" "web" {
       origin_protocol_policy = "http-only"
       origin_ssl_protocols   = ["TLSv1.2"]
       # 60 s is the most CloudFront allows without a quota increase (default 30 s): nginx allows
-      # 120 s on /api/ (large .xlsx imports) and SignalR long polling holds ~90 s; see README.
+      # 120 s on /api/ (large .xlsx imports) and SignalR long polling holds ~90 s; see the deployment docs.
       origin_read_timeout      = 60
       origin_keepalive_timeout = 5
     }
 
     custom_header {
-      name  = local.origin_verify_header
+      name  = var.origin_verify_header
       value = local.distributions.web.origin_secret
     }
 
@@ -105,7 +105,7 @@ resource "aws_cloudfront_distribution" "keycloak" {
 
   origin {
     origin_id   = "alb"
-    domain_name = aws_lb.main.dns_name
+    domain_name = var.alb_dns_name
 
     custom_origin_config {
       http_port              = 80
@@ -113,13 +113,13 @@ resource "aws_cloudfront_distribution" "keycloak" {
       origin_protocol_policy = "http-only"
       origin_ssl_protocols   = ["TLSv1.2"]
       # 60 s is the most CloudFront allows without a quota increase (default 30 s): nginx allows
-      # 120 s on /api/ (large .xlsx imports) and SignalR long polling holds ~90 s; see README.
+      # 120 s on /api/ (large .xlsx imports) and SignalR long polling holds ~90 s; see the deployment docs.
       origin_read_timeout      = 60
       origin_keepalive_timeout = 5
     }
 
     custom_header {
-      name  = local.origin_verify_header
+      name  = var.origin_verify_header
       value = local.distributions.keycloak.origin_secret
     }
 

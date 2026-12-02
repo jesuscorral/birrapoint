@@ -1,9 +1,9 @@
 # Secrets (ADR-0023, same mechanism as ADR-0021): every application secret lives in AWS Secrets
 # Manager. The API and Keycloak read them at runtime through a Dapr sidecar
-# (secretstores.aws.secretmanager, ecs.tf) authenticated with their own IAM task role, which can
-# read only the secrets that service uses; no task receives a secret as a setting. The web tasks
-# read none and have no task role. Only the optional Docker Hub pull credentials are read by ECS
-# itself (task execution role): the platform needs them before any container - and so any
+# (secretstores.aws.secretmanager, ecs-service module) authenticated with their own IAM task role,
+# which can read only the secrets that service uses; no task receives a secret as a setting. The web
+# tasks read none and have no task role. Only the optional Docker Hub pull credentials are read by
+# ECS itself (task execution role): the platform needs them before any container - and so any
 # sidecar - can start.
 #
 # Secret names are the exact names the apps ask Dapr for (the component has no name prefix
@@ -12,9 +12,13 @@
 # names (a pending-deletion secret would block them); every value is rewritten by Terraform.
 
 locals {
+  # Whether an SMTP password exists is not itself a secret (only the value is), and resource
+  # count/for_each cannot take sensitive values.
+  has_smtp_password = nonsensitive(var.smtp_password != "")
+
   # Same names as the Azure Key Vault ("--" stands for the ':' configuration separator, see
   # src/BirraPoint.Host/Extensions/BirraPointSecrets.cs); Keycloak's are mapped to its
-  # environment variables by DAPR_SECRETS (ecs.tf, built from keycloak_secret_env below). The
+  # environment variables by DAPR_SECRETS (built by the caller from keycloak_secret_env below). The
   # Keycloak admin-client secret is shared: the API authenticates with the same value Keycloak's
   # realm import sets.
   secret_names = concat(
@@ -30,11 +34,11 @@ locals {
   )
 
   secret_values = {
-    "ConnectionStrings--db"             = local.api_db_pooled
-    "ConnectionStrings--dbDirect"       = local.api_db_direct
-    "Keycloak--AdminClientSecret"       = random_password.api_admin_client_secret.result
-    "keycloak-db-password"              = neon_role.keycloak.password
-    "keycloak-bootstrap-admin-password" = random_password.keycloak_admin.result
+    "ConnectionStrings--db"             = var.api_db_pooled
+    "ConnectionStrings--dbDirect"       = var.api_db_direct
+    "Keycloak--AdminClientSecret"       = var.api_admin_client_secret
+    "keycloak-db-password"              = var.keycloak_db_password
+    "keycloak-bootstrap-admin-password" = var.keycloak_admin_password
     "Smtp--Password"                    = var.smtp_password
   }
 
@@ -75,20 +79,8 @@ resource "aws_secretsmanager_secret_version" "app" {
 
 # Docker Hub pull credentials (always configured), in the format ECS expects.
 resource "aws_secretsmanager_secret" "dockerhub" {
-  name                    = "${local.name_prefix}-dockerhub"
+  name                    = "${var.name_prefix}-dockerhub"
   recovery_window_in_days = 0
-}
-
-# Deployments created with credentials before this resource lost its count had these under count index 0; keep them in
-# place instead of destroying and recreating the secret.
-moved {
-  from = aws_secretsmanager_secret.dockerhub[0]
-  to   = aws_secretsmanager_secret.dockerhub
-}
-
-moved {
-  from = aws_secretsmanager_secret_version.dockerhub[0]
-  to   = aws_secretsmanager_secret_version.dockerhub
 }
 
 resource "aws_secretsmanager_secret_version" "dockerhub" {
@@ -115,7 +107,7 @@ locals {
 # Task execution role: what ECS itself needs to start the tasks - write the log streams and
 # read the Docker Hub credentials. No other secret.
 resource "aws_iam_role" "execution" {
-  name               = "${local.name_prefix}-ecs-exec"
+  name               = "${var.name_prefix}-ecs-exec"
   assume_role_policy = local.ecs_tasks_assume_role_policy
 }
 
@@ -129,7 +121,7 @@ resource "aws_iam_role_policy" "execution" {
       [{
         Effect   = "Allow"
         Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
-        Resource = [for group in aws_cloudwatch_log_group.app : "${group.arn}:*"]
+        Resource = [for arn in var.log_group_arns : "${arn}:*"]
       }],
       [{
         Effect   = "Allow"
@@ -145,7 +137,7 @@ resource "aws_iam_role_policy" "execution" {
 resource "aws_iam_role" "task" {
   for_each = local.app_secret_names
 
-  name               = "${local.name_prefix}-${each.key == "keycloak" ? "kc" : each.key}-task"
+  name               = "${var.name_prefix}-${each.key == "keycloak" ? "kc" : each.key}-task"
   assume_role_policy = local.ecs_tasks_assume_role_policy
 }
 

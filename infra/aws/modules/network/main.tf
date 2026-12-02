@@ -23,13 +23,13 @@ resource "aws_vpc" "main" {
   enable_dns_support   = true
   enable_dns_hostnames = true
 
-  tags = { Name = local.names.vpc }
+  tags = { Name = var.vpc_name }
 }
 
 resource "aws_internet_gateway" "main" {
   vpc_id = aws_vpc.main.id
 
-  tags = { Name = local.names.igw }
+  tags = { Name = var.igw_name }
 }
 
 resource "aws_subnet" "public" {
@@ -38,10 +38,10 @@ resource "aws_subnet" "public" {
   vpc_id            = aws_vpc.main.id
   cidr_block        = cidrsubnet(local.vpc_cidr, 8, count.index)
   availability_zone = data.aws_availability_zones.available.names[count.index]
-  # Public IPs are requested per task (assign_public_ip in ecs.tf), not for every ENI.
+  # Public IPs are requested per task (assign_public_ip in the ecs-service module), not for every ENI.
   map_public_ip_on_launch = false
 
-  tags = { Name = "${local.name_prefix}-public-${count.index + 1}" }
+  tags = { Name = "${var.name_prefix}-public-${count.index + 1}" }
 }
 
 resource "aws_route_table" "public" {
@@ -52,7 +52,7 @@ resource "aws_route_table" "public" {
     gateway_id = aws_internet_gateway.main.id
   }
 
-  tags = { Name = "${local.name_prefix}-public-rt" }
+  tags = { Name = "${var.name_prefix}-public-rt" }
 }
 
 resource "aws_route_table_association" "public" {
@@ -67,35 +67,35 @@ resource "aws_route_table_association" "public" {
 # cycle.
 
 resource "aws_security_group" "alb" {
-  name        = "${local.name_prefix}-alb-sg"
+  name        = "${var.name_prefix}-alb-sg"
   description = "BirraPoint ALB: HTTP only from CloudFront"
   vpc_id      = aws_vpc.main.id
 
-  tags = { Name = "${local.name_prefix}-alb-sg" }
+  tags = { Name = "${var.name_prefix}-alb-sg" }
 }
 
 resource "aws_security_group" "web" {
-  name        = "${local.name_prefix}-web-sg"
+  name        = "${var.name_prefix}-web-sg"
   description = "BirraPoint web tasks: 8080 only from the ALB"
   vpc_id      = aws_vpc.main.id
 
-  tags = { Name = "${local.name_prefix}-web-sg" }
+  tags = { Name = "${var.name_prefix}-web-sg" }
 }
 
 resource "aws_security_group" "api" {
-  name        = "${local.name_prefix}-api-sg"
+  name        = "${var.name_prefix}-api-sg"
   description = "BirraPoint API tasks: 8080 only from the web tasks"
   vpc_id      = aws_vpc.main.id
 
-  tags = { Name = "${local.name_prefix}-api-sg" }
+  tags = { Name = "${var.name_prefix}-api-sg" }
 }
 
 resource "aws_security_group" "keycloak" {
-  name        = "${local.name_prefix}-kc-sg"
+  name        = "${var.name_prefix}-kc-sg"
   description = "BirraPoint Keycloak tasks: 8080 and 9000 only from the ALB"
   vpc_id      = aws_vpc.main.id
 
-  tags = { Name = "${local.name_prefix}-kc-sg" }
+  tags = { Name = "${var.name_prefix}-kc-sg" }
 }
 
 # TLS ends at CloudFront; CloudFront reaches the ALB over HTTP, from its own address ranges only.

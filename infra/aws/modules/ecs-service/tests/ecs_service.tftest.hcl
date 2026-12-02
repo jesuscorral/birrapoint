@@ -207,7 +207,7 @@ run "deployment_settings_are_optional" {
   }
 }
 
-run "deployment_settings_default_to_the_platform_values" {
+run "deployment_settings_are_not_sent_when_not_given" {
   command = plan
 
   variables {
@@ -215,8 +215,8 @@ run "deployment_settings_default_to_the_platform_values" {
   }
 
   assert {
-    condition     = aws_ecs_service.this.desired_count == 2 && aws_ecs_service.this.deployment_minimum_healthy_percent == 100 && aws_ecs_service.this.deployment_maximum_percent == 200
-    error_message = "unset percentages use the ECS defaults (100 / 200)"
+    condition     = aws_ecs_service.this.desired_count == 2 && aws_ecs_service.this.deployment_minimum_healthy_percent == null && aws_ecs_service.this.deployment_maximum_percent == null && aws_ecs_service.this.health_check_grace_period_seconds == null
+    error_message = "unset percentages and grace period are not sent, so the ECS defaults (100 / 200, no grace period) apply"
   }
 }
 
