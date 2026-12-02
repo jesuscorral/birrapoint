@@ -436,3 +436,66 @@ run "no_smtp_password_means_no_smtp_secret_end_to_end" {
     error_message = "without smtp_password neither the vault secret nor Keycloak's SMTP_PASSWORD mapping may exist"
   }
 }
+
+run "each_vault_secret_receives_its_own_source" {
+  command = plan
+
+  variables {
+    smtp_password = "smtp-source"
+  }
+
+  # Distinct known values per source: a swap between two inputs of the key_vault module (for
+  # instance pooled and direct connection string) must fail an assertion below.
+  override_module {
+    target = module.neon
+    outputs = {
+      project_id             = "neon-project"
+      project_name           = "birrapoint-prod-neon"
+      api_db_pooled          = "neon-pooled"
+      api_db_direct          = "neon-direct"
+      keycloak_jdbc_url      = "jdbc:postgresql://example/keycloak"
+      keycloak_role_name     = "keycloak"
+      keycloak_role_password = "neon-keycloak-role"
+      org_id                 = null
+    }
+  }
+  override_resource {
+    target          = random_password.keycloak_admin
+    override_during = plan
+    values = {
+      result = "random-keycloak-admin"
+    }
+  }
+  override_resource {
+    target          = random_password.api_admin_client_secret
+    override_during = plan
+    values = {
+      result = "random-api-admin-client"
+    }
+  }
+
+  assert {
+    condition     = nonsensitive(module.key_vault.secret_values["ConnectionStrings--db"]) == "neon-pooled"
+    error_message = "ConnectionStrings--db must hold the pooled connection string"
+  }
+  assert {
+    condition     = nonsensitive(module.key_vault.secret_values["ConnectionStrings--dbDirect"]) == "neon-direct"
+    error_message = "ConnectionStrings--dbDirect must hold the direct connection string"
+  }
+  assert {
+    condition     = nonsensitive(module.key_vault.secret_values["Keycloak--AdminClientSecret"]) == "random-api-admin-client"
+    error_message = "Keycloak--AdminClientSecret must hold the generated admin client secret, not the bootstrap admin password"
+  }
+  assert {
+    condition     = nonsensitive(module.key_vault.secret_values["keycloak-bootstrap-admin-password"]) == "random-keycloak-admin"
+    error_message = "keycloak-bootstrap-admin-password must hold the generated bootstrap admin password"
+  }
+  assert {
+    condition     = nonsensitive(module.key_vault.secret_values["keycloak-db-password"]) == "neon-keycloak-role"
+    error_message = "keycloak-db-password must hold the Keycloak database role password"
+  }
+  assert {
+    condition     = nonsensitive(module.key_vault.secret_values["Smtp--Password"]) == "smtp-source"
+    error_message = "Smtp--Password must hold smtp_password"
+  }
+}

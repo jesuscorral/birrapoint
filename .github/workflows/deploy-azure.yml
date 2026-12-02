@@ -146,8 +146,6 @@ jobs:
       ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
       ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
       ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-      # Environment root of this deployment (infra/azure/environments/prod unless overridden).
-      TF_ROOT: infra/azure/environments/${{ toLower(vars.BIRRAPOINT_ENVIRONMENT || 'PROD') }}
       # HCP Terraform state backend (cloud {} block in backend.tf).
       TF_CLOUD_ORGANIZATION: ${{ vars.TF_CLOUD_ORGANIZATION }}
       TF_WORKSPACE: ${{ vars.TF_WORKSPACE }}
@@ -180,6 +178,10 @@ jobs:
         with:
           terraform_version: 1.14.3
           terraform_wrapper: false
+      # Environment root of this deployment (infra/azure/environments/prod unless overridden).
+      # Actions expressions have no lower-case function, so bash derives it.
+      - name: Resolve the environment root
+        run: echo "TF_ROOT=infra/azure/environments/${BIRRAPOINT_ENVIRONMENT,,}" >> "$GITHUB_ENV"
       - name: terraform init
         run: terraform -chdir="$TF_ROOT" init -input=false
       # The HCP workspace behind TF_WORKSPACE must hold the requested environment (or be empty on a

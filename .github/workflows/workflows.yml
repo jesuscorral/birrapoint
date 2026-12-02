@@ -51,3 +51,5 @@ jobs:
       - run: bash .github/scripts/check-pr.test.sh
       - run: bash .github/scripts/pr-size.test.sh
       - run: bash .github/scripts/terraform-targets.test.sh
+      - run: bash .github/scripts/gitignore-secrets.test.sh
+      - run: bash .github/scripts/check-secret-ordering.test.sh

@@ -76,7 +76,9 @@ Decisions taken while planning #109. Format: Decision / Rationale / Alternatives
 
 - **Decision**: `git mv` each old root's `.terraform.lock.hcl` to its environment root (no `init -upgrade`, same
   versions). `.gitignore`: replace `!infra/<cloud>/terraform/environments/*.tfvars` with
-  `!infra/*/environments/*/*.tfvars`; add `infra/**/modules/**/.terraform.lock.hcl` and
+  `!infra/*/environments/*/*.tfvars`, then re-ignore `infra/*/environments/*/terraform.tfvars` and
+  `infra/*/environments/*/*.auto.tfvars` (the negation would otherwise un-ignore the secrets file; guarded by
+  `.github/scripts/gitignore-secrets.test.sh`); add `infra/**/modules/**/.terraform.lock.hcl` and
   `infra/shared/**/.terraform.lock.hcl`; drop `!*.tfvars.example` in PR 3 when the examples go.
 - **Rationale**: FR-115; provider versions unchanged.
 

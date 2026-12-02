@@ -1,6 +1,13 @@
 <!--
 Sync Impact Report
 ==================
+Version change: 1.6.0 → 1.6.1 (PATCH — Terraform root paths follow the environment/module layout of
+  ADR-0046; no rule change)
+Modified sections: Technology & Architecture Constraints (Deployment: root paths).
+Templates: none affected. CLAUDE.md version reference ✅ updated.
+Follow-up TODOs: none
+
+Previous report (v1.6.0):
 Version change: 1.5.1 → 1.6.0 (MINOR — post-MVP workflow: features start from a GitHub issue)
 Modified principles: I (Spec-Driven Development) — each feature originates in a GitHub issue and
   gets its own `specs/NNN-<slug>/` folder; `specs/001-birrapoint-mvp/` is the baseline product spec
@@ -270,8 +277,8 @@ The approved stack is binding:
   .NET SDK build → ASP.NET runtime; frontend: Node build → Nginx Alpine serving static files);
   images MUST NOT contain secrets or environment-specific configuration.
 - **Deployment**: one of two cloud targets, chosen per deployment (a run never deploys both),
-  each provisioned declaratively with Terraform (HCL) in its own root (`infra/azure/terraform`,
-  `infra/aws/terraform`) with its own remote state. A build step (CI, or `docker build`/
+  each provisioned declaratively with Terraform (HCL) in its own environment roots (`infra/<cloud>/environments/<env>`,
+  composing that cloud's modules, ADR-0046) with one remote state per environment. A build step (CI, or `docker build`/
   `docker push`) publishes images to Docker Hub ahead of `terraform apply` (no registry is
   provisioned; private repositories are pulled with an access token injected as a registry
   secret). PostgreSQL is hosted externally on Neon on both targets. Every deployed resource is
@@ -323,4 +330,4 @@ be updated.
   Definition of Done above. Runtime development guidance for agents lives in `CLAUDE.md` and must
   stay consistent with this document.
 
-**Version**: 1.6.0 | **Ratified**: 2026-07-06 | **Last Amended**: 2026-11-08
+**Version**: 1.6.1 | **Ratified**: 2026-07-06 | **Last Amended**: 2026-12-02

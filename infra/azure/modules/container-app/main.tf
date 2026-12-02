@@ -14,6 +14,9 @@ resource "azurerm_container_app" "this" {
   # Orders this app after the resources named in wait_for (for instance, the first revision must
   # find its secrets in the vault) without a module-level depends_on, which would create a cycle
   # with the grants the vault gives to this app's identity.
+  # This precondition exists only to create that ordering edge (ADR-0046): it reads var.wait_for so
+  # the dependency reaches the resource. Do not remove it; .github/scripts/check-secret-ordering.sh
+  # fails when the edge is lost.
   lifecycle {
     precondition {
       condition     = var.wait_for != null

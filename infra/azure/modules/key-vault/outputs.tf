@@ -27,3 +27,9 @@ output "dapr_component_scopes" {
   description = "Dapr app ids the secret store component is scoped to."
   value       = azurerm_container_app_environment_dapr_component.secret_store.scopes
 }
+
+output "secret_values" {
+  description = "Value stored per secret name. Sensitive: exists so the environment root's tests can check each secret receives the right source; do not surface it in a root output."
+  value       = { for name, secret in azurerm_key_vault_secret.app : name => secret.value }
+  sensitive   = true
+}

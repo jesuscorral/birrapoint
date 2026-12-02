@@ -184,7 +184,7 @@ run "external_ingress_and_scale_are_given" {
   }
 }
 
-run "wait_for_orders_the_app_after_its_dependencies" {
+run "wait_for_changes_no_attribute_of_the_app" {
   command = plan
 
   variables {

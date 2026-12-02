@@ -62,6 +62,9 @@ Import-Module (Join-Path $PSScriptRoot 'Teardown.psm1') -Force
 $environmentName = ConvertTo-EnvironmentName $Environment
 # Terraform runs in the environment root next to this scripts folder (infra/azure/environments/<env>).
 $terraformDir = Get-EnvironmentDirectory -AzureRoot (Split-Path -Parent $PSScriptRoot) -Environment $environmentName
+if (-not (Test-Path -LiteralPath $terraformDir -PathType Container)) {
+    throw "The environment root of '$environmentName' does not exist: $terraformDir. Nothing was changed."
+}
 # Resolved here, not as a param default: Windows PowerShell 5.1 leaves $PSScriptRoot empty in
 # param defaults when the script is run with `powershell -File`.
 if (-not $VarFile) {

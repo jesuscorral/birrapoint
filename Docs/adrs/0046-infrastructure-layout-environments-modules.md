@@ -23,6 +23,7 @@ Each cloud (`infra/azure`, `infra/aws`) has one flat Terraform root with the pro
 - Generic app modules with optional blocks have more inputs and more conditional logic than purpose-built ones. Tests must cover the on and off combinations.
 - No `moved` blocks are written, because no workspace has applied the old flat root, so resource addresses can change freely. If a workspace is applied before this lands, or in a later refactor, state moves will need `moved` blocks.
 - Plan-equivalence with mocked providers proves the resource set, not provider-side behaviour. A real plan against a workspace remains a human step.
+- Permission rules per path do not follow a copied environment: `.claude/hooks/guard.js` blocks `terraform state|import|force-unlock|taint` for any `-chdir`, and the ordering edge created by `wait_for` is checked in CI (`.github/scripts/check-secret-ordering.sh`) because its precondition looks removable.
 - Moving docs breaks old links. Cross-references must be updated in the same change.
 
 ## Alternatives rejected

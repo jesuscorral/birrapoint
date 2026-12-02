@@ -11,10 +11,10 @@ name: Infra
 on:
   pull_request:
     branches: [main]
-    paths: ['infra/**', '.github/workflows/infra.yml', '.github/scripts/terraform-targets*.sh']
+    paths: ['infra/**', '.github/workflows/infra.yml', '.github/scripts/terraform-targets*.sh', '.github/scripts/check-secret-ordering*.sh']
   push:
     branches: [main]
-    paths: ['infra/**', '.github/workflows/infra.yml', '.github/scripts/terraform-targets*.sh']
+    paths: ['infra/**', '.github/workflows/infra.yml', '.github/scripts/terraform-targets*.sh', '.github/scripts/check-secret-ordering*.sh']
   workflow_dispatch:
 
 permissions:
@@ -79,6 +79,22 @@ jobs:
           exit 1
       - run: terraform -chdir="$TF_DIR" validate
       - run: terraform -chdir="$TF_DIR" test
+
+  # The API and Keycloak container apps must stay ordered after the Key Vault secrets (ADR-0046):
+  # the edge has no attribute to assert in a plan test, so the dependency graph is checked. Needs no
+  # credentials: the script builds the graph from a copy without the HCP Terraform backend.
+  secret-ordering:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.14.3
+          terraform_wrapper: false
+      - run: bash .github/scripts/check-secret-ordering.sh
 
   # The Keycloak image's Dapr secret loader, entrypoint guard and production realm:
   # JDK 21 is preinstalled on the runner.

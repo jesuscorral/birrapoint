@@ -85,7 +85,7 @@ BeforeAll {
 
     function script:Invoke-Teardown {
         # Runs the script; returns what it threw (or $null) so the calls can be inspected either way.
-        param([hashtable] $Scenario, [hashtable] $Parameters = @{})
+        param([hashtable] $Scenario, [hashtable] $Parameters = @{}, [string] $Environment = 'prod')
         $global:Td = $Scenario
         $global:TdCalls.Clear()
         $global:TdChdir.Clear()
@@ -93,7 +93,7 @@ BeforeAll {
         foreach ($name in 'NEON_API_KEY', 'TF_VAR_neon_org_id', 'TF_WORKSPACE') { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
         $env:NEON_API_KEY = 'test-key'; $env:TF_VAR_neon_org_id = 'org-1'; $env:TF_WORKSPACE = 'ws'
         $thrown = $null
-        try { & (Join-Path $script:ScriptDir 'teardown.ps1') -Environment prod @Parameters *>&1 | Out-Null }
+        try { & (Join-Path $script:ScriptDir 'teardown.ps1') -Environment $Environment @Parameters *>&1 | Out-Null }
         catch { $thrown = $_.Exception.Message }
         finally { foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) } }
         $thrown
@@ -122,6 +122,14 @@ Describe 'teardown.ps1 orchestration' {
         $global:TdChdir.Count | Should -BeGreaterThan 0
         $expected = '-chdir=' + (Join-Path (Join-Path $script:Repo 'environments') 'prod')
         @($global:TdChdir | Select-Object -Unique) | Should -Be @($expected)
+    }
+
+    It 'stops with a clear error when the environment root folder does not exist, before any call' {
+        $thrown = Invoke-Teardown (New-Scenario) @{ WhatIf = $true } 'staging'
+
+        $thrown | Should -Match 'environment root'
+        $thrown | Should -Match 'staging'
+        $global:TdCalls.Count | Should -Be 0
     }
 
     It '-WhatIf issues no mutating call (no az delete/purge, no destroy, no Neon DELETE)' {

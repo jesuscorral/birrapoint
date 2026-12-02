@@ -51,6 +51,9 @@ Thumbs.db
 !*.tfvars.example
 !infra/*/environments/*/*.tfvars
 !infra/aws/terraform/environments/*.tfvars
+# Secret variable files of an environment root stay ignored despite the negation above.
+infra/*/environments/*/terraform.tfvars
+infra/*/environments/*/*.auto.tfvars
 # Only environment roots commit a dependency lock file; modules are initialised for their tests only.
 infra/**/modules/**/.terraform.lock.hcl
 infra/shared/**/.terraform.lock.hcl
