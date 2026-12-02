@@ -7,7 +7,7 @@ namespace BirraPoint.Api.UnitTests.Common.Secrets;
 /// ADR-0021/ADR-0023: in the cloud the API reads its secrets from the Dapr secret store (Key Vault
 /// or Secrets Manager). The loading mechanics live in BuildingBlocks.DaprSecrets; what stays here
 /// is which secrets the API asks for, which must match the names Terraform stores
-/// (infra/azure/modules/key-vault/main.tf, infra/aws/terraform/secrets.tf).
+/// (infra/azure/modules/key-vault/main.tf, infra/aws/modules/secrets/main.tf).
 /// </summary>
 public sealed class BirraPointSecretsTests
 {

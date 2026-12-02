@@ -1,19 +1,55 @@
 #!/usr/bin/env bash
-# Guards the ordering edge of the Azure environment root (ADR-0046): the API and Keycloak container
-# apps must depend on the Key Vault secrets, so their first revision finds its secrets. The edge is
-# carried by the container-app module's wait_for precondition; it has no effect on any attribute,
-# so only the dependency graph shows if it is ever lost.
+# Guards the ordering edges of the environment roots (ADR-0046): a service must still start after the
+# resources it needs. Each edge is carried by the wait_for precondition of the generic app module
+# (container-app, ecs-service); it has no effect on any attribute, so only the dependency graph shows
+# if it is ever lost.
+#
+#   Azure: the API and Keycloak container apps depend on the Key Vault secrets, so their first
+#          revision finds its secrets.
+#   AWS:   the API and Keycloak ECS services depend on the secret versions and the IAM policies, so
+#          their first task finds its secrets and may read them; Keycloak and the web service depend
+#          on their listener rule, so the rule exists before the service attaches to its target
+#          group; the web service depends on the execution role policy (Docker Hub credentials).
 #
 # `terraform graph` needs an initialised backend, and the root's HCP Terraform `cloud {}` block would
 # need credentials, so the graph is built from a copy of infra/ without backend.tf (init
 # -backend=false, no credentials, no provider configuration).
 #
-# Usage: bash .github/scripts/check-secret-ordering.sh [environment-root]   (default infra/azure/environments/prod)
-#        bash .github/scripts/check-secret-ordering.sh --graph <file.dot> (check an existing DOT graph)
+# Usage: bash .github/scripts/check-secret-ordering.sh [environment-root]   (default infra/azure/environments/prod;
+#                                                                            infra/aws/environments/prod is checked as AWS)
+#        bash .github/scripts/check-secret-ordering.sh --graph <file.dot> [azure|aws]   (check an existing DOT graph)
 set -euo pipefail
 
-secrets='module.key_vault.azurerm_key_vault_secret.app (expand)'
-apps=('module.api.azurerm_container_app.this (expand)' 'module.keycloak.azurerm_container_app.this (expand)')
+# Prints "<dependent>\t<dependency>" per required edge for a cloud (graph node names).
+requirements() { # <azure|aws>
+  local tab=$'\t' app dep
+  case "$1" in
+    azure)
+      for app in api keycloak; do
+        printf 'module.%s.azurerm_container_app.this (expand)\tmodule.key_vault.azurerm_key_vault_secret.app (expand)\n' "$app"
+      done
+      ;;
+    aws)
+      local secrets_deps=(
+        'module.secrets.aws_secretsmanager_secret_version.app (expand)'
+        'module.secrets.aws_iam_role_policy.task_secrets (expand)'
+        'module.secrets.aws_iam_role_policy.execution (expand)'
+      )
+      for app in api keycloak; do
+        for dep in "${secrets_deps[@]}"; do
+          printf 'module.%s.aws_ecs_service.this (expand)%s%s\n' "$app" "$tab" "$dep"
+        done
+      done
+      printf 'module.keycloak.aws_ecs_service.this (expand)%smodule.alb.aws_lb_listener_rule.keycloak (expand)\n' "$tab"
+      printf 'module.web.aws_ecs_service.this (expand)%smodule.secrets.aws_iam_role_policy.execution (expand)\n' "$tab"
+      printf 'module.web.aws_ecs_service.this (expand)%smodule.alb.aws_lb_listener_rule.web (expand)\n' "$tab"
+      ;;
+    *)
+      echo "unknown cloud: $1" >&2
+      return 2
+      ;;
+  esac
+}
 
 # Prints the nodes that <start> reaches in a DOT graph on stdin (an edge "A" -> "B" means A depends on B).
 reachable() { # <start>
@@ -38,25 +74,31 @@ reachable() { # <start>
     }'
 }
 
-check_graph() { # <dot file>
-  local failures=0 app
-  for app in "${apps[@]}"; do
-    if reachable "$app" < "$1" | grep -Fxq "$secrets"; then
-      echo "ok   - ${app%% (expand)} depends on the Key Vault secrets"
+check_graph() { # <dot file> <azure|aws>
+  local failures=0 dependent dependency required
+  required="$(requirements "$2")" || return 2
+  while IFS=$'\t' read -r dependent dependency; do
+    if reachable "$dependent" < "$1" | grep -Fxq "$dependency"; then
+      echo "ok   - ${dependent% (expand)} depends on ${dependency% (expand)}"
     else
-      echo "FAIL - ${app%% (expand)} no longer depends on the Key Vault secrets (wait_for ordering edge lost)"
+      echo "FAIL - ${dependent% (expand)} no longer depends on ${dependency% (expand)} (wait_for ordering edge lost)"
       failures=$((failures + 1))
     fi
-  done
+  done <<< "$required"
   return "$failures"
 }
 
 if [ "${1:-}" = "--graph" ]; then
-  check_graph "$2"
+  check_graph "$2" "${3:-azure}"
   exit $?
 fi
 
 root="${1:-infra/azure/environments/prod}"
+case "$root" in
+  infra/aws/*) cloud=aws ;;
+  infra/azure/*) cloud=azure ;;
+  *) echo "Cannot tell the cloud of $root (expected infra/azure/... or infra/aws/...)." >&2; exit 2 ;;
+esac
 repo="$(git rev-parse --show-toplevel)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -68,4 +110,4 @@ rm -f "$work/$root/backend.tf"
 
 terraform -chdir="$work/$root" init -backend=false -input=false >/dev/null
 terraform -chdir="$work/$root" graph -type=plan > "$work/graph.dot"
-check_graph "$work/graph.dot"
+check_graph "$work/graph.dot" "$cloud"

@@ -56,22 +56,22 @@ weakened: only addresses (`module.<x>.…`) and inputs change (SC-036).
 
 ### Tests first
 
-- [ ] T023 [P] [US29] `AWS/modules/ecs-service/tests/ecs_service.tftest.hcl`: image references, repository credentials, container definitions per input (env, health check, ports), Dapr init + sidecar present only when given, service discovery / load balancer blocks optional (moved runs)
-- [ ] T024 [P] [US29] `AWS/modules/network/tests/network.tftest.hcl`: VPC/subnets/SG names, ingress/egress rules (CloudFront prefix list only to ALB, ALB → web/keycloak, web → api) (moved runs)
-- [ ] T025 [P] [US29] `AWS/modules/alb/tests/alb.tftest.hcl`, `AWS/modules/cloudfront/tests/cloudfront.tftest.hcl`, `AWS/modules/ecs-cluster/tests/ecs_cluster.tftest.hcl`, `AWS/modules/secrets/tests/secrets.tftest.hcl`: listener rules + origin-verify header, distributions + security headers, log groups/namespace, secret set and IAM least privilege (moved runs)
-- [ ] T026 [US29] `AWS/environments/prod/tests/plan.tftest.hcl` (renamed) with validations and wiring; `tests/equivalence.tftest.hcl` with module addresses
-- [ ] T027 [US29] Run `count` (≥ baseline AWS, `S/baseline/aws-mapping.txt`); suites fail (modules missing)
+- [X] T023 [P] [US29] `AWS/modules/ecs-service/tests/ecs_service.tftest.hcl`: image references, repository credentials, container definitions per input (env, health check, ports), Dapr init + sidecar present only when given, service discovery / load balancer blocks optional (moved runs)
+- [X] T024 [P] [US29] `AWS/modules/network/tests/network.tftest.hcl`: VPC/subnets/SG names, ingress/egress rules (CloudFront prefix list only to ALB, ALB → web/keycloak, web → api) (moved runs)
+- [X] T025 [P] [US29] `AWS/modules/alb/tests/alb.tftest.hcl`, `AWS/modules/cloudfront/tests/cloudfront.tftest.hcl`, `AWS/modules/ecs-cluster/tests/ecs_cluster.tftest.hcl`, `AWS/modules/secrets/tests/secrets.tftest.hcl`: listener rules + origin-verify header, distributions + security headers, log groups/namespace, secret set and IAM least privilege (moved runs)
+- [X] T026 [US29] `AWS/environments/prod/tests/plan.tftest.hcl` (renamed) with validations and wiring; `tests/equivalence.tftest.hcl` with module addresses
+- [X] T027 [US29] Run `count` (≥ baseline AWS, `S/baseline/aws-mapping.txt`); suites fail (modules missing)
 
 ### Implementation
 
-- [ ] T028 [US28] **(move)** lock file, `prod.tfvars`, teardown + Pester tests to `AWS/environments/prod` and `AWS/scripts/`
-- [ ] T029 [P] [US28] `AWS/modules/network/*`, `AWS/modules/alb/*`, `AWS/modules/cloudfront/*`, `AWS/modules/ecs-cluster/*`
-- [ ] T030 [P] [US28] `AWS/modules/secrets/*` (drop the two old `moved {}` blocks, R-109-06) and `AWS/modules/ecs-service/*` (`wait_for` precondition, R-109-02; optional Dapr sidecars, R-109-03)
-- [ ] T031 [US28] `AWS/environments/prod/*` root (naming, images, `random_password`s incl. origin-verify, module calls incl. `SH/neon`, variables + validations, outputs, providers, backend)
-- [ ] T032 [US28] Delete the old AWS Terraform code (`AWS/terraform/*.tf`, `tests/`, `environments/`); README + example stay until Phase 3, commands updated
-- [ ] T033 [US29] Suites green; `compare-plans.mjs compare aws AWS/environments/prod` → 0 differences
-- [ ] T034 [US29] Teardown paths + Pester; `infra.yml` AWS entries; `deploy-aws.yml`; CI scripts; settings allow rules, CLAUDE.md, agent notes, guard test, Markdown under `infra/` for AWS paths
-- [ ] T035 Gate: quickstart US28 + US29 both clouds; Pester; `check-no-task-ids.sh`; `guard.test.js`; `git grep 'infra/aws/terraform\|infra/aws/tests'` = 0 outside `specs/`
+- [X] T028 [US28] **(move)** lock file, `prod.tfvars`, teardown + Pester tests to `AWS/environments/prod` and `AWS/scripts/`
+- [X] T029 [P] [US28] `AWS/modules/network/*`, `AWS/modules/alb/*`, `AWS/modules/cloudfront/*`, `AWS/modules/ecs-cluster/*`
+- [X] T030 [P] [US28] `AWS/modules/secrets/*` (drop the two old `moved {}` blocks, R-109-06) and `AWS/modules/ecs-service/*` (`wait_for` precondition, R-109-02; optional Dapr sidecars, R-109-03)
+- [X] T031 [US28] `AWS/environments/prod/*` root (naming, images, `random_password`s incl. origin-verify, module calls incl. `SH/neon`, variables + validations, outputs, providers, backend)
+- [X] T032 [US28] Delete the old AWS Terraform code (`AWS/terraform/*.tf`, `tests/`, `environments/`); README + example stay until Phase 3, commands updated
+- [X] T033 [US29] Suites green; `compare-plans.mjs compare aws AWS/environments/prod` → 0 differences
+- [X] T034 [US29] Teardown paths + Pester; `infra.yml` AWS entries; `deploy-aws.yml`; CI scripts; settings allow rules, CLAUDE.md, agent notes, guard test, Markdown under `infra/` for AWS paths
+- [X] T035 Gate: quickstart US28 + US29 both clouds; Pester; `check-no-task-ids.sh`; `guard.test.js`; `git grep 'infra/aws/terraform\|infra/aws/tests'` = 0 outside `specs/`
 
 ## Phase 3 (PR 3): Documentation under Docs/, references — closes #109
 

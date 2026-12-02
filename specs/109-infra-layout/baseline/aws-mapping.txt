@@ -1,0 +1,59 @@
+# AWS: every run of the old infra/aws/terraform/tests/deploy.tftest.hcl -> exactly one new run (SC-036).
+# Format: <old run> -> <new file>::<new run>. Checked by `compare-plans.mjs map-check aws`.
+# Runs asserting values the environment root decides (images, names, validations, single-instance services,
+# URLs, Dapr store name) stay in the root suite; module suites add their own runs for what a module renders
+# from its inputs. Where an old run mixed a module rule with cross-module wiring, the run goes to the suite
+# of the module that owns the rule and the wiring assertion moves to an added root run:
+#   task_roles_read_only_their_own_secrets: web task_role_arn == null and the DAPR_SECRETS string
+#     -> root runs task_roles_reach_the_right_services, keycloak_reads_the_secrets_the_secrets_module_holds
+#   task_roles_without_smtp_password: DAPR_SECRETS without SMTP_PASSWORD
+#     -> root run no_smtp_password_means_no_smtp_secret_end_to_end
+#   daprd_is_hardened: Dapr__SecretStore == var.dapr_secret_store_name
+#     -> root run dapr_secret_store_name_reaches_the_apps_and_the_component
+#   dockerhub_credentials_always_wired: the secret's recovery window
+#     -> secrets run dockerhub_secret_is_always_created
+latest_images_when_requested -> infra/aws/environments/prod/tests/plan.tftest.hcl::latest_images_when_requested
+released_version_uses_release_repositories -> infra/aws/environments/prod/tests/plan.tftest.hcl::released_version_uses_release_repositories
+per_component_override -> infra/aws/environments/prod/tests/plan.tftest.hcl::per_component_override
+invalid_release_version_is_rejected -> infra/aws/environments/prod/tests/plan.tftest.hcl::invalid_release_version_is_rejected
+invalid_component_version_is_rejected -> infra/aws/environments/prod/tests/plan.tftest.hcl::invalid_component_version_is_rejected
+release_version_is_required -> infra/aws/environments/prod/tests/plan.tftest.hcl::release_version_is_required
+placeholder_image_namespace_is_rejected -> infra/aws/environments/prod/tests/plan.tftest.hcl::placeholder_image_namespace_is_rejected
+invalid_environment_is_rejected -> infra/aws/environments/prod/tests/plan.tftest.hcl::invalid_environment_is_rejected
+resource_names_follow_the_convention -> infra/aws/environments/prod/tests/plan.tftest.hcl::resource_names_follow_the_convention
+alb_admits_only_the_cloudfront_prefix_list -> infra/aws/modules/network/tests/network.tftest.hcl::alb_admits_only_the_cloudfront_prefix_list
+api_admits_only_the_web_security_group -> infra/aws/modules/network/tests/network.tftest.hcl::api_admits_only_the_web_security_group
+two_public_subnets_in_two_zones -> infra/aws/modules/network/tests/network.tftest.hcl::two_public_subnets_in_two_zones
+listener_refuses_requests_without_the_origin_header -> infra/aws/modules/alb/tests/alb.tftest.hcl::listener_refuses_requests_without_the_origin_header
+cloudfront_sends_origin_secret_and_forwarded_proto -> infra/aws/modules/cloudfront/tests/cloudfront.tftest.hcl::cloudfront_sends_origin_secret_and_forwarded_proto
+api_is_internal_and_single_instance -> infra/aws/environments/prod/tests/plan.tftest.hcl::api_is_internal_and_single_instance
+keycloak_never_overlaps_during_deployment -> infra/aws/environments/prod/tests/plan.tftest.hcl::keycloak_never_overlaps_during_deployment
+web_replicas_follow_the_variable -> infra/aws/environments/prod/tests/plan.tftest.hcl::web_replicas_follow_the_variable
+dapr_sidecar_only_where_secrets_are_read -> infra/aws/environments/prod/tests/plan.tftest.hcl::dapr_sidecar_only_where_secrets_are_read
+keycloak_proxy_settings -> infra/aws/environments/prod/tests/plan.tftest.hcl::keycloak_proxy_settings
+secrets_are_purged_immediately_on_destroy -> infra/aws/modules/secrets/tests/secrets.tftest.hcl::secrets_are_purged_immediately_on_destroy
+optional_smtp_password_secret -> infra/aws/modules/secrets/tests/secrets.tftest.hcl::optional_smtp_password_secret
+task_roles_read_only_their_own_secrets -> infra/aws/modules/secrets/tests/secrets.tftest.hcl::task_roles_read_only_their_own_secrets
+task_roles_without_smtp_password -> infra/aws/modules/secrets/tests/secrets.tftest.hcl::task_roles_without_smtp_password
+empty_dockerhub_username_is_rejected -> infra/aws/environments/prod/tests/plan.tftest.hcl::empty_dockerhub_username_is_rejected
+blank_dockerhub_username_is_rejected -> infra/aws/environments/prod/tests/plan.tftest.hcl::blank_dockerhub_username_is_rejected
+empty_dockerhub_token_is_rejected -> infra/aws/environments/prod/tests/plan.tftest.hcl::empty_dockerhub_token_is_rejected
+blank_dockerhub_token_is_rejected -> infra/aws/environments/prod/tests/plan.tftest.hcl::blank_dockerhub_token_is_rejected
+dockerhub_credentials_always_wired -> infra/aws/environments/prod/tests/plan.tftest.hcl::dockerhub_credentials_always_wired
+execution_role_reads_the_dockerhub_secret -> infra/aws/modules/secrets/tests/secrets.tftest.hcl::execution_role_reads_the_dockerhub_secret
+origin_secrets_match_between_alb_and_cloudfront -> infra/aws/environments/prod/tests/plan.tftest.hcl::origin_secrets_match_between_alb_and_cloudfront
+cloudfront_adds_hsts -> infra/aws/modules/cloudfront/tests/cloudfront.tftest.hcl::cloudfront_adds_hsts
+cloudfront_origin_timeouts -> infra/aws/modules/cloudfront/tests/cloudfront.tftest.hcl::cloudfront_origin_timeouts
+no_secret_value_in_container_environment -> infra/aws/environments/prod/tests/plan.tftest.hcl::no_secret_value_in_container_environment
+daprd_is_hardened -> infra/aws/modules/ecs-service/tests/ecs_service.tftest.hcl::daprd_is_hardened
+empty_neon_org_id_means_the_api_key_default -> infra/shared/modules/neon/tests/neon.tftest.hcl::empty_neon_org_id_means_the_api_key_default
+neon_org_id_is_used_when_set -> infra/shared/modules/neon/tests/neon.tftest.hcl::neon_org_id_is_used_when_set
+provider_default_tags_include_the_lower_cased_environment -> infra/aws/environments/prod/tests/plan.tftest.hcl::provider_default_tags_include_the_lower_cased_environment
+environment_tag_wins_over_a_custom_tags_variable -> infra/aws/environments/prod/tests/plan.tftest.hcl::environment_tag_wins_over_a_custom_tags_variable
+task_definition_arns_output_matches_the_services -> infra/aws/environments/prod/tests/plan.tftest.hcl::task_definition_arns_output_matches_the_services
+dispatch_poll_interval_defaults_to_one_hour -> infra/aws/environments/prod/tests/plan.tftest.hcl::dispatch_poll_interval_defaults_to_one_hour
+dispatch_poll_interval_is_configurable -> infra/aws/environments/prod/tests/plan.tftest.hcl::dispatch_poll_interval_is_configurable
+invalid_dispatch_poll_interval_is_rejected -> infra/aws/environments/prod/tests/plan.tftest.hcl::invalid_dispatch_poll_interval_is_rejected
+zero_dispatch_poll_interval_is_rejected -> infra/aws/environments/prod/tests/plan.tftest.hcl::zero_dispatch_poll_interval_is_rejected
+keycloak_housekeeping_interval_keeps_neon_asleep -> infra/aws/environments/prod/tests/plan.tftest.hcl::keycloak_housekeeping_interval_keeps_neon_asleep
+no_health_probe_hits_the_api_or_the_db_check -> infra/aws/environments/prod/tests/plan.tftest.hcl::no_health_probe_hits_the_api_or_the_db_check

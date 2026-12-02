@@ -1,5 +1,5 @@
 # Deploy pipeline for AWS (FR-064c, ADR-0023). Manually triggered, approval-gated: runs the
-# full Terraform apply (infra/aws/terraform) for the aws-production environment with the released
+# full Terraform apply (infra/aws/environments/prod) for the aws-production environment with the released
 # image versions (<ns>/birrapoint-<component>-release:X.Y.Z, published by release.yml). Terraform
 # owns the running image, so a rollout is an apply with other versions; rollback = run it again with
 # the previous version. State lives in HCP Terraform, in the AWS root's own workspace (Local
@@ -51,7 +51,7 @@ jobs:
         with:
           sparse-checkout: |
             .github/scripts
-            infra/aws/terraform/environments
+            infra/aws/environments
           persist-credentials: false
       - name: Resolve versions
         id: versions
@@ -94,7 +94,7 @@ jobs:
           # Fail before the approval gate: Terraform requires both values.
           .github/scripts/require-dockerhub-read.sh
           # Same file, same image_namespace as the apply below (ADR-0022): no separate variable.
-          varfile="infra/aws/terraform/environments/${BIRRAPOINT_ENVIRONMENT,,}.tfvars"
+          varfile="infra/aws/environments/${BIRRAPOINT_ENVIRONMENT,,}/${BIRRAPOINT_ENVIRONMENT,,}.tfvars"
           if [ ! -f "$varfile" ]; then
             echo "::error::$varfile does not exist (BIRRAPOINT_ENVIRONMENT=$BIRRAPOINT_ENVIRONMENT)."
             exit 1
@@ -145,18 +145,18 @@ jobs:
       # Region of the AWS CLI session; the Terraform provider takes its region from the var file
       # (the health gate reads it back from the `region` output).
       AWS_REGION: ${{ vars.AWS_REGION || 'eu-central-1' }}
-      # HCP Terraform state backend (cloud {} block in versions.tf).
+      # HCP Terraform state backend (cloud {} block in backend.tf).
       TF_CLOUD_ORGANIZATION: ${{ vars.TF_CLOUD_ORGANIZATION }}
       TF_WORKSPACE: ${{ vars.TF_WORKSPACE }}
       TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
       NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       TF_IN_AUTOMATION: 'true'
       # Secret Terraform inputs only: every non-secret one comes from the committed
-      # environments/<environment>.tfvars, shared with local applies (ADR-0022).
+      # <environment>.tfvars of the environment root, shared with local applies (ADR-0022).
       # Optional: only when the Neon API key spans several organizations. Empty means the key's
-      # default organization (main.tf turns "" into null).
+      # default organization (the neon module turns "" into null).
       TF_VAR_neon_org_id: ${{ vars.NEON_ORG_ID }}
-      # Lowest-precedence fallback: environments/<environment>.tfvars sets the region.
+      # Lowest-precedence fallback: the environment root's <environment>.tfvars sets the region.
       TF_VAR_region: ${{ vars.AWS_REGION || 'eu-central-1' }}
       TF_VAR_smtp_password: ${{ secrets.SMTP_PASSWORD }}
       # Required read-only token the apps pull images with (avoids anonymous rate limits); this job
@@ -184,21 +184,25 @@ jobs:
         with:
           terraform_version: 1.14.3
           terraform_wrapper: false
+      # Environment root of this deployment (infra/aws/environments/prod unless overridden).
+      # Actions expressions have no lower-case function, so bash derives it.
+      - name: Resolve the environment root
+        run: echo "TF_ROOT=infra/aws/environments/${BIRRAPOINT_ENVIRONMENT,,}" >> "$GITHUB_ENV"
       - name: terraform init
-        run: terraform -chdir=infra/aws/terraform init -input=false
+        run: terraform -chdir="$TF_ROOT" init -input=false
       # The HCP workspace behind TF_WORKSPACE must hold the requested environment (or be empty on a
       # first deploy): a mismatch would apply one environment over another.
       - name: Check the workspace environment
         run: |
           expected="${BIRRAPOINT_ENVIRONMENT,,}"
           # An unreadable state aborts: only a successful, empty `state list` means a first deploy.
-          if ! resources="$(terraform -chdir=infra/aws/terraform state list)"; then
+          if ! resources="$(terraform -chdir="$TF_ROOT" state list)"; then
             echo "::error::Could not read the state of HCP workspace $TF_WORKSPACE."
             exit 1
           fi
           actual=""
           if [ -n "$resources" ]; then
-            if ! actual="$(terraform -chdir=infra/aws/terraform output -raw environment)" || [ -z "${actual// /}" ]; then
+            if ! actual="$(terraform -chdir="$TF_ROOT" output -raw environment)" || [ -z "${actual// /}" ]; then
               echo "::error::HCP workspace $TF_WORKSPACE has resources but no readable environment output."
               exit 1
             fi
@@ -214,12 +218,12 @@ jobs:
           fi
       - name: terraform apply
         run: |
-          varfile="environments/${BIRRAPOINT_ENVIRONMENT,,}.tfvars"
-          if [ ! -f "infra/aws/terraform/$varfile" ]; then
-            echo "::error::infra/aws/terraform/$varfile does not exist (BIRRAPOINT_ENVIRONMENT=$BIRRAPOINT_ENVIRONMENT)."
+          varfile="${BIRRAPOINT_ENVIRONMENT,,}.tfvars"
+          if [ ! -f "$TF_ROOT/$varfile" ]; then
+            echo "::error::$TF_ROOT/$varfile does not exist (BIRRAPOINT_ENVIRONMENT=$BIRRAPOINT_ENVIRONMENT)."
             exit 1
           fi
-          terraform -chdir=infra/aws/terraform apply -input=false -auto-approve \
+          terraform -chdir="$TF_ROOT" apply -input=false -auto-approve \
             -var-file="$varfile" \
             -var "release_version=$VERSION" \
             -var "api_version=$API_VERSION" \
@@ -232,7 +236,7 @@ jobs:
       # OLD version.
       - name: ECS health gate
         run: |
-          tf() { terraform -chdir=infra/aws/terraform "$@"; }
+          tf() { terraform -chdir="$TF_ROOT" "$@"; }
           cluster="$(tf output -raw ecs_cluster_name)"
           region="$(tf output -raw region)"
           names="$(tf output -json ecs_service_names)"
@@ -252,7 +256,7 @@ jobs:
       - name: Summary
         if: always()
         run: |
-          tf() { terraform -chdir=infra/aws/terraform "$@"; }
+          tf() { terraform -chdir="$TF_ROOT" "$@"; }
           {
             echo '## Production after this run'
             echo

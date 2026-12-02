@@ -59,10 +59,9 @@ assert_output 'a new environment and a new tested module are picked up without e
 
 reset
 touch_file infra/aws/terraform/main.tf
-touch_file infra/aws/terraform/environments/prod.tfvars
 touch_file infra/azure/environments/prod/main.tf
-assert_output 'a flat cloud root is listed while it exists and its tfvars folder is not' \
-  '{"include":[{"name":"aws/terraform","dir":"infra/aws/terraform"},{"name":"azure/environments/prod","dir":"infra/azure/environments/prod"}]}'
+assert_output 'a leftover flat cloud root is not a target' \
+  '{"include":[{"name":"azure/environments/prod","dir":"infra/azure/environments/prod"}]}'
 
 reset
 touch_file infra/azure/environments/prod/README.md

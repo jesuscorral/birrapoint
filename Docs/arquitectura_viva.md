@@ -14,7 +14,7 @@
   `specs/<issue-number>-<slug>/` (spec-driven from the issue). `specs/001-birrapoint-mvp/` stays as
   the baseline spec.
 - **Two cloud targets, one per deployment** (ADR-0023): Azure Container Apps is implemented under
-  `infra/azure/`; AWS is implemented under `infra/aws/` (Terraform, `deploy-aws.yml`, `infra/aws/teardown.ps1`), deployable and tear-downable, but not yet applied to a real account (first-apply risks below).
+  `infra/azure/`; AWS is implemented under `infra/aws/` (Terraform, `deploy-aws.yml`, `infra/aws/scripts/teardown.ps1`), deployable and tear-downable, but not yet applied to a real account (first-apply risks below).
 - **Not yet deployed to a real Azure subscription.** The whole Azure path (Terraform,
   `deploy-azure.yml`, `infra/azure/scripts/teardown.ps1`) is implemented and unit-tested but unvalidated
   end to end.
@@ -47,13 +47,13 @@ A deployment targets Azure **or** AWS, never both; each target is its own Terraf
 workspace, teardown and workflow, sharing only the Docker Hub images, `infra/keycloak` and the Neon
 account (ADR-0023).
 
-AWS (`infra/aws/terraform/`; deploy via local `terraform apply` or `deploy-aws.yml`, runbook `infra/aws/deployment-runbook.md`):
+AWS (`infra/aws/environments/prod` + `infra/aws/modules/*`; deploy via local `terraform apply` or `deploy-aws.yml`, runbook `infra/aws/deployment-runbook.md`):
 
 - Two CloudFront distributions (web, Keycloak) → one ALB (admits only the CloudFront prefix list plus a secret origin header; routes web vs Keycloak by that header) → ECS Fargate web / Keycloak.
 - API is internal (no target group), exactly 1 replica, reached by the web through a Cloud Map private DNS namespace (`api.birrapoint-<env>.local`).
 - Secrets Manager read through Dapr sidecars on API and Keycloak only; Neon for Postgres; CloudWatch logs; dedicated VPC, public subnets, no NAT. One environment per AWS account and region.
 - Open risks for the first apply: security-group rule quota with the CloudFront prefix list; Keycloak honoring the `Forwarded` header; API sees forwarded proto `http` (HSTS comes from a CloudFront response headers policy); daprd on Fargate (loopback only); Cloud Map registration. Each API deploy stops the old task first (short outage).
-- **AWS teardown** (`infra/aws/teardown.ps1 [-WhatIf] [-Force]`): same full wipe as Azure (`terraform destroy`, Neon project `birrapoint-<env>-aws-neon` by state id, local `.terraform`) plus a sweep of leftovers found by exact name and the `application`/`environment` tags (Secrets Manager force-delete, ECS, ALB, Cloud Map, IAM, CloudFront, VPC), then a tagging-API check. Pester tests in `infra/aws/tests/`.
+- **AWS teardown** (`infra/aws/scripts/teardown.ps1 [-WhatIf] [-Force]`): same full wipe as Azure (`terraform destroy`, Neon project `birrapoint-<env>-aws-neon` by state id, local `.terraform`) plus a sweep of leftovers found by exact name and the `application`/`environment` tags (Secrets Manager force-delete, ECS, ALB, Cloud Map, IAM, CloudFront, VPC), then a tagging-API check. Pester tests in `infra/aws/scripts/tests/`.
 - The ALB target-group health check uses `/health/live` (ADR-0025). Rationale and refinements: research R-21, ADR-0023.
 
 Azure: every resource is named `birrapoint-<env>-<acronym>` (default env `PROD`, lower-cased;
@@ -107,7 +107,7 @@ No data is kept. Idempotent, with a direct sweep fallback when the destroy fails
 | `deploy-azure.yml` | manual, from `main` | validates versions, then (after `azure-production` environment approval) OIDC runs `terraform init` + `apply` in `infra/azure/environments/<env>` with the release versions; identity needs Contributor + User Access Administrator |
 | `deploy-aws.yml` | manual, from `main` | same flow for `aws-production`: AWS OIDC role (`AWS_ROLE_ARN`), `terraform apply`, health gate `aws ecs wait services-stable` |
 
-Infrastructure code layout (ADR-0046): one environment root per cloud and environment (`infra/azure/environments/prod`: providers, HCP backend, per-environment values, wiring tests) composing cloud modules (`infra/azure/modules/{platform,key-vault,container-app}`) and the shared `infra/shared/modules/neon`; the AWS root is still flat (`infra/aws/terraform`) until it moves. `infra.yml` discovers every environment root and module with tests and runs fmt/validate/test per entry.
+Infrastructure code layout (ADR-0046): one environment root per cloud and environment (`infra/azure/environments/prod`: providers, HCP backend, per-environment values, wiring tests) composing cloud modules (Azure: `infra/azure/modules/{platform,key-vault,container-app}`; AWS `infra/aws/environments/prod`: `infra/aws/modules/{network,alb,cloudfront,ecs-cluster,ecs-service,secrets}`) and the shared `infra/shared/modules/neon`. Cross-module ordering (apps/services after their secrets, IAM policies and listener rules) is a `wait_for` precondition checked in CI by `.github/scripts/check-secret-ordering.sh`. `infra.yml` discovers every environment root and module with tests and runs fmt/validate/test per entry.
 
 One-time setup: shared `infra/ci-setup.md`, then `infra/azure/github-actions-setup.md` or `infra/aws/github-actions-setup.md`. Prerequisites and Neon PITR restore:
 `infra/azure/terraform/README.md`.
@@ -392,7 +392,7 @@ Shared primitives live in `shared/components/` (`bp-button`, `bp-input`, `bp-ale
 | E2E + a11y | `cd src/Birrapoint.Web && npm run e2e` | Playwright (Chromium) per story + `e2e/a11y/routes.a11y.spec.ts` axe sweep; needs the full Aspire stack |
 | Performance | `k6 run infra/perf/api-budgets.js`, `npm run build:budget` | API p95 budgets (needs a bearer token); gzip initial-bundle gate |
 | Lint/format | `ng lint`, `npm run format:check`, `dotnet format --verify-no-changes` | CI gates |
-| Infra | `terraform test` in each environment root and module (Azure: `infra/azure/environments/prod`, `infra/azure/modules/*`, `infra/shared/modules/neon`; AWS: `infra/aws/terraform`), `Invoke-Pester infra/azure/scripts/tests`, `version.test.sh`, `DaprSecretsEnv.test.sh`, `RealmProd.test.sh`, `ApiAdminSecretGuard.test.sh` | Terraform image/naming rules, teardown logic, release versioning, Keycloak secret loader, production realm derivation, admin-secret guard |
+| Infra | `terraform test` in each environment root and module (Azure: `infra/azure/environments/prod`, `infra/azure/modules/*`, `infra/shared/modules/neon`; AWS: `infra/aws/environments/prod`, `infra/aws/modules/*`), `Invoke-Pester infra/azure/scripts/tests, infra/aws/scripts/tests`, `version.test.sh`, `DaprSecretsEnv.test.sh`, `RealmProd.test.sh`, `ApiAdminSecretGuard.test.sh` | Terraform image/naming rules, teardown logic, release versioning, Keycloak secret loader, production realm derivation, admin-secret guard |
 
 ## Known gaps and debt
 

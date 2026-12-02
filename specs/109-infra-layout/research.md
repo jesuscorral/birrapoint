@@ -37,7 +37,7 @@ Decisions taken while planning #109. Format: Decision / Rationale / Alternatives
   attributes defaulting to `null`, rendered with `dynamic` blocks: `dapr` (app id), `ingress` (external flag, port),
   `probes` (startup/readiness/liveness, each optional, each field optional), `env` (ordered `list(object({name, value}))`
   for Azure; `map(string)` for AWS, converted exactly as today), sizes, replicas. AWS `ecs-service` also takes an
-  optional `dapr` sidecar object (component YAML, images, ports), optional `service_discovery` namespace id and optional
+  optional `dapr` sidecar object (component YAML, images, ports), optional `service_discovery` registry arn (the Cloud Map service itself lives in `ecs-cluster`: a `count`/`for_each` in `ecs-service` would change its address beyond the module prefix) and optional
   `load_balancer` (target group arn, container port). Values that differ per app (names, images, env values) are
   computed in the environment root, where the naming locals live.
 - **Rationale**: one definition per app kind (FR-113) with byte-identical output; absent blocks stay absent.

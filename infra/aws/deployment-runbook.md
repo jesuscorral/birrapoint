@@ -7,7 +7,7 @@ needed, in the order to create them. The details behind each step are in
 [`github-actions-setup.md`](github-actions-setup.md) (CI). The Docker Hub, release-bot and workflow
 overview shared by both clouds is in [`../ci-setup.md`](../ci-setup.md). The Azure equivalent is
 [`../azure/deployment-runbook.md`](../azure/deployment-runbook.md); the two deployments are
-independent (own Terraform root, HCP workspace, GitHub environment and teardown).
+independent (own environment root, HCP workspace, GitHub environment and teardown).
 
 There are two phases:
 
@@ -15,7 +15,7 @@ There are two phases:
 - **Phase B**: every later deploy, through `deploy-aws.yml` in GitHub Actions.
 
 Both phases run the same `terraform apply` against the same HCP Terraform state, with the same
-committed `infra/aws/terraform/environments/prod.tfvars`.
+committed `infra/aws/environments/prod/prod.tfvars`.
 
 ## 1. Accounts and credentials
 
@@ -49,7 +49,7 @@ Secrets Manager and in the HCP state.
 | AWS CLI v2 (`aws`) | current | Sign-in, verification, health checks, teardown sweep |
 | Terraform | 1.14.3 (same as `deploy-aws.yml`; `>= 1.9` works) | Apply / destroy |
 | GitHub CLI (`gh`) | current | Secrets, variables, workflow runs |
-| PowerShell 7 + Pester 5 | n/a | `teardown.ps1` and its tests (the script also runs on Windows PowerShell 5.1) |
+| PowerShell 7 + Pester 5 | n/a | `infra/aws/scripts/teardown.ps1` and its tests (the script also runs on Windows PowerShell 5.1) |
 
 No local Docker is needed: images are built and published by GitHub Actions.
 
@@ -91,7 +91,7 @@ plan (Launch) before a live competition. See "Neon compute budget" in `terraform
 
 ### A4. Fill the environment file (committed)
 
-Edit `infra/aws/terraform/environments/prod.tfvars` and commit it through a PR:
+Edit `infra/aws/environments/prod/prod.tfvars` and commit it through a PR:
 
 ```hcl
 region            = "eu-central-1"
@@ -105,7 +105,7 @@ smtp_from_address = "<verified sender>"
 ### A5. Local secrets (not committed)
 
 ```powershell
-Copy-Item infra/aws/terraform/terraform.tfvars.example infra/aws/terraform/terraform.tfvars
+Copy-Item infra/aws/terraform/terraform.tfvars.example infra/aws/environments/prod/terraform.tfvars
 # edit: smtp_password = "...", dockerhub_username and dockerhub_token (both required; token read-only)
 ```
 
@@ -128,10 +128,10 @@ $env:TF_WORKSPACE          = "<aws workspace>"
 $env:NEON_API_KEY          = "<neon api key>"
 $env:TF_VAR_neon_org_id    = "org-..."            # Neon organization (organization settings)
 
-terraform -chdir=infra/aws/terraform init
+terraform -chdir=infra/aws/environments/prod init
 # PowerShell splits an unquoted -var-file=...tfvars at the dot: keep the quotes.
-terraform -chdir=infra/aws/terraform plan  "-var-file=prod.tfvars" "-var=release_version=X.Y.Z"
-terraform -chdir=infra/aws/terraform apply "-var-file=prod.tfvars" "-var=release_version=X.Y.Z"
+terraform -chdir=infra/aws/environments/prod plan  "-var-file=prod.tfvars" "-var=release_version=X.Y.Z"
+terraform -chdir=infra/aws/environments/prod apply "-var-file=prod.tfvars" "-var=release_version=X.Y.Z"
 ```
 
 The first apply takes **15-20 minutes**: each CloudFront distribution needs 5-10 minutes to deploy,
@@ -141,9 +141,9 @@ period 10 minutes).
 ### A7. Verify
 
 ```powershell
-terraform -chdir=infra/aws/terraform output web_url
-terraform -chdir=infra/aws/terraform output keycloak_url
-terraform -chdir=infra/aws/terraform output -raw keycloak_admin_password   # Keycloak admin, user "admin"
+terraform -chdir=infra/aws/environments/prod output web_url
+terraform -chdir=infra/aws/environments/prod output keycloak_url
+terraform -chdir=infra/aws/environments/prod output -raw keycloak_admin_password   # Keycloak admin, user "admin"
 aws ecs describe-services --cluster birrapoint-prod-ecs `
   --services birrapoint-prod-api birrapoint-prod-web birrapoint-prod-kc `
   --query "services[].{service:serviceName,desired:desiredCount,running:runningCount,events:events[0:3].message}"
@@ -265,8 +265,8 @@ The `birrapoint` database and role come from the `branch` block of `neon_project
 
 ```powershell
 $env:NEON_API_KEY = "<key>"   # plus TF_CLOUD_ORGANIZATION, TF_WORKSPACE, terraform login, aws sso login
-./infra/aws/teardown.ps1 -WhatIf   # preview: lists what exists and what would be removed
-./infra/aws/teardown.ps1           # type birrapoint-prod to confirm
+./infra/aws/scripts/teardown.ps1 -WhatIf   # preview: lists what exists and what would be removed
+./infra/aws/scripts/teardown.ps1           # type birrapoint-prod to confirm
 ```
 
 The script runs `terraform destroy`, then sweeps what is left (found by exact name **and** the tags

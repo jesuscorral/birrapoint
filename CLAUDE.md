@@ -85,7 +85,7 @@ npm run e2e                           # Playwright + axe; plain `npx playwright 
 k6 run infra/perf/api-budgets.js      # needs bearer token, see script header
 
 # Cloud (one per deployment, ADR-0023): Terraform environment roots infra/<cloud>/environments/<env>
-# (Azure; AWS still infra/aws/terraform until it moves, ADR-0046), state in HCP Terraform;
+# composing infra/<cloud>/modules + infra/shared/modules (ADR-0046), state in HCP Terraform;
 # apply/teardown only by a human — see infra/<cloud>/deployment-runbook.md
 gh workflow run release.yml -f ref=main -f bump=patch   # ADR-0019
 gh workflow run deploy-azure.yml -f version=X.Y.Z       # or deploy-aws.yml
@@ -115,7 +115,8 @@ src/Birrapoint.Web/src/app/  FSD: core/ (auth, api, realtime, offline, layout), 
 src/Birrapoint.Web/e2e/    Playwright (+ e2e/a11y axe)
 infra/           ADR-0046. azure/: environments/<env>/ (root: providers, backend, values, wiring tests),
                  modules/{platform,key-vault,container-app}/ (+ tests/), scripts/ (teardown.ps1 +
-                 Teardown.psm1 + Pester tests/); aws/ (still flat: terraform/, teardown.ps1, tests/);
+                 Teardown.psm1 + Pester tests/); aws/: same shape, modules/{network,alb,cloudfront,
+                 ecs-cluster,ecs-service,secrets}/;
                  shared/modules/neon/; docs per cloud (github-actions-setup.md, deployment-runbook.md,
                  terraform/README.md), ci-setup.md; keycloak/ (realm, theme, Dockerfile, dapr-secrets), perf/ (k6)
 ```

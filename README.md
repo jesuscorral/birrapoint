@@ -81,14 +81,14 @@ Details: [`infra/azure/terraform/README.md`](./infra/azure/terraform/README.md) 
 ### AWS
 
 Same flow with its own Terraform root, HCP workspace and workflow. Prerequisites: AWS CLI signed in,
-Terraform >= 1.9, a Neon API key; inputs in `infra/aws/terraform/environments/prod.tfvars` and
-`terraform.tfvars`.
+Terraform >= 1.9, a Neon API key; inputs in `infra/aws/environments/prod/prod.tfvars` and
+`infra/aws/environments/prod/terraform.tfvars` (git-ignored; copy `infra/aws/terraform/terraform.tfvars.example`).
 
 ```bash
-terraform -chdir=infra/aws/terraform init
-terraform -chdir=infra/aws/terraform apply -var-file=environments/prod.tfvars -var release_version=X.Y.Z
+terraform -chdir=infra/aws/environments/prod init
+terraform -chdir=infra/aws/environments/prod apply -var-file=prod.tfvars -var release_version=X.Y.Z
 gh workflow run deploy-aws.yml -f version=X.Y.Z   # apply from GitHub Actions (approval required)
-./infra/aws/teardown.ps1 [-WhatIf]                # removes everything, data included
+./infra/aws/scripts/teardown.ps1 [-WhatIf]        # removes everything, data included
 ```
 
 Details: [`infra/aws/deployment-runbook.md`](./infra/aws/deployment-runbook.md),
