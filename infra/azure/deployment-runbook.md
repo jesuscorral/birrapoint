@@ -13,7 +13,7 @@ There are two phases:
 - **Phase B**: every later deploy, through `deploy-azure.yml` in GitHub Actions.
 
 Both phases run the same `terraform apply` against the same HCP Terraform state, with the same
-committed `infra/azure/terraform/environments/prod.tfvars`.
+committed `infra/azure/environments/prod/prod.tfvars`.
 
 ## 1. Accounts and credentials
 
@@ -89,7 +89,7 @@ plan (Launch) before a live competition. See "Neon compute budget" in `terraform
 
 ### A4. Fill the environment file (committed)
 
-Edit `infra/azure/terraform/environments/prod.tfvars` and commit it through a PR:
+Edit `infra/azure/environments/prod/prod.tfvars` and commit it through a PR:
 
 ```hcl
 image_namespace   = "<docker hub user or org>"   # CHANGE-ME is rejected by a validation
@@ -116,7 +116,7 @@ $groupId   # goes into key_vault_secrets_officer_principal_ids
 ### A5. Local secrets (not committed)
 
 ```powershell
-Copy-Item infra/azure/terraform/terraform.tfvars.example infra/azure/terraform/terraform.tfvars
+Copy-Item infra/azure/terraform/terraform.tfvars.example infra/azure/environments/prod/terraform.tfvars
 # edit: smtp_password = "...", dockerhub_username and dockerhub_token (both required; token read-only)
 ```
 
@@ -133,10 +133,10 @@ $env:ARM_SUBSCRIPTION_ID   = "<subscription id>"
 $env:NEON_API_KEY          = "<neon api key>"
 $env:TF_VAR_neon_org_id   = "org-..."            # Neon organization (organization settings)
 
-terraform -chdir=infra/azure/terraform init
+terraform -chdir=infra/azure/environments/prod init
 # PowerShell splits an unquoted -var-file=...tfvars at the dot: keep the quotes.
-terraform -chdir=infra/azure/terraform plan  "-var-file=environments/prod.tfvars" "-var=release_version=X.Y.Z"
-terraform -chdir=infra/azure/terraform apply "-var-file=environments/prod.tfvars" "-var=release_version=X.Y.Z"
+terraform -chdir=infra/azure/environments/prod plan  "-var-file=prod.tfvars" "-var=release_version=X.Y.Z"
+terraform -chdir=infra/azure/environments/prod apply "-var-file=prod.tfvars" "-var=release_version=X.Y.Z"
 ```
 
 A first apply takes several minutes longer than later ones, because it waits for Key Vault role
@@ -145,9 +145,9 @@ propagation.
 ### A7. Verify
 
 ```powershell
-terraform -chdir=infra/azure/terraform output web_url
-terraform -chdir=infra/azure/terraform output keycloak_url
-terraform -chdir=infra/azure/terraform output -raw keycloak_admin_password   # Keycloak admin, user "admin"
+terraform -chdir=infra/azure/environments/prod output web_url
+terraform -chdir=infra/azure/environments/prod output keycloak_url
+terraform -chdir=infra/azure/environments/prod output -raw keycloak_admin_password   # Keycloak admin, user "admin"
 az containerapp revision list -g birrapoint-prod-rg -n birrapoint-prod-api -o table   # repeat for -web, -kc
 ```
 
@@ -249,8 +249,8 @@ The `birrapoint` database and role come from the `branch` block of `neon_project
 
 ```powershell
 $env:NEON_API_KEY = "<key>"   # plus TF_CLOUD_ORGANIZATION, TF_WORKSPACE, terraform login, az login
-./infra/azure/teardown.ps1 -WhatIf  # preview
-./infra/azure/teardown.ps1          # type the resource group name to confirm
+./infra/azure/scripts/teardown.ps1 -WhatIf  # preview
+./infra/azure/scripts/teardown.ps1          # type the resource group name to confirm
 ```
 
 Accounts, tokens, Docker Hub images, GitHub secrets and the HCP workspace survive a teardown. The

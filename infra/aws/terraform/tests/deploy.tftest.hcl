@@ -383,7 +383,7 @@ run "optional_smtp_password_secret" {
 run "task_roles_read_only_their_own_secrets" {
   command = apply
 
-  # Literal sets: BirraPointSecrets.cs (API) and infra/azure/terraform/secrets.tf (Keycloak).
+  # Literal sets: BirraPointSecrets.cs (API) and infra/azure/modules/key-vault/main.tf (Keycloak).
   assert {
     condition     = toset(local.app_secret_names.api) == toset(["ConnectionStrings--db", "ConnectionStrings--dbDirect", "Keycloak--AdminClientSecret", "Smtp--Password"])
     error_message = "the API reads exactly the secrets BirraPointSecrets.cs asks for"

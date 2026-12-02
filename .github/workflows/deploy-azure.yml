@@ -1,5 +1,5 @@
 # Deploy pipeline (FR-064c). Manually triggered, approval-gated: runs the full
-# Terraform apply (infra/azure/terraform) for the azure-production environment with the released image
+# Terraform apply (infra/azure/environments/prod) for the azure-production environment with the released image
 # versions (<ns>/birrapoint-<component>-release:X.Y.Z, published by release.yml). Terraform owns
 # the running image, so a rollout is an apply with other versions; rollback = run it again with the
 # previous version. State lives in HCP Terraform (Local execution mode: it only stores state; the
@@ -50,7 +50,7 @@ jobs:
         with:
           sparse-checkout: |
             .github/scripts
-            infra/azure/terraform/environments
+            infra/azure/environments
           persist-credentials: false
       - name: Resolve versions
         id: versions
@@ -93,7 +93,7 @@ jobs:
           # Fail before the approval gate: Terraform requires both values.
           .github/scripts/require-dockerhub-read.sh
           # Same file, same image_namespace as the apply below (ADR-0022): no separate variable.
-          varfile="infra/azure/terraform/environments/${BIRRAPOINT_ENVIRONMENT,,}.tfvars"
+          varfile="infra/azure/environments/${BIRRAPOINT_ENVIRONMENT,,}/${BIRRAPOINT_ENVIRONMENT,,}.tfvars"
           if [ ! -f "$varfile" ]; then
             echo "::error::$varfile does not exist (BIRRAPOINT_ENVIRONMENT=$BIRRAPOINT_ENVIRONMENT)."
             exit 1
@@ -146,16 +146,18 @@ jobs:
       ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
       ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
       ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-      # HCP Terraform state backend (cloud {} block in versions.tf).
+      # Environment root of this deployment (infra/azure/environments/prod unless overridden).
+      TF_ROOT: infra/azure/environments/${{ toLower(vars.BIRRAPOINT_ENVIRONMENT || 'PROD') }}
+      # HCP Terraform state backend (cloud {} block in backend.tf).
       TF_CLOUD_ORGANIZATION: ${{ vars.TF_CLOUD_ORGANIZATION }}
       TF_WORKSPACE: ${{ vars.TF_WORKSPACE }}
       TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
       NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       TF_IN_AUTOMATION: 'true'
       # Secret Terraform inputs only: every non-secret one comes from the committed
-      # environments/<environment>.tfvars, shared with local applies (ADR-0022).
+      # <environment>.tfvars of the environment root, shared with local applies (ADR-0022).
       # Optional: only when the Neon API key spans several organizations. Empty means the key's
-      # default organization (main.tf turns "" into null).
+      # default organization (the neon module turns "" into null).
       TF_VAR_neon_org_id: ${{ vars.NEON_ORG_ID }}
       TF_VAR_smtp_password: ${{ secrets.SMTP_PASSWORD }}
       # Required read-only token the apps pull images with (avoids anonymous rate limits); this job
@@ -179,20 +181,20 @@ jobs:
           terraform_version: 1.14.3
           terraform_wrapper: false
       - name: terraform init
-        run: terraform -chdir=infra/azure/terraform init -input=false
+        run: terraform -chdir="$TF_ROOT" init -input=false
       # The HCP workspace behind TF_WORKSPACE must hold the requested environment (or be empty on a
       # first deploy): a mismatch would apply one environment over another.
       - name: Check the workspace environment
         run: |
           expected="${BIRRAPOINT_ENVIRONMENT,,}"
           # An unreadable state aborts: only a successful, empty `state list` means a first deploy.
-          if ! resources="$(terraform -chdir=infra/azure/terraform state list)"; then
+          if ! resources="$(terraform -chdir="$TF_ROOT" state list)"; then
             echo "::error::Could not read the state of HCP workspace $TF_WORKSPACE."
             exit 1
           fi
           actual=""
           if [ -n "$resources" ]; then
-            if ! actual="$(terraform -chdir=infra/azure/terraform output -raw environment)" || [ -z "${actual// /}" ]; then
+            if ! actual="$(terraform -chdir="$TF_ROOT" output -raw environment)" || [ -z "${actual// /}" ]; then
               echo "::error::HCP workspace $TF_WORKSPACE has resources but no readable environment output."
               exit 1
             fi
@@ -208,12 +210,12 @@ jobs:
           fi
       - name: terraform apply
         run: |
-          varfile="environments/${BIRRAPOINT_ENVIRONMENT,,}.tfvars"
-          if [ ! -f "infra/azure/terraform/$varfile" ]; then
-            echo "::error::infra/azure/terraform/$varfile does not exist (BIRRAPOINT_ENVIRONMENT=$BIRRAPOINT_ENVIRONMENT)."
+          varfile="${BIRRAPOINT_ENVIRONMENT,,}.tfvars"
+          if [ ! -f "$TF_ROOT/$varfile" ]; then
+            echo "::error::$TF_ROOT/$varfile does not exist (BIRRAPOINT_ENVIRONMENT=$BIRRAPOINT_ENVIRONMENT)."
             exit 1
           fi
-          terraform -chdir=infra/azure/terraform apply -input=false -auto-approve \
+          terraform -chdir="$TF_ROOT" apply -input=false -auto-approve \
             -var-file="$varfile" \
             -var "release_version=$VERSION" \
             -var "api_version=$API_VERSION" \
