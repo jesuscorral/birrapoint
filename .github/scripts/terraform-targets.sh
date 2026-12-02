@@ -5,8 +5,6 @@
 # (FR-119):
 #   - every environment root   infra/<cloud>/environments/<env>   holding *.tf files
 #   - every module with tests  infra/<cloud|shared>/modules/<m>   holding a tests/ folder with *.tftest.hcl
-#   - a cloud's flat root      infra/<cloud>/terraform            while a cloud still has one (removed
-#                              with the cloud's move to an environment root)
 # Usage (repo root by default): bash .github/scripts/terraform-targets.sh [repo-dir]
 set -euo pipefail
 
@@ -18,10 +16,6 @@ has_files() { # <dir> <glob>
 
 dirs=()
 for dir in infra/*/environments/*/; do
-  dir="${dir%/}"
-  if [ -d "$dir" ] && has_files "$dir" '*.tf'; then dirs+=("$dir"); fi
-done
-for dir in infra/*/terraform/; do
   dir="${dir%/}"
   if [ -d "$dir" ] && has_files "$dir" '*.tf'; then dirs+=("$dir"); fi
 done

@@ -50,7 +50,6 @@ Thumbs.db
 *.tfvars
 !*.tfvars.example
 !infra/*/environments/*/*.tfvars
-!infra/aws/terraform/environments/*.tfvars
 # Secret variable files of an environment root stay ignored despite the negation above.
 infra/*/environments/*/terraform.tfvars
 infra/*/environments/*/*.auto.tfvars

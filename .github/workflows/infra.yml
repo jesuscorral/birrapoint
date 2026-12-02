@@ -80,9 +80,10 @@ jobs:
       - run: terraform -chdir="$TF_DIR" validate
       - run: terraform -chdir="$TF_DIR" test
 
-  # The API and Keycloak container apps must stay ordered after the Key Vault secrets (ADR-0046):
-  # the edge has no attribute to assert in a plan test, so the dependency graph is checked. Needs no
-  # credentials: the script builds the graph from a copy without the HCP Terraform backend.
+  # The apps must stay ordered after the secrets they read (ADR-0046): Azure container apps after the
+  # Key Vault secrets; AWS ECS services after the secret versions, the IAM policies and their listener
+  # rule. The edge has no attribute to assert in a plan test, so the dependency graph is checked.
+  # Needs no credentials: the script builds the graph from a copy without the HCP Terraform backend.
   secret-ordering:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -94,7 +95,11 @@ jobs:
         with:
           terraform_version: 1.14.3
           terraform_wrapper: false
-      - run: bash .github/scripts/check-secret-ordering.sh
+      # Every environment root, so a new environment is checked without editing this workflow.
+      - run: |
+          for root in infra/*/environments/*/; do
+            bash .github/scripts/check-secret-ordering.sh "${root%/}"
+          done
 
   # The Keycloak image's Dapr secret loader, entrypoint guard and production realm:
   # JDK 21 is preinstalled on the runner.
@@ -121,7 +126,7 @@ jobs:
           - cloud: azure
             path: infra/azure/scripts/tests
           - cloud: aws
-            path: infra/aws/tests
+            path: infra/aws/scripts/tests
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
