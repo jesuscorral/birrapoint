@@ -82,11 +82,11 @@ dotnet ef migrations add <Name> --project src/Modules/BirraPoint.<M> --startup-p
 cd src/Birrapoint.Web && npm ci && npm start    # ng serve :4200
 npx jest | npx ng lint | npm run format:check | npm run build:budget   # (from src/Birrapoint.Web/)
 npm run e2e                           # Playwright + axe; plain `npx playwright test` fails
-k6 run infra/perf/api-budgets.js      # needs bearer token, see script header
+k6 run tests/perf/api-budgets.js      # needs bearer token, see script header
 
 # Cloud (one per deployment, ADR-0023): Terraform environment roots infra/<cloud>/environments/<env>
 # composing infra/<cloud>/modules + infra/shared/modules (ADR-0046), state in HCP Terraform;
-# apply/teardown only by a human — see infra/<cloud>/deployment-runbook.md
+# apply/teardown only by a human — see Docs/deployment/<cloud>.md
 gh workflow run release.yml -f ref=main -f bump=patch   # ADR-0019
 gh workflow run deploy-azure.yml -f version=X.Y.Z       # or deploy-aws.yml
 # Infra/CI test gates (terraform test, Pester, .github/scripts/*.test.sh, Keycloak scripts):
@@ -117,8 +117,10 @@ infra/           ADR-0046. azure/: environments/<env>/ (root: providers, backend
                  modules/{platform,key-vault,container-app}/ (+ tests/), scripts/ (teardown.ps1 +
                  Teardown.psm1 + Pester tests/); aws/: same shape, modules/{network,alb,cloudfront,
                  ecs-cluster,ecs-service,secrets}/;
-                 shared/modules/neon/; docs per cloud (github-actions-setup.md, deployment-runbook.md,
-                 terraform/README.md), ci-setup.md; keycloak/ (realm, theme, Dockerfile, dapr-secrets), perf/ (k6)
+                 shared/modules/neon/; keycloak/ (realm, theme, Dockerfile, dapr-secrets). No Markdown in infra/.
+Docs/deployment/ {azure,aws}.md (per-cloud deploy, state, secrets, CI setup), ci-setup.md, keycloak-admin.md;
+                 Docs/design/keycloak-theme.md
+tests/perf/      k6 API budgets (api-budgets.js)
 ```
 
 ## Backend conventions

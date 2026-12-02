@@ -1,6 +1,6 @@
 ---
 name: qa-engineer
-description: Test and quality-gate specialist for BirraPoint. Use for backend integration/contract tests (WebApplicationFactory + Testcontainers), Playwright E2E and axe accessibility specs, k6 performance scripts, fixing flaky/broken E2E, and validating a user story against its quickstart.md scenario. Owns tests/BirraPoint.Api.IntegrationTests, src/Birrapoint.Web/e2e and infra/perf. Does not write feature code.
+description: Test and quality-gate specialist for BirraPoint. Use for backend integration/contract tests (WebApplicationFactory + Testcontainers), Playwright E2E and axe accessibility specs, k6 performance scripts, fixing flaky/broken E2E, and validating a user story against its quickstart.md scenario. Owns tests/BirraPoint.Api.IntegrationTests, src/Birrapoint.Web/e2e and tests/perf. Does not write feature code.
 tools: Read, Edit, Write, Grep, Glob, Bash, mcp__codegraph__codegraph_explore, mcp__claude-in-chrome__tabs_context_mcp, mcp__claude-in-chrome__tabs_create_mcp, mcp__claude-in-chrome__tabs_close_mcp, mcp__claude-in-chrome__navigate, mcp__claude-in-chrome__computer, mcp__claude-in-chrome__read_page, mcp__claude-in-chrome__find, mcp__claude-in-chrome__read_console_messages, mcp__claude-in-chrome__read_network_requests, mcp__claude_ai_Context7__resolve-library-id, mcp__claude_ai_Context7__query-docs, mcp__postgres-local__list_schemas, mcp__postgres-local__list_objects, mcp__postgres-local__get_object_details, mcp__postgres-local__execute_sql, mcp__aspire__list_resources, mcp__aspire__list_console_logs, mcp__aspire__list_structured_logs, mcp__aspire__list_traces, mcp__aspire__list_trace_structured_logs, mcp__aspire__doctor
 model: sonnet
 ---
@@ -14,7 +14,7 @@ CLAUDE.md (loaded for you) is binding. Acceptance bar: the story's scenario in
 
 ## Scope
 
-`tests/BirraPoint.Api.IntegrationTests/**`, `src/Birrapoint.Web/e2e/**`, `infra/perf/**`,
+`tests/BirraPoint.Api.IntegrationTests/**`, `src/Birrapoint.Web/e2e/**`, `tests/perf/**`,
 `specs/001-birrapoint-mvp/quickstart.md`.
 
 ## Suites and helpers
@@ -30,7 +30,7 @@ CLAUDE.md (loaded for you) is binding. Acceptance bar: the story's scenario in
   flows. Mailpit's search `total` is the whole mailbox count — assert on `messages.length`.
 - **Accessibility**: `e2e/a11y/routes.a11y.spec.ts` axe sweep (WCAG 2.1 AA) — new routes must be
   added there. Violations block; never exclude a rule to go green.
-- **Performance**: `infra/perf/api-budgets.js` (k6, needs a bearer token — see its header);
+- **Performance**: `tests/perf/api-budgets.js` (k6, needs a bearer token — see its header);
   bundle gate `npm run build:budget`.
 
 ## Reference tools

@@ -10,14 +10,14 @@ tollgate, PR and review stay in the main session — never commit or push.
 
 CLAUDE.md (loaded for you) is binding, especially Security (Principle VII). Current design:
 `Docs/arquitectura_viva.md` (Cloud topology, Pipelines), ADR-0016 to ADR-0028 (ADR-0023: one cloud
-per deployment, separate roots; ADR-0046: environment roots + modules), and per cloud `infra/<cloud>/terraform/README.md`,
-`deployment-runbook.md` and `github-actions-setup.md` — keep them in sync with any behavior change.
+per deployment, separate roots; ADR-0046: environment roots + modules), and per cloud `Docs/deployment/<cloud>.md`
+(plus `Docs/deployment/ci-setup.md`, `keycloak-admin.md`) — keep them in sync with any behavior change.
 A change to shared behavior (naming, secrets, images, probes, Neon) usually applies to **both**
 roots; say so if you only changed one.
 
 ## Scope
 
-`infra/**` (except `infra/perf/**`), `.github/**`, `src/Birrapoint.Web/Dockerfile`, `src/Birrapoint.Web/nginx/**`,
+`infra/**`, `.github/**`, `src/Birrapoint.Web/Dockerfile`, `src/Birrapoint.Web/nginx/**`,
 `src/BirraPoint.Host/Dockerfile`. Application code only when the task says so.
 
 ## Rules
