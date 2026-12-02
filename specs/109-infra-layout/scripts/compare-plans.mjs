@@ -211,7 +211,7 @@ function listRuns(dirs) {
 function mapCheck(cloud, mapFile, dirs) {
   const baselineRunsFile = join(baselineDir, `${cloud}-runs.txt`);
   if (!existsSync(baselineRunsFile)) fail(`missing ${baselineRunsFile}`);
-  const oldRuns = readFileSync(baselineRunsFile, 'utf8').split('\n').map((l) => l.trim()).filter(Boolean);
+  const oldRuns = readFileSync(baselineRunsFile, 'utf8').split('\n').map((l) => l.trim().replace(/^.*::/, '')).filter(Boolean);
   const newRuns = new Set();
   for (const dir of dirs) {
     for (const file of tftestFiles(dir)) for (const name of runsIn(file)) newRuns.add(`${relative(repoRoot, file).replace(/\\/g, '/')}::${name}`);

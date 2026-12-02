@@ -26,12 +26,12 @@ weakened: only addresses (`module.<x>.…`) and inputs change (SC-036).
 
 ### Tests first
 
-- [ ] T004 [P] [US28] `SH/neon/tests/neon.tftest.hcl`: project name, region, history retention, org id null when empty / set when given, Keycloak role + database names, connection-string outputs (moved from the Neon runs of `AZ/terraform/tests/deploy.tftest.hcl`)
-- [ ] T005 [P] [US29] `AZ/modules/container-app/tests/container_app.tftest.hcl`: image reference rendering per input, registry credentials always wired, api probes use `/alive` never `/health`, api startup probe budget, Keycloak housekeeping env, optional Dapr/probes absent when not given (moved runs; module inputs instead of root variables) (R-109-03, R-109-05)
-- [ ] T006 [P] [US29] `AZ/modules/key-vault/tests/key_vault.tftest.hcl`: vault naming override, no deploy client secret in the vault, secret set with and without SMTP password, grants per app, Dapr component scopes (moved runs)
-- [ ] T007 [P] [US29] `AZ/modules/platform/tests/platform.tftest.hcl`: resource group, Log Analytics and Container Apps environment names and retention (from `resource_names_follow_the_convention`)
-- [ ] T008 [US29] `AZ/environments/prod/tests/plan.tftest.hcl` (renamed from `deploy.tftest.hcl`): every variable validation (`expect_failures`), image selection from `release_version` / per-component override end to end, dispatch poll interval wiring, resource names across modules, URLs between apps; plus `tests/equivalence.tftest.hcl` copied from T001 with module addresses
-- [ ] T009 [US29] Run `count` over T004–T008: total runs/asserts ≥ baseline Azure counts and every baseline run name maps to exactly one new run (list in `S/baseline/azure-mapping.txt`); run the suites → they fail (modules/root missing)
+- [X] T004 [P] [US28] `SH/neon/tests/neon.tftest.hcl`: project name, region, history retention, org id null when empty / set when given, Keycloak role + database names, connection-string outputs (moved from the Neon runs of `AZ/terraform/tests/deploy.tftest.hcl`)
+- [X] T005 [P] [US29] `AZ/modules/container-app/tests/container_app.tftest.hcl`: image reference rendering per input, registry credentials always wired, api probes use `/alive` never `/health`, api startup probe budget, Keycloak housekeeping env, optional Dapr/probes absent when not given (moved runs; module inputs instead of root variables) (R-109-03, R-109-05)
+- [X] T006 [P] [US29] `AZ/modules/key-vault/tests/key_vault.tftest.hcl`: vault naming override, no deploy client secret in the vault, secret set with and without SMTP password, grants per app, Dapr component scopes (moved runs)
+- [X] T007 [P] [US29] `AZ/modules/platform/tests/platform.tftest.hcl`: resource group, Log Analytics and Container Apps environment names and retention (from `resource_names_follow_the_convention`)
+- [X] T008 [US29] `AZ/environments/prod/tests/plan.tftest.hcl` (renamed from `deploy.tftest.hcl`): every variable validation (`expect_failures`), image selection from `release_version` / per-component override end to end, dispatch poll interval wiring, resource names across modules, URLs between apps; plus `tests/equivalence.tftest.hcl` copied from T001 with module addresses
+- [X] T009 [US29] Run `count` over T004–T008: total runs/asserts ≥ baseline Azure counts and every baseline run name maps to exactly one new run (list in `S/baseline/azure-mapping.txt`); run the suites → they fail (modules/root missing)
 
 ### Implementation
 
