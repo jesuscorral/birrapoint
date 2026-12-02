@@ -79,10 +79,10 @@ weakened: only addresses (`module.<x>.…`) and inputs change (SC-036).
 **Independent test**: quickstart US30.
 
 - [ ] T036 [US30] Test first: `.github/scripts/check-infra-layout.sh` (+ `check-infra-layout.test.sh`): fails when a `.md` file exists under `infra/` or an old path (list of FR-119) appears outside `specs/`; wired in `infra.yml`; verified failing on the current tree
-- [ ] T037 [P] [US30] Docs-keeper: `Docs/deployment/azure.md` and `Docs/deployment/aws.md` merged from runbook + GitHub Actions setup + Terraform README per cloud (R-109-10), with "Infrastructure state" and "Secrets and variables" sections; delete the sources and both `terraform.tfvars.example`; `.gitignore` drops `!*.tfvars.example`
-- [ ] T038 [P] [US30] Docs-keeper: **(move)** `infra/ci-setup.md` → `Docs/deployment/ci-setup.md`, `infra/keycloak/admin-runbook.md` → `Docs/deployment/keycloak-admin.md`; translate `infra/keycloak/themes/birrapoint/README.md` + `login/messages/README.md` into `Docs/design/keycloak-theme.md` and delete them; Keycloak image build context verified (infra-engineer)
+- [X] T037 [P] [US30] Docs-keeper: `Docs/deployment/azure.md` and `Docs/deployment/aws.md` merged from runbook + GitHub Actions setup + Terraform README per cloud (R-109-10), with "Infrastructure state" and "Secrets and variables" sections; delete the sources and both `terraform.tfvars.example`; `.gitignore` drops `!*.tfvars.example`
+- [X] T038 [P] [US30] Docs-keeper: **(move)** `infra/ci-setup.md` → `Docs/deployment/ci-setup.md`, `infra/keycloak/admin-runbook.md` → `Docs/deployment/keycloak-admin.md`; translate `infra/keycloak/themes/birrapoint/README.md` + `login/messages/README.md` into `Docs/design/keycloak-theme.md` and delete them; Keycloak image build context verified (infra-engineer)
 - [X] T039 [P] [US30] qa-engineer: **(move)** `infra/perf/api-budgets.js` → `tests/perf/api-budgets.js`; header comment and docs commands updated
-- [ ] T040 [US30] Docs-keeper: notes with new paths in ADR-0016, 0022, 0023, 0026, 0036; README, `CLAUDE.md`, `specs/001-birrapoint-mvp/quickstart.md`, `research.md`, `Docs/arquitectura_viva.md`; links between docs
+- [X] T040 [US30] Docs-keeper: notes with new paths in ADR-0016, 0022, 0023, 0026, 0036; README, `CLAUDE.md`, `specs/001-birrapoint-mvp/quickstart.md`, `research.md`, `Docs/arquitectura_viva.md`; links between docs
 - [ ] T041 [US30] Remaining references: workflows' comments/messages, `.github/scripts/*`, `.claude/*`, teardown scripts → T036 check green
 - [ ] T042 Gate: quickstart US28–US30; all infra gates; `check-no-task-ids.sh`; `guard.test.js`; PR body `Closes #109`
 

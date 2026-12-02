@@ -53,8 +53,8 @@ BirraPoint deploys to Azure or to AWS, one cloud per deployment (ADR-0023). Both
 
 One-time prerequisites: Azure CLI logged in as Owner (or Contributor + User Access Administrator),
 Terraform ≥ 1.9, a Neon API key, the non-secret inputs in `infra/azure/environments/prod/prod.tfvars`
-(set `image_namespace` and the SMTP host/sender) and the secrets in `infra/azure/environments/prod/terraform.tfvars` (copy
-`infra/azure/terraform/terraform.tfvars.example`). Images are built by CI; no local Docker is needed.
+(set `image_namespace` and the SMTP host/sender) and the secrets in the git-ignored `infra/azure/environments/prod/terraform.tfvars` (or `TF_VAR_*`; see
+"Secrets and variables" in the guide). Images are built by CI; no local Docker is needed.
 
 Deployment is Terraform only (ADR-0022); state is in HCP Terraform (workspace in Local execution
 mode: `TF_CLOUD_ORGANIZATION`, `TF_WORKSPACE`, `terraform login`).
@@ -74,15 +74,14 @@ gh workflow run release.yml -f ref=main -f bump=patch   # publish version.txt's 
 gh workflow run deploy-azure.yml -f version=X.Y.Z       # apply it to Azure (approval required)
 ```
 
-Details: [`infra/azure/terraform/README.md`](./infra/azure/terraform/README.md) and
-[`infra/azure/github-actions-setup.md`](./infra/azure/github-actions-setup.md)
-(shared CI setup: [`infra/ci-setup.md`](./infra/ci-setup.md)).
+Details: [`Docs/deployment/azure.md`](./Docs/deployment/azure.md)
+(shared CI setup: [`Docs/deployment/ci-setup.md`](./Docs/deployment/ci-setup.md)).
 
 ### AWS
 
 Same flow with its own Terraform root, HCP workspace and workflow. Prerequisites: AWS CLI signed in,
 Terraform >= 1.9, a Neon API key; inputs in `infra/aws/environments/prod/prod.tfvars` and
-`infra/aws/environments/prod/terraform.tfvars` (git-ignored; copy `infra/aws/terraform/terraform.tfvars.example`).
+`infra/aws/environments/prod/terraform.tfvars` (git-ignored, secrets only; or `TF_VAR_*`).
 
 ```bash
 terraform -chdir=infra/aws/environments/prod init
@@ -91,9 +90,7 @@ gh workflow run deploy-aws.yml -f version=X.Y.Z   # apply from GitHub Actions (a
 ./infra/aws/scripts/teardown.ps1 [-WhatIf]        # removes everything, data included
 ```
 
-Details: [`infra/aws/deployment-runbook.md`](./infra/aws/deployment-runbook.md),
-[`infra/aws/github-actions-setup.md`](./infra/aws/github-actions-setup.md) and
-[`infra/aws/terraform/README.md`](./infra/aws/terraform/README.md). Not yet applied to a real
+Details: [`Docs/deployment/aws.md`](./Docs/deployment/aws.md). Not yet applied to a real
 account.
 
 ## Documentation
@@ -103,6 +100,8 @@ account.
 - [`Docs/arquitectura_viva.md`](./Docs/arquitectura_viva.md) — current architecture.
 - [`Docs/adrs/`](./Docs/adrs/) — architecture decision records.
 - [`Docs/design/design-system.md`](./Docs/design/design-system.md) — design tokens and shared components.
+- [`Docs/design/keycloak-theme.md`](./Docs/design/keycloak-theme.md) — Keycloak login theme.
+- [`Docs/deployment/`](./Docs/deployment/) — per-cloud deployment guides (`azure.md`, `aws.md`), shared CI setup, Keycloak administration.
 - [`CLAUDE.md`](./CLAUDE.md) — development guide: commands, conventions, invariants, workflow.
 
 ## Contributing

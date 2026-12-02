@@ -14,7 +14,7 @@ This is the end-to-end validation guide for the feature. Commands mirror `CLAUDE
 - Node.js 24+ / npm 10+ (Jest loads `jest.config.ts` via Node's native TS type stripping — no ts-node)
 - Cloud deployment only (Azure or AWS, one per deployment): Azure CLI (`az login`), Terraform ≥ 1.9,
   a Docker Hub account (`docker login`), a Neon API key in `NEON_API_KEY`, SMTP relay credentials —
-  details in `infra/azure/terraform/README.md` (AWS: `infra/aws/deployment-runbook.md`)
+  details in `Docs/deployment/azure.md` (AWS: `Docs/deployment/aws.md`)
 
 ## Environment up
 
@@ -56,35 +56,36 @@ direct endpoint for migrations; ADR-0021). The PWA reads `/config.json` at start
 
 ## Cloud deployment (SC-011)
 
-Azure shown; the AWS target (`infra/aws/`, ADR-0023) mirrors it with its own root, workspace,
+Azure shown; the AWS target (`infra/aws/environments/prod`, ADR-0023) mirrors it with its own root, workspace,
 workflow and teardown (commands below).
 
 ```bash
-# One-time: az login; terraform login; set image_namespace + smtp_* in infra/azure/terraform/environments/prod.tfvars
-# (committed, non-secret); copy infra/azure/terraform/terraform.tfvars.example → terraform.tfvars (secrets only).
-# State: HCP Terraform workspace in Local execution mode (ADR-0022).
+# One-time: az login; terraform login; set image_namespace + smtp_* in infra/azure/environments/prod/prod.tfvars
+# (committed, non-secret); put smtp_password, dockerhub_username, dockerhub_token in the git-ignored
+# infra/azure/environments/prod/terraform.tfvars or TF_VAR_* (secrets only).
+# State: HCP Terraform workspace birrapoint-azure-prod in Local execution mode (ADR-0022, ADR-0046).
 # Images are published to Docker Hub by GitHub Actions (ci.yml: latest; release.yml: X.Y.Z).
-export TF_CLOUD_ORGANIZATION=<org> TF_WORKSPACE=<workspace> NEON_API_KEY=<neon api key>
-terraform -chdir=infra/azure/terraform init
-terraform -chdir=infra/azure/terraform apply -var-file=environments/prod.tfvars -var release_version=X.Y.Z \
+export TF_CLOUD_ORGANIZATION=<org> TF_WORKSPACE=birrapoint-azure-prod NEON_API_KEY=<neon api key>
+terraform -chdir=infra/azure/environments/prod init
+terraform -chdir=infra/azure/environments/prod apply -var-file=prod.tfvars -var release_version=X.Y.Z \
     [-var api_version=X.Y.Z] [-var web_version=X.Y.Z] [-var keycloak_version=X.Y.Z]
 # Creates the ACA environment, the three Container Apps (web public, API internal-only, Keycloak
 # public) and the Neon project with databases `birrapoint` + `keycloak`. Prints web_url /
 # keycloak_url. release_version is required (`latest` allowed explicitly); `latest` does not re-pull on an existing environment, so
 # later deployments use release versions (the same apply with new versions, or deploy-azure.yml).
-./infra/azure/teardown.ps1 [-WhatIf]   # removes everything, data included
+./infra/azure/scripts/teardown.ps1 [-WhatIf]   # removes everything, data included
 ```
 
-AWS equivalent (AWS CLI signed in, `TF_WORKSPACE` = the AWS workspace; guide `infra/aws/deployment-runbook.md`):
+AWS equivalent (AWS CLI signed in, `TF_WORKSPACE` = the AWS workspace; guide `Docs/deployment/aws.md`):
 
 ```bash
-terraform -chdir=infra/aws/terraform init
-terraform -chdir=infra/aws/terraform apply -var-file=environments/prod.tfvars -var release_version=X.Y.Z
+terraform -chdir=infra/aws/environments/prod init
+terraform -chdir=infra/aws/environments/prod apply -var-file=prod.tfvars -var release_version=X.Y.Z
 gh workflow run deploy-aws.yml -f version=X.Y.Z   # CI path (aws-production approval)
-./infra/aws/teardown.ps1 [-WhatIf]                # removes everything, data included
+./infra/aws/scripts/teardown.ps1 [-WhatIf]                # removes everything, data included
 ```
 
-Restore: Neon point-in-time recovery, procedure in `infra/azure/terraform/README.md` (FR-047).
+Restore: Neon point-in-time recovery, procedure in `Docs/deployment/azure.md` (FR-047).
 
 Local production-image smoke (no Azure needed): build the three images
 (`docker build -f src/BirraPoint.Host/Dockerfile .`, `docker build src/Birrapoint.Web`,
@@ -115,7 +116,7 @@ cd src/Birrapoint.Web && npm run build:budget
 
 # API performance budgets (Principle IX, reads p95 <200ms / writes p95 <500ms) — needs a
 # pre-obtained ORGANIZER/JUDGE bearer token; see the script's header comment
-k6 run infra/perf/api-budgets.js
+k6 run tests/perf/api-budgets.js
 ```
 
 ## BuildingBlocks refactor validation (ADR-0037)
@@ -170,7 +171,7 @@ Each scenario maps to a spec user story (US) and must pass before that story is 
   organizer and judge route in `app.routes.ts` (WCAG 2.1 AA, SC-009) — a merge gate.
 - Performance: dashboard latency (scenario 9) and draft-save timing (Jest fake-timer coverage in
   `sync.service.spec.ts`, more precise than an E2E wall-clock assertion) both within budget; API
-  p95 budgets verified with `k6 run infra/perf/api-budgets.js`; initial bundle gzip size gated by
+  p95 budgets verified with `k6 run tests/perf/api-budgets.js`; initial bundle gzip size gated by
   `npm run build:budget` (500 KB, Principle IX).
 - Operations: health endpoints for every service; locally logs, metrics and traces in the Aspire
   dashboard; in the cloud, service logs in Log Analytics (ACA) or CloudWatch Logs (ECS), metrics

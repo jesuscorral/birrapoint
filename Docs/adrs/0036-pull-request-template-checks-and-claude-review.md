@@ -2,6 +2,7 @@
 
 **Status:** Accepted (amended 2026-11-06: the CI review was removed, see below)
 **Date:** 2026-11-05
+**Note (ADR-0046):** The setup referenced here as `infra/ci-setup.md` is now `Docs/deployment/ci-setup.md`.
 
 ## Context
 PR descriptions were free text written by `/deliver` or by hand, with uneven structure. Large PRs (PR #89 moved 724 files) did not say which files needed reading, and reviewers had to dig for test evidence and invariants touched. The senior-code-reviewer output was one long comment: verdict at the bottom, findings far from the lines they refer to. Reviews only ran from a local Claude Code session (`/review-pr`).

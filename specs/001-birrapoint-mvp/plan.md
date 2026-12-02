@@ -247,8 +247,8 @@ constitution's modular-monolith + FSD mandate). Backend slices live under
 `src/BirraPoint.Api/Modules/<Catalog|Organization|Judging|Publication>/Features/` (ADR-0033, ADR-0034; cross-module access only via `Contracts/`), one
 directory per business capability, with `Domain/` and `Common/` as the deliberately small shared kernel. Frontend mirrors the same capabilities under
 `src/Birrapoint.Web/src/app/features/` with shared infrastructure in `core/`. Local orchestration lives in
-the Aspire `BirraPoint.AppHost` project; the cloud topology in `infra/azure/terraform/` or
-`infra/aws/terraform/` (one target per deployment; production PostgreSQL on Neon, everything else
+the Aspire `BirraPoint.AppHost` project; the cloud topology in `infra/azure/environments/prod` or
+`infra/aws/environments/prod` (one target per deployment; production PostgreSQL on Neon, everything else
 in Azure Container Apps or ECS Fargate).
 
 **User Story 14 file locations** (the diagram above predates the ACCE-import wizard fold, ADR-0011,

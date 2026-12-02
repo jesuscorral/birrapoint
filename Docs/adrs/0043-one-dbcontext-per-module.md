@@ -44,7 +44,7 @@ must still commit the module row, its audit entry, a staged job and an outbox ro
 - Harder: no database-enforced referential integrity across modules; orphan ids are possible if a
   deletion path skips the owner's contract. Joins across modules become two reads.
 - Existing cloud databases need a one-off manual reset after this baseline change: see "After a
-  migration-baseline change" in `infra/azure/deployment-runbook.md` and `infra/aws/deployment-runbook.md`.
+  migration-baseline change" in `Docs/deployment/azure.md` and `Docs/deployment/aws.md`.
 - Six model builds and six history checks at startup (expected < 1 s).
 - Rejected: contexts inside the building blocks (migrations in reusable code); one `AddMessaging` per
   module (four dispatchers, no single event registry); an explicit `IUnitOfWork` called by every
