@@ -53,13 +53,23 @@ Options weighed:
 - Adopt **MassTransit** for integration events and remove `BuildingBlocks.Messaging`.
 - **Transport: `MassTransit.SqlTransport.PostgreSql`** (PostgreSQL as broker, same database, no new infrastructure).
   RabbitMQ remains a configuration-only change for a later issue; Dapr stays for secrets only, Dapr pub/sub is dropped.
+  The transport creates its own schema and roles (DDL rights needed on Neon) and polls the database; its receive
+  polling, maintenance loop and the bus-outbox delivery `QueryDelay` must fit the Neon compute budget (ADR-0025, see
+  Consequences).
 - **Outbox per module**: `AddEntityFrameworkOutbox<TContext>` for `OrganizationDbContext`, `JudgingDbContext`,
-  `PublicationDbContext` (bus outbox: messages commit with the state change, delivered by MassTransit's delivery
-  service). **Inbox per consumer endpoint**: `UseEntityFrameworkOutbox<TContext>` on the consuming module's context,
-  so the handler's effect and the de-duplication row commit together. MassTransit tables live in each module schema.
+  `PublicationDbContext`. **Bus outbox only for publishing modules** (Organization, Judging): messages commit with the
+  state change and MassTransit's delivery service sends them. Publication only consumes today, so it gets the outbox
+  tables for its consumer inbox but no bus outbox. **Inbox per consumer endpoint**: `UseEntityFrameworkOutbox<TContext>`
+  on the consuming module's context, so the handler's effect and the de-duplication row commit together. MassTransit
+  outbox/inbox tables live in each module schema; the transport tables in its own schema.
+- **Publishing through a context-typed outbox**: with more than one bus outbox on one bus, a plain scoped
+  `IPublishEndpoint` cannot tell which `DbContext` stages the message, so publishers must go through an outbox bound
+  to their module's context (`IScopedBusOutbox<TContext>` or equivalent if the pinned version has it, otherwise one
+  bus per module with MultiBus). The implementing spike verifies the mechanism on the pinned version before any
+  publisher moves; a message staged in another module's context would break the atomic publish.
 - Event records stay in `src/BirraPoint.Contracts/<M>/IntegrationEvents/` as message contracts; identifiers only
   (FR-085), stable message names kept (`organization.competition-finalized`, ...). `IIntegrationEventHandler<T>`
-  becomes `IConsumer<T>`; `IIntegrationEventPublisher.Publish` becomes `IPublishEndpoint.Publish`. Handlers stay
+  becomes `IConsumer<T>`; `IIntegrationEventPublisher.Publish` becomes a publish on that context-typed outbox. Handlers stay
   idempotent and order-insensitive (at-least-once).
 - **Lightweight domain events**: `Entity` collects domain events raised by aggregate methods; an EF `SaveChanges`
   interceptor dispatches them in-process before commit (MediatR 12.x notifications). Their handlers publish integration
@@ -81,6 +91,13 @@ Options weighed:
   pending `OutboxMessage` rows first; dead-letter inspection moves to MassTransit `_error` queues (still no UI).
 - Risk: MassTransit 8.x receives no maintenance after 2026; a pinned version without security fixes, or a paid v9.
   Wolverine (option D) is the fallback if the license becomes unacceptable.
+- Risk: PostgreSQL as broker conflicts with the Neon compute budget (ADR-0025: the dispatch safety-net poll defaults
+  to 1 h in the cloud so Neon can suspend; 24/7 at 0.25 CU is about 182 CU-h/month against 100 free). The spike
+  measures idle database activity of the SQL transport plus outbox delivery on Neon and sets polling and `QueryDelay`
+  through configuration (Terraform variables, like `dispatch_poll_interval`) to fit it, or the plan records accepting
+  a paid Neon plan. If neither is acceptable, an external broker (RabbitMQ) moves forward from the follow-up issue.
+- Risk: the context-typed bus outbox (Decision) may need MultiBus on 8.x, which adds one bus registration per
+  publishing module.
 - Governance: constitution amendment (stack: MassTransit added, Dapr pub/sub not adopted); ADR-0042 marked
   superseded when this ADR is accepted; `Docs/arquitectura_viva.md`, `contracts/` (message names, envelope) and
   `CLAUDE.md` updated with the implementation. Delivered by #108 (rescoped).
