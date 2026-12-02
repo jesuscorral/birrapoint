@@ -11,6 +11,6 @@
         { "label": "frontend: format check", "type": "shell", "command": "npm run format:check", "options": { "cwd": "${workspaceFolder}/src/Birrapoint.Web" }, "problemMatcher": [] },
         { "label": "frontend: e2e", "type": "shell", "command": "npm run e2e", "options": { "cwd": "${workspaceFolder}/src/Birrapoint.Web" }, "group": "test", "problemMatcher": [] },
         { "label": "terraform (azure): test", "type": "shell", "command": "terraform -chdir=infra/azure/environments/prod test", "problemMatcher": [] },
-        { "label": "terraform (aws): test", "type": "shell", "command": "terraform -chdir=infra/aws/terraform test", "problemMatcher": [] }
+        { "label": "terraform (aws): test", "type": "shell", "command": "terraform -chdir=infra/aws/environments/prod test", "problemMatcher": [] }
     ]
 }

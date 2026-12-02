@@ -32,8 +32,7 @@ roots; say so if you only changed one.
 - Terraform is the only deploy tool and owns the running image (ADR-0022): images are the
   `image_namespace`/`release_version` variables, state is in HCP Terraform. Cover variable logic
   with `terraform test` (mocked providers): module rules in `infra/<cloud>/modules/<x>/tests/`, wiring and
-  variable validations in `infra/<cloud>/environments/<env>/tests/plan.tftest.hcl` (AWS: `infra/aws/terraform/tests/`
-  until it moves). Modules declare `required_providers` only; providers, backend and per-environment values live
+  variable validations in `infra/<cloud>/environments/<env>/tests/plan.tftest.hcl`. Modules declare `required_providers` only; providers, backend and per-environment values live
   in the environment root (ADR-0046).
 - `teardown.ps1` must stay idempotent, support `-WhatIf`, and run on Windows PowerShell 5.1 and 7;
   decision logic goes in `Teardown.psm1` with Pester tests, keep the `.ps1` thin.
@@ -54,7 +53,7 @@ roots; say so if you only changed one.
 terraform fmt -check -recursive infra
 # every environment root and module with tests (list: bash .github/scripts/terraform-targets.sh):
 terraform -chdir=<target> init -backend=false && terraform -chdir=<target> validate && terraform -chdir=<target> test
-Invoke-Pester infra/azure/scripts/tests, infra/aws/tests   # pwsh, Pester 5+
+Invoke-Pester infra/azure/scripts/tests, infra/aws/scripts/tests   # pwsh, Pester 5+
 node specs/109-infra-layout/scripts/compare-plans.mjs compare <cloud> <env root>   # while #109 is open
 bash .github/scripts/version.test.sh                        # and every other .github/scripts/*.test.sh you touched:
                                                             # wait-revisions, ecs-health, require-dockerhub-read

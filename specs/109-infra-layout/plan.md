@@ -78,7 +78,7 @@ infra/
 │   ├── modules/network/       VPC, subnets, routes, security groups + rules, CloudFront prefix list
 │   ├── modules/alb/           load balancer, target groups, listener + rules
 │   ├── modules/cloudfront/    distributions (web, keycloak), cache/origin data sources, security headers policy
-│   ├── modules/ecs-cluster/   cluster, log groups, Cloud Map namespace
+│   ├── modules/ecs-cluster/   cluster, log groups, Cloud Map namespace + api service
 │   ├── modules/ecs-service/   one task definition + service (optional Dapr sidecars, service discovery, target group); used 3x + tests/
 │   ├── modules/secrets/       Secrets Manager secrets + versions, execution and task roles/policies
 │   └── scripts/               teardown.ps1, Teardown.psm1, tests/ (Pester)

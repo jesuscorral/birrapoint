@@ -70,8 +70,8 @@ weakened: only addresses (`module.<x>.…`) and inputs change (SC-036).
 - [X] T031 [US28] `AWS/environments/prod/*` root (naming, images, `random_password`s incl. origin-verify, module calls incl. `SH/neon`, variables + validations, outputs, providers, backend)
 - [X] T032 [US28] Delete the old AWS Terraform code (`AWS/terraform/*.tf`, `tests/`, `environments/`); README + example stay until Phase 3, commands updated
 - [X] T033 [US29] Suites green; `compare-plans.mjs compare aws AWS/environments/prod` → 0 differences
-- [ ] T034 [US29] Teardown paths + Pester; `infra.yml` AWS entries; `deploy-aws.yml`; CI scripts; settings allow rules, CLAUDE.md, agent notes, guard test, Markdown under `infra/` for AWS paths
-- [ ] T035 Gate: quickstart US28 + US29 both clouds; Pester; `check-no-task-ids.sh`; `guard.test.js`; `git grep 'infra/aws/terraform\|infra/aws/tests'` = 0 outside `specs/`
+- [X] T034 [US29] Teardown paths + Pester; `infra.yml` AWS entries; `deploy-aws.yml`; CI scripts; settings allow rules, CLAUDE.md, agent notes, guard test, Markdown under `infra/` for AWS paths
+- [X] T035 Gate: quickstart US28 + US29 both clouds; Pester; `check-no-task-ids.sh`; `guard.test.js`; `git grep 'infra/aws/terraform\|infra/aws/tests'` = 0 outside `specs/`
 
 ## Phase 3 (PR 3): Documentation under Docs/, references — closes #109
 
