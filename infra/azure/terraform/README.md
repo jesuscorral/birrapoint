@@ -4,6 +4,10 @@ Constitution v1.5.1, research R-17/R-18/R-19/R-21, ADR-0016/ADR-0017/ADR-0021/AD
 
 First deploy from scratch? Follow the end-to-end checklist in [`infra/azure/deployment-runbook.md`](../deployment-runbook.md) (accounts, keys, order).
 
+Layout (FR-113): the Terraform root of an environment is `infra/azure/environments/<env>` (providers, backend, variables, wiring and
+its tests); it composes the modules `infra/azure/modules/{platform,key-vault,container-app}` and the Neon module shared with AWS,
+`infra/shared/modules/neon`. Teardown lives in `infra/azure/scripts`.
+
 ## Topology
 
 ```text
@@ -51,7 +55,7 @@ First deploy from scratch? Follow the end-to-end checklist in [`infra/azure/depl
   No app receives a secret as a setting (ADR-0021):
   - every Container App has a **system-assigned managed identity**, and each identity holds the
     read-only `Key Vault Secrets User` role **per secret**: only on the secrets its app uses
-    (`app_secret_names` in `secrets.tf`). The web app has no secret, so it has no grant;
+    (`app_secret_names` in `infra/azure/modules/key-vault/main.tf`). The web app has no secret, so it has no grant;
   - a **Dapr secret store component** (`secretstore`, type `secretstores.azure.keyvault`, scoped to
     the API and Keycloak) reads the vault with the calling app's identity;
   - the **API** loads `ConnectionStrings--db`, `ConnectionStrings--dbDirect`,
@@ -75,8 +79,8 @@ First deploy from scratch? Follow the end-to-end checklist in [`infra/azure/depl
 | Docker Hub images | Published by GitHub Actions (`ci.yml` for `latest`, `release.yml` for `X.Y.Z`); no local Docker needed |
 | Neon account + API key | Neon console → Account settings → API keys; `export NEON_API_KEY=...`. If your Neon account uses organizations (Neon answers `org_id is required`) also `export TF_VAR_neon_org_id=org-...` from the organization settings (an account identifier, deliberately not committed) |
 | SMTP relay | Any provider with SMTP credentials and a verified sender address |
-| Environment file | `infra/azure/terraform/environments/<env>.tfvars` is committed and holds every non-secret input (shared with `deploy-azure.yml`): set `image_namespace` and the `smtp_*` placeholders before the first deploy |
-| Secrets file | `cp infra/azure/terraform/terraform.tfvars.example infra/azure/terraform/terraform.tfvars` (gitignored): `smtp_password`, `dockerhub_username` + `dockerhub_token` (both required); or `TF_VAR_*` environment variables |
+| Environment file | `infra/azure/environments/<env>/<env>.tfvars` is committed and holds every non-secret input (shared with `deploy-azure.yml`): set `image_namespace` and the `smtp_*` placeholders before the first deploy |
+| Secrets file | `cp infra/azure/terraform/terraform.tfvars.example infra/azure/environments/prod/terraform.tfvars` (gitignored): `smtp_password`, `dockerhub_username` + `dockerhub_token` (both required); or `TF_VAR_*` environment variables |
 
 `dockerhub_username` and a **read-only** access token in `dockerhub_token` are mandatory (empty or
 blank values fail variable validation): the apps always pull with Docker Hub credentials, stored as
@@ -87,11 +91,11 @@ Container App secrets.
 ```bash
 az login && terraform login
 export TF_CLOUD_ORGANIZATION=<org> TF_WORKSPACE=<workspace> NEON_API_KEY=<key>
-terraform -chdir=infra/azure/terraform init
-terraform -chdir=infra/azure/terraform apply -var-file=environments/prod.tfvars -var release_version=0.3.1
-terraform -chdir=infra/azure/terraform apply -var-file=environments/prod.tfvars -var release_version=0.3.1 -var keycloak_version=0.3.0
-terraform -chdir=infra/azure/terraform apply -var-file=environments/prod.tfvars -var release_version=latest   # CI images
-terraform -chdir=infra/azure/terraform plan  -var-file=environments/prod.tfvars -var release_version=0.3.1    # preview
+terraform -chdir=infra/azure/environments/prod init
+terraform -chdir=infra/azure/environments/prod apply -var-file=prod.tfvars -var release_version=0.3.1
+terraform -chdir=infra/azure/environments/prod apply -var-file=prod.tfvars -var release_version=0.3.1 -var keycloak_version=0.3.0
+terraform -chdir=infra/azure/environments/prod apply -var-file=prod.tfvars -var release_version=latest   # CI images
+terraform -chdir=infra/azure/environments/prod plan  -var-file=prod.tfvars -var release_version=0.3.1    # preview
 ```
 
 The environment file is the same one `deploy-azure.yml` loads, so a local and a CI apply use identical
@@ -122,13 +126,13 @@ Outputs: `web_url`, `keycloak_url`.
 
 ### Tests
 
-`terraform -chdir=infra/azure/terraform test` (mocked providers, no credentials) covers image resolution,
+`terraform -chdir=infra/azure/environments/prod test` (mocked providers, no credentials) covers image resolution,
 version validation, naming and the absence of a deploy-client secret. Teardown logic is covered by
-Pester (`infra/azure/tests`, Pester 5+; Windows PowerShell 5.1 ships 3.4, which cannot run them):
+Pester (`infra/azure/scripts/tests`, Pester 5+; Windows PowerShell 5.1 ships 3.4, which cannot run them):
 
 ```powershell
 Install-Module Pester -MinimumVersion 5.0 -Scope CurrentUser -SkipPublisherCheck   # once
-Invoke-Pester infra/azure/tests
+Invoke-Pester infra/azure/scripts/tests
 ```
 
 Both run in `infra.yml` when `infra/**` changes. `deploy-azure.yml` runs the same `init` + `apply` with
@@ -139,7 +143,7 @@ First start takes a few minutes: Keycloak creates its schema on Neon and imports
 the API applies EF Core migrations (including the BJCP catalog seed) before serving.
 
 The production Keycloak has no admin console (Admin REST API only). The temporary bootstrap admin
-(user `admin`, password from `terraform -chdir=infra/azure/terraform output -raw keycloak_admin_password`)
+(user `admin`, password from `terraform -chdir=infra/azure/environments/prod output -raw keycloak_admin_password`)
 must be replaced by a permanent one: [`../../keycloak/admin-runbook.md`](../../keycloak/admin-runbook.md).
 
 There is **no seeded organizer account** in production (the image strips the local-dev
@@ -169,8 +173,8 @@ Branches → New branch → "Past data") and inspect it with `psql` before resto
 
 ```powershell
 $env:NEON_API_KEY = "<key>"   # plus TF_CLOUD_ORGANIZATION, TF_WORKSPACE and a Terraform login
-./infra/azure/teardown.ps1 -WhatIf  # preview, changes nothing
-./infra/azure/teardown.ps1          # wipes everything; asks to type the resource group name (-Force skips it)
+./infra/azure/scripts/teardown.ps1 -WhatIf  # preview, changes nothing
+./infra/azure/scripts/teardown.ps1          # wipes everything; asks to type the resource group name (-Force skips it)
 ```
 
 Always a full wipe, **data included**; the next deploy starts from scratch (ADR-0022):
@@ -186,9 +190,9 @@ Always a full wipe, **data included**; the next deploy starts from scratch (ADR-
    its name is exactly `birrapoint-<env>-neon`. Neon is never selected by name alone, because the
    account is shared with the AWS deployment (`birrapoint-<env>-aws-neon`): with an empty state the
    script only reports name matches, and `-NeonProjectId <id>` deletes one (its name must still match);
-3. removal of the local `infra/azure/terraform/.terraform` and a final verification.
+3. removal of the local `infra/azure/environments/prod/.terraform` and a final verification.
 
-Pass `-Environment` for an environment other than `PROD` (its `environments/<env>.tfvars` is used), `-NeonOrgId` for the Neon organization (default:
+Pass `-Environment` for an environment other than `PROD` (its `environments/<env>/<env>.tfvars` is used), `-NeonOrgId` for the Neon organization (default:
 `TF_VAR_neon_org_id`, then the API key's only organization). Docker Hub images, GitHub secrets and the HCP workspace itself are not
 touched. The script is idempotent: re-run it after a partial failure. Log Analytics and Key Vault
 are purged, not soft-deleted (`permanently_delete_on_destroy`, `purge_soft_delete_on_destroy`), so
@@ -213,7 +217,7 @@ is exhausted the compute is **suspended until the next billing period or an upgr
 kept, but the API and Keycloak cannot reach the database). Free also fixes scale-to-zero at 5
 minutes of inactivity (no active queries; idle connections alone should not keep it awake, per
 Neon's docs - confirm in the console, Monitoring). Launch ($0.106/CU-hour) can disable scale-to-zero
-and has no monthly cap. The project pins a 0.25 CU floor (`primary_compute` in `neon.tf`).
+and has no monthly cap. The project pins a 0.25 CU floor (`primary_compute` in `infra/shared/modules/neon/main.tf`).
 
 Wake sources, and what this deployment does about each:
 
@@ -241,7 +245,7 @@ console, Monitoring, CU-hours, before an event.
 
 Change the poll with the `dispatch_poll_interval` variable (TimeSpan `hh:mm:ss`, `00:00:01` to
 `23:59:59`, passed to the API as `Dispatch__SafetyNetPollInterval`), e.g. in
-`environments/prod.tfvars`: `dispatch_poll_interval = "00:05:00"` for faster recovery of missed
+`prod.tfvars`: `dispatch_poll_interval = "00:05:00"` for faster recovery of missed
 dispatch wake-ups on a paid plan, then apply as usual.
 
 ## Known limitations

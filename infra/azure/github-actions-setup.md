@@ -37,11 +37,11 @@ environment-scoped: the early check runs in the `resolve` job, which has no envi
 | secret | `SMTP_PASSWORD` | SMTP relay password |
 | variable | `TF_CLOUD_ORGANIZATION`, `TF_WORKSPACE` | HCP organization and workspace |
 | variable (optional) | `NEON_ORG_ID` | Neon organization id (not committed); needed when the account uses organizations (Neon answers `org_id is required`) |
-| variable (optional) | `BIRRAPOINT_ENVIRONMENT` | environment name, default `PROD`; selects `terraform/environments/<env>.tfvars` |
+| variable (optional) | `BIRRAPOINT_ENVIRONMENT` | environment name, default `PROD`; selects `environments/<env>/<env>.tfvars` |
 
 Non-secret inputs (`image_namespace`, `smtp_host`, `smtp_port`, `smtp_username`,
 `smtp_from_address`, Neon and sizing settings) are **not** GitHub variables any more: they live in
-the committed `terraform/environments/<env>.tfvars`, which `deploy-azure.yml` and a local apply
+the committed `environments/<env>/<env>.tfvars`, which `deploy-azure.yml` and a local apply
 share. Edit that file (and commit it) before the first deploy; `image_namespace` there is also what
 the Docker Hub existence check in `deploy-azure.yml` uses. The HCP workspace must hold the same
 environment as `BIRRAPOINT_ENVIRONMENT`; the workflow stops when it does not.

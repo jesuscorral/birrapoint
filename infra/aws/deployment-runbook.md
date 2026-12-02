@@ -130,8 +130,8 @@ $env:TF_VAR_neon_org_id    = "org-..."            # Neon organization (organizat
 
 terraform -chdir=infra/aws/terraform init
 # PowerShell splits an unquoted -var-file=...tfvars at the dot: keep the quotes.
-terraform -chdir=infra/aws/terraform plan  "-var-file=environments/prod.tfvars" "-var=release_version=X.Y.Z"
-terraform -chdir=infra/aws/terraform apply "-var-file=environments/prod.tfvars" "-var=release_version=X.Y.Z"
+terraform -chdir=infra/aws/terraform plan  "-var-file=prod.tfvars" "-var=release_version=X.Y.Z"
+terraform -chdir=infra/aws/terraform apply "-var-file=prod.tfvars" "-var=release_version=X.Y.Z"
 ```
 
 The first apply takes **15-20 minutes**: each CloudFront distribution needs 5-10 minutes to deploy,
@@ -276,7 +276,7 @@ an empty state pass `-NeonProjectId`) and verifies that nothing remains (tagging
 and Neon probes).
 Removing the CloudFront distributions takes about 15 minutes. Accounts, tokens, Docker Hub images,
 GitHub secrets, the IAM OIDC provider and deploy role, and the HCP workspace survive a teardown. The
-next deploy is just step A6 (or B4) again. The Azure environment has its own `infra/azure/teardown.ps1`.
+next deploy is just step A6 (or B4) again. The Azure environment has its own `infra/azure/scripts/teardown.ps1`.
 
 ## Checklist
 

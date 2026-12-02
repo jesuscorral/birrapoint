@@ -14,7 +14,7 @@ Current system state and known debt: `Docs/arquitectura_viva.md`.
 
 ## Source of truth (priority order)
 
-1. `.specify/memory/constitution.md` (v1.6.0) — overrides everything; stack changes need an amendment.
+1. `.specify/memory/constitution.md` (v1.6.1) — overrides everything; stack changes need an amendment.
 2. The feature's `specs/NNN-<slug>/` (`NNN` = issue number): `spec.md` → `plan.md` → `tasks.md`.
 3. Baseline `specs/001-birrapoint-mvp/`: `spec.md` (US1–US14, FR-001–FR-065, SC-001–SC-013),
    `research.md` (R-01–R-21), `quickstart.md` (one validation scenario per story) and the
@@ -84,8 +84,9 @@ npx jest | npx ng lint | npm run format:check | npm run build:budget   # (from s
 npm run e2e                           # Playwright + axe; plain `npx playwright test` fails
 k6 run infra/perf/api-budgets.js      # needs bearer token, see script header
 
-# Cloud (one per deployment, ADR-0023): Terraform roots infra/azure|aws/terraform, state in HCP
-# Terraform; apply/teardown only by a human — see infra/<cloud>/deployment-runbook.md
+# Cloud (one per deployment, ADR-0023): Terraform environment roots infra/<cloud>/environments/<env>
+# (Azure; AWS still infra/aws/terraform until it moves, ADR-0046), state in HCP Terraform;
+# apply/teardown only by a human — see infra/<cloud>/deployment-runbook.md
 gh workflow run release.yml -f ref=main -f bump=patch   # ADR-0019
 gh workflow run deploy-azure.yml -f version=X.Y.Z       # or deploy-aws.yml
 # Infra/CI test gates (terraform test, Pester, .github/scripts/*.test.sh, Keycloak scripts):
@@ -112,10 +113,11 @@ src/BuildingBlocks/BuildingBlocks.<X>/   ADR-0035/0037: reusable cross-cutting b
 tests/   BirraPoint.Api.UnitTests (incl. Architecture/) + BirraPoint.Api.IntegrationTests (names kept after the host rename)
 src/Birrapoint.Web/src/app/  FSD: core/ (auth, api, realtime, offline, layout), features/, shared/
 src/Birrapoint.Web/e2e/    Playwright (+ e2e/a11y axe)
-infra/           azure/ and aws/, each: terraform/ (azure: ACA, Key Vault, Dapr, Neon; aws: ECS Fargate,
-                 ALB, CloudFront, Secrets Manager), teardown.ps1 + Teardown.psm1, tests/ (Pester),
-                 github-actions-setup.md + deployment-runbook.md; ci-setup.md (shared CI setup);
-                 keycloak/ (realm, theme, Dockerfile, dapr-secrets), perf/ (k6)
+infra/           ADR-0046. azure/: environments/<env>/ (root: providers, backend, values, wiring tests),
+                 modules/{platform,key-vault,container-app}/ (+ tests/), scripts/ (teardown.ps1 +
+                 Teardown.psm1 + Pester tests/); aws/ (still flat: terraform/, teardown.ps1, tests/);
+                 shared/modules/neon/; docs per cloud (github-actions-setup.md, deployment-runbook.md,
+                 terraform/README.md), ci-setup.md; keycloak/ (realm, theme, Dockerfile, dapr-secrets), perf/ (k6)
 ```
 
 ## Backend conventions

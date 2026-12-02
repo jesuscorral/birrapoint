@@ -16,7 +16,7 @@
 - **Two cloud targets, one per deployment** (ADR-0023): Azure Container Apps is implemented under
   `infra/azure/`; AWS is implemented under `infra/aws/` (Terraform, `deploy-aws.yml`, `infra/aws/teardown.ps1`), deployable and tear-downable, but not yet applied to a real account (first-apply risks below).
 - **Not yet deployed to a real Azure subscription.** The whole Azure path (Terraform,
-  `deploy-azure.yml`, `infra/azure/teardown.ps1`) is implemented and unit-tested but unvalidated
+  `deploy-azure.yml`, `infra/azure/scripts/teardown.ps1`) is implemented and unit-tested but unvalidated
   end to end.
 
 ## Topology
@@ -90,7 +90,7 @@ environment does not re-pull; update with release versions. State is in HCP Terr
 caller's Azure identity). Every deployment starts from scratch: the realm is imported with the
 right `SPA_URL`, there is no post-deploy Keycloak sync.
 
-**Teardown** (`infra/azure/teardown.ps1 [-WhatIf] [-Force]`): always wipes everything — `terraform destroy`
+**Teardown** (`infra/azure/scripts/teardown.ps1 [-WhatIf] [-Force]`): always wipes everything — `terraform destroy`
 including the Neon project (only the id in the state, name-checked; empty state: report only unless
 `-NeonProjectId`), sweep by name, Key Vault and Log Analytics purge, local `.terraform`.
 No data is kept. Idempotent, with a direct sweep fallback when the destroy fails.
@@ -104,8 +104,10 @@ No data is kept. Idempotent, with a direct sweep fallback when the destroy fails
 | `workflows.yml` | `.github/**` changes | actionlint, `.github/scripts/*.test.sh` |
 | `pr.yml` | PRs to `main` (`pull_request_target`, base code only) | `check-pr.sh`: Conventional Commits title, filled "What and why" of `.github/pull_request_template.md` (bots skipped); `actions/labeler` area labels (`.github/labeler.yml`) and `size/XS…XL` (`pr-size.sh`) (ADR-0036) |
 | `release.yml` | manual, from `main` (ADR-0019) | builds `ref` (`main`, `hotfix/*`, `v*` tag), runs gates, pushes `-release:X.Y.Z` images, tags `vX.Y.Z`, creates the GitHub Release, bumps `version.txt` on `main`; idempotent re-runs |
-| `deploy-azure.yml` | manual, from `main` | validates versions, then (after `azure-production` environment approval) OIDC runs `terraform init` + `apply` with the release versions; identity needs Contributor + User Access Administrator |
+| `deploy-azure.yml` | manual, from `main` | validates versions, then (after `azure-production` environment approval) OIDC runs `terraform init` + `apply` in `infra/azure/environments/<env>` with the release versions; identity needs Contributor + User Access Administrator |
 | `deploy-aws.yml` | manual, from `main` | same flow for `aws-production`: AWS OIDC role (`AWS_ROLE_ARN`), `terraform apply`, health gate `aws ecs wait services-stable` |
+
+Infrastructure code layout (ADR-0046): one environment root per cloud and environment (`infra/azure/environments/prod`: providers, HCP backend, per-environment values, wiring tests) composing cloud modules (`infra/azure/modules/{platform,key-vault,container-app}`) and the shared `infra/shared/modules/neon`; the AWS root is still flat (`infra/aws/terraform`) until it moves. `infra.yml` discovers every environment root and module with tests and runs fmt/validate/test per entry.
 
 One-time setup: shared `infra/ci-setup.md`, then `infra/azure/github-actions-setup.md` or `infra/aws/github-actions-setup.md`. Prerequisites and Neon PITR restore:
 `infra/azure/terraform/README.md`.
@@ -390,7 +392,7 @@ Shared primitives live in `shared/components/` (`bp-button`, `bp-input`, `bp-ale
 | E2E + a11y | `cd src/Birrapoint.Web && npm run e2e` | Playwright (Chromium) per story + `e2e/a11y/routes.a11y.spec.ts` axe sweep; needs the full Aspire stack |
 | Performance | `k6 run infra/perf/api-budgets.js`, `npm run build:budget` | API p95 budgets (needs a bearer token); gzip initial-bundle gate |
 | Lint/format | `ng lint`, `npm run format:check`, `dotnet format --verify-no-changes` | CI gates |
-| Infra | `terraform -chdir=infra/azure/terraform test`, `Invoke-Pester infra/azure/tests`, `version.test.sh`, `DaprSecretsEnv.test.sh`, `RealmProd.test.sh`, `ApiAdminSecretGuard.test.sh` | Terraform image/naming rules, teardown logic, release versioning, Keycloak secret loader, production realm derivation, admin-secret guard |
+| Infra | `terraform test` in each environment root and module (Azure: `infra/azure/environments/prod`, `infra/azure/modules/*`, `infra/shared/modules/neon`; AWS: `infra/aws/terraform`), `Invoke-Pester infra/azure/scripts/tests`, `version.test.sh`, `DaprSecretsEnv.test.sh`, `RealmProd.test.sh`, `ApiAdminSecretGuard.test.sh` | Terraform image/naming rules, teardown logic, release versioning, Keycloak secret loader, production realm derivation, admin-secret guard |
 
 ## Known gaps and debt
 

@@ -10,7 +10,7 @@ tollgate, PR and review stay in the main session — never commit or push.
 
 CLAUDE.md (loaded for you) is binding, especially Security (Principle VII). Current design:
 `Docs/arquitectura_viva.md` (Cloud topology, Pipelines), ADR-0016 to ADR-0028 (ADR-0023: one cloud
-per deployment, separate roots), and per cloud `infra/<cloud>/terraform/README.md`,
+per deployment, separate roots; ADR-0046: environment roots + modules), and per cloud `infra/<cloud>/terraform/README.md`,
 `deployment-runbook.md` and `github-actions-setup.md` — keep them in sync with any behavior change.
 A change to shared behavior (naming, secrets, images, probes, Neon) usually applies to **both**
 roots; say so if you only changed one.
@@ -31,7 +31,10 @@ roots; say so if you only changed one.
   never in images, logs, workflow outputs or the repo.
 - Terraform is the only deploy tool and owns the running image (ADR-0022): images are the
   `image_namespace`/`release_version` variables, state is in HCP Terraform. Cover variable logic
-  with `terraform test` (`infra/<cloud>/terraform/tests/`, mocked providers).
+  with `terraform test` (mocked providers): module rules in `infra/<cloud>/modules/<x>/tests/`, wiring and
+  variable validations in `infra/<cloud>/environments/<env>/tests/plan.tftest.hcl` (AWS: `infra/aws/terraform/tests/`
+  until it moves). Modules declare `required_providers` only; providers, backend and per-environment values live
+  in the environment root (ADR-0046).
 - `teardown.ps1` must stay idempotent, support `-WhatIf`, and run on Windows PowerShell 5.1 and 7;
   decision logic goes in `Teardown.psm1` with Pester tests, keep the `.ps1` thin.
 - Workflows: least-privilege `permissions`, actions pinned to full SHAs, OIDC for the cloud login,
@@ -48,10 +51,11 @@ roots; say so if you only changed one.
 ## Gates (run what applies to the files you touched, report results)
 
 ```
-terraform -chdir=infra/<cloud>/terraform fmt -check -recursive
-terraform -chdir=infra/<cloud>/terraform init -backend=false && terraform -chdir=infra/<cloud>/terraform validate
-terraform -chdir=infra/<cloud>/terraform test
-Invoke-Pester infra/<cloud>/tests                          # pwsh, Pester 5+
+terraform fmt -check -recursive infra
+# every environment root and module with tests (list: bash .github/scripts/terraform-targets.sh):
+terraform -chdir=<target> init -backend=false && terraform -chdir=<target> validate && terraform -chdir=<target> test
+Invoke-Pester infra/azure/scripts/tests, infra/aws/tests   # pwsh, Pester 5+
+node specs/109-infra-layout/scripts/compare-plans.mjs compare <cloud> <env root>   # while #109 is open
 bash .github/scripts/version.test.sh                        # and every other .github/scripts/*.test.sh you touched:
                                                             # wait-revisions, ecs-health, require-dockerhub-read
 bash infra/keycloak/dapr-secrets/DaprSecretsEnv.test.sh     # Keycloak image / realm changes:

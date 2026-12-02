@@ -1,0 +1,27 @@
+# Azure: every run of the old infra/azure/terraform/tests/deploy.tftest.hcl -> exactly one new run (SC-036).
+# Format: <old run> -> <new file>::<new run>. Checked by `compare-plans.mjs map-check azure`.
+# Runs asserting values the environment root decides (probes, images, names, validations) stay in the
+# root suite; module suites add their own runs for what the module renders from its inputs.
+empty_dockerhub_username_is_rejected -> infra/azure/environments/prod/tests/plan.tftest.hcl::empty_dockerhub_username_is_rejected
+blank_dockerhub_username_is_rejected -> infra/azure/environments/prod/tests/plan.tftest.hcl::blank_dockerhub_username_is_rejected
+empty_dockerhub_token_is_rejected -> infra/azure/environments/prod/tests/plan.tftest.hcl::empty_dockerhub_token_is_rejected
+blank_dockerhub_token_is_rejected -> infra/azure/environments/prod/tests/plan.tftest.hcl::blank_dockerhub_token_is_rejected
+registry_credentials_always_wired -> infra/azure/environments/prod/tests/plan.tftest.hcl::registry_credentials_always_wired
+latest_images_when_requested -> infra/azure/environments/prod/tests/plan.tftest.hcl::latest_images_when_requested
+released_version_uses_release_repositories -> infra/azure/environments/prod/tests/plan.tftest.hcl::released_version_uses_release_repositories
+per_component_override -> infra/azure/environments/prod/tests/plan.tftest.hcl::per_component_override
+invalid_release_version_is_rejected -> infra/azure/environments/prod/tests/plan.tftest.hcl::invalid_release_version_is_rejected
+invalid_component_version_is_rejected -> infra/azure/environments/prod/tests/plan.tftest.hcl::invalid_component_version_is_rejected
+resource_names_follow_the_convention -> infra/azure/environments/prod/tests/plan.tftest.hcl::resource_names_follow_the_convention
+no_deploy_client_secret_in_key_vault -> infra/azure/modules/key-vault/tests/key_vault.tftest.hcl::no_deploy_client_secret_in_key_vault
+release_version_is_required -> infra/azure/environments/prod/tests/plan.tftest.hcl::release_version_is_required
+placeholder_image_namespace_is_rejected -> infra/azure/environments/prod/tests/plan.tftest.hcl::placeholder_image_namespace_is_rejected
+empty_neon_org_id_means_the_api_key_default -> infra/shared/modules/neon/tests/neon.tftest.hcl::empty_neon_org_id_means_the_api_key_default
+neon_org_id_is_used_when_set -> infra/shared/modules/neon/tests/neon.tftest.hcl::neon_org_id_is_used_when_set
+dispatch_poll_interval_defaults_to_one_hour -> infra/azure/environments/prod/tests/plan.tftest.hcl::dispatch_poll_interval_defaults_to_one_hour
+dispatch_poll_interval_is_configurable -> infra/azure/environments/prod/tests/plan.tftest.hcl::dispatch_poll_interval_is_configurable
+invalid_dispatch_poll_interval_is_rejected -> infra/azure/environments/prod/tests/plan.tftest.hcl::invalid_dispatch_poll_interval_is_rejected
+zero_dispatch_poll_interval_is_rejected -> infra/azure/environments/prod/tests/plan.tftest.hcl::zero_dispatch_poll_interval_is_rejected
+keycloak_housekeeping_interval_keeps_neon_asleep -> infra/azure/environments/prod/tests/plan.tftest.hcl::keycloak_housekeeping_interval_keeps_neon_asleep
+api_probes_use_alive_never_health -> infra/azure/environments/prod/tests/plan.tftest.hcl::api_probes_use_alive_never_health
+api_startup_probe_covers_migrations_and_dapr_retries -> infra/azure/environments/prod/tests/plan.tftest.hcl::api_startup_probe_covers_migrations_and_dapr_retries

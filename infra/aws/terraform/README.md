@@ -2,7 +2,7 @@
 
 Constitution v1.5.1, research R-17/R-18/R-19/R-21, ADR-0016/ADR-0021/ADR-0022/ADR-0023, FR-043–FR-047.
 
-This root is independent of `infra/azure/terraform`: a deployment targets one cloud, with its own
+This root is independent of `infra/azure/environments/prod`: a deployment targets one cloud, with its own
 HCP Terraform workspace, `environments/<env>.tfvars` and tests. Only the Docker Hub images,
 `infra/keycloak` and the Neon account are shared. Deploys run from a workstation (below) or through
 `deploy-aws.yml`; `infra/aws/teardown.ps1` removes everything.
@@ -107,14 +107,14 @@ PowerShell (quote the arguments):
 
 ```powershell
 terraform -chdir=infra/aws/terraform init
-terraform -chdir=infra/aws/terraform apply "-var-file=environments/prod.tfvars" "-var=release_version=X.Y.Z"
+terraform -chdir=infra/aws/terraform apply "-var-file=prod.tfvars" "-var=release_version=X.Y.Z"
 ```
 
 Bash:
 
 ```bash
 terraform -chdir=infra/aws/terraform init
-terraform -chdir=infra/aws/terraform apply -var-file=environments/prod.tfvars -var release_version=X.Y.Z
+terraform -chdir=infra/aws/terraform apply -var-file=prod.tfvars -var release_version=X.Y.Z
 ```
 
 `release_version` is always explicit (`latest` or `X.Y.Z`). The **first apply takes 15-20 minutes**
@@ -154,7 +154,7 @@ $env:NEON_API_KEY = "<key>"   # plus TF_CLOUD_ORGANIZATION, TF_WORKSPACE (the AW
 ./infra/aws/teardown.ps1           # wipes everything; type birrapoint-<env> to confirm (-Force skips it)
 ```
 
-Always a full wipe, Neon data included, independent from `infra/azure/teardown.ps1`. The script
+Always a full wipe, Neon data included, independent from `infra/azure/scripts/teardown.ps1`. The script
 (Windows PowerShell 5.1 and PowerShell 7; the decisions are in `Teardown.psm1`, tested in
 `infra/aws/tests`):
 
@@ -189,7 +189,7 @@ Region: `-Region`, then `AWS_REGION` / `AWS_DEFAULT_REGION`, then `region` in th
 mismatch with the var file's region aborts, unless `-Region` is given); the resolved region is always
 passed to `terraform destroy`. Not touched: Docker Hub
 images, GitHub secrets, the IAM OIDC provider and deploy role, the HCP workspace itself.
-Manual alternative: `terraform -chdir=infra/aws/terraform destroy "-var-file=environments/prod.tfvars" "-var=release_version=latest"`.
+Manual alternative: `terraform -chdir=infra/aws/terraform destroy "-var-file=prod.tfvars" "-var=release_version=latest"`.
 
 ## Neon compute budget
 

@@ -27,7 +27,7 @@ $script:ResourceNameFormats = @{
     ResponseHeadersPolicy = '{0}-security'
     DockerHubSecret       = '{0}-dockerhub'
     # Cloud-specific so the shared Neon account never holds two projects of one name: Azure's is
-    # birrapoint-<env>-neon (infra/azure/terraform/main.tf).
+    # birrapoint-<env>-neon (infra/azure/environments/prod/main.tf).
     NeonProject           = '{0}-aws-neon'
 }
 
