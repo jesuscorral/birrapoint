@@ -14,7 +14,7 @@ Current system state and known debt: `Docs/arquitectura_viva.md`.
 
 ## Source of truth (priority order)
 
-1. `.specify/memory/constitution.md` (v1.6.1) — overrides everything; stack changes need an amendment.
+1. `.specify/memory/constitution.md` (v1.7.0) — overrides everything; stack changes need an amendment.
 2. The feature's `specs/NNN-<slug>/` (`NNN` = issue number): `spec.md` → `plan.md` → `tasks.md`.
 3. Baseline `specs/001-birrapoint-mvp/`: `spec.md` (US1–US14, FR-001–FR-065, SC-001–SC-013),
    `research.md` (R-01–R-21), `quickstart.md` (one validation scenario per story) and the
@@ -177,7 +177,7 @@ tests/perf/      k6 API budgets (api-budgets.js)
 ## Stack (pinned; extra deps need plan justification, no micro-deps)
 
 - Backend: .NET 10 / C# 14, Minimal APIs, MediatR 12.5.x, FluentValidation, EF Core + Npgsql
-  (Postgres 16, code-first migrations), SignalR, ClosedXML, QuestPDF Community, MailKit, Aspire,
+  (Postgres 16, code-first migrations), MassTransit 8.5.x (pinned, Apache 2.0; PostgreSQL transport + EF outbox), SignalR, ClosedXML, QuestPDF Community, MailKit, Aspire,
   `Dapr.Extensions.Configuration` (prod secrets only).
 - Frontend: Angular 20, `@angular/pwa`, Dexie, Tailwind, `@angular/cdk/drag-drop`,
   `keycloak-angular`/`keycloak-js`, `@microsoft/signalr`.

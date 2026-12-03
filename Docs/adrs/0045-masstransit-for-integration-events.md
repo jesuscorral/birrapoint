@@ -1,7 +1,7 @@
 # 0045 - MassTransit for integration events, PostgreSQL transport and EF Core outbox
 
-**Status:** Proposed (supersedes [ADR-0042](0042-integration-events-outbox.md) once accepted; needs a constitution amendment)
-**Date:** 2026-12-01
+**Status:** Accepted (supersedes [ADR-0042](0042-integration-events-outbox.md); constitution v1.7.0)
+**Date:** 2026-12-03
 
 ## Context
 
@@ -42,9 +42,9 @@ Options weighed:
 | Option | Pros | Cons |
 |---|---|---|
 | A. Keep and unify the custom blocks | No dependency, no license, no data migration | ~2,500 lines of infrastructure to own; a Dapr transport to write for #108 |
-| **B. MassTransit, PostgreSQL SQL transport, EF Core outbox** | 1:1 with what we built (bus outbox in the caller's `SaveChanges`, consumer inbox on `MessageId`); outbox per `DbContext` fits ADR-0043; Postgres as broker = no new infrastructure; RabbitMQ later is configuration; retries, redelivery, `_error` queues, scheduling, sagas/routing slips, OpenTelemetry built in | v9 is commercial; v8 (Apache 2.0) maintenance ends at the end of 2026; reverses ADR-0042; table and data migration per context |
+| **B. MassTransit, PostgreSQL SQL transport, EF Core outbox** | 1:1 with what we built (bus outbox in the caller's `SaveChanges`, consumer inbox on `MessageId`); outbox/inbox tables in the database we already run; Postgres as broker = no new infrastructure; RabbitMQ later is configuration; retries, redelivery, `_error` queues, scheduling, sagas/routing slips, OpenTelemetry built in | v9 is commercial; v8 (Apache 2.0) maintenance ends at the end of 2026; reverses ADR-0042; table and data migration |
 | C. MassTransit v9 licensed | As B with support and patches | License cost; constitution forbids paid dependencies today |
-| D. Wolverine (MIT) | Open source; durable Postgres outbox/inbox, local queues, scheduling; could also replace MediatR | Convention and code-generation magic; per-module multi-`DbContext` outbox needs a spike; steeper learning curve |
+| D. Wolverine (MIT) | Open source; durable Postgres outbox/inbox, local queues, scheduling; could also replace MediatR | Convention and code-generation magic; steeper learning curve |
 | E. CAP (MIT) | Simple outbox/inbox with EF + Postgres | String topics in attributes, own tables, little for jobs or workflows |
 | F. Dapr pub/sub over the custom outbox (#108 as written) | Practises a real broker | Adds sidecar, broker and Terraform while keeping the custom outbox: more, not less |
 
@@ -56,17 +56,26 @@ Options weighed:
   The transport creates its own schema and roles (DDL rights needed on Neon) and polls the database; its receive
   polling, maintenance loop and the bus-outbox delivery `QueryDelay` must fit the Neon compute budget (ADR-0025, see
   Consequences).
-- **Outbox per module**: `AddEntityFrameworkOutbox<TContext>` for `OrganizationDbContext`, `JudgingDbContext`,
-  `PublicationDbContext`. **Bus outbox only for publishing modules** (Organization, Judging): messages commit with the
-  state change and MassTransit's delivery service sends them. Publication only consumes today, so it gets the outbox
-  tables for its consumer inbox but no bus outbox. **Inbox per consumer endpoint**: `UseEntityFrameworkOutbox<TContext>`
-  on the consuming module's context, so the handler's effect and the de-duplication row commit together. MassTransit
-  outbox/inbox tables live in each module schema; the transport tables in its own schema.
-- **Publishing through a context-typed outbox**: with more than one bus outbox on one bus, a plain scoped
-  `IPublishEndpoint` cannot tell which `DbContext` stages the message, so publishers must go through an outbox bound
-  to their module's context (`IScopedBusOutbox<TContext>` or equivalent if the pinned version has it, otherwise one
-  bus per module with MultiBus). The implementing spike verifies the mechanism on the pinned version before any
-  publisher moves; a message staged in another module's context would break the atomic publish.
+- **One bus, one shared outbox/inbox context**: `MessagingDbContext` (schema `messaging`, in
+  `src/BirraPoint.Common/Messaging/`, own migrations like Jobs/Audit) holds MassTransit `OutboxMessage`, `OutboxState`
+  and `InboxState`, registered with `AddEntityFrameworkOutbox<MessagingDbContext>` (`UsePostgres`, `UseBusOutbox`). It
+  joins each module context's connection and transaction through the shared unit of work (FR-096), so a publish is
+  atomic with the module change and a rollback discards it. Consumers use `UseEntityFrameworkOutbox<MessagingDbContext>`:
+  the `InboxState` row de-duplicates by `MessageId` and commits with the handler's effect.
+- **Publishing**: modules publish only through `IOutboxPublisher` (`BirraPoint.Common/Messaging/`), a thin wrapper over
+  the scoped `IPublishEndpoint`, never the root `IBus` (it bypasses the outbox).
+- **Why not an outbox per module (MultiBus)**: MassTransit 8.5.12 has no typed `IScopedBusOutbox<TDbContext>`. The spike
+  (`MassTransitOutboxSpikeTests`) showed that `UseBusOutbox()` replaces only the default bus's scoped provider: a publish
+  through a typed bus writes no outbox row, goes straight to the transport and survives a rollback
+  (`TypedBusPublishBypassesTheEfBusOutboxAndEscapesARollback`), and `BusOutboxDeliveryService<TContext>` needs the
+  default bus, so a host of typed buses only does not start (`TypedBusOutboxDeliveryServiceCannotStartWithoutTheDefaultBus`).
+- **Retry**: per receive endpoint `Exponential(4, 1 s, 60 s, 2 s)` = 5 attempts (the library's count is retries);
+  faults go to `_error`.
+- **Neon (ADR-0025)**: cloud defaults for transport polling, outbox `QueryDelay` and maintenance are 10 min (about 6
+  statements/min idle in the spike). Latency does not depend on them: the outbox is woken in-process after commit and
+  consumers by the transport's `LISTEN`/`NOTIFY`. Open check on a Neon branch before the transport PR merges: whether an
+  idle `LISTEN` connection keeps the compute awake, and that the transport uses the direct (non-pooled) endpoint. If
+  not met, #152 (RabbitMQ) moves forward.
 - Event records stay in `src/BirraPoint.Contracts/<M>/IntegrationEvents/` as message contracts; identifiers only
   (FR-085), stable message names kept (`organization.competition-finalized`, ...). `IIntegrationEventHandler<T>`
   becomes `IConsumer<T>`; `IIntegrationEventPublisher.Publish` becomes a publish on that context-typed outbox. Handlers stay
@@ -77,8 +86,14 @@ Options weighed:
   `IEventPublisher` and the `DiscrepancyRaised`/`DiscrepancyResolved` fan-out lives in one place.
 - External callbacks (Stripe webhook, #125) derive a deterministic `MessageId` from the provider event id, so the
   consumer inbox drops replays.
-- **License**: pin MassTransit 8.x (Apache 2.0), the same policy as MediatR 12.x, unless the clarify phase of the
-  implementing issue decides to license v9. Revisit when 8.x stops receiving security fixes.
+- **License**: MassTransit pinned to 8.5.12 (Apache 2.0), the same policy as MediatR 12.x; v9 was rejected in
+  clarify. Revisit when 8.x stops receiving security fixes.
+- **Cutover (drain then drop)**: the PR that switches publishers keeps the old dispatcher and handlers so rows already
+  in `OutboxMessages` drain inside the app; the next PR removes `BuildingBlocks.Messaging` and adds in each module context a
+  migration that fails (`RAISE EXCEPTION`) while any row is `Pending` or `Delivering`, then drops the old tables.
+  Pending rows are not copied.
+- **Delivery**: four PRs under #108 (spike and transport, publishers and consumers switch, removal and drop
+  migration, living docs).
 - `BuildingBlocks.Jobs` stays for now; moving the six job types to consumers (with a status table or saga for
   `DispatchProgress`) is a follow-up decision.
 
@@ -87,7 +102,7 @@ Options weighed:
 - Easier: about 1,800 lines of messaging infrastructure removed; retries, dead-letter, scheduling and tracing come
   from a maintained library; switching to RabbitMQ (or a service split) is configuration; new events from #115 are a
   record plus a consumer; realtime fan-out is centralised behind domain events.
-- Harder: a framework with its own conventions and tables; one migration per module context and a cutover that drains
+- Harder: a framework with its own conventions and tables; a cutover that drains
   pending `OutboxMessage` rows first; dead-letter inspection moves to MassTransit `_error` queues (still no UI).
 - Risk: MassTransit 8.x receives no maintenance after 2026; a pinned version without security fixes, or a paid v9.
   Wolverine (option D) is the fallback if the license becomes unacceptable.
@@ -96,9 +111,9 @@ Options weighed:
   measures idle database activity of the SQL transport plus outbox delivery on Neon and sets polling and `QueryDelay`
   through configuration (Terraform variables, like `dispatch_poll_interval`) to fit it, or the plan records accepting
   a paid Neon plan. If neither is acceptable, an external broker (RabbitMQ) moves forward from the follow-up issue.
-- Risk: the context-typed bus outbox (Decision) may need MultiBus on 8.x, which adds one bus registration per
-  publishing module.
+- Trade-off: outbox and inbox tables are no longer in each module's schema; they live in the shared `messaging` schema
+  (own context and migrations), so a module cannot be moved to its own database without splitting them.
 - Governance: constitution amendment (stack: MassTransit added, Dapr pub/sub not adopted); ADR-0042 marked
-  superseded when this ADR is accepted; `Docs/arquitectura_viva.md`, `contracts/` (message names, envelope) and
+  superseded; `Docs/arquitectura_viva.md`, `contracts/` (message names, envelope) and
   `CLAUDE.md` updated with the implementation. Delivered by #108 (rescoped).
 - Still open from ADR-0042: a `GeneratePdfs` run in progress when a correction lands can write an old-score PDF.

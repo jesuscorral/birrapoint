@@ -491,39 +491,23 @@ writing module's transaction (shared connection, FR-096).
 | DataJson | jsonb | before/after payload (FR-035, FR-039) — MUST NOT log evaluation comment bodies beyond diffs; never logs credentials |
 | OccurredAt | DateTimeOffset | |
 
-### OutboxMessage / InboxMessage *(integration events, FR-076–FR-080, ADR-0042)*
+### Messaging tables *(integration events, FR-122–FR-128, ADR-0045)*
 
-Provided by the `BuildingBlocks.Messaging` block as shared-type entities: one `OutboxMessages` table per
-publishing module schema (`organization`, `judging`) and one `InboxMessages` table per subscribing module
-schema (`organization`, `judging`, `publication`). Event types and payloads:
+Owned by MassTransit (EF Core outbox, mapped in the shared `MessagingDbContext` in `BirraPoint.Common` with
+`AddInboxStateEntity`, `AddOutboxStateEntity`, `AddOutboxMessageEntity`; own migrations); their columns are the
+library's and are not redefined here. Message types and payloads:
 [contracts/integration-events.md](./contracts/integration-events.md).
 
-`OutboxMessages`:
+| Schema | Tables | Role |
+|---|---|---|
+| `messaging` | `OutboxMessage`, `OutboxState`, `InboxState` | one bus outbox for every module's publishes; inbox for every consumer |
+| `transport` | library-managed | SQL transport queues, topics and messages, including `_error` and `_skipped` queues |
 
-| Field | Type | Constraints |
-|-------|------|-------------|
-| Id | Guid (v7) | PK; the event id |
-| Type | string(200) | e.g. `organization.competition-finalized` |
-| Version | int | ≥ 1 |
-| OccurredAt | DateTimeOffset | |
-| PayloadJson | jsonb | identifiers only |
-| Status | string(20) | `Pending` → `Delivering` → `Delivered` | `Dead` (retry returns to `Pending`) |
-| Attempts | int | default 0 |
-| NextAttemptAt | DateTimeOffset? | backoff; due when null or past |
-| LeaseOwner / LeaseExpiresAt | string(200)? / DateTimeOffset? | set while `Delivering` |
-| LastError | string(2000)? | failing subscriber names + exception type/message; never the payload |
+The outbox row commits in the publishing module's transaction (shared unit of work, FR-096); the inbox row commits with the consumer's effect.
+Inbox rows are kept for the duplicate-detection window (default 30 d).
 
-Indexes: `(Status, NextAttemptAt)`, `(Status, LeaseExpiresAt)`. Primary keys and indexes are named with the schema (`PK_organization_OutboxMessages`, `IX_organization_OutboxMessages_Status_NextAttemptAt`), so the same shape exists once per module.
-
-`InboxMessages`:
-
-| Field | Type | Constraints |
-|-------|------|-------------|
-| EventId | Guid | PK part |
-| Handler | string(200) | PK part; the subscriber handler name |
-| ProcessedAt | DateTimeOffset | indexed (retention purge) |
-
-The row commits in the same transaction as the handler's effect (FR-079). Purged after a retention period by the dispatcher (FR-090): `Delivered` outbox rows after 7 d, `Dead` after 30 d, inbox rows after 30 d (defaults, `Messaging` section); `Pending`/`Delivering` are never purged.
+The ADR-0042 tables `OutboxMessages`/`InboxMessages` are dropped once drained (PR 3 of #108; the drop
+migration refuses while any `OutboxMessages` row is `Pending` or `Delivering`).
 
 ## Anonymity boundary (BR-01 / FR-019 — structural enforcement)
 
