@@ -4,7 +4,7 @@
 # (infra/<cloud>/environments/<env>) and every module with tests (infra/<cloud>/modules/<m>,
 # infra/shared/modules/<m>), found by .github/scripts/terraform-targets.sh, the Pester tests of
 # the pure logic behind infra/<cloud>/scripts/teardown.ps1, and the tests of the Keycloak image's
-# Dapr secret loader. Runs only when infra/ changes. It never deploys: infrastructure is applied by
+# Dapr secret loader. Runs only when infra/ changes (the layout guard is layout.yml). It never deploys: infrastructure is applied by
 # deploy-<cloud>.yml or locally with `terraform apply`.
 name: Infra
 

@@ -2,6 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-10-11
+**Note (ADR-0046):** The runbook is `Docs/deployment/keycloak-admin.md` (was `infra/keycloak/admin-runbook.md`).
 
 ## Context
 The production realm was the dev realm minus the seeded account and local secrets. It had no brute-force protection or password policy, self-registration granted `ORGANIZER` without email verification, the admin console was reachable on the public hostname, and a missing `API_ADMIN_CLIENT_SECRET` silently produced a Keycloak or API with a dev/blank admin secret (PR #46 review M4). The dev realm must stay unchanged: Aspire and the E2E suite rely on it.
@@ -13,7 +14,7 @@ The production realm was the dev realm minus the seeded account and local secret
 - **`verifyEmail=true`**, because self-registration grants `ORGANIZER`. It depends on SMTP, which is a required Terraform variable in both roots.
 - **Admin console off**: `KC_FEATURES_DISABLED=admin` (feature name verified on Keycloak 26.2.5). The `admin-api` feature stays on for judge provisioning.
 - **Fail fast**: the Keycloak entrypoint exits when `API_ADMIN_CLIENT_SECRET` is missing (`ApiAdminSecretGuard.test.sh`). The API rejects a missing, blank or dev-placeholder `Keycloak:AdminClientSecret` outside Development/Testing (`KeycloakAdminOptions` validation in `BuildingBlocks.Keycloak.Admin`, `ValidateOnStart`).
-- The temporary bootstrap admin is replaced through the Admin REST API or `kcadm` (`infra/keycloak/admin-runbook.md`).
+- The temporary bootstrap admin is replaced through the Admin REST API or `kcadm` (`Docs/deployment/keycloak-admin.md`).
 
 ## Consequences
 - Brute-force and weak-password exposure drops without a new dependency or a dev-realm change.

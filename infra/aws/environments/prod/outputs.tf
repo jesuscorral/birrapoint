@@ -4,7 +4,7 @@ output "web_url" {
 }
 
 output "keycloak_url" {
-  description = "Public URL of Keycloak (login flows; the admin console is disabled, admin work goes through the Admin REST API, see infra/keycloak/admin-runbook.md)."
+  description = "Public URL of Keycloak (login flows; the admin console is disabled, admin work goes through the Admin REST API, see Docs/deployment/keycloak-admin.md)."
   value       = local.keycloak_url
 }
 
@@ -42,7 +42,7 @@ output "ecs_task_definition_arns" {
 }
 
 output "neon_project_id" {
-  description = "Neon project id (point-in-time restore is done against this project — see README)."
+  description = "Neon project id (point-in-time restore is done against this project — see Docs/deployment/aws.md)."
   value       = module.neon.project_id
 }
 

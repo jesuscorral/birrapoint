@@ -5,6 +5,7 @@ ADR-0021 (naming, secrets), ADR-0022 (`deploy.ps1`, Azure Storage state backend)
 (Docker Hub credentials now mandatory, point 3); paths
 below moved to `infra/azure/` (ADR-0023)
 **Date:** 2026-09-24
+**Note (ADR-0046):** Terraform roots now live in `infra/<cloud>/environments/<env>` with modules under `infra/<cloud>/modules` and `infra/shared/modules/neon`; the README and procedures cited here are in `Docs/deployment/azure.md`.
 
 ## Context
 

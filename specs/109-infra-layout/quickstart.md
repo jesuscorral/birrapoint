@@ -37,6 +37,6 @@ pwsh -c "Invoke-Pester infra/azure/scripts/tests, infra/aws/scripts/tests -CI"
 
 ```bash
 find infra -name '*.md' -not -path '*/.terraform/*'          # expect: nothing
-git grep -nE 'infra/(azure|aws)/terraform|infra/(azure|aws)/tests|infra/perf|infra/ci-setup|deployment-runbook|github-actions-setup|admin-runbook|tfvars\.example' -- . ':!specs/'   # expect: nothing
+git grep -nE 'infra/(azure|aws)/terraform|infra/(azure|aws)/tests|infra/perf|infra/ci-setup|deployment-runbook|github-actions-setup|admin-runbook|tfvars\.example' -- . ':!specs/' ':!Docs/adrs/'   # expect: nothing
 ls Docs/deployment   # azure.md aws.md ci-setup.md keycloak-admin.md
 ```

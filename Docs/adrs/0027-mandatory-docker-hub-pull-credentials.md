@@ -2,6 +2,7 @@
 
 **Status:** Accepted — amends ADR-0016 (optional Docker Hub credential)
 **Date:** 2026-10-11
+**Note (ADR-0046):** The root is now `infra/<cloud>/environments/<env>`; the secrets go in its git-ignored `terraform.tfvars` or `TF_VAR_*` (the example files are gone), see "Secrets and variables" in `Docs/deployment/azure.md` and `aws.md`.
 
 ## Context
 

@@ -4,7 +4,7 @@
 > step 6). It describes what exists, not how it got there: history lives in git and PRs, decisions
 > with trade-offs in `Docs/adrs/`, the approved design in `specs/001-birrapoint-mvp/`.
 
-**Last updated:** 2026-11-30 (one project per module with flat slices, ADR-0044, `Docs/modules.md`; one data context per module, ADR-0043; integration events with transactional outbox/inbox, ADR-0042; schema per module, single baseline migration and DB reset command, ADR-0041; MVP closed; `tasks.md` retired; issue-driven workflow, ADR-0040; Identity block extracted, ADR-0037; Aspire 13.6.4 + Aspire MCP for agents, ADR-0039; Jobs block extracted, ADR-0037; Spreadsheet block extracted; ProblemDetails and Validation.MediatR extracted; per-module domain errors, ADR-0038)
+**Last updated:** 2026-12-02 (infrastructure layout: environment roots, cloud modules and deployment docs under `Docs/deployment/`, ADR-0046; one project per module with flat slices, ADR-0044, `Docs/modules.md`; one data context per module, ADR-0043; integration events with transactional outbox/inbox, ADR-0042; schema per module, single baseline migration and DB reset command, ADR-0041; MVP closed; `tasks.md` retired; issue-driven workflow, ADR-0040; Identity block extracted, ADR-0037; Aspire 13.6.4 + Aspire MCP for agents, ADR-0039; Jobs block extracted, ADR-0037; Spreadsheet block extracted; ProblemDetails and Validation.MediatR extracted; per-module domain errors, ADR-0038)
 
 ## Status
 
@@ -47,7 +47,7 @@ A deployment targets Azure **or** AWS, never both; each target is its own Terraf
 workspace, teardown and workflow, sharing only the Docker Hub images, `infra/keycloak` and the Neon
 account (ADR-0023).
 
-AWS (`infra/aws/environments/prod` + `infra/aws/modules/*`; deploy via local `terraform apply` or `deploy-aws.yml`, runbook `infra/aws/deployment-runbook.md`):
+AWS (`infra/aws/environments/prod` + `infra/aws/modules/*`; deploy via local `terraform apply` or `deploy-aws.yml`, guide `Docs/deployment/aws.md`):
 
 - Two CloudFront distributions (web, Keycloak) → one ALB (admits only the CloudFront prefix list plus a secret origin header; routes web vs Keycloak by that header) → ECS Fargate web / Keycloak.
 - API is internal (no target group), exactly 1 replica, reached by the web through a Cloud Map private DNS namespace (`api.birrapoint-<env>.local`).
@@ -66,7 +66,7 @@ ADR-0021).
 | `-web` | `birrapoint-web`: Angular build → `nginx-unprivileged` | external | writes `/config.json` from env at start; reverse-proxies `/api/` and `/hubs/` (WebSocket) to the API (ADR-0017); security headers; hashed assets cached 1 year |
 | `-api` | `birrapoint-api`: `aspnet:10.0`, non-root | **internal** | exactly 1 replica (SignalR without backplane, single job consumer); Dapr sidecar loads `ConnectionStrings:db` (Neon pooled), `ConnectionStrings:dbDirect` (direct, migrations only), `Keycloak:AdminClientSecret`, `Smtp:Password` |
 | `-kc` | `birrapoint-keycloak`: optimized build + theme + production realm + Dapr secret loader | external | entrypoint loads its 5 secrets from the sidecar (≤180 s retry; exits if `API_ADMIN_CLIENT_SECRET` is missing), then `start --optimized --import-realm`; admin console disabled (`KC_FEATURES_DISABLED=admin`, `admin-api` stays on); readiness probe on `/health/live` (port 9000), liveness-only so it does not touch the DB (ADR-0025) |
-| `-neon` | Neon project (`kislerdm/neon` provider), PG 16 | — | databases `birrapoint` and `keycloak` on one branch, so a PITR restores both consistently; compute autoscaling minimum 0.25 CU; Free plan = 100 CU-h/month, idle estimate about 20 CU-h with the Keycloak image set to `KC_CACHE=local`, no background pool validation and a 6 h housekeeping interval (measured on Keycloak 26.2: image defaults never let compute suspend, about 182 CU-h); live events need the Launch plan (ADR-0025, budget in `infra/<cloud>/terraform/README.md`) |
+| `-neon` | Neon project (`kislerdm/neon` provider), PG 16 | — | databases `birrapoint` and `keycloak` on one branch, so a PITR restores both consistently; compute autoscaling minimum 0.25 CU; Free plan = 100 CU-h/month, idle estimate about 20 CU-h with the Keycloak image set to `KC_CACHE=local`, no background pool validation and a 6 h housekeeping interval (measured on Keycloak 26.2: image defaults never let compute suspend, about 182 CU-h); live events need the Launch plan (ADR-0025, budget in "Neon compute budget" of `Docs/deployment/<cloud>.md`) |
 
 **Secrets** never enter an image or the repo. Neon passwords come from the provider; the Keycloak
 bootstrap admin and API admin-client secrets from `random_password`; SMTP and the
@@ -77,7 +77,7 @@ and local-dev secret fallbacks are stripped (the build fails if they survive), a
 adds brute-force lockout (5 failures, temporary only, 60 s to 15 min), password policy
 `length(12) and notUsername and notEmail` and `verifyEmail=true` (ADR-0026). The realm is imported
 on first start only, so an existing environment needs the hardening applied via REST or a wipe.
-The temporary bootstrap admin is replaced per `infra/keycloak/admin-runbook.md` (the same runbook
+The temporary bootstrap admin is replaced per `Docs/deployment/keycloak-admin.md` (the same runbook
 enables brute-force lockout on the `master` realm, which the import cannot reach).
 
 **Deploy** (ADR-0022): Terraform only. `terraform init` + `terraform apply -var image_namespace=<ns>
@@ -101,6 +101,7 @@ No data is kept. Idempotent, with a direct sweep fallback when the destroy fails
 |---|---|---|
 | `ci.yml` | PR, push to `main` | backend/frontend gates (`quality-gates.yml`, reusable), image builds; on `main` pushes `sha-<short>` and `latest` |
 | `infra.yml` | `infra/**` changes | `terraform fmt`/`validate`/`test` (mocked providers), Pester (teardown, matrix azure/aws), Dapr loader test |
+| `layout.yml` | PR, push to `main` (no path filter) | `check-infra-layout.sh`: no Markdown under `infra/`, no retired infra path outside `specs/` and ADR-0001..0046 (ADR-0046) |
 | `workflows.yml` | `.github/**` changes | actionlint, `.github/scripts/*.test.sh` |
 | `pr.yml` | PRs to `main` (`pull_request_target`, base code only) | `check-pr.sh`: Conventional Commits title, filled "What and why" of `.github/pull_request_template.md` (bots skipped); `actions/labeler` area labels (`.github/labeler.yml`) and `size/XS…XL` (`pr-size.sh`) (ADR-0036) |
 | `release.yml` | manual, from `main` (ADR-0019) | builds `ref` (`main`, `hotfix/*`, `v*` tag), runs gates, pushes `-release:X.Y.Z` images, tags `vX.Y.Z`, creates the GitHub Release, bumps `version.txt` on `main`; idempotent re-runs |
@@ -109,8 +110,7 @@ No data is kept. Idempotent, with a direct sweep fallback when the destroy fails
 
 Infrastructure code layout (ADR-0046): one environment root per cloud and environment (`infra/azure/environments/prod`: providers, HCP backend, per-environment values, wiring tests) composing cloud modules (Azure: `infra/azure/modules/{platform,key-vault,container-app}`; AWS `infra/aws/environments/prod`: `infra/aws/modules/{network,alb,cloudfront,ecs-cluster,ecs-service,secrets}`) and the shared `infra/shared/modules/neon`. Cross-module ordering (apps/services after their secrets, IAM policies and listener rules) is a `wait_for` precondition checked in CI by `.github/scripts/check-secret-ordering.sh`. `infra.yml` discovers every environment root and module with tests and runs fmt/validate/test per entry.
 
-One-time setup: shared `infra/ci-setup.md`, then `infra/azure/github-actions-setup.md` or `infra/aws/github-actions-setup.md`. Prerequisites and Neon PITR restore:
-`infra/azure/terraform/README.md`.
+Infrastructure documentation lives outside `infra/` (ADR-0046): `Docs/deployment/azure.md` and `Docs/deployment/aws.md` (prerequisites, infrastructure state in HCP workspaces `birrapoint-<cloud>-<env>`, secrets and variables, GitHub Actions setup, deploy, teardown, Neon compute budget, Neon PITR restore, troubleshooting), the shared `Docs/deployment/ci-setup.md`, `Docs/deployment/keycloak-admin.md` and the login theme notes `Docs/design/keycloak-theme.md`. The environment's non-secret values are the committed `<env>.tfvars`; secrets go in a git-ignored `terraform.tfvars` or `TF_VAR_*` (no example files).
 
 ## Backend (`src/` + `tests/` at the repo root, .NET 10 / C# 14)
 
@@ -390,7 +390,7 @@ Shared primitives live in `shared/components/` (`bp-button`, `bp-input`, `bp-ale
 | Backend integration | `dotnet test tests/BirraPoint.Api.IntegrationTests` | `WebApplicationFactory` + Testcontainers PostgreSQL; `TestJwtIssuer` signs test tokens with real `realm_access` claims; contract tests assert blind DTO field absence |
 | Frontend unit | `cd src/Birrapoint.Web && npx jest` | jest-preset-angular, jsdom, `fake-indexeddb`; hand-rolled fakes, no mocking library |
 | E2E + a11y | `cd src/Birrapoint.Web && npm run e2e` | Playwright (Chromium) per story + `e2e/a11y/routes.a11y.spec.ts` axe sweep; needs the full Aspire stack |
-| Performance | `k6 run infra/perf/api-budgets.js`, `npm run build:budget` | API p95 budgets (needs a bearer token); gzip initial-bundle gate |
+| Performance | `k6 run tests/perf/api-budgets.js`, `npm run build:budget` | API p95 budgets (needs a bearer token); gzip initial-bundle gate |
 | Lint/format | `ng lint`, `npm run format:check`, `dotnet format --verify-no-changes` | CI gates |
 | Infra | `terraform test` in each environment root and module (Azure: `infra/azure/environments/prod`, `infra/azure/modules/*`, `infra/shared/modules/neon`; AWS: `infra/aws/environments/prod`, `infra/aws/modules/*`), `Invoke-Pester infra/azure/scripts/tests, infra/aws/scripts/tests`, `version.test.sh`, `DaprSecretsEnv.test.sh`, `RealmProd.test.sh`, `ApiAdminSecretGuard.test.sh` | Terraform image/naming rules, teardown logic, release versioning, Keycloak secret loader, production realm derivation, admin-secret guard |
 

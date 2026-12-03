@@ -2,6 +2,7 @@
 
 **Status:** Accepted — extends ADR-0016/0021/0022 (Azure stays as is; AWS is added beside it)
 **Date:** 2026-10-04
+**Note (ADR-0046):** Roots moved again to `infra/<cloud>/environments/<env>`; teardown is `infra/<cloud>/scripts/teardown.ps1`. The setup guide and runbook of each cloud are merged into `Docs/deployment/azure.md` and `Docs/deployment/aws.md`; the shared CI setup is `Docs/deployment/ci-setup.md`.
 
 ## Context
 

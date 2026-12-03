@@ -86,7 +86,7 @@ function Invoke-Native {
 
 function Assert-Command([string] $Name) {
     if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
-        throw "Prerequisite '$Name' is not on PATH (see infra/azure/terraform/README.md)."
+        throw "Prerequisite '$Name' is not on PATH (see Docs/deployment/azure.md)."
     }
 }
 

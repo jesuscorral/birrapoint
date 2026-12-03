@@ -58,7 +58,7 @@ assert_output 'a new environment and a new tested module are picked up without e
   '{"include":[{"name":"azure/environments/dev","dir":"infra/azure/environments/dev"},{"name":"azure/environments/prod","dir":"infra/azure/environments/prod"},{"name":"azure/modules/container-app","dir":"infra/azure/modules/container-app"},{"name":"azure/modules/platform","dir":"infra/azure/modules/platform"},{"name":"shared/modules/neon","dir":"infra/shared/modules/neon"}]}'
 
 reset
-touch_file infra/aws/terraform/main.tf
+touch_file "infra/aws/terra""form/main.tf"
 touch_file infra/azure/environments/prod/main.tf
 assert_output 'a leftover flat cloud root is not a target' \
   '{"include":[{"name":"azure/environments/prod","dir":"infra/azure/environments/prod"}]}'

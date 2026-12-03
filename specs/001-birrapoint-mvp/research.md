@@ -220,7 +220,7 @@ Alternatives considered.
 - **Decision**: Production PostgreSQL is a Neon project/branch, reached over its pooled connection
   string, injected into the backend Container App as a secret (FR-047). No in-environment
   container, no self-managed backup job — Neon's own point-in-time recovery is the restore path,
-  documented in `infra/azure/terraform/README.md` (or equivalent) in place of the old
+  documented in `Docs/deployment/azure.md` in place of the old
   `infra/backup/RESTORE.md`.
 - **Rationale**: User decision 2026-09-23, superseding the original v1.2.0 choice below —
   offloads backup/PITR/HA to a managed service instead of a hand-rolled `pg_dump` job, at the cost
@@ -314,7 +314,7 @@ Alternatives considered.
 Numbered R-21 because R-20 was already taken by the judge-roster decision.
 
 - **Decision**: BirraPoint deploys to Azure (R-17) **or** AWS; a run never deploys both. The AWS
-  root is `infra/aws/terraform/`:
+  root is `infra/aws/environments/prod` (modules in `infra/aws/modules`, ADR-0046):
   - ECS Fargate in a dedicated VPC with 2 public subnets and no NAT gateway; tasks get a public IP
     only for egress (Docker Hub, Neon); security groups admit inbound traffic only from the ALB.
   - The API is internal (no ALB target group) and exactly 1 replica; the web nginx reaches it via

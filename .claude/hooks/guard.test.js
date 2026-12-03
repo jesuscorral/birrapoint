@@ -140,7 +140,7 @@ const allowed = [
   // PR #75 review: false positives
   'cp .env.example .env',
   'cat .env.development.example',
-  'cat infra/aws/terraform/terraform.tfvars.example',
+  'cat infra/azure/environments/prod/prod.tfvars',
   'grep -rn TODO . --exclude=.env',
   'gh api repos/o/r/pulls/12/reviews',
   'gh api repos/o/r/pulls/12/merge',

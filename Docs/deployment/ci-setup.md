@@ -2,10 +2,10 @@
 
 The one-time GitHub configuration that does not depend on the cloud: Docker Hub, the image
 namespace and the release bot. Cloud-specific setup (identity, environment, Terraform inputs)
-lives next to each deployment:
+lives in each deployment guide (GitHub Actions setup section):
 
-- Azure: [`azure/github-actions-setup.md`](azure/github-actions-setup.md), runbook [`azure/deployment-runbook.md`](azure/deployment-runbook.md)
-- AWS: [`aws/github-actions-setup.md`](aws/github-actions-setup.md), runbook [`aws/deployment-runbook.md`](aws/deployment-runbook.md)
+- Azure: [`azure.md`](azure.md)
+- AWS: [`aws.md`](aws.md)
 
 A deployment targets one cloud; each has its own independent deploy workflow, GitHub environment,
 HCP Terraform workspace and the environment's committed `.tfvars`. Nothing below is stored in the repository.
@@ -13,7 +13,8 @@ HCP Terraform workspace and the environment's committed `.tfvars`. Nothing below
 | Workflow | Trigger | Does | Needs |
 |---|---|---|---|
 | `ci.yml` | PRs and pushes to `main` | Quality gates; on `main`, pushes `<ns>/birrapoint-*:latest` + `:sha-<short>` | Docker Hub |
-| `infra.yml` | Changes to `infra/**` | `terraform fmt`/`validate`/`test` (no backend) and Pester (teardown), per cloud | nothing |
+| `infra.yml` | Changes to `infra/**` | `terraform fmt`/`validate`/`test` (no backend) per environment root and module, secret-ordering check, Pester (teardown), Keycloak Dapr loader test | nothing |
+| `layout.yml` | PRs and pushes to `main` (no path filter) | Infra layout guard: no Markdown under `infra/`, no retired infra path (ADR-0046) | nothing |
 | `workflows.yml` | Changes to `.github/**` | actionlint, script tests | nothing |
 | `pr.yml` | PRs to `main` (`pull_request_target`) | Title/description check, area and size labels (ADR-0036) | nothing |
 | `release.yml` | Manual | Publishes `<ns>/birrapoint-*-release:X.Y.Z`, tag, GitHub Release, bumps `version.txt` | Docker Hub |

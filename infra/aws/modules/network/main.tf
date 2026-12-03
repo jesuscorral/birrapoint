@@ -100,7 +100,7 @@ resource "aws_security_group" "keycloak" {
 
 # TLS ends at CloudFront; CloudFront reaches the ALB over HTTP, from its own address ranges only.
 # Note: a rule on a managed prefix list counts as one rule per prefix list entry against the
-# security group's rules quota (default 60); CloudFront's list is large, see the README.
+# security group's rules quota (default 60); CloudFront's list is large, see Docs/deployment/aws.md.
 resource "aws_vpc_security_group_ingress_rule" "alb_from_cloudfront" {
   security_group_id = aws_security_group.alb.id
   description       = "HTTP from CloudFront origin-facing addresses"

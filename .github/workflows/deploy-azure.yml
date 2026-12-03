@@ -4,7 +4,7 @@
 # the running image, so a rollout is an apply with other versions; rollback = run it again with the
 # previous version. State lives in HCP Terraform (Local execution mode: it only stores state; the
 # apply runs here with the Azure OIDC identity). Only runs when dispatched from main (the
-# `azure-production` environment is also restricted to main). Setup: infra/azure/github-actions-setup.md.
+# `azure-production` environment is also restricted to main). Setup: Docs/deployment/azure.md.
 name: 3.-Deploy (Azure)
 
 on:
@@ -127,7 +127,7 @@ jobs:
     concurrency:
       group: deploy-azure-production
       cancel-in-progress: false
-    # Required reviewers are configured on this environment (infra/azure/github-actions-setup.md); its
+    # Required reviewers are configured on this environment (Docs/deployment/azure.md); its
     # secrets hold the Azure OIDC identity, which needs Contributor plus User Access Administrator
     # (or RBAC Administrator) on the subscription or resource group, since it runs the whole apply.
     environment: azure-production

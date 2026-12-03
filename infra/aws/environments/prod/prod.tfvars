@@ -2,7 +2,7 @@
 # the same values (ADR-0022, ADR-0023). deploy-aws.yml loads the <environment lower-cased>.tfvars of its environment root:
 #   terraform -chdir=infra/aws/environments/prod apply -var-file=prod.tfvars -var release_version=X.Y.Z
 # Secrets never go here: smtp_password, dockerhub_username and dockerhub_token live in the gitignored
-# terraform.tfvars (see terraform.tfvars.example) or in TF_VAR_* environment variables.
+# terraform.tfvars (see Docs/deployment/aws.md) or in TF_VAR_* environment variables.
 
 environment = "PROD"
 region      = "eu-central-1"
@@ -23,7 +23,7 @@ web_min_replicas = 1
 neon_region                    = "aws-eu-central-1"
 neon_history_retention_seconds = 21600
 # DispatchWorker safety-net poll (hh:mm:ss). Default 01:00:00 lets Neon scale to zero between wakes;
-# see "Neon compute budget" in the README before shortening it.
+# see "Neon compute budget" in Docs/deployment/aws.md before shortening it.
 # dispatch_poll_interval = "01:00:00"
 # Neon organization: an account identifier, not committed. Only needed when the API key spans
 # several organizations: export TF_VAR_neon_org_id=org-... locally, or set the NEON_ORG_ID GitHub variable.

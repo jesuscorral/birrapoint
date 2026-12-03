@@ -43,12 +43,11 @@ appsettings.*.Local.json
 .DS_Store
 Thumbs.db
 
-# Terraform (state lives in HCP Terraform; tfvars may hold secrets — only the example and environments/*.tfvars (non-secret) are committed)
+# Terraform (state lives in HCP Terraform; tfvars may hold secrets — only environments/*/<env>.tfvars (non-secret) are committed)
 .terraform/
 *.tfstate
 *.tfstate.*
 *.tfvars
-!*.tfvars.example
 !infra/*/environments/*/*.tfvars
 # Secret variable files of an environment root stay ignored despite the negation above.
 infra/*/environments/*/terraform.tfvars

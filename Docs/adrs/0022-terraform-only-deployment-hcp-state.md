@@ -3,6 +3,7 @@
 **Status:** Accepted — supersedes ADR-0018 and ADR-0020, and the deploy-script part of ADR-0016
 **Date:** 2026-10-03
 **Related:** ADR-0023 adds an AWS target and moves this Azure stack to `infra/azure/` (paths, `deploy-azure.yml`, `azure-production` below are now under that layout).
+**Note (ADR-0046):** Roots are `infra/<cloud>/environments/<env>` (tests beside the roots and modules, teardown in `infra/<cloud>/scripts`); the environment files are `environments/<env>/<env>.tfvars` and the HCP workspaces are named `birrapoint-<cloud>-<env>`. Docs: `Docs/deployment/azure.md`.
 
 ## Context
 

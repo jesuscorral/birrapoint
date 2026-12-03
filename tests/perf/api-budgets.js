@@ -1,7 +1,7 @@
 import http from 'k6/http';
 import { check } from 'k6';
 
-// infra/perf/api-budgets.js — Constitution Principle IX API performance budgets:
+// tests/perf/api-budgets.js — Constitution Principle IX API performance budgets:
 // reads p95 < 200ms, writes p95 < 500ms, exercised against representative endpoints from
 // specs/001-birrapoint-mvp/contracts/rest-api.md.
 //
@@ -47,7 +47,7 @@ import { check } from 'k6';
 //
 // ## Run
 //
-//   k6 run infra/perf/api-budgets.js
+//   k6 run tests/perf/api-budgets.js
 //
 // against a running local Aspire topology (`dotnet run --project src/Aspire/BirraPoint.AppHost`).
 // `k6` itself is not installed in every environment this repo is checked out in — install it
