@@ -14,10 +14,10 @@ MassTransit JSON envelope; the fields this contract relies on:
 
 | Field | Type | Notes |
 |---|---|---|
-| `messageId` | Guid (v7) | assigned on publish; inbox de-duplication key per consumer endpoint. External callbacks derive it deterministically from the provider event id (#125). |
+| `messageId` | Guid (MassTransit `NewId`, time-ordered; not RFC 9562 v7) | assigned on publish; inbox de-duplication key per consumer endpoint. External callbacks derive it deterministically from the provider event id (#125). |
 | `messageType` | `urn:message:birrapoint:<module>.<kebab-name>:v<N>` | fixed by `[MessageUrn]` on the record, never derived from CLR names; a breaking payload change adds a new version handled side by side |
 | entity name | `<module>.<kebab-name>` | topic name, fixed by `[EntityName]`; stable |
-| `sentTime` | timestamptz | when the outbox delivered it |
+| `sentTime` | timestamptz | when the publish was staged in the outbox (publishing transaction), not when it was delivered |
 | `message` | JSON | shape below; identifiers only, no snapshots (receivers recompute from current state) |
 
 Rules:

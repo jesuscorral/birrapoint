@@ -78,7 +78,7 @@ Options weighed:
   not met, #152 (RabbitMQ) moves forward.
 - Event records stay in `src/BirraPoint.Contracts/<M>/IntegrationEvents/` as message contracts; identifiers only
   (FR-085), stable message names kept (`organization.competition-finalized`, ...). `IIntegrationEventHandler<T>`
-  becomes `IConsumer<T>`; `IIntegrationEventPublisher.Publish` becomes a publish on that context-typed outbox. Handlers stay
+  becomes `IConsumer<T>`; `IIntegrationEventPublisher.Publish` becomes `IOutboxPublisher.Publish` (shared outbox). Handlers stay
   idempotent and order-insensitive (at-least-once).
 - **Lightweight domain events**: `Entity` collects domain events raised by aggregate methods; an EF `SaveChanges`
   interceptor dispatches them in-process before commit (MediatR 12.x notifications). Their handlers publish integration
@@ -108,9 +108,11 @@ Options weighed:
   Wolverine (option D) is the fallback if the license becomes unacceptable.
 - Risk: PostgreSQL as broker conflicts with the Neon compute budget (ADR-0025: the dispatch safety-net poll defaults
   to 1 h in the cloud so Neon can suspend; 24/7 at 0.25 CU is about 182 CU-h/month against 100 free). The spike
-  measures idle database activity of the SQL transport plus outbox delivery on Neon and sets polling and `QueryDelay`
+  measured idle database activity of the SQL transport plus outbox delivery on a Postgres 16 container (Neon confirmation pending, R-108-4) and sets polling and `QueryDelay`
   through configuration (Terraform variables, like `dispatch_poll_interval`) to fit it, or the plan records accepting
   a paid Neon plan. If neither is acceptable, an external broker (RabbitMQ) moves forward from the follow-up issue.
+- Consumer transactions run at Read Committed (`EntityFrameworkOutboxOptions.IsolationLevel`, library default
+  Repeatable Read), the same level as the slices and the ADR-0042 handlers; the inbox insert still de-duplicates.
 - Trade-off: outbox and inbox tables are no longer in each module's schema; they live in the shared `messaging` schema
   (own context and migrations), so a module cannot be moved to its own database without splitting them.
 - Governance: constitution amendment (stack: MassTransit added, Dapr pub/sub not adopted); ADR-0042 marked

@@ -19,14 +19,14 @@ Feature: [spec.md](./spec.md) · Decision record: [ADR-0045](../../Docs/adrs/004
 ## R-108-3 Transport schema and roles
 
 - **Decision**: `services.AddPostgresMigrationHostedService(create: true, delete: false)` creates the transport schema `transport` and its objects at startup locally, in tests and in the cloud. Transport options are built from `ConnectionStrings:db` (host, database, user, password parsed with `NpgsqlConnectionStringBuilder`), `Schema = "transport"`, `Role = "transport"`, and `AdminUsername`/`AdminPassword` = the same credentials: no new secret. The spike always set `Username`/`Password`; PR 2 adds an integration test that starts the transport from the app connection string alone, and the Neon branch check (R-108-4) confirms the role creation is allowed for the app user.
-- **Isolation**: transport default isolation is Repeatable Read; it uses its own connections, not the scope's.
+- **Isolation**: the transport uses Repeatable Read on its own connections, not the scope's. The EF consumer outbox also defaults to Repeatable Read and opens its transaction on the scope's shared connection, so every module write inside a consumer would run at that level. Decision (PR #156 review, 2026-12-03): `EntityFrameworkOutboxOptions.IsolationLevel = ReadCommitted`, the same level as the slices and the ADR-0042 handlers; the inbox insert still de-duplicates. The spike asserts it and PR 2 keeps it.
 - **Rationale**: same database, no new infrastructure (ADR-0045).
 
 ## R-108-4 Neon compute budget (ADR-0025)
 
 - **Facts**: free budget 100 CU-h/month; 0.25 CU 24/7 ≈ 182 CU-h. The compute suspends only after 5 min with no query; any periodic query more frequent than that keeps it awake.
 - **Decision**: expose `Messaging:Transport:PollingInterval`, `Messaging:Outbox:QueryDelay` and the maintenance interval as settings (Terraform variables `messaging_poll_interval`, `messaging_outbox_query_delay` replacing `dispatch_poll_interval` for messaging; jobs keep theirs). Local defaults: 1 s polling. Cloud defaults: from the spike.
-- **Spike measures** (locally, `pg_stat_statements` over 15 idle minutes): queries/minute from the transport receive loop, its maintenance loop, LISTEN/NOTIFY connections held open, and the three bus outbox delivery services; then the shortest setting that keeps every idle query ≥ 5 min apart. A held `LISTEN` connection or a minimum interval below 5 min means the free budget cannot be met: the plan records that in `research.md`, the cloud defaults stay at the minimum the library allows, and #152 (RabbitMQ) moves forward (clarification). Latency after commit stays ≤ 1 s because the bus outbox delivery is notified in-process after commit; the consumer side then depends on the transport polling or notification, measured by SC-042 locally.
+- **Spike measures** (locally, `pg_stat_statements` over 15 idle minutes): queries/minute from the transport receive loop, its maintenance loop, LISTEN/NOTIFY connections held open, and the bus outbox delivery service (the measurement ran one bus with four receive queues, after MultiBus was rejected); then the shortest setting that keeps every idle query ≥ 5 min apart. A held `LISTEN` connection or a minimum interval below 5 min means the free budget cannot be met: the plan records that in `research.md`, the cloud defaults stay at the minimum the library allows, and #152 (RabbitMQ) moves forward (clarification). Latency after commit stays ≤ 1 s because the bus outbox delivery is notified in-process after commit; the consumer side then depends on the transport polling or notification, measured by SC-042 locally.
 - **Result (spike, Postgres 16 container, `pg_stat_statements`, one bus, 4 receive queues)**:
 
   | Scenario | Statements/min idle | Longest idle gap | Commit → consume latency (median / max of 10) |
@@ -48,7 +48,7 @@ Feature: [spec.md](./spec.md) · Decision record: [ADR-0045](../../Docs/adrs/004
 
 ## R-108-6 Message names and envelope
 
-- **Decision**: `[EntityName("organization.competition-finalized")]` (and the three others) on the contract records keeps the stable names; `[MessageUrn("birrapoint:organization.competition-finalized:v1")]` fixes the message type so a CLR rename does not break routing. Envelope = MassTransit JSON envelope (`messageId`, `messageType`, `sentTime`, `message`); `MessageId` is a Guid v7 assigned on publish. Payload records stay identifiers only (FR-085).
+- **Decision**: `[EntityName("organization.competition-finalized")]` (and the three others) on the contract records keeps the stable names; `[MessageUrn("birrapoint:organization.competition-finalized:v1")]` fixes the message type so a CLR rename does not break routing. Envelope = MassTransit JSON envelope (`messageId`, `messageType`, `sentTime`, `message`); `MessageId` is assigned on publish by MassTransit (`NewId`, time-ordered, not RFC 9562 v7); `sentTime` is set when the publish is staged in the outbox. Payload records stay identifiers only (FR-085).
 
 ## R-108-7 Cutover (drain then drop)
 

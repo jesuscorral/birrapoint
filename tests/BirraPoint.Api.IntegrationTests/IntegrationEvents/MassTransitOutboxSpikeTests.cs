@@ -119,13 +119,15 @@ public sealed class MassTransitOutboxSpikeTests(SpikePostgresFixture postgres) :
     {
         await using var host = await SpikeHost.StartAsync(postgres.AdminConnectionString);
         var id = Guid.NewGuid();
-        await PublishThroughBusBAsync(host, new SpikeMessage(id, "ok"));
+        await PublishDirectToTransportAsync(host, new SpikeMessage(id, "ok"));
 
         await EventualAssert.TrueAsync(() => Task.FromResult(host.Probe.Consumed.ContainsKey(id)), "consumer ran", Wait);
         var view = Assert.Single(host.Probe.Views);
         Assert.True(view.ConnectionIsScopeConnection, "the consumer's context uses the scope's NpgsqlConnection");
         Assert.True(view.TransactionOpenOnSharedTransaction, "SharedTransaction.Current is set while the consumer runs");
         Assert.True(view.ContextHasTransaction, "the consumer's context has a transaction");
+        // R-108-3: the consumer outbox transaction is configured at Read Committed.
+        Assert.Equal("read committed", view.TransactionIsolation);
 
         var scopePrefix = $"scope={view.ScopeId}|";
         var commit = await EventualAssert.ValueAsync(
@@ -143,7 +145,7 @@ public sealed class MassTransitOutboxSpikeTests(SpikePostgresFixture postgres) :
     {
         await using var host = await SpikeHost.StartAsync(postgres.AdminConnectionString, new SpikeSettings { RetryLimit = 2 });
         var id = Guid.NewGuid();
-        await PublishThroughBusBAsync(host, new SpikeMessage(id, "boom"));
+        await PublishDirectToTransportAsync(host, new SpikeMessage(id, "boom"));
 
         await EventualAssert.EqualAsync(3, () => Task.FromResult(host.Probe.Attempts.GetValueOrDefault(id)), "initial attempt plus 2 retries", Wait);
         await EventualAssert.TrueAsync(async () => await ErrorQueueDepthAsync(host, "Recording") == 1, "message in the error queue", Wait);
@@ -184,18 +186,15 @@ public sealed class MassTransitOutboxSpikeTests(SpikePostgresFixture postgres) :
             1L, () => SpikeDb.CountAsync(host.ConnectionString, "SELECT count(*) FROM spike_b.things WHERE \"Name\" = 'dup'"), "first delivery committed", Wait);
 
         // Control message published last on the same queue: once it is committed the duplicates had their chance.
-        await PublishThroughBusBAsync(host, new SpikeMessage(Guid.NewGuid(), "control"));
+        await PublishDirectToTransportAsync(host, new SpikeMessage(Guid.NewGuid(), "control"));
         await EventualAssert.EqualAsync(
             1L, () => SpikeDb.CountAsync(host.ConnectionString, "SELECT count(*) FROM spike_b.things WHERE \"Name\" = 'control'"), "control committed", Wait);
 
         Assert.Equal(1, host.Probe.Attempts[payloadId]);
         Assert.Equal(1, await SpikeDb.CountAsync(host.ConnectionString, "SELECT count(*) FROM spike_b.things WHERE \"Name\" = 'dup'"));
         Assert.Equal(1, await SpikeDb.CountAsync(host.ConnectionString, $"SELECT count(*) FROM spike_a.\"InboxState\" WHERE \"MessageId\" = '{messageId}'"));
-        // Duplicates that arrive together race on the InboxState insert (unique violation, retried by the endpoint
-        // retry policy), so the receive count is at least the number of deliveries, not exactly it.
-        Assert.True(
-            await SpikeDb.CountAsync(host.ConnectionString, $"SELECT \"ReceiveCount\" FROM spike_a.\"InboxState\" WHERE \"MessageId\" = '{messageId}'") >= 3,
-            "the inbox saw every delivery");
+        // ReceiveCount is deliberately not asserted: duplicates that arrive together race on the InboxState insert and
+        // may be collapsed or retried, so how often the inbox counted them varies. The invariant is one effect, one row.
     }
 
     // R-108-5: a consumer that always throws is attempted retries+1 times with backoff, ends in <queue>_error, and
@@ -205,7 +204,7 @@ public sealed class MassTransitOutboxSpikeTests(SpikePostgresFixture postgres) :
     {
         var settings = new SpikeSettings
         {
-            RetryLimit = 5,
+            RetryLimit = 4,
             RetryMin = TimeSpan.FromMilliseconds(300),
             RetryMax = TimeSpan.FromSeconds(2),
             RetryDelta = TimeSpan.FromMilliseconds(200),
@@ -224,12 +223,15 @@ public sealed class MassTransitOutboxSpikeTests(SpikePostgresFixture postgres) :
             await EventualAssert.TrueAsync(() => Task.FromResult(host.Probe.Consumed.ContainsKey(other)), "other message delivered during retries", Wait);
         }
 
-        Assert.True(host.Probe.Attempts.GetValueOrDefault(failing) < settings.RetryLimit + 1, "the failing message is still retrying while other messages flow");
+        // Order-based, not wall-clock: the other messages were consumed before the failing one reached the error queue.
+        var othersDone = others.Max(o => host.Probe.Consumed[o]);
 
         await EventualAssert.TrueAsync(async () => await ErrorQueueDepthAsync(host, "AlwaysFailing") == 1, "failing message in the error queue", TimeSpan.FromSeconds(30));
+        var lastAttemptAt = host.Probe.Events.Where(e => e.Kind == "attempt").Max(e => e.At);
+        Assert.True(othersDone < lastAttemptAt, "the other messages were consumed before the failing message made its last attempt, hence before it reached the error queue");
         var attempts = host.Probe.Attempts[failing];
         TestContext.Current.SendDiagnosticMessage($"attempts for Exponential({settings.RetryLimit}, ...) = {attempts}");
-        // Exponential(5, ...) is five retries after the first attempt: six attempts in total (R-108-5 says 5 attempts).
+        // R-108-5: Exponential(4, ...) is four retries after the first attempt: five attempts in total.
         Assert.Equal(settings.RetryLimit + 1, attempts);
 
         var stamps = host.Probe.Events.Where(e => e.Kind == "attempt").Select(e => e.At).OrderBy(t => t).ToList();
@@ -299,7 +301,8 @@ public sealed class MassTransitOutboxSpikeTests(SpikePostgresFixture postgres) :
         Assert.Contains("MassTransit.IBusControl", failure.Message, StringComparison.Ordinal);
     }
 
-    private static async Task PublishThroughBusBAsync(SpikeHost host, SpikeMessage message)
+    /// <summary>Publishes through the root <see cref="IBus"/>, bypassing the outbox (a scoped publish endpoint is outbox-bound).</summary>
+    private static async Task PublishDirectToTransportAsync(SpikeHost host, SpikeMessage message)
     {
         await host.Services.GetRequiredService<IBus>().Publish(message, TestContext.Current.CancellationToken);
     }

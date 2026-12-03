@@ -19,8 +19,8 @@ namespace BirraPoint.Api.IntegrationTests.IntegrationEvents;
 
 // Test-only rig for the MassTransit 8.5.12 spike (R-108-2, R-108-4, R-108-5): a minimal generic host with three
 // module-like contexts that share one scoped connection through the production unit-of-work interceptors (FR-096),
-// one default bus, or one typed bus per module (MultiBus) for the negative findings on the PostgreSQL SQL transport, and consumers that expose what the library does on our
-// persistence conventions. Nothing here is production code.
+// one default bus (the verified topology; one typed bus per module, MultiBus, only for the negative findings on the
+// PostgreSQL SQL transport), and consumers that expose what the library does on our persistence conventions. Nothing here is production code.
 
 /// <summary>Bus of the publishing module A (typed bus, MultiBus negative findings only).</summary>
 public interface IBusA : IBus;
@@ -89,7 +89,8 @@ internal sealed record ConsumerView(
     bool TransactionOpenOnSharedTransaction,
     bool ContextHasTransaction,
     int ScopeId,
-    DateTimeOffset At);
+    DateTimeOffset At,
+    string TransactionIsolation);
 
 internal sealed record ProbeEvent(string Kind, string Detail, DateTimeOffset At);
 
@@ -158,7 +159,7 @@ internal sealed class AfterCommitProbeInterceptor(SharedTransaction shared, Spik
     }
 }
 
-/// <summary>Consumer of bus B: writes a <see cref="SpikeThing"/> through its context and reports what it saw.</summary>
+/// <summary>Consumer of the module B messages: writes a <see cref="SpikeThing"/> through its context and reports what it saw.</summary>
 internal sealed class RecordingConsumer(ContextB db, NpgsqlConnection scopeConnection, SharedTransaction shared, SpikeProbe probe)
     : IConsumer<SpikeMessage>
 {
@@ -177,7 +178,8 @@ internal sealed class RecordingConsumer(ContextB db, NpgsqlConnection scopeConne
             current is not null,
             db.Database.CurrentTransaction is not null,
             probe.IdOf(shared),
-            DateTimeOffset.UtcNow));
+            DateTimeOffset.UtcNow,
+            (await db.Database.SqlQueryRaw<string>("SHOW transaction_isolation").ToListAsync(context.CancellationToken))[0]));
 
         if (string.Equals(context.Message.Value, "boom", StringComparison.Ordinal))
         {
@@ -428,6 +430,8 @@ internal sealed class SpikeHost : IAsyncDisposable
 
     private static void ConfigureOutbox(IEntityFrameworkOutboxConfigurator o, SpikeSettings s)
     {
+        // R-108-3: consumers run the outbox transaction at Read Committed, not the library's Serializable default.
+        o.IsolationLevel = System.Data.IsolationLevel.ReadCommitted;
         if (s.OutboxQueryDelay is { } delay)
         {
             o.QueryDelay = delay;
@@ -498,7 +502,7 @@ internal sealed class SpikeHost : IAsyncDisposable
 /// <summary>One PostgreSQL container for a test class (statistics extension preloaded for the measurement).</summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1515:Consider making public types internal",
     Justification = "xUnit requires fixtures used in public test-class constructors (IClassFixture<T>) to be public.")]
-public sealed class SpikePostgresFixture : IAsyncLifetime
+public class SpikePostgresFixture : IAsyncLifetime
 {
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16")
         .WithCommand("-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=all", "-c", "max_connections=200")
@@ -506,11 +510,27 @@ public sealed class SpikePostgresFixture : IAsyncLifetime
 
     public string AdminConnectionString => _container.GetConnectionString();
 
-    public async ValueTask InitializeAsync() => await _container.StartAsync();
+    public virtual async ValueTask InitializeAsync() => await _container.StartAsync();
 
     public async ValueTask DisposeAsync()
     {
         await _container.DisposeAsync();
+        GC.SuppressFinalize(this);
+    }
+}
+
+/// <summary>Fixture of the opt-in measurement: starts no container unless the measurement is enabled, so the
+/// always-skipped test costs nothing in CI.</summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1515:Consider making public types internal",
+    Justification = "xUnit requires fixtures used in public test-class constructors (IClassFixture<T>) to be public.")]
+public sealed class MeasurementPostgresFixture : SpikePostgresFixture
+{
+    public override async ValueTask InitializeAsync()
+    {
+        if (MeasurementGate.Enabled)
+        {
+            await base.InitializeAsync();
+        }
     }
 }
 

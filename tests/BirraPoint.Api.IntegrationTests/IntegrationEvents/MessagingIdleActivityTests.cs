@@ -25,7 +25,7 @@ public static class MeasurementGate
 /// <c>BIRRAPOINT_MEASURE_OUT</c> the report file (default: temp directory).
 /// </summary>
 [Trait("Category", "Measurement")]
-public sealed class MessagingIdleActivityTests(SpikePostgresFixture postgres) : IClassFixture<SpikePostgresFixture>
+public sealed class MessagingIdleActivityTests(MeasurementPostgresFixture postgres) : IClassFixture<MeasurementPostgresFixture>
 {
     private static readonly TimeSpan Warmup = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan Ten = TimeSpan.FromMinutes(10);
