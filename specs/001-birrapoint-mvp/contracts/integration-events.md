@@ -1,27 +1,31 @@
 # Contract: Integration events between modules
 
-Modules notify each other through integration events (FR-076–FR-089, ADR-0042). An event is
-stored in the publishing module's outbox in the same transaction as the change. A background
-dispatcher delivers it at least once to every subscriber. Each subscriber records the event id in
-its inbox, so a redelivery has no effect. The transport is the database for now; #108 swaps it for
-Dapr pub/sub without changing these contracts.
+Modules notify each other through integration events (FR-076–FR-089, FR-122–FR-127; ADR-0045, superseding
+ADR-0042). Transport: MassTransit 8.x with the PostgreSQL SQL transport (schema `transport`, same database). Messages
+are published through one default bus. The shared `MessagingDbContext` (schema `messaging`, `BirraPoint.Common`)
+stages them in its bus outbox, joined to the module's transaction through the shared unit of work (FR-096), so the
+publish is atomic with the change; MassTransit delivers it after commit, at least once. Each consuming endpoint records
+the `MessageId` in the same context's inbox (`InboxState`) in the same transaction as its reaction, so a redelivery has
+no effect. Switching to a broker (RabbitMQ, #152) changes configuration only.
 
-## Envelope (every event)
+## Envelope (every message)
+
+MassTransit JSON envelope; the fields this contract relies on:
 
 | Field | Type | Notes |
 |---|---|---|
-| `id` | Guid (v7) | event id; inbox de-duplication key together with the handler name |
-| `type` | string | `<module>.<kebab-name>`, stable; never derived from CLR names at runtime |
-| `version` | int | starts at `1`; additive payload changes keep the version, breaking ones add a new version handled side by side |
-| `occurredAt` | timestamptz | when the publishing transaction staged it |
-| `payload` | JSON | shape below; identifiers only, no snapshots (receivers recompute from current state) |
+| `messageId` | Guid (MassTransit `NewId`, time-ordered; not RFC 9562 v7) | assigned on publish; inbox de-duplication key per consumer endpoint. External callbacks derive it deterministically from the provider event id (#125). |
+| `messageType` | `urn:message:birrapoint:<module>.<kebab-name>:v<N>` | fixed by `[MessageUrn]` on the record, never derived from CLR names; a breaking payload change adds a new version handled side by side |
+| entity name | `<module>.<kebab-name>` | topic name, fixed by `[EntityName]`; stable |
+| `sentTime` | timestamptz | when the publish was staged in the outbox (publishing transaction), not when it was delivered |
+| `message` | JSON | shape below; identifiers only, no snapshots (receivers recompute from current state) |
 
 Rules:
 - Payloads never carry personal data (emails, names) or entrant fields (name, participant,
-  brewery, origin). Events consumed by Judging are covered by contract tests (FR-085).
-- Delivery order is not guaranteed, and every handler converges to the same state whatever the
+  brewery, origin). Messages consumed by Judging are covered by contract tests (FR-085).
+- Delivery order is not guaranteed, and every consumer converges to the same state whatever the
   order (FR-079).
-- A handler that finds its target gone or in a state that no longer allows the reaction does
+- A consumer that finds its target gone or in a state that no longer allows the reaction does
   nothing and completes.
 
 ## Events
@@ -35,10 +39,18 @@ Rules:
 
 ## Delivery
 
-- Each delivery is retried with exponential backoff (1 s, doubling, max 60 s) up to 5 attempts by
-  default. After the last failure the event is marked `Dead`. An error is logged with type, id and
-  failing subscribers, and never the payload. Settings come from the `Messaging` section.
-- An unknown `type`/`version` stays `Pending` and is retried every `MaxBackoff` without counting attempts, with a warning log, so a rollback to an older build loses no event.
-- Retention (FR-090): delivered events purged after 7 d, dead after 30 d, inbox records after 30 d (defaults). The inbox retention always outlasts any redelivery and the dead retention, so de-duplication holds.
-- Expected delay from commit to reaction: ≤ 1 s (FR-089). The dispatcher is woken after commit,
-  and a safety-net poll (default 30 s) covers missed signals and restarts.
+- Each consumer retries with exponential backoff (1 s, doubling, max 60 s) up to 5 attempts by default (`Exponential(4, ...)`). After the
+  last failure the message moves to the consumer queue's `_error` queue (kept for inspection, no UI) and an error is
+  logged with message type, message id and consumer, never the body (FR-126). Settings: `Messaging` section.
+- A message with no consumer in the running build (rollback to an older image) moves to the queue's `_skipped`
+  queue and is kept; it is never silently dropped.
+- Retention (FR-127): delivered bus-outbox rows are removed by the delivery service; inbox rows are kept for the
+  duplicate-detection window (default 30 d), longer than any redelivery.
+- Expected delay from commit to reaction: ≤ 1 s locally (FR-089). The bus outbox is notified in-process after
+  commit; the outbox query delay and transport polling interval are configurable (`Messaging__Outbox__QueryDelay`,
+  `Messaging__Transport__PollingInterval`; Terraform `messaging_outbox_query_delay`, `messaging_poll_interval`)
+  so the cloud database can suspend (ADR-0025). The maintenance interval is `Messaging__Transport__MaintenanceInterval`
+  (Terraform `messaging_maintenance_interval`).
+- Cloud defaults: transport polling, outbox `QueryDelay` and maintenance are 10 min. Latency does not depend on them:
+  the outbox is notified in-process after commit and consumers by the transport's `LISTEN`/`NOTIFY`, which needs the
+  direct (non-pooled) database connection; on a pooled endpoint delivery falls back to polling.
