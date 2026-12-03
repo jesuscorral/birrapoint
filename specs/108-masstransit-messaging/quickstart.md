@@ -4,8 +4,8 @@ Validation scenarios for US30–US32. The behaviour scenarios of US18–US21 in
 [specs/106 quickstart](../106-integration-events-outbox/quickstart.md) still apply unchanged.
 
 1. **US30 — exactly once**: start the stack (`dotnet run --project src/Aspire/BirraPoint.AppHost`), finalize an
-   `InEvaluation` competition. Within 1 s a `GeneratePdfs` job exists for it. In `organization."OutboxMessage"` the
-   row is gone after delivery; `publication."InboxState"` holds one row for the message id.
+   `InEvaluation` competition. Within 1 s a `GeneratePdfs` job exists for it. In `messaging."OutboxMessage"` the
+   row is gone after delivery; `messaging."InboxState"` holds one row for the message id and consumer.
 2. **US30 — cutover**: before deploying PR 3, `SELECT count(*) FROM organization."OutboxMessages" WHERE "Status" IN ('Pending','Delivering')`
    (and `judging`) returns 0; PR 3's migration fails if it does not.
 3. **US31 — error queue**: `dotnet test tests/BirraPoint.Api.IntegrationTests --filter "FullyQualifiedName~IntegrationEvents"`;
