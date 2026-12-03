@@ -78,7 +78,7 @@ weakened: only addresses (`module.<x>.…`) and inputs change (SC-036).
 **Goal**: no Markdown under `infra/`, one deployment document per cloud, no old path anywhere.
 **Independent test**: quickstart US30.
 
-- [X] T036 [US30] Test first: `.github/scripts/check-infra-layout.sh` (+ `check-infra-layout.test.sh`): fails when a `.md` file exists under `infra/` or an old path (list of FR-119) appears outside `specs/`; wired in `infra.yml`; verified failing on the current tree
+- [X] T036 [US30] Test first: `.github/scripts/check-infra-layout.sh` (+ `check-infra-layout.test.sh`): fails when a `.md` file exists under `infra/` or an old path (list of FR-119) appears outside `specs/`; wired in `infra.yml`; verified failing on the current tree (moved to its own unfiltered `layout.yml` after review)
 - [X] T037 [P] [US30] Docs-keeper: `Docs/deployment/azure.md` and `Docs/deployment/aws.md` merged from runbook + GitHub Actions setup + Terraform README per cloud (R-109-10), with "Infrastructure state" and "Secrets and variables" sections; delete the sources and both `terraform.tfvars.example`; `.gitignore` drops `!*.tfvars.example`
 - [X] T038 [P] [US30] Docs-keeper: **(move)** `infra/ci-setup.md` → `Docs/deployment/ci-setup.md`, `infra/keycloak/admin-runbook.md` → `Docs/deployment/keycloak-admin.md`; translate `infra/keycloak/themes/birrapoint/README.md` + `login/messages/README.md` into `Docs/design/keycloak-theme.md` and delete them; Keycloak image build context verified (infra-engineer)
 - [X] T039 [P] [US30] qa-engineer: **(move)** `infra/perf/api-budgets.js` → `tests/perf/api-budgets.js`; header comment and docs commands updated

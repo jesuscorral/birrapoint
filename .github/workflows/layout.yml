@@ -1,0 +1,29 @@
+# Infrastructure layout guard (FR-118, FR-119, ADR-0046): no Markdown under infra/ and no retired
+# infra path anywhere outside the history (specs/, ADR-0001..0046). Old paths can come back from any
+# file (docs, workflows, scripts, source comments), so this runs on every PR and push to main with
+# no path filter; the check is a single git grep and takes seconds.
+name: Layout
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: layout-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash .github/scripts/check-infra-layout.sh

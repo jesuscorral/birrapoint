@@ -32,13 +32,18 @@ rm "$tmp/infra/azure/README.md"
 old_paths=(
   "infra/azure/terra""form" "infra/aws/te""sts" "infra/azure/tear""down.ps1" "infra/aws/Tear""down.psm1"
   "infra/pe""rf/api-budgets.js" "infra/ci-""setup.md" "deployment""-runbook.md" "github-actions""-setup.md"
-  "admin""-runbook.md" "terraform.tfvars"".example"
+  "admin""-runbook.md" "terraform.tfvars"".example" "infra/<cloud>/terra""form/README.md" "infra/*/te""sts"
 )
 for p in "${old_paths[@]}"; do
   printf 'run: see %s\n' "$p" > "$tmp/.github/workflows/x.yml"
   assert_fails "retired path '$p' outside specs/ fails"
 done
 rm "$tmp/.github/workflows/x.yml"
+
+printf 'see %s
+' "infra/ci-""setup.md" > "$tmp/Docs/adrs/0047-x.md"
+assert_fails 'a retired path in an ADR newer than the layout change (ADR-0046) fails'
+rm "$tmp/Docs/adrs/0047-x.md"
 
 printf 'infra/azure/environments/prod and infra/azure/scripts/teardown.ps1\n' > "$tmp/Docs/deployment/aws.md"
 assert_passes 'the new paths pass'

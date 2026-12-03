@@ -302,7 +302,7 @@ gh secret set TF_API_TOKEN  --env azure-production
 gh secret set NEON_API_KEY  --env azure-production
 gh secret set SMTP_PASSWORD --env azure-production
 gh variable set TF_CLOUD_ORGANIZATION --body "<org>"
-gh variable set TF_WORKSPACE          --body "<workspace>"
+gh variable set TF_WORKSPACE          --body "birrapoint-azure-prod"
 ```
 
 Then add **required reviewers** in Settings, Environments, `azure-production`, Required reviewers. With reviewers
@@ -410,7 +410,7 @@ Prepare once: the Azure identity (step 3 above), the HCP team token ([Infrastruc
 and the `azure-production` environment with secrets, variables, required reviewers and `main`-only branches (step 4).
 
 ```powershell
-gh workflow run release.yml -f ref=main -f bump=patch      # new X.Y.Z (advances version.txt by a patch)
+gh workflow run release.yml -f ref=main -f bump=patch      # new X.Y.Z (advances version.txt by a patch); ref may be a hotfix branch
 gh workflow run deploy-azure.yml -f version=X.Y.Z                 # approve in the Actions tab
 gh workflow run deploy-azure.yml -f version=X.Y.Z -f keycloak_version=X.Y.W   # per-component override / rollback
 ```

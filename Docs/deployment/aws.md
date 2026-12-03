@@ -197,13 +197,14 @@ smtp_from_address = "<verified sender>"
 
 ## Layout
 
-The Terraform root of an environment is `infra/aws/environments/prod` (providers, backend, variables, wiring and
+The Terraform root of an environment is `infra/aws/environments/<env>` (providers, backend, variables, wiring and
 its tests). It composes the modules `infra/aws/modules/*` and the Neon module shared with Azure,
 `infra/shared/modules/neon`. Teardown lives in `infra/aws/scripts` (ADR-0046).
 
 **Adding an environment** (for example staging): copy `infra/aws/environments/prod` to
 `infra/aws/environments/<env>`, rename `prod.tfvars` to `<env>.tfvars` and set its values, then create the HCP
 workspace `birrapoint-aws-<env>` (Local mode). The CI discovery job finds the new root without a workflow edit.
+Deploy it with `BIRRAPOINT_ENVIRONMENT=<env>` (and `-Environment` for the teardown).
 Run **one environment per AWS account and region** (see Troubleshooting and known limitations): use another
 account or region for it.
 
@@ -446,7 +447,7 @@ Prepare once: the AWS role (step 3 above), the HCP team token ([Infrastructure s
 `aws-production` environment with secrets, variables, required reviewers and `main`-only branches (step 4).
 
 ```powershell
-gh workflow run release.yml -f ref=main -f bump=patch      # new X.Y.Z (advances version.txt by a patch)
+gh workflow run release.yml -f ref=main -f bump=patch      # new X.Y.Z (advances version.txt by a patch); ref may be a hotfix branch
 gh workflow run deploy-aws.yml -f version=X.Y.Z                 # approve in the Actions tab
 gh workflow run deploy-aws.yml -f version=X.Y.Z -f keycloak_version=X.Y.W   # per-component override / rollback
 ```
@@ -503,6 +504,13 @@ its own suite the same way), and the Pester tests of the teardown logic: `Invoke
 (Pester 5+). Both run in `infra.yml` when `infra/**` changes.
 
 ## Operate and tear down
+
+### Restore: Neon point-in-time recovery (FR-047)
+
+Same procedure as Azure ([Restore](azure.md#restore-neon-point-in-time-recovery-fr-047)) on the Neon project
+`birrapoint-prod-aws-neon` (id: `terraform output neon_project_id`). To drop pooled connections afterwards, restart
+the API and Keycloak services: `aws ecs update-service --cluster <ecs_cluster_name> --service <name>
+--force-new-deployment` for the `api` and `keycloak` entries of `terraform output ecs_service_names`.
 
 ### Tear down (wipes everything, data included)
 

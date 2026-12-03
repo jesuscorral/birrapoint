@@ -38,7 +38,7 @@ output "container_app_names" {
 }
 
 output "neon_project_id" {
-  description = "Neon project id (point-in-time restore is done against this project — see README)."
+  description = "Neon project id (point-in-time restore is done against this project — see Docs/deployment/azure.md)."
   value       = module.neon.project_id
 }
 

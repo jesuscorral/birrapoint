@@ -32,7 +32,8 @@ infra/keycloak/themes/birrapoint/
 
 ## Installation
 
-1. **Copy the theme** to `$KEYCLOAK_HOME/themes/` (or mount it with docker-compose).
+1. **Ship the theme**: the local Aspire stack bind-mounts `infra/keycloak/themes/birrapoint` (AppHost), and the
+   cloud image copies it (`infra/keycloak/Dockerfile`).
 2. **Update the realm** in `infra/keycloak/birrapoint-realm.json`:
 
    ```json
@@ -44,7 +45,7 @@ infra/keycloak/themes/birrapoint/
    ```
 
 3. **Restart Keycloak**.
-4. **Check** at `http://localhost:8081/auth/realms/birrapoint/account/` that the theme loads.
+4. **Check** at `http://localhost:8081/realms/birrapoint/account/` that the theme loads.
 
 ## FreeMarker templates
 
@@ -250,10 +251,10 @@ See `src/Birrapoint.Web/src/i18n/` if it exists (not implemented in the MVP).
 ### Local
 
 ```bash
-# Docker compose mounts the theme automatically
-docker-compose up
+# The Aspire AppHost mounts the theme automatically
+dotnet run --project src/Aspire/BirraPoint.AppHost
 
-# Login: http://localhost:8081/auth/realms/birrapoint/account/
+# Login: http://localhost:8081/realms/birrapoint/account/
 # Debug: the Keycloak logs show FreeMarker parsing errors
 ```
 

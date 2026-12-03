@@ -4,18 +4,17 @@
 # (infra/<cloud>/environments/<env>) and every module with tests (infra/<cloud>/modules/<m>,
 # infra/shared/modules/<m>), found by .github/scripts/terraform-targets.sh, the Pester tests of
 # the pure logic behind infra/<cloud>/scripts/teardown.ps1, and the tests of the Keycloak image's
-# Dapr secret loader, plus the layout guard (no Markdown under infra/, no retired path: FR-118). Runs
-# only when infra/, Markdown or agent files change. It never deploys: infrastructure is applied by
+# Dapr secret loader. Runs only when infra/ changes (the layout guard is layout.yml). It never deploys: infrastructure is applied by
 # deploy-<cloud>.yml or locally with `terraform apply`.
 name: Infra
 
 on:
   pull_request:
     branches: [main]
-    paths: ['infra/**', '**.md', '.claude/**', '.github/workflows/infra.yml', '.github/scripts/terraform-targets*.sh', '.github/scripts/check-secret-ordering*.sh', '.github/scripts/check-infra-layout*.sh']
+    paths: ['infra/**', '.github/workflows/infra.yml', '.github/scripts/terraform-targets*.sh', '.github/scripts/check-secret-ordering*.sh']
   push:
     branches: [main]
-    paths: ['infra/**', '**.md', '.claude/**', '.github/workflows/infra.yml', '.github/scripts/terraform-targets*.sh', '.github/scripts/check-secret-ordering*.sh', '.github/scripts/check-infra-layout*.sh']
+    paths: ['infra/**', '.github/workflows/infra.yml', '.github/scripts/terraform-targets*.sh', '.github/scripts/check-secret-ordering*.sh']
   workflow_dispatch:
 
 permissions:
@@ -80,17 +79,6 @@ jobs:
           exit 1
       - run: terraform -chdir="$TF_DIR" validate
       - run: terraform -chdir="$TF_DIR" test
-
-  # Documentation lives in Docs/, never under infra/, and no file points at a retired infra path
-  # (FR-118). Runs on Markdown and agent-file changes too, which is where old paths creep back in.
-  layout:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: bash .github/scripts/check-infra-layout.sh
 
   # The apps must stay ordered after the secrets they read (ADR-0046): Azure container apps after the
   # Key Vault secrets; AWS ECS services after the secret versions, the IAM policies and their listener

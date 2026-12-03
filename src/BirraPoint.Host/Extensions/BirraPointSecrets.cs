@@ -16,7 +16,8 @@ internal static class BirraPointSecrets
         options.StoreKey = "Dapr:SecretStore";
 
         // Explicit list (never the whole store): the vault also holds Keycloak's secrets, which the
-        // API must not load. Names must match infra/{azure,aws}/terraform/secrets.tf.
+        // API must not load. Names must match infra/azure/modules/key-vault/main.tf
+        // and infra/aws/modules/secrets/main.tf.
         options.Secrets.Add(new DaprSecret("ConnectionStrings--db"));
         options.Secrets.Add(new DaprSecret("ConnectionStrings--dbDirect"));
         options.Secrets.Add(new DaprSecret("Keycloak--AdminClientSecret"));
