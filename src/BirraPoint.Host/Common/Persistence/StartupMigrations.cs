@@ -25,6 +25,7 @@ internal static partial class StartupMigrations
     [
         "Jobs",
         "Audit",
+        "Messaging",
         "Catalog",
         "Organization",
         "Judging",

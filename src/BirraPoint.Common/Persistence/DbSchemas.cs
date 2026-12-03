@@ -11,6 +11,7 @@ public static class DbSchemas
     public const string Publication = "publication";
     public const string Jobs = "jobs";
     public const string Audit = "audit";
+    public const string Messaging = "messaging";
 
     /// <summary>Schema of the single shared migration history used before the per-context baselines (FR-098). Only the
     /// startup guard looks at it.</summary>

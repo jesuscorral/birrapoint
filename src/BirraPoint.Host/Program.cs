@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using BirraPoint.Catalog;
+using BirraPoint.Common.Messaging;
 using BirraPoint.Common.Modules;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Common.Persistence.Audit;
@@ -118,6 +119,11 @@ foreach (var module in modules)
 {
     module.AddServices(builder.Services, builder.Configuration);
 }
+
+// The one MassTransit bus (ADR-0045): shared outbox/inbox context, SQL transport, retry, final-fault log. After the
+// module list so the consumers the modules declared are registered with it. The legacy dispatcher above stays only to
+// drain rows still in the old outboxes.
+builder.Services.AddBirraPointMessaging(builder.Configuration);
 
 // The Angular dev server runs on a different origin (:4200) than the API (:5121/:7075) — the
 // browser needs this to call REST/hub endpoints directly. Development only; production

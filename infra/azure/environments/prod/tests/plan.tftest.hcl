@@ -258,6 +258,132 @@ run "zero_dispatch_poll_interval_is_rejected" {
   expect_failures = [var.dispatch_poll_interval]
 }
 
+run "messaging_poll_interval_defaults_to_ten_minutes" {
+  command = plan
+
+  assert {
+    condition     = [for e in module.api.container.env : e.value if e.name == "Messaging__Transport__PollingInterval"] == ["00:10:00"]
+    error_message = "the API must receive Messaging__Transport__PollingInterval=00:10:00 by default"
+  }
+}
+
+run "messaging_poll_interval_is_configurable" {
+  command = plan
+
+  variables {
+    messaging_poll_interval = "00:02:00"
+  }
+
+  assert {
+    condition     = [for e in module.api.container.env : e.value if e.name == "Messaging__Transport__PollingInterval"] == ["00:02:00"]
+    error_message = "messaging_poll_interval must reach the API container"
+  }
+}
+
+run "invalid_messaging_poll_interval_is_rejected" {
+  command = plan
+
+  variables {
+    messaging_poll_interval = "10m"
+  }
+
+  expect_failures = [var.messaging_poll_interval]
+}
+
+run "zero_messaging_poll_interval_is_rejected" {
+  command = plan
+
+  variables {
+    messaging_poll_interval = "00:00:00"
+  }
+
+  expect_failures = [var.messaging_poll_interval]
+}
+
+run "messaging_outbox_query_delay_defaults_to_ten_minutes" {
+  command = plan
+
+  assert {
+    condition     = [for e in module.api.container.env : e.value if e.name == "Messaging__Outbox__QueryDelay"] == ["00:10:00"]
+    error_message = "the API must receive Messaging__Outbox__QueryDelay=00:10:00 by default"
+  }
+}
+
+run "messaging_outbox_query_delay_is_configurable" {
+  command = plan
+
+  variables {
+    messaging_outbox_query_delay = "00:02:00"
+  }
+
+  assert {
+    condition     = [for e in module.api.container.env : e.value if e.name == "Messaging__Outbox__QueryDelay"] == ["00:02:00"]
+    error_message = "messaging_outbox_query_delay must reach the API container"
+  }
+}
+
+run "invalid_messaging_outbox_query_delay_is_rejected" {
+  command = plan
+
+  variables {
+    messaging_outbox_query_delay = "10m"
+  }
+
+  expect_failures = [var.messaging_outbox_query_delay]
+}
+
+run "zero_messaging_outbox_query_delay_is_rejected" {
+  command = plan
+
+  variables {
+    messaging_outbox_query_delay = "00:00:00"
+  }
+
+  expect_failures = [var.messaging_outbox_query_delay]
+}
+
+run "messaging_maintenance_interval_defaults_to_ten_minutes" {
+  command = plan
+
+  assert {
+    condition     = [for e in module.api.container.env : e.value if e.name == "Messaging__Transport__MaintenanceInterval"] == ["00:10:00"]
+    error_message = "the API must receive Messaging__Transport__MaintenanceInterval=00:10:00 by default"
+  }
+}
+
+run "messaging_maintenance_interval_is_configurable" {
+  command = plan
+
+  variables {
+    messaging_maintenance_interval = "00:02:00"
+  }
+
+  assert {
+    condition     = [for e in module.api.container.env : e.value if e.name == "Messaging__Transport__MaintenanceInterval"] == ["00:02:00"]
+    error_message = "messaging_maintenance_interval must reach the API container"
+  }
+}
+
+run "invalid_messaging_maintenance_interval_is_rejected" {
+  command = plan
+
+  variables {
+    messaging_maintenance_interval = "10m"
+  }
+
+  expect_failures = [var.messaging_maintenance_interval]
+}
+
+run "zero_messaging_maintenance_interval_is_rejected" {
+  command = plan
+
+  variables {
+    messaging_maintenance_interval = "00:00:00"
+  }
+
+  expect_failures = [var.messaging_maintenance_interval]
+}
+
 run "keycloak_housekeeping_interval_keeps_neon_asleep" {
   command = plan
 

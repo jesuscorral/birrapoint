@@ -146,7 +146,7 @@ Non-secret inputs and secrets are kept apart.
 
 | Where | What | In git |
 |---|---|---|
-| `infra/azure/environments/<env>/<env>.tfvars` | Every non-secret input: `environment`, `location`, `image_namespace`, `smtp_host`, `smtp_port`, `smtp_username`, `smtp_use_starttls`, `smtp_from_address`, Neon and sizing settings, `key_vault_secrets_officer_principal_ids`, optional `key_vault_name`, `dispatch_poll_interval` | yes; shared by a local apply and `deploy-azure.yml` |
+| `infra/azure/environments/<env>/<env>.tfvars` | Every non-secret input: `environment`, `location`, `image_namespace`, `smtp_host`, `smtp_port`, `smtp_username`, `smtp_use_starttls`, `smtp_from_address`, Neon and sizing settings, `key_vault_secrets_officer_principal_ids`, optional `key_vault_name`, `dispatch_poll_interval`, `messaging_poll_interval`, `messaging_outbox_query_delay`, `messaging_maintenance_interval` | yes; shared by a local apply and `deploy-azure.yml` |
 | `infra/azure/environments/<env>/terraform.tfvars` | **Secrets only**: `smtp_password`, `dockerhub_username`, `dockerhub_token` | no (git-ignored, loaded automatically) |
 | `TF_VAR_<name>` environment variables | The same three secrets, instead of the file; also `TF_VAR_neon_org_id` | no |
 | Environment variables | `NEON_API_KEY` (never in a file), `ARM_SUBSCRIPTION_ID`, `TF_CLOUD_ORGANIZATION`, `TF_WORKSPACE` | no |
@@ -540,6 +540,7 @@ Wake sources, and what this deployment does about each:
 | Source | Effect | Mitigation |
 |---|---|---|
 | DispatchWorker safety-net poll | one wake per interval; every 30 s would keep compute on 24/7 (about 182 CU-h/month at 0.25 CU) | `dispatch_poll_interval`, default `01:00:00` |
+| Messaging transport poll, outbox delivery query and transport maintenance | the PostgreSQL transport and outbox poll the database; short intervals keep compute on 24/7. Delivery latency does not depend on them (LISTEN/NOTIFY on the direct endpoint wakes the consumer) | `messaging_poll_interval`, `messaging_outbox_query_delay`, `messaging_maintenance_interval`, default `00:10:00` each |
 | Keycloak cluster discovery (default `ispn` cache, JDBC_PING) | measured on Keycloak 26.2: a `SELECT ... FROM JGROUPS_PING` every 30-40 s; the longest quiet gap in 37 min was 65 s, so compute never suspends (24/7: about 182 CU-h/month, above the Free cap) | the image sets `KC_CACHE=local` (build and run time; `infra/keycloak/Dockerfile`). Single replica only: more than one needs `ispn` again |
 | Keycloak pool validation (Quarkus Agroal default: idle connections validated every 2 min) | measured: `state_change` of every pooled connection moves every 2 min even with no queries logged, which alone keeps a 5 min suspend timer from firing | `infra/keycloak/quarkus.properties` (copied to `conf/quarkus.properties`): background validation off, validation on borrow for connections idle over 5 s, so the connection Neon closed on suspend is replaced instead of failing the first request (measured: without it, HTTP 500 after a server-side disconnect) |
 | Keycloak housekeeping task (expired revoked tokens, events, sessions; default every 900 s) | measured every 15 min; each run wakes compute for at least its 5 min suspend delay | `KC_SPI_SCHEDULED_INTERVAL=21600` (6 h; seconds). Works in 26.2 (debug log shows the interval) but is not listed by `kc.sh start --help-all`; re-check on a Keycloak upgrade |
@@ -560,6 +561,25 @@ and no evaluations until the next period. Check the Neon console, Monitoring, CU
 Change the poll with the `dispatch_poll_interval` variable (TimeSpan `hh:mm:ss`, `00:00:01` to `23:59:59`, passed to
 the API as `Dispatch__SafetyNetPollInterval`), e.g. in `prod.tfvars`: `dispatch_poll_interval = "00:05:00"` for
 faster recovery of missed dispatch wake-ups on a paid plan, then apply as usual.
+
+### Neon branch check before enabling messaging
+
+Human step, once, before the first deploy that runs the messaging transport (the PostgreSQL transport keeps one
+`LISTEN` connection open). Variables (TimeSpan `hh:mm:ss`, `00:00:01` to `23:59:59`, default `00:10:00`):
+`messaging_poll_interval` (`Messaging__Transport__PollingInterval`), `messaging_outbox_query_delay`
+(`Messaging__Outbox__QueryDelay`) and `messaging_maintenance_interval`
+(`Messaging__Transport__MaintenanceInterval`). `dispatch_poll_interval` keeps feeding only the job queue
+(`Dispatch__SafetyNetPollInterval`).
+
+1. Idle `LISTEN` connection: with the API running and no traffic, check in the Neon console (Monitoring) that the
+   compute still suspends after 5 minutes idle. If the single `LISTEN` connection keeps it awake, the Free budget no
+   longer holds; do not enable messaging there and move issue #152 forward.
+2. Direct endpoint: `LISTEN`/`NOTIFY` does not work through the pooler (PgBouncer, transaction mode). The messaging
+   transport reads `ConnectionStrings--dbDirect` (host without `-pooler`); EF traffic keeps using
+   `ConnectionStrings--db`. Confirm the secret host has no `-pooler` suffix and that the app log shows no
+   notification errors.
+3. Jobs poll: confirm the job queue still wakes compute on its own `dispatch_poll_interval` schedule (a dispatch
+   enqueued while compute is suspended is delivered at the next poll).
 
 ## Troubleshooting and known limitations
 

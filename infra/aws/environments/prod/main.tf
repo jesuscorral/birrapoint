@@ -225,21 +225,24 @@ module "api" {
   environment = {
     ASPNETCORE_ENVIRONMENT = "Production"
     # Keeps the telemetry service.name stable across the host project rename (ADR-0044).
-    OTEL_SERVICE_NAME               = "BirraPoint.Api"
-    Dapr__SecretStore               = var.dapr_secret_store_name
-    DAPR_HTTP_PORT                  = tostring(local.dapr_http_port)
-    DAPR_GRPC_PORT                  = tostring(local.dapr_grpc_port)
-    Database__MigrateOnStartup      = "true"
-    Keycloak__Authority             = "${local.keycloak_url}/realms/birrapoint"
-    Keycloak__ApiAudience           = "birrapoint-api"
-    Keycloak__AdminClientId         = "birrapoint-api-admin"
-    Dispatch__SafetyNetPollInterval = var.dispatch_poll_interval
-    Smtp__Host                      = var.smtp_host
-    Smtp__Port                      = tostring(var.smtp_port)
-    Smtp__Username                  = var.smtp_username
-    Smtp__UseStartTls               = tostring(var.smtp_use_starttls)
-    Smtp__From                      = "BirraPoint <${var.smtp_from_address}>"
-    Frontend__BaseUrl               = local.web_url
+    OTEL_SERVICE_NAME                         = "BirraPoint.Api"
+    Dapr__SecretStore                         = var.dapr_secret_store_name
+    DAPR_HTTP_PORT                            = tostring(local.dapr_http_port)
+    DAPR_GRPC_PORT                            = tostring(local.dapr_grpc_port)
+    Database__MigrateOnStartup                = "true"
+    Keycloak__Authority                       = "${local.keycloak_url}/realms/birrapoint"
+    Keycloak__ApiAudience                     = "birrapoint-api"
+    Keycloak__AdminClientId                   = "birrapoint-api-admin"
+    Dispatch__SafetyNetPollInterval           = var.dispatch_poll_interval
+    Messaging__Transport__PollingInterval     = var.messaging_poll_interval
+    Messaging__Outbox__QueryDelay             = var.messaging_outbox_query_delay
+    Messaging__Transport__MaintenanceInterval = var.messaging_maintenance_interval
+    Smtp__Host                                = var.smtp_host
+    Smtp__Port                                = tostring(var.smtp_port)
+    Smtp__Username                            = var.smtp_username
+    Smtp__UseStartTls                         = tostring(var.smtp_use_starttls)
+    Smtp__From                                = "BirraPoint <${var.smtp_from_address}>"
+    Frontend__BaseUrl                         = local.web_url
   }
 }
 

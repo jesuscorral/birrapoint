@@ -1,0 +1,164 @@
+using BirraPoint.Common.Persistence;
+using MassTransit;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using Npgsql;
+
+namespace BirraPoint.Common.Messaging;
+
+/// <summary>A consumer a module asked the one bus to host (see <see cref="MessagingServiceCollectionExtensions.AddBirraPointConsumer{TConsumer}"/>).</summary>
+internal sealed record ConsumerRegistration(Type ConsumerType);
+
+public static class MessagingServiceCollectionExtensions
+{
+    private const string TransportSchema = "transport";
+
+    /// <summary>Lets a module declare a consumer from its <c>AddServices</c>; the host registers every declared
+    /// consumer with the one bus when it calls <see cref="AddBirraPointMessaging"/>, which therefore runs after the
+    /// module list. The consumer's own dependencies are the module's to register.</summary>
+    public static IServiceCollection AddBirraPointConsumer<TConsumer>(this IServiceCollection services)
+        where TConsumer : class, IConsumer
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        if (services.Any(d => d.ServiceType == typeof(IOutboxPublisher)))
+        {
+            throw new InvalidOperationException(
+                $"{typeof(TConsumer).Name} was added after {nameof(AddBirraPointMessaging)}; declare consumers before it.");
+        }
+
+        services.AddSingleton(new ConsumerRegistration(typeof(TConsumer)));
+        return services;
+    }
+
+    /// <summary>
+    /// Registers the one MassTransit bus of the application (ADR-0045, R-108-2..R-108-6): the PostgreSQL SQL transport
+    /// over <c>ConnectionStrings:dbDirect</c> or else <c>ConnectionStrings:db</c> (read when first needed, so test hosts can override
+    /// it), the shared <see cref="MessagingDbContext"/> as bus outbox and consumer inbox, the retry policy, the final
+    /// fault log and <see cref="IOutboxPublisher"/>. Call it after the modules registered their consumers.
+    /// </summary>
+    public static IServiceCollection AddBirraPointMessaging(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services.TryAddSingleton<IValidateOptions<MessagingOptions>, MessagingOptionsValidator>();
+        services.AddOptions<MessagingOptions>().Bind(configuration.GetSection(MessagingOptions.SectionName)).ValidateOnStart();
+
+        services.AddBirraPointDbContext<MessagingDbContext>();
+        services.TryAddScoped<IOutboxPublisher, OutboxPublisher>();
+
+        services.AddOptions<SqlTransportOptions>().Configure<IConfiguration>(ConfigureTransportConnection);
+
+        // Without this the host reports started before the receive endpoints (and their topic bindings) exist, and
+        // a publish right after start finds no subscription.
+        services.Configure<MassTransitHostOptions>(o => o.WaitUntilStarted = true);
+        services.AddPostgresMigrationHostedService(o =>
+        {
+            o.CreateDatabase = false;
+            o.CreateInfrastructure = true;
+        });
+
+        var consumers = services
+            .Where(d => d.ServiceType == typeof(ConsumerRegistration))
+            .Select(d => ((ConsumerRegistration)d.ImplementationInstance!).ConsumerType)
+            .ToList();
+
+        services.AddMassTransit(x =>
+        {
+            x.AddEntityFrameworkOutbox<MessagingDbContext>(o =>
+            {
+                o.UsePostgres();
+                o.UseBusOutbox();
+
+                // The consumer outbox runs on the scope's shared connection: Read Committed like the slices, not the
+                // library's Repeatable Read, which every module write in a consumer would otherwise inherit (R-108-3).
+                o.IsolationLevel = System.Data.IsolationLevel.ReadCommitted;
+            });
+
+            foreach (var consumer in consumers)
+            {
+                x.AddConsumer(consumer);
+            }
+
+            x.AddConfigureEndpointsCallback((ctx, _, cfg) =>
+            {
+                var retry = ctx.GetRequiredService<IOptions<MessagingOptions>>().Value.Retry;
+
+                // Outermost, so it sees only the exception left after the last retry (FR-126).
+                cfg.UseConsumeFilter(typeof(FinalFaultLoggingFilter<>), ctx);
+                cfg.UseMessageRetry(r => r.Exponential(retry.RetryLimit, retry.MinInterval, retry.MaxInterval, retry.Delta));
+                cfg.UseEntityFrameworkOutbox<MessagingDbContext>(ctx);
+            });
+            x.AddSqlConfigureEndpointsCallback((ctx, _, endpoint) =>
+            {
+                if (ctx.GetRequiredService<IOptions<MessagingOptions>>().Value.Transport.PollingInterval is { } polling)
+                {
+                    endpoint.PollingInterval = polling;
+                }
+            });
+            x.UsingPostgres((ctx, cfg) =>
+            {
+                var transport = ctx.GetRequiredService<IOptions<MessagingOptions>>().Value.Transport;
+                if (transport.MaintenanceInterval is not null || transport.EffectiveQueueCleanupInterval is not null)
+                {
+                    cfg.UsePostgres(ctx, host =>
+                    {
+                        if (transport.MaintenanceInterval is { } maintenance)
+                        {
+                            host.MaintenanceInterval = maintenance;
+                        }
+
+                        if (transport.EffectiveQueueCleanupInterval is { } cleanup)
+                        {
+                            host.QueueCleanupInterval = cleanup;
+                        }
+                    });
+                }
+
+                cfg.ConfigureEndpoints(ctx);
+            });
+        });
+
+        // The library reads these when its services start, so the settings stay bindable late (test hosts override
+        // configuration after Program ran). Registered after AddMassTransit: later configuration wins.
+        services.AddOptions<OutboxDeliveryServiceOptions>().Configure<IOptions<MessagingOptions>>((delivery, messaging) =>
+        {
+            if (messaging.Value.Outbox.QueryDelay is { } delay)
+            {
+                delivery.QueryDelay = delay;
+            }
+        });
+        services.AddOptions<InboxCleanupServiceOptions<MessagingDbContext>>().Configure<IOptions<MessagingOptions>>((cleanup, messaging) =>
+        {
+            cleanup.DuplicateDetectionWindow = messaging.Value.Inbox.DuplicateDetectionWindow;
+            if (messaging.Value.Outbox.QueryDelay is { } delay)
+            {
+                cleanup.QueryDelay = delay;
+            }
+        });
+
+        return services;
+    }
+
+    /// <summary>Transport credentials are the application's own: parsed from the connection string, no extra secret
+    /// (R-108-3). The direct (non-pooled) endpoint is preferred because <c>LISTEN</c> cannot go through a pooler (R-108-4).</summary>
+    internal static void ConfigureTransportConnection(SqlTransportOptions options, IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("dbDirect")
+            ?? configuration.GetConnectionString("db")
+            ?? throw new InvalidOperationException("ConnectionStrings:db is not configured.");
+        var csb = new NpgsqlConnectionStringBuilder(connectionString);
+
+        options.Host = csb.Host;
+        options.Port = csb.Port;
+        options.Database = csb.Database;
+        options.Schema = TransportSchema;
+        options.Role = TransportSchema;
+        options.Username = csb.Username;
+        options.Password = csb.Password;
+        options.AdminUsername = csb.Username;
+        options.AdminPassword = csb.Password;
+    }
+}
