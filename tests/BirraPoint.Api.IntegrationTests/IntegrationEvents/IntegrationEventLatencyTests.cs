@@ -5,19 +5,19 @@ using BirraPoint.Api.IntegrationTests.TestHost;
 namespace BirraPoint.Api.IntegrationTests.IntegrationEvents;
 
 /// <summary>
-/// The dispatcher is woken right after commit, so the reaction does not wait for the periodic poll
-/// (FR-089, SC-020): with the safety-net poll at one hour, 95% of table-judge changes show their Best of Show
-/// flag within one second of the originating commit.
+/// Delivery follows the commit through the shared outbox and the SQL transport without waiting for a periodic sweep
+/// (SC-042): 95% of 50 table-judge changes show their Best of Show flag within one second of the originating commit.
 /// </summary>
 public sealed class IntegrationEventLatencyTests(ApiFactory factory) : IntegrationEventsTestBase(factory), IClassFixture<ApiFactory>
 {
-    private const int Changes = 20;
+    private const int Changes = 50;
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(1);
 
     [Fact]
-    public async Task TableJudgeChangesShowTheirBosFlagWithinOneSecondAtP95WithTheSafetyNetPollAtOneHour()
+    public async Task TableJudgeChangesShowTheirBosFlagWithinOneSecondAtP95OverFiftyPublishes()
     {
-        await using var host = NewHost(safetyNetPoll: "01:00:00");
+        await using var messaging = NewMessagingHost();
+        var host = messaging.Factory;
         using var organizer = OrganizerClient(host, NewOrganizerSub());
         var services = host.Services;
         var competitionId = await CreateCompetitionAsync(organizer);
@@ -60,13 +60,5 @@ public sealed class IntegrationEventLatencyTests(ApiFactory factory) : Integrati
 
         var p95 = latencies.Order().ElementAt((int)Math.Ceiling(0.95 * latencies.Count) - 1);
         Assert.True(p95 <= Budget, $"p95 commit-to-flag was {p95}, budget {Budget}.");
-
-        // Every change travelled as an event (not a same-transaction write) and was delivered.
-        var events = await MessagingDb.OutboxAsync(ConnectionString, MessagingDb.Judging, MessagingDb.TableJudgesChanged, competitionId);
-        Assert.True(events.Count >= Changes, $"Expected at least {Changes} events, found {events.Count}.");
-        await EventualAssert.TrueAsync(
-            async () => (await MessagingDb.OutboxAsync(ConnectionString, MessagingDb.Judging, MessagingDb.TableJudgesChanged, competitionId))
-                .All(e => e.Status == "Delivered"),
-            "every table-judges-changed event delivered");
     }
 }

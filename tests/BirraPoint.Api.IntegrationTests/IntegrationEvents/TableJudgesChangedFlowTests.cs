@@ -1,18 +1,21 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using BirraPoint.Api.IntegrationTests.TestHost;
+using BirraPoint.Contracts.Judging.IntegrationEvents;
 using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace BirraPoint.Api.IntegrationTests.IntegrationEvents;
 
 /// <summary>
-/// Table edits travel as <c>judging.table-judges-changed</c> and Organization recomputes the Best of Show flags
-/// from current engagement when it receives them (FR-018, FR-079, US18 scenario 5): same result whatever the
-/// delivery order, and a redelivery has no effect.
+/// Table edits travel as <c>judging.table-judges-changed</c> through the shared outbox and Organization recomputes the
+/// Best of Show flags from current engagement when it receives them (FR-018, FR-124, FR-125, SC-040): same result
+/// whatever the delivery order, a repeated <c>MessageId</c> has no effect and a rolled back edit sends nothing.
 /// </summary>
 public sealed class TableJudgesChangedFlowTests(ApiFactory factory) : IntegrationEventsTestBase(factory), IClassFixture<ApiFactory>
 {
+    private const string Entity = "judging.table-judges-changed";
+    private static readonly TimeSpan Reaction = TimeSpan.FromSeconds(15);
+
     private sealed record Scenario(
         Guid CompetitionId, Guid TableId, string TableName, Guid OwnerJudgeId, Guid BystanderJudgeId,
         Guid OwnedEntryId, Guid SampleEntryId, string OwnerEmail);
@@ -38,170 +41,190 @@ public sealed class TableJudgesChangedFlowTests(ApiFactory factory) : Integratio
 
     private static Task AwaitFlagAsync(IServiceProvider services, Guid entryId, bool expected) =>
         EventualAssert.EqualAsync(
-            expected, () => IsNotValidForBosAsync(services, entryId), $"NotValidForBos of {entryId} becomes {expected}");
+            expected, () => IsNotValidForBosAsync(services, entryId), $"NotValidForBos of {entryId} becomes {expected}", Reaction);
 
-    private async Task<OutboxRow> LastTableEventAsync(Guid competitionId) =>
-        (await MessagingDb.OutboxAsync(ConnectionString, MessagingDb.Judging, MessagingDb.TableJudgesChanged, competitionId))[^1];
+    private static Task<HttpResponseMessage> AddOwnerAsync(HttpClient organizer, Scenario s) =>
+        UpdateTableAsync(organizer, s.CompetitionId, s.TableId, s.TableName, [s.BystanderJudgeId, s.OwnerJudgeId], [s.SampleEntryId]);
+
+    private static Task<HttpResponseMessage> RemoveOwnerAsync(HttpClient organizer, Scenario s) =>
+        UpdateTableAsync(organizer, s.CompetitionId, s.TableId, s.TableName, [s.BystanderJudgeId], [s.SampleEntryId]);
 
     [Fact]
-    public async Task AddingAJudgeWhoOwnsAnEntryFlagsItOnceTheEventIsDelivered()
+    public async Task AddingAJudgeWhoOwnsAnEntryFlagsItOnceTheMessageIsDelivered()
     {
-        await using var host = NewHost();
-        using var organizer = OrganizerClient(host, NewOrganizerSub());
-        var s = await SeedScenarioAsync(host, organizer);
+        await using var host = NewMessagingHost();
+        using var organizer = OrganizerClient(host.Factory, NewOrganizerSub());
+        var s = await SeedScenarioAsync(host.Factory, organizer);
 
-        var response = await UpdateTableAsync(organizer, s.CompetitionId, s.TableId, s.TableName, [s.BystanderJudgeId, s.OwnerJudgeId], [s.SampleEntryId]);
+        var response = await AddOwnerAsync(organizer, s);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         // The response still reports the flagged entries at once; only the persisted flag is eventual.
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Contains(s.OwnedEntryId, body.RootElement.GetProperty("bosFlaggedEntryIds").EnumerateArray().Select(e => e.GetGuid()));
-
-        var evt = await LastTableEventAsync(s.CompetitionId);
-        Assert.Equal(1, evt.Version);
-        Assert.Equal(s.TableId, evt.Property("tableId").GetGuid());
-        Assert.Equal([s.OwnerJudgeId], evt.Property("addedJudgeIds").EnumerateArray().Select(e => e.GetGuid()));
-        Assert.Empty(evt.Property("removedJudgeIds").EnumerateArray());
-
         await AwaitFlagAsync(host.Services, s.OwnedEntryId, expected: true);
-        await MessagingDb.AwaitDeliveredAsync(ConnectionString, MessagingDb.Judging, evt.Id);
-        Assert.Equal(1, await MessagingDb.InboxCountAsync(ConnectionString, MessagingDb.Organization, evt.Id));
         Assert.False(await IsNotValidForBosAsync(host.Services, s.SampleEntryId));
     }
 
     [Fact]
     public async Task RemovingTheJudgeClearsTheFlagWhenNoCoOwnerIsEngaged()
     {
-        await using var host = NewHost();
-        using var organizer = OrganizerClient(host, NewOrganizerSub());
-        var s = await SeedScenarioAsync(host, organizer);
-        await UpdateTableAsync(organizer, s.CompetitionId, s.TableId, s.TableName, [s.BystanderJudgeId, s.OwnerJudgeId], [s.SampleEntryId]);
+        await using var host = NewMessagingHost();
+        using var organizer = OrganizerClient(host.Factory, NewOrganizerSub());
+        var s = await SeedScenarioAsync(host.Factory, organizer);
+        await AddOwnerAsync(organizer, s);
         await AwaitFlagAsync(host.Services, s.OwnedEntryId, expected: true);
 
-        var response = await UpdateTableAsync(organizer, s.CompetitionId, s.TableId, s.TableName, [s.BystanderJudgeId], [s.SampleEntryId]);
+        var response = await RemoveOwnerAsync(organizer, s);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var evt = await LastTableEventAsync(s.CompetitionId);
-        Assert.Equal([s.OwnerJudgeId], evt.Property("removedJudgeIds").EnumerateArray().Select(e => e.GetGuid()));
         await AwaitFlagAsync(host.Services, s.OwnedEntryId, expected: false);
     }
 
     [Fact]
     public async Task RemovingTheJudgeKeepsTheFlagWhileACoOwnerStaysEngaged()
     {
-        await using var host = NewHost();
-        using var organizer = OrganizerClient(host, NewOrganizerSub());
-        var s = await SeedScenarioAsync(host, organizer);
-        var services = host.Services;
+        Guid removalMessageId;
+        Guid sharedEntryId;
+        Scenario s;
 
-        // A collaborator of the same entry, seated at a second table.
-        var collaboratorEmail = NewEmail("collaborator");
-        var collaboratorJudgeId = await SeedJudgeAsync(services, s.CompetitionId, collaboratorEmail);
-        var sharedParticipantId = await SeedParticipantAsync(services, s.CompetitionId, "Shared Brewer", NewEmail("shared"));
-        var sharedEntryId = await SeedEntryAsync(
-            services, s.CompetitionId, sharedParticipantId, "Shared Brew", collaboratorEmails: [s.OwnerEmail, collaboratorEmail]);
-        var table2EntryId = await SeedEntryAsync(services, s.CompetitionId, sharedParticipantId, "Table 2 Brew");
-        await CreateTableAsync(organizer, s.CompetitionId, $"Table2 {Guid.NewGuid():N}", [collaboratorJudgeId], [table2EntryId]);
-        await AwaitFlagAsync(services, sharedEntryId, expected: true);
-
-        await UpdateTableAsync(organizer, s.CompetitionId, s.TableId, s.TableName, [s.BystanderJudgeId, s.OwnerJudgeId], [s.SampleEntryId]);
-        await EventualAssert.OutboxDrainedAsync(ConnectionString);
-        var removal = await UpdateTableAsync(organizer, s.CompetitionId, s.TableId, s.TableName, [s.BystanderJudgeId], [s.SampleEntryId]);
-        Assert.Equal(HttpStatusCode.OK, removal.StatusCode);
-        var evt = await LastTableEventAsync(s.CompetitionId);
-        await MessagingDb.AwaitDeliveredAsync(ConnectionString, MessagingDb.Judging, evt.Id);
-        await EventualAssert.TrueAsync(
-            async () => await MessagingDb.InboxCountAsync(ConnectionString, MessagingDb.Organization, evt.Id) == 1,
-            "removal processed by Organization");
-
-        Assert.True(await IsNotValidForBosAsync(services, sharedEntryId));
-        Assert.False(await IsNotValidForBosAsync(services, s.SampleEntryId));
-    }
-
-    [Fact]
-    public async Task TwoTableEditsDeliveredInReverseOrderConvergeToTheSameFlags()
-    {
-        Guid ownedEntryId;
-        Guid removalEventId;
-        Guid additionEventId;
-
-        // Held: the removal (older) and the re-addition (newer) of the same judge both wait in the outbox.
-        await using (var held = NewHost(dispatcherEnabled: false))
+        // Stage the removal in the outbox, then let a restarted host deliver it, so "nothing changed" is read after the
+        // reaction ran (it is known to have been consumed).
+        await using (var held = NewMessagingHost(holdOutbox: true))
         {
-            using var organizer = OrganizerClient(held, NewOrganizerSub());
+            using var organizer = OrganizerClient(held.Factory, NewOrganizerSub());
+            s = await SeedScenarioAsync(held.Factory, organizer);
             var services = held.Services;
-            var competitionId = await CreateCompetitionAsync(organizer);
-            var ownerEmail = NewEmail("judge-owner");
-            var ownerParticipantId = await SeedParticipantAsync(services, competitionId, "Judge Brewer", ownerEmail);
-            ownedEntryId = await SeedEntryAsync(services, competitionId, ownerParticipantId, "Judge's Own Brew");
-            var otherParticipantId = await SeedParticipantAsync(services, competitionId, "Other Brewer", NewEmail("other"));
-            var sampleEntryId = await SeedEntryAsync(services, competitionId, otherParticipantId, "Unrelated Brew");
-            var ownerJudgeId = await SeedJudgeAsync(services, competitionId, ownerEmail);
-            var bystanderJudgeId = await SeedJudgeAsync(services, competitionId, NewEmail("bystander"));
 
-            // Seat the judge directly, as an earlier delivered edit would have left it: flag already set.
-            var tableName = $"Table {Guid.NewGuid():N}";
-            var tableId = await SeedTableAsync(services, competitionId, tableName);
-            await SeedTableSeatAsync(services, tableId, bystanderJudgeId);
-            await SeedTableSeatAsync(services, tableId, ownerJudgeId);
-            await SeedTableSampleAsync(services, tableId, sampleEntryId);
+            // A collaborator of the same entry, seated at a second table; the owner is seated at the first one.
+            var collaboratorEmail = NewEmail("collaborator");
+            var collaboratorJudgeId = await SeedJudgeAsync(services, s.CompetitionId, collaboratorEmail);
+            var sharedParticipantId = await SeedParticipantAsync(services, s.CompetitionId, "Shared Brewer", NewEmail("shared"));
+            sharedEntryId = await SeedEntryAsync(
+                services, s.CompetitionId, sharedParticipantId, "Shared Brew", collaboratorEmails: [s.OwnerEmail, collaboratorEmail]);
+            var table2EntryId = await SeedEntryAsync(services, s.CompetitionId, sharedParticipantId, "Table 2 Brew");
+            await ReadIdAsync(await CreateTableAsync(
+                organizer, s.CompetitionId, $"Table2 {Guid.NewGuid():N}", [collaboratorJudgeId], [table2EntryId]));
+            await AddOwnerAsync(organizer, s);
+            Assert.Equal(HttpStatusCode.OK, (await RemoveOwnerAsync(organizer, s)).StatusCode);
             await MessagingDb.ExecuteAsync(
-                ConnectionString, "UPDATE organization.\"BeerEntries\" SET \"NotValidForBos\" = true WHERE \"Id\" = @id", ("id", ownedEntryId));
+                ConnectionString, "UPDATE organization.\"BeerEntries\" SET \"NotValidForBos\" = true WHERE \"Id\" = @id", ("id", sharedEntryId));
 
-            Assert.Equal(HttpStatusCode.OK, (await UpdateTableAsync(organizer, competitionId, tableId, tableName, [bystanderJudgeId], [sampleEntryId])).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await UpdateTableAsync(organizer, competitionId, tableId, tableName, [bystanderJudgeId, ownerJudgeId], [sampleEntryId])).StatusCode);
-
-            var events = await MessagingDb.OutboxAsync(ConnectionString, MessagingDb.Judging, MessagingDb.TableJudgesChanged, competitionId);
-            Assert.Equal(2, events.Count);
-            Assert.All(events, e => Assert.Equal("Pending", e.Status));
-            removalEventId = events[0].Id;
-            additionEventId = events[1].Id;
-            Assert.Equal([ownerJudgeId], events[0].Property("removedJudgeIds").EnumerateArray().Select(e => e.GetGuid()));
-            Assert.Equal([ownerJudgeId], events[1].Property("addedJudgeIds").EnumerateArray().Select(e => e.GetGuid()));
-
-            // Make the dispatcher claim the re-addition first (it claims in OccurredAt order).
-            await MessagingDb.ExecuteAsync(
-                ConnectionString,
-                "UPDATE judging.\"OutboxMessages\" SET \"OccurredAt\" = CASE WHEN \"Id\" = @removal THEN now() ELSE now() - interval '1 minute' END " +
-                "WHERE \"Id\" IN (@removal, @addition)",
-                ("removal", removalEventId), ("addition", additionEventId));
+            Assert.True(await MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, s.CompetitionId) >= 3);
+            removalMessageId = await LastMessageIdAsync(s.CompetitionId);
         }
 
-        await using var running = NewHost();
+        await using var running = NewMessagingHost();
         _ = running.Services;
-        await MessagingDb.AwaitDeliveredAsync(ConnectionString, MessagingDb.Judging, additionEventId);
-        await MessagingDb.AwaitDeliveredAsync(ConnectionString, MessagingDb.Judging, removalEventId);
-        await EventualAssert.TrueAsync(
-            async () => await MessagingDb.InboxCountAsync(ConnectionString, MessagingDb.Organization, removalEventId) == 1
-                && await MessagingDb.InboxCountAsync(ConnectionString, MessagingDb.Organization, additionEventId) == 1,
-            "both events processed by Organization");
+        await EventualAssert.EqualAsync(
+            1L, () => MassTransitDb.ConsumedCountAsync(ConnectionString, removalMessageId), "removal consumed by Organization", Reaction);
+        await EventualAssert.EqualAsync(
+            0L, () => MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, s.CompetitionId), "every message delivered", Reaction);
 
-        // The judge is seated at the end, so the entry stays flagged whichever event came last.
-        Assert.True(await IsNotValidForBosAsync(running.Services, ownedEntryId));
+        Assert.True(await IsNotValidForBosAsync(running.Services, sharedEntryId));
+        Assert.False(await IsNotValidForBosAsync(running.Services, s.SampleEntryId));
     }
 
     [Fact]
-    public async Task RedeliveringATableEventThreeTimesChangesNothing()
+    public async Task TheAdditionAndRemovalMessagesInReverseOrderConvergeToTheFlagsOfTheFinalState()
     {
-        await using var host = NewHost();
-        using var organizer = OrganizerClient(host, NewOrganizerSub());
-        var s = await SeedScenarioAsync(host, organizer);
-        await UpdateTableAsync(organizer, s.CompetitionId, s.TableId, s.TableName, [s.BystanderJudgeId, s.OwnerJudgeId], [s.SampleEntryId]);
-        var evt = await LastTableEventAsync(s.CompetitionId);
-        await AwaitFlagAsync(host.Services, s.OwnedEntryId, expected: true);
-        await MessagingDb.AwaitDeliveredAsync(ConnectionString, MessagingDb.Judging, evt.Id);
+        await using var host = NewMessagingHost();
+        using var organizer = OrganizerClient(host.Factory, NewOrganizerSub());
+        var s = await SeedScenarioAsync(host.Factory, organizer);
+        // The judge ends up seated, as an earlier delivered edit would have left it; no flag yet.
+        await SeedTableSeatAsync(host.Services, s.TableId, s.OwnerJudgeId);
+        var older = Guid.NewGuid();
+        var newer = Guid.NewGuid();
 
-        // Un-flag behind the module's back: only a handler that runs again could set it back.
+        // The newer message (the judge was added back) arrives before the older one (the judge was removed).
+        await PublishWithIdAsync(host.Services, new TableJudgesChanged(s.CompetitionId, s.TableId, [s.OwnerJudgeId], []), newer);
+        await PublishWithIdAsync(host.Services, new TableJudgesChanged(s.CompetitionId, s.TableId, [], [s.OwnerJudgeId]), older);
+
+        await AwaitFlagAsync(host.Services, s.OwnedEntryId, expected: true);
+        await AwaitConsumedAsync(older);
+        await AwaitConsumedAsync(newer);
+        Assert.True(await IsNotValidForBosAsync(host.Services, s.OwnedEntryId));
+    }
+
+    [Fact]
+    public async Task TheSameMessageIdDeliveredThreeTimesHasOneEffect()
+    {
+        await using var host = NewMessagingHost();
+        using var organizer = OrganizerClient(host.Factory, NewOrganizerSub());
+        var s = await SeedScenarioAsync(host.Factory, organizer);
+        await AddOwnerAsync(organizer, s);
+        await AwaitFlagAsync(host.Services, s.OwnedEntryId, expected: true);
+
+        // Un-flag behind the module's back: only a reaction that runs again could set it back.
+        await MessagingDb.ExecuteAsync(
+            ConnectionString, "UPDATE organization.\"BeerEntries\" SET \"NotValidForBos\" = false WHERE \"Id\" = @id", ("id", s.OwnedEntryId));
+        var messageId = Guid.NewGuid();
+        var message = new TableJudgesChanged(s.CompetitionId, s.TableId, [s.OwnerJudgeId], []);
+
+        await PublishWithIdAsync(host.Services, message, messageId);
+        await AwaitFlagAsync(host.Services, s.OwnedEntryId, expected: true);
+        await AwaitConsumedAsync(messageId);
         await MessagingDb.ExecuteAsync(
             ConnectionString, "UPDATE organization.\"BeerEntries\" SET \"NotValidForBos\" = false WHERE \"Id\" = @id", ("id", s.OwnedEntryId));
 
-        for (var redelivery = 0; redelivery < 3; redelivery++)
-        {
-            await MessagingDb.ForceRedeliveryAsync(ConnectionString, MessagingDb.Judging, evt.Id);
-            await MessagingDb.AwaitDeliveredAsync(ConnectionString, MessagingDb.Judging, evt.Id);
-        }
+        await PublishWithIdAsync(host.Services, message, messageId);
+        await PublishWithIdAsync(host.Services, message, messageId);
+        await AwaitConsumedAsync(messageId);
 
         Assert.False(await IsNotValidForBosAsync(host.Services, s.OwnedEntryId));
-        Assert.Equal(1, await MessagingDb.InboxCountAsync(ConnectionString, MessagingDb.Organization, evt.Id));
+        Assert.Equal(1, await MassTransitDb.ConsumedCountAsync(ConnectionString, messageId));
     }
+
+    [Fact]
+    public async Task ATableEditThatDoesNotCommitStoresNoMessageAndALaterOneStoresExactlyOne()
+    {
+        await using var held = NewMessagingHost(holdOutbox: true);
+        using var organizer = OrganizerClient(held.Factory, NewOrganizerSub());
+        var s = await SeedScenarioAsync(held.Factory, organizer);
+        var before = await MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, s.CompetitionId);
+
+        held.Failure.Arm();
+        var failed = await AddOwnerAsync(organizer, s);
+        held.Failure.Disarm();
+
+        Assert.False(failed.IsSuccessStatusCode);
+        Assert.Equal(before, await MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, s.CompetitionId));
+        Assert.False(await IsNotValidForBosAsync(held.Services, s.OwnedEntryId));
+
+        Assert.Equal(HttpStatusCode.OK, (await AddOwnerAsync(organizer, s)).StatusCode);
+        Assert.Equal(before + 1, await MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, s.CompetitionId));
+    }
+
+    [Fact]
+    public async Task ARestartBetweenCommitAndDeliveryStillFlagsTheEntry()
+    {
+        Scenario s;
+        Guid messageId;
+        await using (var held = NewMessagingHost(holdOutbox: true))
+        {
+            using var organizer = OrganizerClient(held.Factory, NewOrganizerSub());
+            s = await SeedScenarioAsync(held.Factory, organizer);
+            var before = await MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, s.CompetitionId);
+
+            Assert.Equal(HttpStatusCode.OK, (await AddOwnerAsync(organizer, s)).StatusCode);
+
+            Assert.Equal(before + 1, await MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, s.CompetitionId));
+            messageId = await LastMessageIdAsync(s.CompetitionId);
+            Assert.False(await IsNotValidForBosAsync(held.Services, s.OwnedEntryId));
+        }
+
+        await using var running = NewMessagingHost();
+        _ = running.Services;
+
+        await AwaitFlagAsync(running.Services, s.OwnedEntryId, expected: true);
+        await EventualAssert.EqualAsync(
+            1L, () => MassTransitDb.ConsumedCountAsync(ConnectionString, messageId), "message consumed once", Reaction);
+    }
+
+    private async Task<Guid> LastMessageIdAsync(Guid competitionId) =>
+        (Guid)(await MessagingDb.ScalarAsync(
+            ConnectionString,
+            "SELECT \"MessageId\" FROM messaging.\"OutboxMessage\" WHERE \"MessageType\" ILIKE @type AND \"Body\" ILIKE @body " +
+            "ORDER BY \"SequenceNumber\" DESC LIMIT 1",
+            ("type", $"%{Entity}%"), ("body", $"%{competitionId}%")))!;
 }

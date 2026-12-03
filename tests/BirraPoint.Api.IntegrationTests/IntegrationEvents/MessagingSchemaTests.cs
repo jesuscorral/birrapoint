@@ -1,14 +1,64 @@
-using BirraPoint.Api.IntegrationTests.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace BirraPoint.Api.IntegrationTests.IntegrationEvents;
 
-/// <summary>After migrating, the module schemas carry the outbox and inbox tables of the living data-model, with
-/// their columns and indexes (FR-076, FR-079, FR-090).</summary>
-public sealed class MessagingSchemaTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>
+/// <summary>After the host started, the database carries the MassTransit schemas: <c>transport</c> (queues, created by
+/// the transport at startup) and <c>messaging</c> (shared inbox and outbox), FR-122. The legacy module outbox and
+/// inbox tables keep their documented shape until they are dropped (FR-128).</summary>
+public sealed class MessagingSchemaTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
+    private string ConnectionString
+    {
+        get
+        {
+            _ = factory.Services; // starts the host: the transport creates its schema while starting
+            return factory.ConnectionString;
+        }
+    }
+
+    [Fact]
+    public async Task TheTransportSchemaExistsAfterStartupWithItsQueueTables()
+    {
+        var connectionString = ConnectionString;
+
+        Assert.True(await MassTransitDb.SchemaExistsAsync(connectionString, "transport"));
+        foreach (var table in new[] { "queue", "topic", "message", "message_delivery", "queue_subscription", "topic_subscription" })
+        {
+            Assert.True(await MassTransitDb.TableExistsAsync(connectionString, "transport", table), $"transport.{table} is missing.");
+        }
+    }
+
+    [Theory]
+    [InlineData("InboxState", "MessageId", "ConsumerId", "Delivered")]
+    [InlineData("OutboxState", "OutboxId", "Created", "Delivered")]
+    [InlineData("OutboxMessage", "SequenceNumber", "MessageId", "Body")]
+    public async Task TheSharedMessagingSchemaHasTheInboxAndOutboxTables(string table, string first, string second, string third)
+    {
+        var connectionString = ConnectionString;
+
+        Assert.True(await MassTransitDb.TableExistsAsync(connectionString, "messaging", table), $"messaging.{table} is missing.");
+        var columns = await ColumnsAsync("messaging", table);
+        foreach (var column in new[] { first, second, third })
+        {
+            Assert.Contains(columns, c => c.StartsWith($"{column}:", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task NoModuleSchemaOwnsAMassTransitTable()
+    {
+        var connectionString = ConnectionString;
+
+        foreach (var schema in new[] { "organization", "judging", "publication" })
+        {
+            foreach (var table in new[] { "InboxState", "OutboxState", "OutboxMessage" })
+            {
+                Assert.False(await MassTransitDb.TableExistsAsync(connectionString, schema, table), $"{schema}.{table} must not exist.");
+            }
+        }
+    }
+
     private static readonly string[] OutboxColumns =
     [
         "Attempts:integer", "Id:uuid", "LastError:character varying", "LeaseExpiresAt:timestamp with time zone",
@@ -23,9 +73,7 @@ public sealed class MessagingSchemaTests(PostgresFixture fixture) : IClassFixtur
 
     private async Task<string[]> ColumnsAsync(string schema, string table)
     {
-        await using var db = TestDb.Connect(fixture.ConnectionString);
-        var connection = (NpgsqlConnection)db.Organization.Database.GetDbConnection();
-        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        await using var connection = await MessagingDb.OpenAsync(ConnectionString);
         await using var command = new NpgsqlCommand(
             "SELECT column_name || ':' || data_type FROM information_schema.columns " +
             "WHERE table_schema = @schema AND table_name = @table ORDER BY column_name", connection);
@@ -43,9 +91,7 @@ public sealed class MessagingSchemaTests(PostgresFixture fixture) : IClassFixtur
 
     private async Task<string[]> IndexesAsync(string schema, string table)
     {
-        await using var db = TestDb.Connect(fixture.ConnectionString);
-        var connection = (NpgsqlConnection)db.Organization.Database.GetDbConnection();
-        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        await using var connection = await MessagingDb.OpenAsync(ConnectionString);
         await using var command = new NpgsqlCommand(
             "SELECT indexname FROM pg_indexes WHERE schemaname = @schema AND tablename = @table ORDER BY indexname", connection);
         command.Parameters.AddWithValue("schema", schema);

@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json;
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Common.Domain;
+using BirraPoint.Contracts.Judging.IntegrationEvents;
 using BirraPoint.Contracts.Organization;
 using BuildingBlocks.EmailSender;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,6 +19,7 @@ namespace BirraPoint.Api.IntegrationTests.IntegrationEvents;
 public sealed class EvaluationCorrectedFlowTests(ApiFactory factory) : IntegrationEventsTestBase(factory), IClassFixture<ApiFactory>
 {
     private const string RefreshResults = "RefreshResults";
+    private const string Entity = "judging.evaluation-corrected";
 
     private sealed record Sheet(DateTimeOffset GeneratedAt, byte[] Bytes);
 
@@ -51,7 +53,8 @@ public sealed class EvaluationCorrectedFlowTests(ApiFactory factory) : Integrati
 
     private Task AwaitRefreshCompletedAsync(Guid competitionId) =>
         EventualAssert.EqualAsync(
-            "Completed", async () => await RefreshStatusAsync(competitionId) ?? "none", "RefreshResults job completed");
+            "Completed", async () => await RefreshStatusAsync(competitionId) ?? "none", "RefreshResults job completed",
+            EventualAssert.PipelineTimeout);
 
     private static async Task AwaitDispatchCompletedAsync(HttpClient organizer, Guid competitionId, int expectedRows)
     {
@@ -69,7 +72,8 @@ public sealed class EvaluationCorrectedFlowTests(ApiFactory factory) : Integrati
     [Fact]
     public async Task CorrectingAFinalizedCompetitionRefreshesTheEntrySheetAndTheArchiveWithoutEmailingAgain()
     {
-        await using var host = NewHost();
+        await using var messaging = NewMessagingHost();
+        var host = messaging.Factory;
         using var organizer = OrganizerClient(host, NewOrganizerSub());
         var closed = await SeedClosedCompetitionAsync(host, organizer, "Refresh");
         var entry = closed.Entries[0];
@@ -85,10 +89,6 @@ public sealed class EvaluationCorrectedFlowTests(ApiFactory factory) : Integrati
         var response = await CorrectEvaluationAsync(organizer, closed.CompetitionId, entry.EvaluationId);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var evt = Assert.Single(await MessagingDb.OutboxAsync(
-            ConnectionString, MessagingDb.Judging, MessagingDb.EvaluationCorrected, closed.CompetitionId));
-        Assert.Equal(entry.EntryId, evt.Property("beerEntryId").GetGuid());
-        Assert.Equal(entry.EvaluationId, evt.Property("evaluationId").GetGuid());
 
         await AwaitRefreshCompletedAsync(closed.CompetitionId);
         Assert.Equal(1, await MessagingDb.JobCountAsync(ConnectionString, closed.CompetitionId, RefreshResults));
@@ -121,7 +121,8 @@ public sealed class EvaluationCorrectedFlowTests(ApiFactory factory) : Integrati
     [Fact]
     public async Task TheRefreshWaitsForAnUnfinishedZipBuildSoTheFinalArchiveHoldsTheCorrection()
     {
-        await using var host = NewHost();
+        await using var messaging = NewMessagingHost();
+        var host = messaging.Factory;
         using var organizer = OrganizerClient(host, NewOrganizerSub());
         var closed = await SeedClosedCompetitionAsync(host, organizer, "RefreshWaits");
         var entry = closed.Entries[0];
@@ -179,25 +180,25 @@ public sealed class EvaluationCorrectedFlowTests(ApiFactory factory) : Integrati
             ConnectionString, "SELECT \"Status\" FROM jobs.\"DispatchJobs\" WHERE \"Id\" = @id", ("id", jobId));
 
     [Fact]
-    public async Task CorrectingBeforeFinalizingPublishesNoEventAndStagesNoJob()
+    public async Task CorrectingBeforeFinalizingStoresNoMessageAndStagesNoJob()
     {
-        await using var host = NewHost();
+        await using var messaging = NewMessagingHost(holdOutbox: true);
+        var host = messaging.Factory;
         using var organizer = OrganizerClient(host, NewOrganizerSub());
         var closed = await SeedClosedCompetitionAsync(host, organizer, "NoRefresh");
 
         var response = await CorrectEvaluationAsync(organizer, closed.CompetitionId, closed.Entries[0].EvaluationId);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Empty(await MessagingDb.OutboxAsync(
-            ConnectionString, MessagingDb.Judging, MessagingDb.EvaluationCorrected, closed.CompetitionId));
-        await EventualAssert.OutboxDrainedAsync(ConnectionString);
+        Assert.Equal(0, await MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, closed.CompetitionId));
         Assert.Equal(0, await MessagingDb.JobCountAsync(ConnectionString, closed.CompetitionId, RefreshResults));
     }
 
     [Fact]
     public async Task WhenNoSheetOrArchiveExistsYetTheRefreshDoesNothingAndCompletes()
     {
-        await using var host = NewHost();
+        await using var messaging = NewMessagingHost();
+        var host = messaging.Factory;
         using var organizer = OrganizerClient(host, NewOrganizerSub());
         var closed = await SeedClosedCompetitionAsync(host, organizer, "RefreshEmpty");
         // Finalized without the dispatch having produced anything yet.
@@ -216,25 +217,75 @@ public sealed class EvaluationCorrectedFlowTests(ApiFactory factory) : Integrati
     }
 
     [Fact]
-    public async Task RedeliveringTheCorrectionEventThreeTimesStagesOneJob()
+    public async Task TheSameMessageIdDeliveredThreeTimesStagesOneJob()
     {
-        await using var host = NewHost();
+        await using var messaging = NewMessagingHost();
+        var host = messaging.Factory;
         using var organizer = OrganizerClient(host, NewOrganizerSub());
         var closed = await SeedClosedCompetitionAsync(host, organizer, "RefreshRedelivery");
         await SeedCompetitionStateAsync(host.Services, closed.CompetitionId, CompetitionState.Finalized);
-        await CorrectEvaluationAsync(organizer, closed.CompetitionId, closed.Entries[0].EvaluationId);
-        var evt = Assert.Single(await MessagingDb.OutboxAsync(
-            ConnectionString, MessagingDb.Judging, MessagingDb.EvaluationCorrected, closed.CompetitionId));
-        await MessagingDb.AwaitDeliveredAsync(ConnectionString, MessagingDb.Judging, evt.Id);
-        await AwaitRefreshCompletedAsync(closed.CompetitionId);
+        var entry = closed.Entries[0];
+        var messageId = Guid.NewGuid();
 
-        for (var redelivery = 0; redelivery < 3; redelivery++)
+        for (var delivery = 0; delivery < 3; delivery++)
         {
-            await MessagingDb.ForceRedeliveryAsync(ConnectionString, MessagingDb.Judging, evt.Id);
-            await MessagingDb.AwaitDeliveredAsync(ConnectionString, MessagingDb.Judging, evt.Id);
+            await PublishWithIdAsync(
+                host.Services, new EvaluationCorrected(closed.CompetitionId, entry.EntryId, entry.EvaluationId), messageId);
         }
 
+        await AwaitRefreshCompletedAsync(closed.CompetitionId);
+        await AwaitConsumedAsync(messageId);
         Assert.Equal(1, await MessagingDb.JobCountAsync(ConnectionString, closed.CompetitionId, RefreshResults));
-        Assert.Equal(1, await MessagingDb.InboxCountAsync(ConnectionString, MessagingDb.Publication, evt.Id));
+        Assert.Equal(1, await MassTransitDb.ConsumedCountAsync(ConnectionString, messageId));
+    }
+
+    [Fact]
+    public async Task ACorrectionThatDoesNotCommitStoresNoMessageAndALaterOneStoresExactlyOne()
+    {
+        await using var messaging = NewMessagingHost(holdOutbox: true);
+        var host = messaging.Factory;
+        using var organizer = OrganizerClient(host, NewOrganizerSub());
+        var closed = await SeedClosedCompetitionAsync(host, organizer, "RefreshRollback");
+        await SeedCompetitionStateAsync(host.Services, closed.CompetitionId, CompetitionState.Finalized);
+        var evaluationId = closed.Entries[0].EvaluationId;
+
+        messaging.Failure.Arm();
+        var failed = await CorrectEvaluationAsync(organizer, closed.CompetitionId, evaluationId);
+        messaging.Failure.Disarm();
+
+        Assert.False(failed.IsSuccessStatusCode);
+        Assert.Equal(0, await MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, closed.CompetitionId));
+
+        Assert.Equal(HttpStatusCode.OK, (await CorrectEvaluationAsync(organizer, closed.CompetitionId, evaluationId)).StatusCode);
+        Assert.Equal(1, await MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, closed.CompetitionId));
+        Assert.Equal(0, await MessagingDb.JobCountAsync(ConnectionString, closed.CompetitionId, RefreshResults));
+    }
+
+    [Fact]
+    public async Task ARestartBetweenCommitAndDeliveryStillRefreshesTheResults()
+    {
+        Guid competitionId;
+        Guid messageId;
+        await using (var held = NewMessagingHost(holdOutbox: true))
+        {
+            using var organizer = OrganizerClient(held.Factory, NewOrganizerSub());
+            var closed = await SeedClosedCompetitionAsync(held.Factory, organizer, "RefreshRestart");
+            competitionId = closed.CompetitionId;
+            await SeedCompetitionStateAsync(held.Services, competitionId, CompetitionState.Finalized);
+
+            Assert.Equal(HttpStatusCode.OK, (await CorrectEvaluationAsync(organizer, competitionId, closed.Entries[0].EvaluationId)).StatusCode);
+
+            Assert.Equal(1, await MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, competitionId));
+            messageId = await MassTransitDb.OutboxMessageIdAsync(ConnectionString, Entity, competitionId);
+            Assert.Equal(0, await MessagingDb.JobCountAsync(ConnectionString, competitionId, RefreshResults));
+        }
+
+        await using var running = NewMessagingHost();
+        _ = running.Services;
+
+        await AwaitRefreshCompletedAsync(competitionId);
+        await EventualAssert.EqualAsync(
+            1L, () => MassTransitDb.ConsumedCountAsync(ConnectionString, messageId), "message consumed once", EventualAssert.PipelineTimeout);
+        Assert.Equal(1, await MessagingDb.JobCountAsync(ConnectionString, competitionId, RefreshResults));
     }
 }

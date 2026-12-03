@@ -5,11 +5,15 @@ using System.Text.Json;
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Domain;
+using BirraPoint.Judging.Persistence;
 using BirraPoint.Organization.Domain;
+using BirraPoint.Organization.Persistence;
+using MassTransit;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace BirraPoint.Api.IntegrationTests.IntegrationEvents;
 
@@ -56,6 +60,66 @@ public abstract class IntegrationEventsTestBase(ApiFactory factory)
                 builder.ConfigureServices(configureServices);
             }
         });
+
+    /// <summary>
+    /// A host for the MassTransit flows. The legacy dispatcher is off, so only the bus delivers; 
+    /// <see cref="MessagingHost.Failure"/> makes the next module save fail on demand.
+    /// </summary>
+    /// <param name="holdOutbox">true removes the outbox delivery service: committed messages stay in
+    /// <c>messaging."OutboxMessage"</c>, as if the application stopped between commit and delivery (SC-040).</param>
+    /// <param name="settings">Extra configuration (for example a faster <c>Messaging:Retry</c>).</param>
+    /// <param name="configureServices">Extra test-only services (for example a probe consumer).</param>
+    private protected MessagingHost NewMessagingHost(
+        bool holdOutbox = false, IDictionary<string, string?>? settings = null, Action<IServiceCollection>? configureServices = null)
+    {
+        var failure = new ArmedSaveFailure();
+        var host = factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, config) =>
+            {
+                config.AddInMemoryCollection(new Dictionary<string, string?> { ["Messaging:DispatcherEnabled"] = "false" });
+                if (settings is not null)
+                {
+                    config.AddInMemoryCollection(settings);
+                }
+            });
+            builder.ConfigureServices(services =>
+            {
+                services.ConfigureDbContext<OrganizationDbContext>(o => o.AddInterceptors(failure));
+                services.ConfigureDbContext<JudgingDbContext>(o => o.AddInterceptors(failure));
+                if (holdOutbox)
+                {
+                    foreach (var descriptor in services
+                        .Where(d => d.ServiceType == typeof(IHostedService)
+                            && d.ImplementationType is { Name: var name } && name.StartsWith("BusOutboxDeliveryService", StringComparison.Ordinal))
+                        .ToList())
+                    {
+                        services.Remove(descriptor);
+                    }
+                }
+
+                configureServices?.Invoke(services);
+            });
+        });
+        return new MessagingHost(host, failure);
+    }
+
+    /// <summary>Publishes straight on the bus (no outbox) with a fixed <c>MessageId</c>, the way a broker redelivers the
+    /// same message.</summary>
+    private protected static async Task PublishWithIdAsync<T>(IServiceProvider services, T message, Guid messageId)
+        where T : class
+    {
+        await using var scope = services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IBus>()
+            .Publish(message, context => context.MessageId = messageId, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>Waits until the message left every consumer queue: consumed, or moved to an
+    /// error or skipped queue.</summary>
+    private protected Task AwaitConsumedAsync(Guid messageId) =>
+        EventualAssert.TrueAsync(
+            async () => await MassTransitDb.PendingDeliveriesAsync(ConnectionString, messageId) == 0,
+            $"message {messageId} consumed from every live queue");
 
     private protected static HttpClient OrganizerClient(WebApplicationFactory<Program> host, string sub)
     {
