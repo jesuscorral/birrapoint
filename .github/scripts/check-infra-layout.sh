@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Guards the infra layout (FR-118, FR-119): documentation lives in Docs/, never under infra/, and
-# no tracked file outside specs/ points at a path that no longer exists.
+# no tracked file outside specs/ and Docs/adrs/ (both history) points at a path that no longer exists.
 #   1. no Markdown file under infra/ (the .terraform/ provider caches are ignored);
-#   2. none of the retired infra paths below appears in a tracked file (specs/ keeps history).
+#   2. none of the retired infra paths below appears in a tracked file (specs/ and the ADRs keep history;
+#      ADRs get a note with the new path instead of a rewrite, FR-120).
 # Usage (repo root by default): bash .github/scripts/check-infra-layout.sh [repo-dir]
 set -uo pipefail
 
@@ -24,6 +25,7 @@ fi
 
 hits="$(git grep --untracked -nIE "$old_paths" -- . \
   ':!specs' \
+  ':!Docs/adrs' \
   ':!.github/scripts/check-infra-layout.sh' \
   ':!.github/scripts/check-infra-layout.test.sh')"
 if [ -n "$hits" ]; then
@@ -32,5 +34,5 @@ if [ -n "$hits" ]; then
   status=1
 fi
 
-[ "$status" -eq 0 ] && echo "ok - infra layout: no Markdown under infra/, no retired path outside specs/"
+[ "$status" -eq 0 ] && echo "ok - infra layout: no Markdown under infra/, no retired path outside specs/ and Docs/adrs/"
 exit "$status"

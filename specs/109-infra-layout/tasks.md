@@ -84,7 +84,7 @@ weakened: only addresses (`module.<x>.…`) and inputs change (SC-036).
 - [X] T039 [P] [US30] qa-engineer: **(move)** `infra/perf/api-budgets.js` → `tests/perf/api-budgets.js`; header comment and docs commands updated
 - [X] T040 [US30] Docs-keeper: notes with new paths in ADR-0016, 0022, 0023, 0026, 0036; README, `CLAUDE.md`, `specs/001-birrapoint-mvp/quickstart.md`, `research.md`, `Docs/arquitectura_viva.md`; links between docs
 - [X] T041 [US30] Remaining references: workflows' comments/messages, `.github/scripts/*`, `.claude/*`, teardown scripts → T036 check green
-- [ ] T042 Gate: quickstart US28–US30; all infra gates; `check-no-task-ids.sh`; `guard.test.js`; PR body `Closes #109`
+- [X] T042 Gate: quickstart US28–US30; all infra gates; `check-no-task-ids.sh`; `guard.test.js`; PR body `Closes #109`
 
 ## Dependencies
 

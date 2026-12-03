@@ -151,7 +151,7 @@ variable "neon_history_retention_seconds" {
 }
 
 variable "dispatch_poll_interval" {
-  description = "Safety-net poll of the DispatchWorker as a TimeSpan (hh:mm:ss), passed as Dispatch__SafetyNetPollInterval. The poll is a safety net; a longer interval lets Neon scale to zero (see README \"Neon compute budget\")."
+  description = "Safety-net poll of the DispatchWorker as a TimeSpan (hh:mm:ss), passed as Dispatch__SafetyNetPollInterval. The poll is a safety net; a longer interval lets Neon scale to zero (see Docs/deployment/azure.md, \"Neon compute budget\")."
   type        = string
   default     = "01:00:00"
 

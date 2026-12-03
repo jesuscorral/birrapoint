@@ -8,7 +8,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 git -C "$tmp" init -q
-mkdir -p "$tmp/infra/azure/environments/prod/.terraform" "$tmp/Docs/deployment" "$tmp/specs/109-x" "$tmp/.github/workflows"
+mkdir -p "$tmp/infra/azure/environments/prod/.terraform" "$tmp/Docs/deployment" "$tmp/specs/109-x" "$tmp/Docs/adrs" "$tmp/.github/workflows"
 
 assert_passes() { # <description>
   if bash "$script" "$tmp" >/dev/null 2>&1; then echo "ok   - $1"; else echo "FAIL - $1: expected exit 0"; failures=$((failures + 1)); fi
@@ -20,8 +20,9 @@ assert_fails() { # <description>
 printf 'resource "x" "y" {}\n' > "$tmp/infra/azure/environments/prod/main.tf"
 printf 'see Docs/deployment/azure.md\n' > "$tmp/Docs/deployment/azure.md"
 printf 'old infra/azure/terraform was moved\n' > "$tmp/specs/109-x/spec.md"
+printf 'Note: was %s\n' "infra/ci-""setup.md" > "$tmp/Docs/adrs/0001-x.md"
 printf '# provider cache\n' > "$tmp/infra/azure/environments/prod/.terraform/NOTICE.md"
-assert_passes 'clean tree, history in specs/ and a .terraform cache Markdown pass'
+assert_passes 'clean tree, history in specs/ and Docs/adrs/ and a .terraform cache Markdown pass'
 
 printf '# README\n' > "$tmp/infra/azure/README.md"
 assert_fails 'a Markdown file under infra/ fails'
