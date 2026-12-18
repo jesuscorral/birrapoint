@@ -57,9 +57,9 @@
 
 ### Implementation
 
-- [ ] T023 [US30] Publishers move to `IOutboxPublisher`: `Organization/Competitions/ChangeState/Handler.cs`, `Organization/Judges/UpdateEmail/Handler.cs`, `Judging/Tables/Shared/TableAssignmentApplier.cs` (+ `Tables/Create`, `Tables/Update` handlers), `Judging/Evaluations/Correct/Handler.cs`
-- [ ] T024 [P] [US30] Consumers: `Organization/Integration/UpdateBosFlagsOnTableJudgesChanged.cs`, `Judging/Integration/AlertOrganizersOnJudgeConflict.cs` (realtime via `IAfterCommit`), `Publication/Dispatch/Jobs/StageGeneratePdfsOnCompetitionFinalized.cs`, `StageRefreshOnEvaluationCorrected.cs` become `IConsumer<T>`; the reaction logic moves to an internal service each so the old-block adapters (drain only) call the same code (FR-124, FR-125)
-- [ ] T025 [US30] Update `IT/Modules/Judging/Tables/CommonComponents/TableAssignmentApplierTests.cs` and `IT/Persistence/SharedTransactionTests.cs` to the new outbox; full backend suites + E2E green
+- [X] T023 [US30] Publishers move to `IOutboxPublisher`: `Organization/Competitions/ChangeState/Handler.cs`, `Organization/Judges/UpdateEmail/Handler.cs`, `Judging/Tables/Shared/TableAssignmentApplier.cs` (+ `Tables/Create`, `Tables/Update` handlers), `Judging/Evaluations/Correct/Handler.cs`
+- [X] T024 [P] [US30] Consumers: `Organization/Integration/UpdateBosFlagsOnTableJudgesChanged.cs`, `Judging/Integration/AlertOrganizersOnJudgeConflict.cs` (realtime via `IAfterCommit`), `Publication/Dispatch/Jobs/StageGeneratePdfsOnCompetitionFinalized.cs`, `StageRefreshOnEvaluationCorrected.cs` become `IConsumer<T>`; the reaction logic moves to an internal service each so the old-block adapters (drain only) call the same code (FR-124, FR-125)
+- [X] T025 [US30] Update `IT/Modules/Judging/Tables/CommonComponents/TableAssignmentApplierTests.cs` and `IT/Persistence/SharedTransactionTests.cs` to the new outbox; full backend suites + E2E green — backend suites green (unit 548, integration 477); E2E not green for a pre-existing reason (specs select English labels, UI is Spanish; known debt in `Docs/arquitectura_viva.md`), no frontend change in this PR
 
 **Checkpoint PR 2**: all four flows on MassTransit, old outbox only drains.
 
