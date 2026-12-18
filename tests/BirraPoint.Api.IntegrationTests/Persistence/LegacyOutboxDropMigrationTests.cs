@@ -131,7 +131,7 @@ public sealed class LegacyOutboxDropMigrationTests : IAsyncLifetime
 #pragma warning disable EF1003 // Schema comes from a closed test set and status from test constants.
         await context.Database.ExecuteSqlRawAsync(
             $"INSERT INTO {schema}.\"OutboxMessages\" (\"Id\", \"Type\", \"Version\", \"OccurredAt\", \"PayloadJson\", \"Status\", \"Attempts\") " +
-            $"VALUES ('{Guid.NewGuid()}', 'legacy.event', 1, now(), '{{}}'::jsonb, '{status}', 0)",
+            $"VALUES ('{Guid.NewGuid()}', 'legacy.event', 1, now(), '{{{{}}}}'::jsonb, '{status}', 0)",
             TestContext.Current.CancellationToken);
 #pragma warning restore EF1003
     }

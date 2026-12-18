@@ -53,8 +53,6 @@ public sealed class SharedTransactionTests(ApiFactory factory) : IClassFixture<A
     private WebApplicationFactory<Program> NewHost() =>
         factory.WithWebHostBuilder(builder =>
         {
-            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["Messaging:DispatcherEnabled"] = "false" }));
             builder.ConfigureServices(services =>
             {
                 // Keeps the committed message in the outbox instead of delivering and deleting it.

@@ -94,8 +94,8 @@ public class ModuleBoundaryTests
     {
         const string prefix = ContractsNamespace + ".";
         var offenders = ProductionAssemblies.SelectMany(a => a.GetTypes())
-            .Select(t => (Type: t, Attribute: t.GetCustomAttribute<BuildingBlocks.Messaging.IntegrationEventAttribute>(inherit: false)))
-            .Where(x => x.Attribute is not null)
+            .Select(t => (Type: t, Name: EventEntityName(t)))
+            .Where(x => x.Name is not null)
             .Where(x =>
             {
                 var ns = x.Type.Namespace ?? string.Empty;
@@ -107,10 +107,10 @@ public class ModuleBoundaryTests
                 var parts = ns[prefix.Length..].Split('.');
                 var module = parts[0];
                 var inFolder = parts.Length == 2 && parts[1] == "IntegrationEvents";
-                var namedAfterModule = x.Attribute!.Type.StartsWith(module + ".", StringComparison.OrdinalIgnoreCase);
+                var namedAfterModule = x.Name!.StartsWith(module + ".", StringComparison.OrdinalIgnoreCase);
                 return !inFolder || !namedAfterModule;
             })
-            .Select(x => $"{x.Type.FullName} ({x.Attribute!.Type})")
+            .Select(x => $"{x.Type.FullName} ({x.Name})")
             .Order(StringComparer.Ordinal)
             .ToList();
 
@@ -118,6 +118,15 @@ public class ModuleBoundaryTests
             offenders.Count == 0,
             "Integration events must be in BirraPoint.Contracts/<M>/IntegrationEvents and named '<module>.<name>':" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
     }
+
+    /// <summary>The message entity name a contract type declares with <c>EntityName</c> (the stable name of the event on
+    /// the bus), or null for a type that is not an integration event. Read by attribute name so the test project does
+    /// not reference the bus library.</summary>
+    private static string? EventEntityName(Type type) =>
+        type.GetCustomAttributes(inherit: false)
+            .Where(a => a.GetType().Name == "EntityNameAttribute")
+            .Select(a => a.GetType().GetProperty("EntityName")?.GetValue(a) as string)
+            .FirstOrDefault();
 
     /// <summary>
     /// Cross-module effects go through the outbox, not through in-process MediatR notifications published before the

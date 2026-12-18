@@ -26,9 +26,8 @@ internal sealed record ClosedEntry(Guid EntryId, Guid ParticipantId, string Part
 
 /// <summary>
 /// Shared hosts, clients and seeding for the integration-event flow tests. Hosts are always derived from the
-/// class factory with the messaging settings of the scenario (<c>Messaging:DispatcherEnabled</c>,
-/// <c>Messaging:SafetyNetPollInterval</c>) and are never the factory's own host: that one would keep delivering
-/// the events a scenario holds back. They share the factory's database, so the tests inspect rows through
+/// class factory with the messaging settings of the scenario and are never the factory's own host: that one would
+/// keep delivering the events a scenario holds back. They share the factory's database, so the tests inspect rows through
 /// <see cref="ConnectionString"/> with plain SQL.
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1515:Consider making public types internal",
@@ -40,30 +39,8 @@ public abstract class IntegrationEventsTestBase(ApiFactory factory)
 
     private protected string ConnectionString => factory.ConnectionString;
 
-    /// <summary>A host derived from the class factory with the messaging settings of the scenario.</summary>
-    /// <param name="dispatcherEnabled">false holds every delivery (<c>Messaging:DispatcherEnabled=false</c>).</param>
-    /// <param name="safetyNetPoll">Messaging safety-net poll; one hour proves the commit wake-up, one second lets
-    /// a forced redelivery be picked up without a commit.</param>
-    /// <param name="configureServices">Extra test-only services (for example a database interceptor).</param>
-    private protected WebApplicationFactory<Program> NewHost(
-        bool dispatcherEnabled = true, string safetyNetPoll = "00:00:01", Action<IServiceCollection>? configureServices = null) =>
-        factory.WithWebHostBuilder(builder =>
-        {
-            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-                new Dictionary<string, string?>
-                {
-                    ["Messaging:DispatcherEnabled"] = dispatcherEnabled ? "true" : "false",
-                    ["Messaging:SafetyNetPollInterval"] = safetyNetPoll,
-                }));
-            if (configureServices is not null)
-            {
-                builder.ConfigureServices(configureServices);
-            }
-        });
-
     /// <summary>
-    /// A host for the MassTransit flows. The legacy dispatcher is off, so only the bus delivers; 
-    /// <see cref="MessagingHost.Failure"/> makes the next module save fail on demand.
+    /// A host for the MassTransit flows. <see cref="MessagingHost.Failure"/> makes the next module save fail on demand.
     /// </summary>
     /// <param name="holdOutbox">true removes the outbox delivery service: committed messages stay in
     /// <c>messaging."OutboxMessage"</c>, as if the application stopped between commit and delivery (SC-040).</param>
@@ -77,7 +54,6 @@ public abstract class IntegrationEventsTestBase(ApiFactory factory)
         {
             builder.ConfigureAppConfiguration((_, config) =>
             {
-                config.AddInMemoryCollection(new Dictionary<string, string?> { ["Messaging:DispatcherEnabled"] = "false" });
                 if (settings is not null)
                 {
                     config.AddInMemoryCollection(settings);

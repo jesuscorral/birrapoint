@@ -92,14 +92,9 @@ public sealed class DbContextModelTests
         Assert.Contains($"{schema}.\"__EFMigrationsHistory\"", script.GetCreateScript(), StringComparison.Ordinal);
     }
 
-    /// <summary>A module context also maps the messaging block's outbox/inbox rows; the building-block contexts map
-    /// only their own block.</summary>
-    private static bool Allowed(Type type, string ownNamespace)
-    {
-        var ns = type.Namespace ?? string.Empty;
-        return IsIn(ns, ownNamespace)
-            || (ownNamespace.StartsWith("BirraPoint.", StringComparison.Ordinal) && IsIn(ns, "BuildingBlocks.Messaging"));
-    }
+    /// <summary>A context maps only the entities of its own module or block.</summary>
+    private static bool Allowed(Type type, string ownNamespace) =>
+        IsIn(type.Namespace ?? string.Empty, ownNamespace);
 
     private static bool IsIn(string ns, string prefix) =>
         ns.Equals(prefix, StringComparison.Ordinal) || ns.StartsWith(prefix + ".", StringComparison.Ordinal);

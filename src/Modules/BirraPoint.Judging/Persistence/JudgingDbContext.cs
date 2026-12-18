@@ -1,12 +1,11 @@
 using BirraPoint.Common.Persistence;
 using BirraPoint.Judging.Domain;
-using BuildingBlocks.Messaging;
 using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Judging.Persistence;
 
-/// <summary>The <c>judging</c> schema: tasting tables, samples, evaluations and discrepancy alerts, plus the module's
-/// outbox and inbox (FR-076-FR-080). <c>CompetitionId</c>, <c>JudgeId</c> and <c>BeerEntryId</c> are plain ids of
+/// <summary>The <c>judging</c> schema: tasting tables, samples, evaluations and discrepancy alerts
+/// (FR-076-FR-080). <c>CompetitionId</c>, <c>JudgeId</c> and <c>BeerEntryId</c> are plain ids of
 /// Organization's data, validated through its contracts, never foreign keys (FR-093).</summary>
 internal sealed class JudgingDbContext(DbContextOptions<JudgingDbContext> options, SharedTransaction? sharedTransaction = null)
     : BirraPointDbContext(options, DbSchemas.Judging, sharedTransaction)
@@ -25,8 +24,5 @@ internal sealed class JudgingDbContext(DbContextOptions<JudgingDbContext> option
     {
         base.OnModelCreating(modelBuilder);
         ApplyConfigurationsOf(modelBuilder, "BirraPoint.Judging.Persistence");
-
-        modelBuilder.ApplyOutbox(JudgingModule.Messaging, DbSchemas.Judging);
-        modelBuilder.ApplyInbox(JudgingModule.Messaging, DbSchemas.Judging);
     }
 }

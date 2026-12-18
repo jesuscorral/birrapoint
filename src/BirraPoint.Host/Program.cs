@@ -20,7 +20,6 @@ using BuildingBlocks.DaprSecrets;
 using BuildingBlocks.EmailSender;
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Keycloak.Admin;
-using BuildingBlocks.Messaging;
 using BuildingBlocks.Validation.MediatR;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.OpenApi;
@@ -103,10 +102,6 @@ builder.Services.AddSingleton<IEventPublisher, EventPublisher>();
 builder.Services.AddJobs<JobsDbContext>(builder.Configuration.GetSection("Dispatch"));
 builder.Services.AddScoped<IJobObserver, DispatchProgressObserver>();
 
-// Integration events between modules (BuildingBlocks.Messaging, transactional outbox/inbox): each module
-// declares its own publishes/subscriptions with ConfigureMessaging next to its other registrations.
-builder.Services.AddMessaging(builder.Configuration.GetSection("Messaging"), _ => { });
-
 // Judge provisioning (R-10): Keycloak Admin REST API via a typed HttpClient (client-credentials
 // grant against Keycloak:AdminClientId/AdminClientSecret).
 builder.Services.AddKeycloakAdmin(builder.Configuration.GetSection("Keycloak"), BirraPointKeycloak.ConfigureAdmin);
@@ -121,8 +116,7 @@ foreach (var module in modules)
 }
 
 // The one MassTransit bus (ADR-0045): shared outbox/inbox context, SQL transport, retry. After the
-// module list so the consumers the modules declared are registered with it. The legacy dispatcher above stays only to
-// drain rows still in the old outboxes.
+// module list so the consumers the modules declared are registered with it.
 builder.Services.AddBirraPointMessaging(builder.Configuration);
 
 // The Angular dev server runs on a different origin (:4200) than the API (:5121/:7075) — the
