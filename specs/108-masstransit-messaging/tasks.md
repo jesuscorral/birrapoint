@@ -35,7 +35,7 @@
 
 ### Implementation
 
-- [X] T011 `Common/Messaging/`: `MessagingOptions` (+ validator), `AddBirraPointMessaging(configuration)` (transport options from `ConnectionStrings:db`, schema `transport`, `AddPostgresMigrationHostedService`), a consume filter that logs final faults with type, id and consumer only, and the scoped after-commit queue `IAfterCommit` flushed by `SharedTransactionInterceptor` on commit and cleared on rollback
+- [X] T011 `Common/Messaging/`: `MessagingOptions` (+ validator), `AddBirraPointMessaging(configuration)` (transport options from `ConnectionStrings:db`, schema `transport`, `TransportInfrastructureHostedService`, R-108-3; final faults use MassTransit's own fault log, no custom filter), and the scoped after-commit queue `IAfterCommit` flushed by `SharedTransactionInterceptor` on commit and cleared on rollback
 - [X] T012 [P] Contracts: `[EntityName]` + `[MessageUrn]` on the four records in `Contracts/<M>/IntegrationEvents/` (R-108-6); `Contracts` references `MassTransit.Abstractions`
 - [X] T013 `Common/Messaging/MessagingDbContext.cs` (schema `messaging`, MassTransit inbox/outbox entities) registered with `AddBirraPointDbContext`, migration `AddMassTransitOutbox` in `Common/Persistence/Messaging/Migrations` (migration-safety); `IOutboxPublisher` over the scoped `IPublishEndpoint` (FR-123)
 - [X] T014 [P] Consumer registration hook so each module (`<M>Module.AddServices`) registers its consumers with the one bus; endpoint callback with retry `Exponential(4, 1 s, 60 s, 2 s)`, `UseEntityFrameworkOutbox<MessagingDbContext>`, polling (FR-124, FR-126)

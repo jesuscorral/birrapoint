@@ -41,6 +41,9 @@ internal sealed partial class AfterCommitQueue(ILogger<AfterCommitQueue> logger)
         }
     }
 
+    /// <summary>Synchronous fallback for the sync commit paths of the interceptor: it blocks the calling thread until the
+    /// queued pushes finish. Every slice and consumer commits through <c>SaveChangesAsync</c>/<c>CommitAsync</c>, which use
+    /// <see cref="FlushAsync"/>; queued realtime pushes are not supported on a synchronous commit.</summary>
     public void Flush() => FlushAsync().GetAwaiter().GetResult();
 
     [LoggerMessage(Level = LogLevel.Error, Message = "An after-commit action failed; the transaction had already committed.")]

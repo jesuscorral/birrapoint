@@ -51,6 +51,7 @@ internal sealed class SharedTransactionInterceptor(SharedTransaction shared, Aft
         base.TransactionCommitted(transaction, eventData);
         if (afterCommit.HasPending)
         {
+            // Synchronous fallback only: blocks until the queued pushes finish (see AfterCommitQueue.Flush).
             afterCommit.Flush();
         }
     }
@@ -87,6 +88,7 @@ internal sealed class SharedTransactionInterceptor(SharedTransaction shared, Aft
     public override void TransactionFailed(DbTransaction transaction, TransactionErrorEventData eventData)
     {
         shared.Ended(transaction);
+        ForgetMessagingState(eventData);
         afterCommit.Clear();
         base.TransactionFailed(transaction, eventData);
     }
@@ -95,6 +97,7 @@ internal sealed class SharedTransactionInterceptor(SharedTransaction shared, Aft
         DbTransaction transaction, TransactionErrorEventData eventData, CancellationToken cancellationToken = default)
     {
         shared.Ended(transaction);
+        ForgetMessagingState(eventData);
         afterCommit.Clear();
         return base.TransactionFailedAsync(transaction, eventData, cancellationToken);
     }
