@@ -12,6 +12,12 @@ public sealed class MessagingOptions
     /// <summary>Smallest accepted interval.</summary>
     public static readonly TimeSpan MinimumInterval = TimeSpan.FromMilliseconds(100);
 
+    /// <summary>Holds application start until the bus and its receive endpoints are up. Off by default: with the database
+    /// unreachable the bus cannot start, and the host must still come up so liveness stays green while readiness
+    /// reports the outage; the bus then connects once the database answers. Tests turn it on so that a publish right
+    /// after start finds its subscriptions.</summary>
+    public bool WaitUntilStarted { get; set; }
+
     public MessagingRetryOptions Retry { get; } = new();
 
     public MessagingTransportOptions Transport { get; } = new();

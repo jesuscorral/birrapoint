@@ -77,6 +77,7 @@ public sealed class SchemaTests(PostgresFixture fixture) : IClassFixture<Postgre
             ["publication"] = ["GeneratedScoreSheets", "ResultsArchives", "InboxMessages"],
             ["jobs"] = ["DispatchJobs"],
             ["audit"] = ["AuditLogs"],
+            ["messaging"] = ["InboxState", "OutboxMessage", "OutboxState"],
         };
         foreach (var schema in expected.Keys.ToList())
         {

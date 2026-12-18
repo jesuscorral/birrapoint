@@ -69,7 +69,8 @@ public sealed class IntegrationEventAnonymityTests(ApiFactory factory) : Integra
             {
                 using (body)
                 {
-                    var message = body.RootElement.GetProperty("message");
+                    // The outbox stores the message itself (the envelope is built when it is sent), so the root is the payload.
+                    var message = body.RootElement;
                     if (!competitionIds.Contains(Property(message, "competitionId").GetGuid()))
                     {
                         continue;

@@ -1,17 +1,16 @@
-using System.Text.Json;
 using BirraPoint.Api.IntegrationTests.IntegrationEvents;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Contracts.Judging.IntegrationEvents;
+using BirraPoint.Common.Messaging;
+using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Domain;
 using BirraPoint.Judging.Errors;
 using BirraPoint.Judging.Persistence;
 using BirraPoint.Judging.Tables.Shared;
 using BirraPoint.Organization.Domain;
-using BirraPoint.Organization.Integration;
-using BuildingBlocks.Messaging;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BirraPoint.Api.IntegrationTests.Modules.Judging.Tables.CommonComponents;
 
@@ -19,21 +18,19 @@ namespace BirraPoint.Api.IntegrationTests.Modules.Judging.Tables.CommonComponent
 /// Drives <see cref="TableAssignmentApplier.ApplyAsync"/> directly against a real PostgreSQL
 /// Testcontainer (no EF InMemory). Covers the rules that used to live in the pure CoiDetector and
 /// BosFlagRules classes: conflict-of-interest detection (FR-017) and competition-wide
-/// NotValidForBos flag/unflag (FR-018), which Organization applies on the published TableJudgesChanged
-/// (routed here to the real handler on the same DbContext). Each test seeds its own competition, so tests
+/// NotValidForBos flag/unflag (FR-018), which Organization applies when it consumes the published
+/// TableJudgesChanged. The applier runs on the host's own scoped contexts, so its publish is staged in the shared
+/// outbox and leaves with the commit of the save, as in the handlers. Each test seeds its own competition, so tests
 /// are independent.
 /// </summary>
 public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsyncLifetime
 {
-    // The flag is recomputed when Organization receives the table event (SC-023). The applier writes through plain
-    // contexts, so the host only has to run the dispatcher; a one-second poll covers the missing commit wake-up.
-    private readonly WebApplicationFactory<Program> _host = factory.WithWebHostBuilder(builder =>
-        builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-            new Dictionary<string, string?> { ["Messaging:SafetyNetPollInterval"] = "00:00:01" })));
+    // The flag is recomputed when Organization consumes the table event (SC-023): the host runs the bus.
+    private readonly WebApplicationFactory<Program> _host = factory.WithWebHostBuilder(_ => { });
 
     public ValueTask InitializeAsync()
     {
-        _ = _host.Services; // starts the host and its dispatcher
+        _ = _host.Services; // starts the host and its bus
         return ValueTask.CompletedTask;
     }
 
@@ -134,13 +131,16 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
     /// the Applier only stages changes; persisting them is the caller's job (as in the handlers).</summary>
     private async Task<IReadOnlyList<Guid>> ApplyAsync(Guid tableId, Guid[] judgeIds, Guid[] beerEntryIds)
     {
-        await using var db = NewDb();
-        var table = await db.TastingTables
+        await using var scope = _host.Services.CreateAsyncScope();
+        var judging = scope.ServiceProvider.GetRequiredService<JudgingDbContext>();
+        var table = await judging.TastingTables
             .Include(t => t.Judges)
             .Include(t => t.Samples)
             .SingleAsync(t => t.Id == tableId);
-        var flaggedEntryIds = await TableAssignmentApplier.ApplyAsync(db.Judging, new ConflictOfInterestChecker(db.Organization), new OutboxStagingPublisher(db.Judging), table, judgeIds, beerEntryIds, CancellationToken.None);
-        await db.SaveChangesAsync();
+        var flaggedEntryIds = await TableAssignmentApplier.ApplyAsync(
+            judging, scope.ServiceProvider.GetRequiredService<IConflictOfInterestChecker>(),
+            scope.ServiceProvider.GetRequiredService<IOutboxPublisher>(), table, judgeIds, beerEntryIds, CancellationToken.None);
+        await judging.SaveChangesAsync();
         return flaggedEntryIds;
     }
 
@@ -177,18 +177,23 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
         var ownedEntryId = await SeedEntryAsync(competitionId, email);
         var tableId = await SeedTableAsync(competitionId);
 
-        await using (var db = NewDb())
+        await using (var scope = _host.Services.CreateAsyncScope())
         {
-            var table = await db.TastingTables
+            var judging = scope.ServiceProvider.GetRequiredService<JudgingDbContext>();
+            var table = await judging.TastingTables
                 .Include(t => t.Judges)
                 .Include(t => t.Samples)
                 .SingleAsync(t => t.Id == tableId, TestContext.Current.CancellationToken);
 
             // Judge owns ownedEntryId (unassigned), so adding them would flag it for BOS.
-            await TableAssignmentApplier.ApplyAsync(db.Judging, new ConflictOfInterestChecker(db.Organization), new OutboxStagingPublisher(db.Judging), table, [judgeId], [], TestContext.Current.CancellationToken);
+            await TableAssignmentApplier.ApplyAsync(
+                judging, scope.ServiceProvider.GetRequiredService<IConflictOfInterestChecker>(),
+                scope.ServiceProvider.GetRequiredService<IOutboxPublisher>(), table, [judgeId], [], TestContext.Current.CancellationToken);
 
-            Assert.True(db.Judging.ChangeTracker.HasChanges());
+            Assert.True(judging.ChangeTracker.HasChanges());
         }
+
+        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString); // nothing was committed, so nothing was staged
 
         await AssertNothingPersistedAsync(tableId, ownedEntryId);
     }
@@ -449,32 +454,5 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
 
         await EventualAssert.OutboxDrainedAsync(factory.ConnectionString);
         Assert.True(await IsNotValidForBosAsync(s.OwnedEntryId));
-    }
-
-    /// <summary>Routes TableJudgesChanged to Organization's real handler on the applier's DbContext, as
-    /// MediatR does in the app (same scope, same unit of work).</summary>
-    /// <summary>Stands in for the host publisher on a hand-built context: stages the event in Judging's outbox on
-    /// that context, exactly as the host publisher does, so the real dispatcher delivers it once the caller saves.</summary>
-    private sealed class OutboxStagingPublisher(JudgingDbContext db) : IIntegrationEventPublisher
-    {
-        private static readonly JsonSerializerOptions PayloadOptions = new(JsonSerializerDefaults.Web);
-
-        public Guid Publish<TEvent>(TEvent integrationEvent)
-            where TEvent : class
-        {
-            if (integrationEvent is not TableJudgesChanged)
-            {
-                throw new InvalidOperationException($"Unexpected event {typeof(TEvent).Name}.");
-            }
-
-            var message = new OutboxMessage
-            {
-                Type = "judging.table-judges-changed",
-                OccurredAt = DateTimeOffset.UtcNow,
-                PayloadJson = JsonSerializer.Serialize(integrationEvent, PayloadOptions),
-            };
-            db.Set<OutboxMessage>("Outbox:Judging").Add(message);
-            return message.Id;
-        }
     }
 }

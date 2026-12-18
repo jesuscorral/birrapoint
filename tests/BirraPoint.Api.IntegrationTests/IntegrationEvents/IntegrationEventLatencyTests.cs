@@ -7,9 +7,15 @@ namespace BirraPoint.Api.IntegrationTests.IntegrationEvents;
 /// <summary>
 /// Delivery follows the commit through the shared outbox and the SQL transport without waiting for a periodic sweep
 /// (SC-042): 95% of 50 table-judge changes show their Best of Show flag within one second of the originating commit.
+/// The class runs alone: every host of the suite shares one database and so one set of transport queues, and the
+/// consumers of hosts busy with other classes compete for the same messages, which inflates the latency measured here
+/// (about 160 ms median alone, up to 2.7 s while other classes run).
 /// </summary>
+[Collection(Name)]
 public sealed class IntegrationEventLatencyTests(ApiFactory factory) : IntegrationEventsTestBase(factory), IClassFixture<ApiFactory>
 {
+    internal const string Name = "Messaging latency";
+
     private const int Changes = 50;
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(1);
 
@@ -62,3 +68,9 @@ public sealed class IntegrationEventLatencyTests(ApiFactory factory) : Integrati
         Assert.True(p95 <= Budget, $"p95 commit-to-flag was {p95}, budget {Budget}.");
     }
 }
+
+/// <summary>Not run in parallel with any other test class.</summary>
+[CollectionDefinition(IntegrationEventLatencyTests.Name, DisableParallelization = true)]
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1515:Consider making public types internal",
+    Justification = "xUnit requires collection definition classes to be public (xUnit1027).")]
+public sealed class MessagingLatencyGroup;

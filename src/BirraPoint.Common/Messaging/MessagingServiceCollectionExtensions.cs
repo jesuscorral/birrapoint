@@ -1,5 +1,8 @@
 using BirraPoint.Common.Persistence;
 using MassTransit;
+using MassTransit.EntityFrameworkCoreIntegration;
+using MassTransit.SqlTransport;
+using MassTransit.SqlTransport.PostgreSql;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -35,8 +38,7 @@ public static class MessagingServiceCollectionExtensions
     /// <summary>
     /// Registers the one MassTransit bus of the application (ADR-0045, R-108-2..R-108-6): the PostgreSQL SQL transport
     /// over <c>ConnectionStrings:dbDirect</c> or else <c>ConnectionStrings:db</c> (read when first needed, so test hosts can override
-    /// it), the shared <see cref="MessagingDbContext"/> as bus outbox and consumer inbox, the retry policy, the final
-    /// fault log and <see cref="IOutboxPublisher"/>. Call it after the modules registered their consumers.
+    /// it), the shared <see cref="MessagingDbContext"/> as bus outbox and consumer inbox, the retry policy and <see cref="IOutboxPublisher"/>. Call it after the modules registered their consumers.
     /// </summary>
     public static IServiceCollection AddBirraPointMessaging(this IServiceCollection services, IConfiguration configuration)
     {
@@ -51,14 +53,10 @@ public static class MessagingServiceCollectionExtensions
 
         services.AddOptions<SqlTransportOptions>().Configure<IConfiguration>(ConfigureTransportConnection);
 
-        // Without this the host reports started before the receive endpoints (and their topic bindings) exist, and
-        // a publish right after start finds no subscription.
-        services.Configure<MassTransitHostOptions>(o => o.WaitUntilStarted = true);
-        services.AddPostgresMigrationHostedService(o =>
-        {
-            o.CreateDatabase = false;
-            o.CreateInfrastructure = true;
-        });
+        services.AddOptions<MassTransitHostOptions>().Configure<IOptions<MessagingOptions>>(
+            (host, messaging) => host.WaitUntilStarted = messaging.Value.WaitUntilStarted);
+        services.TryAddTransient<ISqlTransportDatabaseMigrator, PostgresDatabaseMigrator>();
+        services.AddHostedService<TransportInfrastructureHostedService>();
 
         var consumers = services
             .Where(d => d.ServiceType == typeof(ConsumerRegistration))
@@ -69,7 +67,9 @@ public static class MessagingServiceCollectionExtensions
         {
             x.AddEntityFrameworkOutbox<MessagingDbContext>(o =>
             {
-                o.UsePostgres();
+                // The library caches the lock statement per entity type in a static dictionary, which another outbox
+                // context with the same entity types in the process (test hosts) would poison with its own schema.
+                o.LockStatementProvider = new PostgresLockStatementProvider(enableSchemaCaching: false);
                 o.UseBusOutbox();
 
                 // The consumer outbox runs on the scope's shared connection: Read Committed like the slices, not the
@@ -86,8 +86,8 @@ public static class MessagingServiceCollectionExtensions
             {
                 var retry = ctx.GetRequiredService<IOptions<MessagingOptions>>().Value.Retry;
 
-                // Outermost, so it sees only the exception left after the last retry (FR-126).
-                cfg.UseConsumeFilter(typeof(FinalFaultLoggingFilter<>), ctx);
+                // The final fault is logged once by the library (R-FAULT: queue, message id, message and consumer type,
+                // never the body), after the last retry (FR-126).
                 cfg.UseMessageRetry(r => r.Exponential(retry.RetryLimit, retry.MinInterval, retry.MaxInterval, retry.Delta));
                 cfg.UseEntityFrameworkOutbox<MessagingDbContext>(ctx);
             });

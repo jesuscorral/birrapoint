@@ -1,3 +1,4 @@
+using BirraPoint.Common.Messaging;
 using BirraPoint.Contracts.Judging.IntegrationEvents;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Domain;
@@ -5,7 +6,6 @@ using BirraPoint.Judging.Evaluations.Shared;
 using BirraPoint.Judging.Persistence;
 using BuildingBlocks.Audit;
 using BuildingBlocks.Identity;
-using BuildingBlocks.Messaging;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BirraPoint.Judging.Evaluations.Correct;
 
 internal sealed class Handler(JudgingDbContext dbContext, ICurrentUser currentUser, ICompetitionAccess competitionAccess, IAuditWriter auditWriter,
-    IIntegrationEventPublisher integrationEvents)
+    IOutboxPublisher integrationEvents)
     : IRequestHandler<Request, Response?>
 {
     public async Task<Response?> Handle(Request request, CancellationToken cancellationToken)
@@ -84,11 +84,12 @@ internal sealed class Handler(JudgingDbContext dbContext, ICurrentUser currentUs
         // SaveChangesAsync so both commit in the same transaction (mirrors ChangeCompetitionStateCommand.cs/FR-035).
         auditWriter.Record("EvaluationCorrected", nameof(Evaluation), evaluation.Id.ToString(), before, after);
 
-        // Once results were generated for a finalized competition they would go stale: the event, stored with the
+        // Once results were generated for a finalized competition they would go stale: the event, staged with the
         // correction, makes Publication refresh them (FR-083).
         if (competition.State == CompetitionState.Finalized)
         {
-            integrationEvents.Publish(new EvaluationCorrected(request.CompetitionId, evaluation.BeerEntryId, evaluation.Id));
+            await integrationEvents.PublishAsync(
+                new EvaluationCorrected(request.CompetitionId, evaluation.BeerEntryId, evaluation.Id), cancellationToken);
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);

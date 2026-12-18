@@ -1,3 +1,4 @@
+using BirraPoint.Common.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -13,7 +14,9 @@ namespace BirraPoint.Common.Persistence;
 /// after the main save; the transaction's owner commits or rolls back.</item>
 /// <item>With no transaction open, and other contexts holding changes, the saving context begins one, the others are
 /// saved into it after the main save, and the unit of work commits it (or rolls it back when any save fails).</item>
-/// <item>With nothing pending elsewhere EF behaves exactly as without the interceptor.</item>
+/// <item>With nothing pending elsewhere EF behaves exactly as without the interceptor, except that a save committed
+/// with no transaction open flushes the after-commit queue (it is itself the commit); a failed save leaves it to the
+/// rollback that discards it.</item>
 /// </list>
 /// EF reports a concurrency failure through <c>ThrowingConcurrencyException</c> while the command's reader is still
 /// open, where a rollback is impossible, and never calls <c>SaveChangesFailed</c> for it; a transaction the unit of
@@ -22,7 +25,7 @@ namespace BirraPoint.Common.Persistence;
 /// another round. No execution strategy that retries is configured on the contexts; one would have to wrap the whole
 /// unit of work instead of the individual save.
 /// </summary>
-internal sealed class UnitOfWorkSaveChangesInterceptor(SharedTransaction shared) : SaveChangesInterceptor
+internal sealed class UnitOfWorkSaveChangesInterceptor(SharedTransaction shared, AfterCommitQueue afterCommit) : SaveChangesInterceptor
 {
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
@@ -66,8 +69,19 @@ internal sealed class UnitOfWorkSaveChangesInterceptor(SharedTransaction shared)
     public override int SavedChanges(SaveChangesCompletedEventData eventData, int result)
     {
         var context = eventData.Context;
-        if (context is null || shared.SavingParticipants || shared.Current is null)
+        if (context is null || shared.SavingParticipants)
         {
+            return result;
+        }
+
+        if (shared.Current is null)
+        {
+            // An autocommitted save is a commit: no transaction event will flush what was queued (R-108-2).
+            if (afterCommit.HasPending)
+            {
+                afterCommit.Flush();
+            }
+
             return result;
         }
 
@@ -94,8 +108,18 @@ internal sealed class UnitOfWorkSaveChangesInterceptor(SharedTransaction shared)
         SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
     {
         var context = eventData.Context;
-        if (context is null || shared.SavingParticipants || shared.Current is null)
+        if (context is null || shared.SavingParticipants)
         {
+            return result;
+        }
+
+        if (shared.Current is null)
+        {
+            if (afterCommit.HasPending)
+            {
+                await afterCommit.FlushAsync().ConfigureAwait(false);
+            }
+
             return result;
         }
 
@@ -123,6 +147,7 @@ internal sealed class UnitOfWorkSaveChangesInterceptor(SharedTransaction shared)
         if (!shared.SavingParticipants)
         {
             RollBack(TakeOwned());
+            DiscardWhenNothingIsOpen();
         }
     }
 
@@ -131,6 +156,16 @@ internal sealed class UnitOfWorkSaveChangesInterceptor(SharedTransaction shared)
         if (!shared.SavingParticipants)
         {
             await RollBackAsync(TakeOwned()).ConfigureAwait(false);
+            DiscardWhenNothingIsOpen();
+        }
+    }
+
+    /// <summary>A failed save with no transaction left open committed nothing: what was queued must not run.</summary>
+    private void DiscardWhenNothingIsOpen()
+    {
+        if (shared.Current is null)
+        {
+            afterCommit.Clear();
         }
     }
 

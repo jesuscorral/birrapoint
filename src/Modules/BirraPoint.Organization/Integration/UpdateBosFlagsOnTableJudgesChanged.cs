@@ -1,31 +1,15 @@
 using BirraPoint.Contracts.Judging.IntegrationEvents;
-using BirraPoint.Contracts.Organization;
-using BuildingBlocks.Messaging;
+using MassTransit;
 
 namespace BirraPoint.Organization.Integration;
 
-/// <summary>
-/// FR-018, competition-wide: when a table's judge set changes, recomputes the flag of every entry owned by an
-/// added or removed judge against current engagement. Order-insensitive and idempotent (FR-079): a late or
-/// repeated event converges to the same flags.
-/// </summary>
-internal sealed class UpdateBosFlagsOnTableJudgesChanged(
-    IConflictOfInterestChecker conflictChecker, BosFlagRecalculator recalculator)
-    : IIntegrationEventHandler<TableJudgesChanged>
+/// <summary>Organization's reaction to a changed table judge set (FR-018): the Best of Show flags are recomputed in the
+/// consumer's own transaction, together with its inbox row.</summary>
+internal sealed class UpdateBosFlagsOnTableJudgesChanged(BosFlagsOnTableJudgesChanged reaction) : IConsumer<TableJudgesChanged>
 {
-    public async Task HandleAsync(
-        TableJudgesChanged integrationEvent, IntegrationEventContext context, CancellationToken cancellationToken)
+    public Task Consume(ConsumeContext<TableJudgesChanged> context)
     {
-        var judgeIds = integrationEvent.AddedJudgeIds.Concat(integrationEvent.RemovedJudgeIds).Distinct().ToList();
-        if (judgeIds.Count == 0)
-        {
-            return;
-        }
-
-        var owned = await conflictChecker.GetEntriesOwnedByJudgesAsync(
-            integrationEvent.CompetitionId, judgeIds, cancellationToken);
-        var entryIds = owned.Values.SelectMany(entries => entries).ToHashSet();
-
-        await recalculator.RecalculateAsync(integrationEvent.CompetitionId, entryIds, cancellationToken);
+        ArgumentNullException.ThrowIfNull(context);
+        return reaction.ApplyAsync(context.Message, context.CancellationToken);
     }
 }

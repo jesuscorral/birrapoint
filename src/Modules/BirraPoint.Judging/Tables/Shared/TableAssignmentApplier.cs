@@ -1,23 +1,23 @@
+using BirraPoint.Common.Messaging;
 using BirraPoint.Contracts.Judging.IntegrationEvents;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Domain;
 using BirraPoint.Judging.Errors;
 using BirraPoint.Judging.Persistence;
-using BuildingBlocks.Messaging;
 
 namespace BirraPoint.Judging.Tables.Shared;
 
 internal static class TableAssignmentApplier
 {
     /// <summary>Validates COI, stages the table's judge/sample diff on <paramref name="dbContext"/> and
-    /// stages <see cref="TableJudgesChanged"/> in Judging's outbox so Organization recomputes the competition-wide
+    /// stages <see cref="TableJudgesChanged"/> in the shared messaging outbox so Organization recomputes the competition-wide
     /// BOS flags after delivery (FR-018). Does not save: the calling handler owns the unit of work and calls SaveChangesAsync.
     /// Throws ConflictOfInterest before staging anything. Returns the entries owned by added judges
     /// (now not valid for BOS).</summary>
     public static async Task<IReadOnlyList<Guid>> ApplyAsync(
         JudgingDbContext dbContext,
         IConflictOfInterestChecker conflictChecker,
-        IIntegrationEventPublisher integrationEvents,
+        IOutboxPublisher integrationEvents,
         TastingTable table,
         IReadOnlyList<Guid> judgeIds,
         IReadOnlyList<Guid> beerEntryIds,
@@ -52,7 +52,8 @@ internal static class TableAssignmentApplier
 
         if (change.AddedJudgeIds.Count > 0 || change.RemovedJudgeIds.Count > 0)
         {
-            integrationEvents.Publish(new TableJudgesChanged(table.CompetitionId, table.Id, change.AddedJudgeIds, change.RemovedJudgeIds));
+            await integrationEvents.PublishAsync(
+                new TableJudgesChanged(table.CompetitionId, table.Id, change.AddedJudgeIds, change.RemovedJudgeIds), cancellationToken);
         }
 
         return EntriesOwnedByJudges(change.AddedJudgeIds, ownedEntriesByJudgeId).ToList();

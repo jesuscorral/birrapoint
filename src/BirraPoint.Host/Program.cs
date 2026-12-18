@@ -120,7 +120,7 @@ foreach (var module in modules)
     module.AddServices(builder.Services, builder.Configuration);
 }
 
-// The one MassTransit bus (ADR-0045): shared outbox/inbox context, SQL transport, retry, final-fault log. After the
+// The one MassTransit bus (ADR-0045): shared outbox/inbox context, SQL transport, retry. After the
 // module list so the consumers the modules declared are registered with it. The legacy dispatcher above stays only to
 // drain rows still in the old outboxes.
 builder.Services.AddBirraPointMessaging(builder.Configuration);

@@ -85,7 +85,9 @@ internal static class MassTransitDb
         return bodies;
     }
 
-    /// <summary>Deliveries sitting in a transport queue (ready, locked or scheduled), optionally for one message id.</summary>
+    /// <summary>Deliveries sitting in a transport queue (ready, locked or scheduled), optionally for one message id. The
+    /// transport keeps <c>&lt;queue&gt;_error</c> and <c>&lt;queue&gt;_skipped</c> as same-named rows of <c>transport.queue</c> with
+    /// <c>type</c> 2 and 3; the live queue is type 1.</summary>
     public static async Task<long> QueueDeliveriesAsync(string connectionString, string queueName, Guid? messageId = null)
     {
         await using var connection = await MessagingDb.OpenAsync(connectionString);
@@ -93,7 +95,7 @@ internal static class MassTransitDb
             "SELECT count(*) FROM transport.message_delivery d " +
             "JOIN transport.queue q ON q.id = d.queue_id " +
             "JOIN transport.message m ON m.transport_message_id = d.transport_message_id " +
-            "WHERE q.name = @queue AND (@id::uuid IS NULL OR m.message_id = @id)", connection);
+            "WHERE q.name = @queue AND q.type = 1 AND (@id::uuid IS NULL OR m.message_id = @id)", connection);
         command.Parameters.AddWithValue("queue", queueName);
         command.Parameters.AddWithValue("id", messageId is { } id ? id : (object)DBNull.Value);
         return (long)(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken))!;
@@ -107,7 +109,7 @@ internal static class MassTransitDb
             "SELECT count(*) FROM transport.message_delivery d " +
             "JOIN transport.queue q ON q.id = d.queue_id " +
             "JOIN transport.message m ON m.transport_message_id = d.transport_message_id " +
-            "WHERE m.message_id = @id AND right(q.name, 6) <> '_error' AND right(q.name, 8) <> '_skipped'",
+            "WHERE m.message_id = @id AND q.type = 1",
             connection);
         command.Parameters.AddWithValue("id", messageId);
         return (long)(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken))!;
@@ -131,7 +133,7 @@ internal static class MassTransitDb
         return (Guid)(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken))!;
     }
 
-    /// <summary>Queues of a given kind (<c>_error</c> or <c>_skipped</c>) holding the message.</summary>
+    /// <summary>Queues of a given kind (<c>_error</c> or <c>_skipped</c>) holding the message, named with that suffix.</summary>
     public static async Task<IReadOnlyList<string>> QueuesHoldingAsync(string connectionString, Guid messageId, string suffix)
     {
         var queues = new List<string>();
@@ -140,13 +142,18 @@ internal static class MassTransitDb
             "SELECT q.name FROM transport.message_delivery d " +
             "JOIN transport.queue q ON q.id = d.queue_id " +
             "JOIN transport.message m ON m.transport_message_id = d.transport_message_id " +
-            "WHERE m.message_id = @id AND right(q.name, length(@suffix)) = @suffix ORDER BY q.name", connection);
+            "WHERE m.message_id = @id AND q.type = @type ORDER BY q.name", connection);
         command.Parameters.AddWithValue("id", messageId);
-        command.Parameters.AddWithValue("suffix", suffix);
+        command.Parameters.AddWithValue("type", suffix switch
+        {
+            "_error" => 2,
+            "_skipped" => 3,
+            _ => throw new ArgumentOutOfRangeException(nameof(suffix), suffix, "Use _error or _skipped."),
+        });
         await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
         while (await reader.ReadAsync(TestContext.Current.CancellationToken))
         {
-            queues.Add(reader.GetString(0));
+            queues.Add(reader.GetString(0) + suffix);
         }
 
         return queues;
@@ -158,9 +165,9 @@ internal static class MassTransitDb
         var name = await MessagingDb.ScalarAsync(
             connectionString,
             "SELECT q.name FROM transport.topic t " +
-            "JOIN transport.topic_subscription s ON s.source_id = t.id " +
+            "JOIN transport.queue_subscription s ON s.source_id = t.id " +
             "JOIN transport.queue q ON q.id = s.destination_id " +
-            "WHERE t.name ILIKE @topic ORDER BY q.name LIMIT 1",
+            "WHERE t.name ILIKE @topic AND q.type = 1 ORDER BY q.name LIMIT 1",
             ("topic", $"%{entityName}%"));
         return (string?)name ?? throw new InvalidOperationException($"No queue is bound to {entityName}.");
     }

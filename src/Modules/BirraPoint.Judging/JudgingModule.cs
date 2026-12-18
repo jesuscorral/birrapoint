@@ -1,3 +1,4 @@
+using BirraPoint.Common.Messaging;
 using BirraPoint.Common.Modules;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Contracts.Judging;
@@ -23,7 +24,7 @@ namespace BirraPoint.Judging;
 /// implementations and integration events.</summary>
 public sealed class JudgingModule : IModule
 {
-    /// <summary>Name of Judging's outbox and inbox (the schema-qualified tables are mapped in the module's context).</summary>
+    /// <summary>Name of Judging's legacy outbox and inbox (drained until it is removed) (the schema-qualified tables are mapped in the module's context).</summary>
     internal const string Messaging = "Judging";
 
     /// <summary>Registers the module's public contract implementations (scoped: they use the module's scoped context)
@@ -43,13 +44,15 @@ public sealed class JudgingModule : IModule
         services.AddScoped<JudgeSampleProjector>();
         services.AddScoped<TableProjector>();
         services.AddScoped<DiscrepancyViewBuilder>();
+        services.AddScoped<JudgeConflictAlerts>();
+        services.AddBirraPointConsumer<AlertOrganizersOnJudgeConflict>();
 
         services.ConfigureMessaging(messaging => messaging
             .Outbox<JudgingDbContext>(Messaging)
             .Inbox<JudgingDbContext>(Messaging)
             .Publishes<TableJudgesChanged>(Messaging)
             .Publishes<EvaluationCorrected>(Messaging)
-            .Subscribe<JudgeEmailChanged, AlertOrganizersOnJudgeConflict>(Messaging));
+            .Subscribe<JudgeEmailChanged, LegacyAlertOrganizersOnJudgeConflict>(Messaging));
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
