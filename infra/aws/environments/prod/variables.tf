@@ -138,6 +138,39 @@ variable "dispatch_poll_interval" {
   }
 }
 
+variable "messaging_poll_interval" {
+  description = "Poll interval of the messaging transport. TimeSpan (hh:mm:ss) passed as Messaging__Transport__PollingInterval; default 10 minutes keeps Neon compute able to scale to zero (see Docs/deployment/aws.md, \"Neon compute budget\")."
+  type        = string
+  default     = "00:10:00"
+
+  validation {
+    condition     = can(regex("^([0-1][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$", var.messaging_poll_interval)) && var.messaging_poll_interval != "00:00:00"
+    error_message = "messaging_poll_interval must be a TimeSpan hh:mm:ss between 00:00:01 and 23:59:59 (e.g. 00:10:00)."
+  }
+}
+
+variable "messaging_outbox_query_delay" {
+  description = "Delay between outbox delivery queries. TimeSpan (hh:mm:ss) passed as Messaging__Outbox__QueryDelay; default 10 minutes keeps Neon compute able to scale to zero (see Docs/deployment/aws.md, \"Neon compute budget\")."
+  type        = string
+  default     = "00:10:00"
+
+  validation {
+    condition     = can(regex("^([0-1][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$", var.messaging_outbox_query_delay)) && var.messaging_outbox_query_delay != "00:00:00"
+    error_message = "messaging_outbox_query_delay must be a TimeSpan hh:mm:ss between 00:00:01 and 23:59:59 (e.g. 00:10:00)."
+  }
+}
+
+variable "messaging_maintenance_interval" {
+  description = "Transport maintenance interval. TimeSpan (hh:mm:ss) passed as Messaging__Transport__MaintenanceInterval; default 10 minutes keeps Neon compute able to scale to zero (see Docs/deployment/aws.md, \"Neon compute budget\")."
+  type        = string
+  default     = "00:10:00"
+
+  validation {
+    condition     = can(regex("^([0-1][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$", var.messaging_maintenance_interval)) && var.messaging_maintenance_interval != "00:00:00"
+    error_message = "messaging_maintenance_interval must be a TimeSpan hh:mm:ss between 00:00:01 and 23:59:59 (e.g. 00:10:00)."
+  }
+}
+
 # --- SMTP relay (invitations, results, Keycloak password reset) -------------------------------
 
 variable "smtp_host" {

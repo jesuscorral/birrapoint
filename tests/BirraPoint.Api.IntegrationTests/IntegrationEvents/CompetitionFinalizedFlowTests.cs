@@ -1,91 +1,136 @@
 using System.Net;
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Common.Domain;
+using BirraPoint.Contracts.Organization.IntegrationEvents;
 
 namespace BirraPoint.Api.IntegrationTests.IntegrationEvents;
 
 /// <summary>
-/// Finalizing travels as the <c>organization.competition-finalized</c> integration event instead of a
-/// same-transaction MediatR notification (FR-077, FR-079, SC-019, US18 scenarios 1-3): the event is stored with the
-/// state change, nothing happens in Publication until it is delivered, and a redelivery changes nothing.
+/// Finalizing travels as the <c>organization.competition-finalized</c> message through the shared MassTransit outbox
+/// (FR-124, FR-125, SC-040): it is stored only with the committed state change, nothing happens in Publication until
+/// it is delivered, a restart between commit and delivery loses nothing and a repeated <c>MessageId</c> has one effect.
 /// </summary>
 public sealed class CompetitionFinalizedFlowTests(ApiFactory factory) : IntegrationEventsTestBase(factory), IClassFixture<ApiFactory>
 {
+    private const string Entity = "organization.competition-finalized";
+    private static readonly TimeSpan Reaction = TimeSpan.FromSeconds(15);
+
+    private Task<long> GeneratePdfJobsAsync(Guid competitionId) =>
+        MessagingDb.JobCountAsync(ConnectionString, competitionId, DispatchJobType.GeneratePdfs);
+
     [Fact]
-    public async Task FinalizeStoresOneEventWithTheStateChangeAndPublicationReactsOnlyAfterDeliveryExactlyOnce()
+    public async Task CommitStoresOneMessageAndTheReactionRunsOnceAfterARestartBetweenCommitAndDelivery()
     {
         Guid competitionId;
-        Guid eventId;
+        Guid messageId;
 
-        // Delivery held: the application "stops" between commit and delivery.
-        await using (var held = NewHost(dispatcherEnabled: false))
+        // Delivery held: the application stops between commit and delivery.
+        await using (var held = NewMessagingHost(holdOutbox: true))
         {
-            using var organizer = OrganizerClient(held, NewOrganizerSub());
-            var closed = await SeedClosedCompetitionAsync(held, organizer, "Finalized");
+            using var organizer = OrganizerClient(held.Factory, NewOrganizerSub());
+            var closed = await SeedClosedCompetitionAsync(held.Factory, organizer, "Finalized");
             competitionId = closed.CompetitionId;
 
-            var response = await TransitionAsync(organizer, competitionId, "Finalized");
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await TransitionAsync(organizer, competitionId, "Finalized")).StatusCode);
 
-            var rows = await MessagingDb.OutboxAsync(ConnectionString, MessagingDb.Organization, MessagingDb.CompetitionFinalized, competitionId);
-            var row = Assert.Single(rows);
-            Assert.Equal(1, row.Version);
-            Assert.Equal("Pending", row.Status);
-            eventId = row.Id;
-            Assert.Equal(0, await MessagingDb.JobCountAsync(ConnectionString, competitionId, DispatchJobType.GeneratePdfs));
-            Assert.Equal(0, await MessagingDb.InboxCountAsync(ConnectionString, MessagingDb.Publication, eventId));
+            Assert.Equal(1, await MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, competitionId));
+            messageId = await MassTransitDb.OutboxMessageIdAsync(ConnectionString, Entity, competitionId);
+            Assert.Equal(0, await GeneratePdfJobsAsync(competitionId));
+            Assert.Equal(0, await MassTransitDb.ConsumedCountAsync(ConnectionString, messageId));
         }
 
-        // The application restarts with the dispatcher on.
-        await using var running = NewHost(dispatcherEnabled: true);
-        _ = running.Services; // starts the host and its dispatcher
+        // The application restarts: the committed message is delivered.
+        await using var running = NewMessagingHost();
+        _ = running.Services;
 
-        await MessagingDb.AwaitDeliveredAsync(ConnectionString, MessagingDb.Organization, eventId);
+        await EventualAssert.EqualAsync(1L, () => GeneratePdfJobsAsync(competitionId), "one GeneratePdfs job staged by Publication", Reaction);
         await EventualAssert.EqualAsync(
-            1L, () => MessagingDb.JobCountAsync(ConnectionString, competitionId, DispatchJobType.GeneratePdfs),
-            "one GeneratePdfs job staged by Publication");
-        Assert.Equal(1, await MessagingDb.InboxCountAsync(ConnectionString, MessagingDb.Publication, eventId));
-
-        // Delivered three more times: no extra job, no extra inbox row (SC-019).
-        for (var redelivery = 0; redelivery < 3; redelivery++)
-        {
-            await MessagingDb.ForceRedeliveryAsync(ConnectionString, MessagingDb.Organization, eventId);
-            await MessagingDb.AwaitDeliveredAsync(ConnectionString, MessagingDb.Organization, eventId);
-        }
-
-        Assert.Equal(1, await MessagingDb.JobCountAsync(ConnectionString, competitionId, DispatchJobType.GeneratePdfs));
-        Assert.Equal(1, await MessagingDb.InboxCountAsync(ConnectionString, MessagingDb.Publication, eventId));
+            1L, () => MassTransitDb.ConsumedCountAsync(ConnectionString, messageId), "message consumed by exactly one endpoint", Reaction);
+        await EventualAssert.EqualAsync(
+            0L, () => MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, competitionId), "outbox row delivered and removed", Reaction);
     }
 
     [Fact]
-    public async Task ConcurrentFinalizeRequestsStoreExactlyOneEventAndOneJob()
+    public async Task AFinalizeThatDoesNotCommitLeavesNoMessageAndALaterOneStoresExactlyOne()
     {
-        await using var host = NewHost();
-        using var organizer = OrganizerClient(host, NewOrganizerSub());
-        var closed = await SeedClosedCompetitionAsync(host, organizer, "FinalizeRace");
+        await using var held = NewMessagingHost(holdOutbox: true);
+        using var organizer = OrganizerClient(held.Factory, NewOrganizerSub());
+        var closed = await SeedClosedCompetitionAsync(held.Factory, organizer, "FinalizeRollback");
 
-        var responses = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => TransitionAsync(organizer, closed.CompetitionId, "Finalized")));
+        held.Failure.Arm();
+        var failed = await TransitionAsync(organizer, closed.CompetitionId, "Finalized");
+        held.Failure.Disarm();
+
+        Assert.False(failed.IsSuccessStatusCode);
+        Assert.Equal(0, await MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, closed.CompetitionId));
+        Assert.Equal(0, await GeneratePdfJobsAsync(closed.CompetitionId));
+
+        Assert.Equal(HttpStatusCode.OK, (await TransitionAsync(organizer, closed.CompetitionId, "Finalized")).StatusCode);
+        Assert.Equal(1, await MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, closed.CompetitionId));
+    }
+
+    [Fact]
+    public async Task ARolledBackFinalizeDeliversNothingWhileAnotherCompetitionStillDelivers()
+    {
+        await using var host = NewMessagingHost();
+        using var organizer = OrganizerClient(host.Factory, NewOrganizerSub());
+        var rolledBack = await SeedClosedCompetitionAsync(host.Factory, organizer, "FinalizeNoDelivery");
+        var delivered = await SeedClosedCompetitionAsync(host.Factory, organizer, "FinalizeDelivered");
+
+        host.Failure.Arm();
+        Assert.False((await TransitionAsync(organizer, rolledBack.CompetitionId, "Finalized")).IsSuccessStatusCode);
+        host.Failure.Disarm();
+        Assert.Equal(HttpStatusCode.OK, (await TransitionAsync(organizer, delivered.CompetitionId, "Finalized")).StatusCode);
+
+        await EventualAssert.EqualAsync(1L, () => GeneratePdfJobsAsync(delivered.CompetitionId), "the committed finalize reacted", Reaction);
+        Assert.Equal(0, await GeneratePdfJobsAsync(rolledBack.CompetitionId));
+        Assert.Equal(0, await MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, rolledBack.CompetitionId));
+    }
+
+    [Fact]
+    public async Task TheSameMessageIdDeliveredThreeTimesHasOneEffect()
+    {
+        await using var host = NewMessagingHost();
+        using var organizer = OrganizerClient(host.Factory, NewOrganizerSub());
+        var competitionId = await CreateCompetitionAsync(organizer, "FinalizedRedelivery");
+        var messageId = Guid.NewGuid();
+
+        for (var delivery = 0; delivery < 3; delivery++)
+        {
+            await PublishWithIdAsync(host.Services, new CompetitionFinalized(competitionId), messageId);
+        }
+
+        await EventualAssert.EqualAsync(1L, () => GeneratePdfJobsAsync(competitionId), "one GeneratePdfs job", Reaction);
+        await AwaitConsumedAsync(messageId);
+        await EventualAssert.EqualAsync(
+            1L, () => MassTransitDb.ConsumedCountAsync(ConnectionString, messageId), "one consumer inbox row for the message id", Reaction);
+        Assert.Equal(1, await GeneratePdfJobsAsync(competitionId));
+    }
+
+    [Fact]
+    public async Task ConcurrentFinalizeRequestsStoreExactlyOneMessage()
+    {
+        await using var host = NewMessagingHost(holdOutbox: true);
+        using var organizer = OrganizerClient(host.Factory, NewOrganizerSub());
+        var closed = await SeedClosedCompetitionAsync(host.Factory, organizer, "FinalizeRace");
+
+        var responses = await Task.WhenAll(
+            Enumerable.Range(0, 10).Select(_ => TransitionAsync(organizer, closed.CompetitionId, "Finalized")));
 
         Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
-        var row = Assert.Single(await MessagingDb.OutboxAsync(
-            ConnectionString, MessagingDb.Organization, MessagingDb.CompetitionFinalized, closed.CompetitionId));
-        await MessagingDb.AwaitDeliveredAsync(ConnectionString, MessagingDb.Organization, row.Id);
-        await EventualAssert.EqualAsync(
-            1L, () => MessagingDb.JobCountAsync(ConnectionString, closed.CompetitionId, DispatchJobType.GeneratePdfs),
-            "one GeneratePdfs job");
+        Assert.Equal(1, await MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, closed.CompetitionId));
     }
 
     [Fact]
-    public async Task FinalizeNeverStoresAnEventForAnyOtherTransition()
+    public async Task NoOtherTransitionStoresAMessage()
     {
-        await using var host = NewHost(dispatcherEnabled: false);
-        using var organizer = OrganizerClient(host, NewOrganizerSub());
+        await using var host = NewMessagingHost(holdOutbox: true);
+        using var organizer = OrganizerClient(host.Factory, NewOrganizerSub());
         var competitionId = await CreateCompetitionAsync(organizer);
 
         Assert.Equal(HttpStatusCode.OK, (await TransitionAsync(organizer, competitionId, "Active")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await TransitionAsync(organizer, competitionId, "InEvaluation")).StatusCode);
 
-        Assert.Empty(await MessagingDb.OutboxAsync(
-            ConnectionString, MessagingDb.Organization, MessagingDb.CompetitionFinalized, competitionId));
+        Assert.Equal(0, await MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, competitionId));
     }
 }

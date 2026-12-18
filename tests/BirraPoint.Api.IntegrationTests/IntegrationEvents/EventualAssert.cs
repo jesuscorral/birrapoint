@@ -85,9 +85,10 @@ internal static class EventualAssert
     }
 
     /// <summary>
-    /// Waits until no <c>Pending</c> or <c>Delivering</c> row is left in the module outboxes, so that a test
-    /// asserting "nothing changed" does so after the reaction had its chance to run. Returns at once when the
-    /// outbox tables do not exist yet (a database built before the messaging tables).
+    /// Waits until nothing is in flight: no <c>Pending</c> or <c>Delivering</c> row in the legacy module outboxes, no
+    /// row left in the shared bus outbox and no delivery waiting in a consumer queue (error and skipped queues do not
+    /// count), so that a test asserting "nothing changed" does so after the reaction had its chance to run. Tables that
+    /// do not exist yet (a database built before them) are skipped.
     /// </summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities",
         Justification = "Schema names come from the fixed OutboxSchemas list; no input reaches the query.")]
@@ -113,7 +114,14 @@ internal static class EventualAssert
                 }
             }
 
-            return true;
+            await using var bus = new NpgsqlCommand(
+                "SELECT (SELECT CASE WHEN to_regclass('messaging.\"OutboxMessage\"') IS NULL THEN 0 " +
+                "ELSE (SELECT count(*) FROM messaging.\"OutboxMessage\") END) + " +
+                "(SELECT CASE WHEN to_regclass('transport.message_delivery') IS NULL THEN 0 " +
+                "ELSE (SELECT count(*) FROM transport.message_delivery d JOIN transport.queue q ON q.id = d.queue_id " +
+                "WHERE q.type = 1) END)",
+                connection);
+            return (long)(await bus.ExecuteScalarAsync(TestContext.Current.CancellationToken))! == 0;
         }, "every outbox row delivered", timeout);
     }
 }

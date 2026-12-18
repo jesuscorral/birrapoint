@@ -1,3 +1,4 @@
+using BirraPoint.Common.Messaging;
 using BirraPoint.Common.Realtime;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Contracts.Organization.IntegrationEvents;
@@ -5,7 +6,6 @@ using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Audit;
 using BuildingBlocks.Identity;
-using BuildingBlocks.Messaging;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,7 +13,7 @@ namespace BirraPoint.Organization.Competitions.ChangeState;
 
 internal sealed class Handler(
     OrganizationDbContext dbContext, ICurrentUser currentUser, IAuditWriter auditWriter, IEventPublisher eventPublisher,
-    ICompetitionFinalizationGuard finalizationGuard, IIntegrationEventPublisher integrationEvents)
+    ICompetitionFinalizationGuard finalizationGuard, IOutboxPublisher integrationEvents)
     : IRequestHandler<Request, Response?>
 {
     public async Task<Response?> Handle(
@@ -53,11 +53,11 @@ internal sealed class Handler(
             before: new { State = previousState },
             after: new { State = competition.State });
 
-        // The event is stored in Organization's outbox with the state change and audit in one SaveChanges
+        // The event is staged in the shared messaging outbox with the state change and audit in one SaveChanges
         // (FR-077); Publication reacts after delivery (FR-036), never inside this transaction.
         if (request.Target == CompetitionState.Finalized)
         {
-            integrationEvents.Publish(new CompetitionFinalized(competition.Id));
+            await integrationEvents.PublishAsync(new CompetitionFinalized(competition.Id), cancellationToken);
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);

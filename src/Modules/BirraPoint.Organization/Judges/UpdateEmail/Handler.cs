@@ -1,3 +1,4 @@
+using BirraPoint.Common.Messaging;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Contracts.Organization.IntegrationEvents;
 using BirraPoint.Organization.Errors;
@@ -6,7 +7,6 @@ using BirraPoint.Organization.Judges.Shared.Dtos;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
 using BuildingBlocks.Keycloak.Admin;
-using BuildingBlocks.Messaging;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,7 +14,7 @@ namespace BirraPoint.Organization.Judges.UpdateEmail;
 
 internal sealed class Handler(
     OrganizationDbContext dbContext, ICurrentUser currentUser, IKeycloakAdminClient keycloakAdminClient,
-    IConflictOfInterestChecker conflictChecker, BosFlagRecalculator bosFlagRecalculator, IIntegrationEventPublisher integrationEvents)
+    IConflictOfInterestChecker conflictChecker, BosFlagRecalculator bosFlagRecalculator, IOutboxPublisher integrationEvents)
     : IRequestHandler<Request, JudgeProfileDto?>
 {
     public async Task<JudgeProfileDto?> Handle(Request request, CancellationToken cancellationToken)
@@ -51,13 +51,13 @@ internal sealed class Handler(
 
         var oldEmail = judge.Email;
         judge.Email = request.Email;
+        await integrationEvents.PublishAsync(new JudgeEmailChanged(competition.Id, judge.Id), cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
 
         var ownedAfter = await conflictChecker.GetEntriesOwnedByJudgesAsync(competition.Id, [judge.Id], cancellationToken);
         var affectedEntryIds = ownedBefore.Values.Concat(ownedAfter.Values).SelectMany(entries => entries).ToHashSet();
         await bosFlagRecalculator.RecalculateAsync(competition.Id, affectedEntryIds, cancellationToken);
 
-        integrationEvents.Publish(new JudgeEmailChanged(competition.Id, judge.Id));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 

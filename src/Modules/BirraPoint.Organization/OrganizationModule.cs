@@ -1,3 +1,4 @@
+using BirraPoint.Common.Messaging;
 using BirraPoint.Common.Modules;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Contracts.Judging.IntegrationEvents;
@@ -21,7 +22,7 @@ namespace BirraPoint.Organization;
 /// registration and invitations, plus the module's public contract implementations and integration events.</summary>
 public sealed class OrganizationModule : IModule
 {
-    /// <summary>Name of Organization's outbox and inbox (the schema-qualified tables are mapped in the module's context).</summary>
+    /// <summary>Name of Organization's legacy outbox and inbox (drained until it is removed) (the schema-qualified tables are mapped in the module's context).</summary>
     internal const string Messaging = "Organization";
 
     /// <summary>Registers the module's public contract implementations (scoped: they use the module's scoped context).</summary>
@@ -38,6 +39,8 @@ public sealed class OrganizationModule : IModule
         services.AddScoped<IEntryDirectory, EntryDirectory>();
         services.AddScoped<IResultRecipients, ResultRecipients>();
         services.AddScoped<BosFlagRecalculator>();
+        services.AddScoped<BosFlagsOnTableJudgesChanged>();
+        services.AddBirraPointConsumer<UpdateBosFlagsOnTableJudgesChanged>();
 
         // SendInvitation is enqueued only by the explicit "Notify judges" action; account provisioning
         // is enqueued eagerly by RegisterJudges and ConsolidateJudgeImport (R-20/US14).
@@ -49,7 +52,7 @@ public sealed class OrganizationModule : IModule
             .Inbox<OrganizationDbContext>(Messaging)
             .Publishes<CompetitionFinalized>(Messaging)
             .Publishes<JudgeEmailChanged>(Messaging)
-            .Subscribe<TableJudgesChanged, UpdateBosFlagsOnTableJudgesChanged>(Messaging));
+            .Subscribe<TableJudgesChanged, LegacyUpdateBosFlagsOnTableJudgesChanged>(Messaging));
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

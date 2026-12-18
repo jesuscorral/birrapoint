@@ -199,7 +199,8 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   columns validated through `Contracts/`. All contexts in a scope share one `NpgsqlConnection` and transaction
   (`SharedTransactionInterceptor`, `UnitOfWorkSaveChangesInterceptor`), so one `SaveChangesAsync` commits the module row,
   audit entry, staged job and outbox row together.
-- **Integration events** (`BuildingBlocks.Messaging`, ADR-0042; PostgreSQL only): `IIntegrationEventPublisher` stages an
+- **Integration events (current)**: run on one MassTransit bus (PostgreSQL SQL transport, schema `transport`; shared EF outbox/inbox in schema `messaging`, ADR-0045). The legacy `BuildingBlocks.Messaging` dispatcher described below stays only to drain the old module outboxes until they are dropped. Domain events and the full update of this section come later (#108).
+- **Integration events, legacy** (`BuildingBlocks.Messaging`, ADR-0042; PostgreSQL only): `IIntegrationEventPublisher` stages an
   outbox row per publishing module (in its schema; `Outbox<TContext>`/`Inbox<TContext>` bind each to its context) in the caller's `SaveChanges`. `OutboxDispatcher` wakes after commit
   (plus a safety-net poll), claims rows with a lease, hands them to `IIntegrationEventTransport` (`LocalTransport`,
   in-process; Dapr in #108), and `InboxRunner` runs each `IIntegrationEventHandler<T>` once per `(EventId, Handler)`

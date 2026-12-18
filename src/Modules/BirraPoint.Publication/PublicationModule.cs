@@ -1,3 +1,4 @@
+using BirraPoint.Common.Messaging;
 using BirraPoint.Common.Modules;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Contracts.Judging.IntegrationEvents;
@@ -17,7 +18,7 @@ namespace BirraPoint.Publication;
 /// retry endpoints, and the integration events that start and refresh it.</summary>
 public sealed class PublicationModule : IModule
 {
-    /// <summary>Name of Publication's inbox (the schema-qualified table is mapped in the module's context).</summary>
+    /// <summary>Name of Publication's legacy inbox (drained until it is removed) (the schema-qualified table is mapped in the module's context).</summary>
     internal const string Messaging = "Publication";
 
     /// <summary>Registers the results dispatch pipeline handlers (GeneratePdfs, BundleZip, SendResultEmail),
@@ -32,11 +33,14 @@ public sealed class PublicationModule : IModule
         services.AddScoped<IJobHandler, BundleZipHandler>();
         services.AddScoped<IJobHandler, SendResultEmailHandler>();
         services.AddScoped<IJobHandler, RefreshResultsHandler>();
+        services.AddScoped<ResultsPipelineStaging>();
+        services.AddBirraPointConsumer<StageGeneratePdfsOnCompetitionFinalized>();
+        services.AddBirraPointConsumer<StageRefreshOnEvaluationCorrected>();
 
         services.ConfigureMessaging(messaging => messaging
             .Inbox<PublicationDbContext>(Messaging)
-            .Subscribe<CompetitionFinalized, StageGeneratePdfsOnCompetitionFinalized>(Messaging)
-            .Subscribe<EvaluationCorrected, StageRefreshOnEvaluationCorrected>(Messaging));
+            .Subscribe<CompetitionFinalized, LegacyStageGeneratePdfsOnCompetitionFinalized>(Messaging)
+            .Subscribe<EvaluationCorrected, LegacyStageRefreshOnEvaluationCorrected>(Messaging));
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

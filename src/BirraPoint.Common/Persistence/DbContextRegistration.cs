@@ -1,3 +1,4 @@
+using BirraPoint.Common.Messaging;
 using BuildingBlocks.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -29,6 +30,8 @@ public static class DbContextRegistration
         });
         services.TryAddScoped(sp => sp.GetRequiredService<NpgsqlDataSource>().CreateConnection());
         services.TryAddScoped<SharedTransaction>();
+        services.TryAddScoped<AfterCommitQueue>();
+        services.TryAddScoped<IAfterCommit>(sp => sp.GetRequiredService<AfterCommitQueue>());
         services.TryAddScoped<SharedTransactionInterceptor>();
         services.TryAddScoped<UnitOfWorkSaveChangesInterceptor>();
         return services;

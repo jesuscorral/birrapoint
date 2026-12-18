@@ -1,4 +1,5 @@
 using BirraPoint.Catalog.Persistence;
+using BirraPoint.Common.Messaging;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Common.Persistence.Audit;
 using BirraPoint.Common.Persistence.Jobs;
@@ -28,6 +29,7 @@ public sealed class DbContextModelTests
     {
         { typeof(JobsDbContext), "jobs", "BuildingBlocks.Jobs" },
         { typeof(AuditDbContext), "audit", "BuildingBlocks.Audit" },
+        { typeof(MessagingDbContext), "messaging", "MassTransit" },
         { typeof(CatalogDbContext), "catalog", "BirraPoint.Catalog" },
         { typeof(OrganizationDbContext), "organization", "BirraPoint.Organization" },
         { typeof(JudgingDbContext), "judging", "BirraPoint.Judging" },

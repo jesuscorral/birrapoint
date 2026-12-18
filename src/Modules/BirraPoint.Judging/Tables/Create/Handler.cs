@@ -1,3 +1,4 @@
+using BirraPoint.Common.Messaging;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Domain;
 using BirraPoint.Judging.Errors;
@@ -5,14 +6,13 @@ using BirraPoint.Judging.Persistence;
 using BirraPoint.Judging.Tables.Shared;
 using BirraPoint.Judging.Tables.Shared.Dtos;
 using BuildingBlocks.Identity;
-using BuildingBlocks.Messaging;
 using MediatR;
 
 namespace BirraPoint.Judging.Tables.Create;
 
 internal sealed class Handler(
     JudgingDbContext dbContext, ICurrentUser currentUser, ICompetitionAccess competitionAccess, IConflictOfInterestChecker conflictChecker,
-    TableProjector tableProjector, IIntegrationEventPublisher integrationEvents)
+    TableProjector tableProjector, IOutboxPublisher integrationEvents)
     : IRequestHandler<Request, TableMutationResult?>
 {
     /// <summary>Returns null when the competition is not found or not owned by the caller — the

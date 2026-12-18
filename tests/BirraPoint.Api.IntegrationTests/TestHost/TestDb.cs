@@ -1,4 +1,5 @@
 using BirraPoint.Catalog.Persistence;
+using BirraPoint.Common.Messaging;
 using BirraPoint.Common.Persistence.Audit;
 using BirraPoint.Common.Persistence.Jobs;
 using BirraPoint.Judging.Persistence;
@@ -26,6 +27,7 @@ internal sealed class TestDb : IAsyncDisposable
         CatalogDbContext catalog,
         JobsDbContext jobs,
         AuditDbContext audit,
+        MessagingDbContext messaging,
         bool ownsContexts)
     {
         Organization = organization;
@@ -34,6 +36,7 @@ internal sealed class TestDb : IAsyncDisposable
         Catalog = catalog;
         Jobs = jobs;
         Audit = audit;
+        Messaging = messaging;
         _ownsContexts = ownsContexts;
     }
 
@@ -48,6 +51,8 @@ internal sealed class TestDb : IAsyncDisposable
     public JobsDbContext Jobs { get; }
 
     public AuditDbContext Audit { get; }
+
+    public MessagingDbContext Messaging { get; }
 
     public IEnumerable<DbContext> All => [Organization, Judging, Publication, Catalog, Jobs, Audit];
 
@@ -100,6 +105,7 @@ internal sealed class TestDb : IAsyncDisposable
             services.GetRequiredService<CatalogDbContext>(),
             services.GetRequiredService<JobsDbContext>(),
             services.GetRequiredService<AuditDbContext>(),
+            services.GetRequiredService<MessagingDbContext>(),
             ownsContexts: false);
     }
 
@@ -111,13 +117,14 @@ internal sealed class TestDb : IAsyncDisposable
         new CatalogDbContext(Options<CatalogDbContext>(connectionString)),
         new JobsDbContext(Options<JobsDbContext>(connectionString)),
         new AuditDbContext(Options<AuditDbContext>(connectionString)),
+        new MessagingDbContext(Options<MessagingDbContext>(connectionString)),
         ownsContexts: true);
 
     /// <summary>Applies every context's migrations in the order the host does.</summary>
     public static async Task MigrateAsync(string connectionString)
     {
         await using var db = Connect(connectionString);
-        foreach (var context in new DbContext[] { db.Jobs, db.Audit, db.Catalog, db.Organization, db.Judging, db.Publication })
+        foreach (var context in new DbContext[] { db.Jobs, db.Audit, db.Messaging, db.Catalog, db.Organization, db.Judging, db.Publication })
         {
             await context.Database.MigrateAsync();
         }

@@ -19,6 +19,7 @@
 - Q: Pending rows in the old outbox at deploy time? → A: Drain then drop: the old dispatcher drains first; the drop migration fails loudly if pending rows remain; runbook step documented (FR-128).
 - Q: One PR or several? → A: Several sequential PRs (governance + spike; MassTransit + the four events; removal of the old block + drop migrations; domain events). Spec, plan and tasks land with the first; each later PR branches from `main` after the previous merges; all reference #108, the last one closes it.
 - Q: (spike, PR 1) One bus per module does not keep the publish inside the outbox on MassTransit 8.5.12 (the typed bus publishes straight to the transport and survives a rollback). Which design? → A: One bus with one shared outbox and inbox in a `messaging` schema; every module context joins the same transaction through the shared unit of work, so the publish still commits atomically with the module's change (FR-123, FR-124).
+- Q: When does the Neon branch check of the idle `LISTEN` connection run (R-108-4)? → A: In PR 3, after the legacy outboxes are drained and the legacy dispatcher is removed, before that release reaches a Neon-backed environment; during the drain the legacy 30 s poll keeps the compute awake and masks the effect. If `LISTEN` keeps the compute awake, #152 moves forward.
 
 ## User Scenarios & Testing *(mandatory)*
 

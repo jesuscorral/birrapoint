@@ -120,13 +120,17 @@ public sealed class DeadLetterHostTests(ApiFactory factory) : IntegrationEventsT
         var dead = await PublishProbeAsync(host.Services, competitionId);
         await EventualAssert.EqualAsync("Dead", () => StatusAsync(dead), "probe parked as dead", TimeSpan.FromSeconds(20));
 
-        var closed = await SeedClosedCompetitionAsync(host, organizer, "AfterDead");
-        var response = await TransitionAsync(organizer, closed.CompetitionId, "Finalized");
-        Assert.True(response.IsSuccessStatusCode, $"Unexpected {(int)response.StatusCode}.");
+        // New finalizations travel on MassTransit; a row the previous version left in the old outbox is what the old
+        // dispatcher still delivers, so the one that follows the dead event is seeded the way the old version stored it.
+        var afterCompetitionId = await CreateCompetitionAsync(organizer, "AfterDead");
+        var rowId = Guid.NewGuid();
+        await MessagingDb.ExecuteAsync(
+            ConnectionString,
+            "INSERT INTO organization.\"OutboxMessages\" (\"Id\", \"Type\", \"Version\", \"PayloadJson\", \"OccurredAt\", \"Status\", \"Attempts\") " +
+            "VALUES (@id, @type, 1, @payload::jsonb, now(), 'Pending', 0)",
+            ("id", rowId), ("type", MessagingDb.CompetitionFinalized), ("payload", $"{{\"competitionId\":\"{afterCompetitionId}\"}}"));
 
-        var row = Assert.Single(await MessagingDb.OutboxAsync(
-            ConnectionString, MessagingDb.Organization, MessagingDb.CompetitionFinalized, closed.CompetitionId));
-        await MessagingDb.AwaitDeliveredAsync(ConnectionString, MessagingDb.Organization, row.Id);
+        await MessagingDb.AwaitDeliveredAsync(ConnectionString, MessagingDb.Organization, rowId);
         Assert.Equal("Dead", await StatusAsync(dead));
     }
 }

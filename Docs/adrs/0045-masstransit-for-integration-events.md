@@ -73,9 +73,10 @@ Options weighed:
   faults go to `_error`.
 - **Neon (ADR-0025)**: cloud defaults for transport polling, outbox `QueryDelay` and maintenance are 10 min (about 6
   statements/min idle in the spike). Latency does not depend on them: the outbox is woken in-process after commit and
-  consumers by the transport's `LISTEN`/`NOTIFY`. Open check on a Neon branch before the transport PR merges: whether an
-  idle `LISTEN` connection keeps the compute awake, and that the transport uses the direct (non-pooled) endpoint. If
-  not met, #152 (RabbitMQ) moves forward.
+  consumers by the transport's `LISTEN`/`NOTIFY`. Open check on a Neon branch once the legacy outboxes are drained and
+  the legacy dispatcher is gone (its 30 s poll keeps the compute awake on its own, R-108-4): whether an idle `LISTEN`
+  connection keeps the compute awake, and that the transport uses the direct (non-pooled) endpoint. If not met, #152
+  (RabbitMQ) moves forward.
 - Event records stay in `src/BirraPoint.Contracts/<M>/IntegrationEvents/` as message contracts; identifiers only
   (FR-085), stable message names kept (`organization.competition-finalized`, ...). `IIntegrationEventHandler<T>`
   becomes `IConsumer<T>`; `IIntegrationEventPublisher.Publish` becomes `IOutboxPublisher.Publish` (shared outbox). Handlers stay

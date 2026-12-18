@@ -1,28 +1,25 @@
-using BirraPoint.Common.Domain;
+using BirraPoint.Common.Messaging;
 using BirraPoint.Contracts.Judging.IntegrationEvents;
 using BuildingBlocks.Jobs;
-using BuildingBlocks.Messaging;
+using MassTransit;
 
 namespace BirraPoint.Publication.Dispatch.Jobs;
 
-/// <summary>
-/// FR-083: a correction on a finalized competition stages one <see cref="DispatchJobType.RefreshResults"/> job in
-/// the delivery's own transaction (the inbox row makes a redelivery stage nothing more) and wakes the worker once
-/// it commits.
-/// </summary>
-internal sealed class StageRefreshOnEvaluationCorrected(IJobQueue dispatchJobQueue, IJobWakeUp dispatchWakeUp)
-    : IIntegrationEventHandler<EvaluationCorrected>
+/// <summary>FR-083: a correction on a finalized competition stages one refresh job in the consumer's own transaction and
+/// wakes the worker once it commits.</summary>
+internal sealed class StageRefreshOnEvaluationCorrected(
+    ResultsPipelineStaging staging, IJobWakeUp dispatchWakeUp, IAfterCommit afterCommit) : IConsumer<EvaluationCorrected>
 {
-    public Task HandleAsync(
-        EvaluationCorrected integrationEvent, IntegrationEventContext context, CancellationToken cancellationToken)
+    public async Task Consume(ConsumeContext<EvaluationCorrected> context)
     {
-        dispatchJobQueue.Stage(
-            integrationEvent.CompetitionId, DispatchJobType.RefreshResults, new RefreshResultsPayload(integrationEvent.BeerEntryId));
-        context.OnCommitted(_ =>
+        ArgumentNullException.ThrowIfNull(context);
+        if (await staging.StageRefreshAsync(context.Message.CompetitionId, context.Message.BeerEntryId, context.CancellationToken))
         {
-            dispatchWakeUp.Signal();
-            return Task.CompletedTask;
-        });
-        return Task.CompletedTask;
+            afterCommit.Enqueue(() =>
+            {
+                dispatchWakeUp.Signal();
+                return Task.CompletedTask;
+            });
+        }
     }
 }

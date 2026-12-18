@@ -1,3 +1,4 @@
+using BirraPoint.Common.Messaging;
 using BirraPoint.Common.Realtime;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Domain;
@@ -7,7 +8,6 @@ using BirraPoint.Judging.Tables.Shared;
 using BirraPoint.Judging.Tables.Shared.Dtos;
 using BuildingBlocks.Audit;
 using BuildingBlocks.Identity;
-using BuildingBlocks.Messaging;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -17,7 +17,7 @@ namespace BirraPoint.Judging.Tables.Update;
 internal sealed class Handler(
     JudgingDbContext dbContext, ICurrentUser currentUser, ICompetitionAccess competitionAccess, IAuditWriter auditWriter, IEventPublisher eventPublisher,
     IConflictOfInterestChecker conflictChecker, TableProjector tableProjector, IJudgeDirectory judgeDirectory,
-    IEntryDirectory entryDirectory, IIntegrationEventPublisher integrationEvents)
+    IEntryDirectory entryDirectory, IOutboxPublisher integrationEvents)
     : IRequestHandler<Request, TableMutationResult?>
 {
     public async Task<TableMutationResult?> Handle(Request request, CancellationToken cancellationToken)

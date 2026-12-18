@@ -29,19 +29,19 @@
 
 ### Tests first
 
-- [ ] T008 [P] [US30] `UT/Architecture/MessagingArchitectureTests.cs`: no `MassTransit` type in `Contracts/` except attributes; modules never depend on `IBus`/`IBusControl` (root publish bypasses the outbox; only `IOutboxPublisher`); no module maps the `messaging` schema; modules still reference no other module (FR-123, FR-132)
-- [ ] T009 [P] [US30] `IT/IntegrationEvents/MessagingSchemaTests.cs` rewritten: `transport` schema exists after startup; `InboxState`/`OutboxState`/`OutboxMessage` exist in `messaging` (FR-122)
-- [ ] T010 [P] [US31] `UT/Common/Messaging/MessagingOptionsTests.cs`: defaults (5 attempts total, 1 s → 60 s, duplicate window 30 d, polling/query delay/maintenance at library defaults locally); validation rejects attempts < 1, intervals < 100 ms, duplicate window ≤ max retry span (FR-126, FR-127)
+- [X] T008 [P] [US30] `UT/Architecture/MessagingArchitectureTests.cs`: no `MassTransit` type in `Contracts/` except attributes; modules never depend on `IBus`/`IBusControl` (root publish bypasses the outbox; only `IOutboxPublisher`); no module maps the `messaging` schema; modules still reference no other module (FR-123, FR-132)
+- [X] T009 [P] [US30] `IT/IntegrationEvents/MessagingSchemaTests.cs` rewritten: `transport` schema exists after startup; `InboxState`/`OutboxState`/`OutboxMessage` exist in `messaging` (FR-122)
+- [X] T010 [P] [US31] `UT/Common/Messaging/MessagingOptionsTests.cs`: defaults (5 attempts total, 1 s → 60 s, duplicate window 30 d, polling/query delay/maintenance at library defaults locally); validation rejects attempts < 1, intervals < 100 ms, duplicate window ≤ max retry span (FR-126, FR-127)
 
 ### Implementation
 
-- [ ] T011 `Common/Messaging/`: `MessagingOptions` (+ validator), `AddBirraPointMessaging(configuration)` (transport options from `ConnectionStrings:db`, schema `transport`, `AddPostgresMigrationHostedService`), a consume filter that logs final faults with type, id and consumer only, and the scoped after-commit queue `IAfterCommit` flushed by `SharedTransactionInterceptor` on commit and cleared on rollback
-- [ ] T012 [P] Contracts: `[EntityName]` + `[MessageUrn]` on the four records in `Contracts/<M>/IntegrationEvents/` (R-108-6); `Contracts` references `MassTransit.Abstractions`
-- [ ] T013 `Common/Messaging/MessagingDbContext.cs` (schema `messaging`, MassTransit inbox/outbox entities) registered with `AddBirraPointDbContext`, migration `AddMassTransitOutbox` in `Common/Persistence/Messaging/Migrations` (migration-safety); `IOutboxPublisher` over the scoped `IPublishEndpoint` (FR-123)
-- [ ] T014 [P] Consumer registration hook so each module (`<M>Module.AddServices`) registers its consumers with the one bus; endpoint callback with retry `Exponential(4, 1 s, 60 s, 2 s)`, `UseEntityFrameworkOutbox<MessagingDbContext>`, polling (FR-124, FR-126)
-- [ ] T015 [P] Integration test: the transport starts and creates its schema/role from `ConnectionStrings:db` alone, no extra credentials (R-108-3)
-- [ ] T016 `Host/Program.cs` + `appsettings*.json`: replace `AddMessaging` registration with `AddBirraPointMessaging`; `Messaging` section for the new options; old block's dispatcher kept with no `Publishes`/`Outbox` registrations (drain only, R-108-7)
-- [ ] T017 [P] Infra: Terraform variables `messaging_poll_interval`, `messaging_outbox_query_delay`, `messaging_maintenance_interval` (default 10 min, R-108-4) wired to `Messaging__Transport__PollingInterval`/`Messaging__Outbox__QueryDelay`/`Messaging__Transport__MaintenanceInterval`; transport uses the direct (non-pooled) Neon endpoint; Neon branch check (LISTEN vs suspend) written as a human step in `Docs/deployment/{azure,aws}.md` in `infra/azure/environments/prod/` and `infra/aws/environments/prod/`, with `terraform test` assertions (FR-129)
+- [X] T011 `Common/Messaging/`: `MessagingOptions` (+ validator), `AddBirraPointMessaging(configuration)` (transport options from `ConnectionStrings:db`, schema `transport`, `TransportInfrastructureHostedService`, R-108-3; final faults use MassTransit's own fault log, no custom filter), and the scoped after-commit queue `IAfterCommit` flushed by `SharedTransactionInterceptor` on commit and cleared on rollback
+- [X] T012 [P] Contracts: `[EntityName]` + `[MessageUrn]` on the four records in `Contracts/<M>/IntegrationEvents/` (R-108-6); `Contracts` references `MassTransit.Abstractions`
+- [X] T013 `Common/Messaging/MessagingDbContext.cs` (schema `messaging`, MassTransit inbox/outbox entities) registered with `AddBirraPointDbContext`, migration `AddMassTransitOutbox` in `Common/Persistence/Messaging/Migrations` (migration-safety); `IOutboxPublisher` over the scoped `IPublishEndpoint` (FR-123)
+- [X] T014 [P] Consumer registration hook so each module (`<M>Module.AddServices`) registers its consumers with the one bus; endpoint callback with retry `Exponential(4, 1 s, 60 s, 2 s)`, `UseEntityFrameworkOutbox<MessagingDbContext>`, polling (FR-124, FR-126)
+- [X] T015 [P] Integration test: the transport starts and creates its schema/role from `ConnectionStrings:db` alone, no extra credentials (R-108-3)
+- [X] T016 `Host/Program.cs` + `appsettings*.json`: replace `AddMessaging` registration with `AddBirraPointMessaging`; `Messaging` section for the new options; old block's dispatcher kept with no `Publishes`/`Outbox` registrations (drain only, R-108-7)
+- [X] T017 [P] Infra: Terraform variables `messaging_poll_interval`, `messaging_outbox_query_delay`, `messaging_maintenance_interval` (default 10 min, R-108-4) wired to `Messaging__Transport__PollingInterval`/`Messaging__Outbox__QueryDelay`/`Messaging__Transport__MaintenanceInterval`; transport uses the direct (non-pooled) Neon endpoint; Neon branch check (LISTEN vs suspend) written as a human step in `Docs/deployment/{azure,aws}.md` in `infra/azure/environments/prod/` and `infra/aws/environments/prod/`, with `terraform test` assertions (FR-129)
 
 ## Phase 4: User Story 30 — the four events on MassTransit (PR 2, P1) 🎯 MVP
 
@@ -49,17 +49,17 @@
 
 ### Tests first
 
-- [ ] T018 [P] [US30] `IT/IntegrationEvents/CompetitionFinalizedFlowTests.cs`, `JudgeEmailChangedFlowTests.cs`, `TableJudgesChangedFlowTests.cs`, `EvaluationCorrectedFlowTests.cs` retargeted to the MassTransit tables: rollback ⇒ no message; commit ⇒ one reaction; 3 deliveries of the same `MessageId` ⇒ one effect; restart of the host between commit and delivery ⇒ delivered (FR-124, FR-125, SC-040)
-- [ ] T019 [P] [US30] `IT/IntegrationEvents/IntegrationEventAnonymityTests.cs`: serialized MassTransit bodies of messages consumed by Judging carry no entrant fields (FR-085, SC-046)
-- [ ] T020 [P] [US30] `IT/IntegrationEvents/IntegrationEventLatencyTests.cs`: p95 commit → reaction ≤ 1 s over 50 publishes (SC-042)
-- [ ] T021 [P] [US31] `IT/IntegrationEvents/ErrorQueueHostTests.cs` (replaces `DeadLetterHostTests.cs`): failing consumer ⇒ `_error` queue + error log without body; other messages delivered (SC-041); a message type with no consumer lands in `_skipped` and is kept (spec edge case)
-- [ ] T022 [P] [US30] `IT/IntegrationEvents/LegacyDrainTests.cs`: a row seeded in the old `organization.OutboxMessages` is still delivered by the old dispatcher to the reaction (R-108-7)
+- [X] T018 [P] [US30] `IT/IntegrationEvents/CompetitionFinalizedFlowTests.cs`, `JudgeEmailChangedFlowTests.cs`, `TableJudgesChangedFlowTests.cs`, `EvaluationCorrectedFlowTests.cs` retargeted to the MassTransit tables: rollback ⇒ no message; commit ⇒ one reaction; 3 deliveries of the same `MessageId` ⇒ one effect; restart of the host between commit and delivery ⇒ delivered (FR-124, FR-125, SC-040)
+- [X] T019 [P] [US30] `IT/IntegrationEvents/IntegrationEventAnonymityTests.cs`: serialized MassTransit bodies of messages consumed by Judging carry no entrant fields (FR-085, SC-046)
+- [X] T020 [P] [US30] `IT/IntegrationEvents/IntegrationEventLatencyTests.cs`: p95 commit → reaction ≤ 1 s over 50 publishes (SC-042)
+- [X] T021 [P] [US31] `IT/IntegrationEvents/ErrorQueueHostTests.cs` (replaces `DeadLetterHostTests.cs`): failing consumer ⇒ `_error` queue + error log without body; other messages delivered (SC-041); a message type with no consumer lands in `_skipped` and is kept (spec edge case)
+- [X] T022 [P] [US30] `IT/IntegrationEvents/LegacyDrainTests.cs`: a row seeded in the old `organization.OutboxMessages` is still delivered by the old dispatcher to the reaction (R-108-7)
 
 ### Implementation
 
-- [ ] T023 [US30] Publishers move to `IOutboxPublisher`: `Organization/Competitions/ChangeState/Handler.cs`, `Organization/Judges/UpdateEmail/Handler.cs`, `Judging/Tables/Shared/TableAssignmentApplier.cs` (+ `Tables/Create`, `Tables/Update` handlers), `Judging/Evaluations/Correct/Handler.cs`
-- [ ] T024 [P] [US30] Consumers: `Organization/Integration/UpdateBosFlagsOnTableJudgesChanged.cs`, `Judging/Integration/AlertOrganizersOnJudgeConflict.cs` (realtime via `IAfterCommit`), `Publication/Dispatch/Jobs/StageGeneratePdfsOnCompetitionFinalized.cs`, `StageRefreshOnEvaluationCorrected.cs` become `IConsumer<T>`; the reaction logic moves to an internal service each so the old-block adapters (drain only) call the same code (FR-124, FR-125)
-- [ ] T025 [US30] Update `IT/Modules/Judging/Tables/CommonComponents/TableAssignmentApplierTests.cs` and `IT/Persistence/SharedTransactionTests.cs` to the new outbox; full backend suites + E2E green
+- [X] T023 [US30] Publishers move to `IOutboxPublisher`: `Organization/Competitions/ChangeState/Handler.cs`, `Organization/Judges/UpdateEmail/Handler.cs`, `Judging/Tables/Shared/TableAssignmentApplier.cs` (+ `Tables/Create`, `Tables/Update` handlers), `Judging/Evaluations/Correct/Handler.cs`
+- [X] T024 [P] [US30] Consumers: `Organization/Integration/UpdateBosFlagsOnTableJudgesChanged.cs`, `Judging/Integration/AlertOrganizersOnJudgeConflict.cs` (realtime via `IAfterCommit`), `Publication/Dispatch/Jobs/StageGeneratePdfsOnCompetitionFinalized.cs`, `StageRefreshOnEvaluationCorrected.cs` become `IConsumer<T>`; the reaction logic moves to an internal service each so the old-block adapters (drain only) call the same code (FR-124, FR-125)
+- [X] T025 [US30] Update `IT/Modules/Judging/Tables/CommonComponents/TableAssignmentApplierTests.cs` and `IT/Persistence/SharedTransactionTests.cs` to the new outbox; full backend suites + E2E green — backend suites green (unit 548, integration 477); E2E not green for a pre-existing reason (specs select English labels, UI is Spanish; known debt in `Docs/arquitectura_viva.md`), no frontend change in this PR
 
 **Checkpoint PR 2**: all four flows on MassTransit, old outbox only drains.
 
@@ -74,7 +74,7 @@
 
 - [ ] T028 [US30] Per-module-context migrations `DropLegacyOutbox` in Organization, Judging, Publication (guard `RAISE EXCEPTION` first, then drop `OutboxMessages`/`InboxMessages`); migration-safety review
 - [ ] T029 [US30] Delete `src/BuildingBlocks/BuildingBlocks.Messaging/`, `tests/BuildingBlocks/BuildingBlocks.Messaging.Tests/`, solution entries, `AddMessagingInterceptors` in `Common/Persistence/DbContextRegistration.cs`, the `ConfigureMessaging` calls and old adapters, the old `Messaging` settings, `IT/IntegrationEvents/MessagingDb.cs`; `.github/labeler.yml`/CI globs that name the block
-- [ ] T030 [P] Runbook drain step (query + order of deploys) in `Docs/deployment/azure.md` and `Docs/deployment/aws.md`
+- [ ] T030 [P] Runbook drain step (query + order of deploys) in `Docs/deployment/azure.md` and `Docs/deployment/aws.md`; after the drain and once the legacy dispatcher is removed, run the Neon branch check from the same docs before deploying to a Neon-backed environment (R-108-4)
 
 **Checkpoint PR 3**: SC-043 holds; all suites green.
 

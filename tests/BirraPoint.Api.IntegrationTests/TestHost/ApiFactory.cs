@@ -70,6 +70,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 ["Messaging:LeaseDuration"] = "00:00:30",
                 ["Messaging:SafetyNetPollInterval"] = "00:00:05",
                 ["Messaging:MaxBackoff"] = "00:00:02",
+                // The host reports started only once the receive endpoints (and their topic bindings) exist, so a
+                // publish right after start is not lost.
+                ["Messaging:WaitUntilStarted"] = "true",
             });
         });
 

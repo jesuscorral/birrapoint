@@ -1,5 +1,6 @@
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Catalog.Persistence;
+using BirraPoint.Common.Messaging;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Common.Persistence.Audit;
 using BirraPoint.Common.Persistence.Jobs;
@@ -11,12 +12,12 @@ using BirraPoint.Organization.Persistence;
 using BirraPoint.Publication.Persistence;
 using BuildingBlocks.Audit;
 using BuildingBlocks.Jobs;
-using BuildingBlocks.Messaging;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Npgsql;
 
 namespace BirraPoint.Api.IntegrationTests.Persistence;
@@ -24,8 +25,8 @@ namespace BirraPoint.Api.IntegrationTests.Persistence;
 /// <summary>
 /// One request scope shares one connection and one transaction across every data context (FR-096): a single
 /// <c>SaveChangesAsync</c> on a module context commits the module rows together with the audit entry, the staged
-/// job and the outbox event, and a failure or rollback leaves none of them. Rows are inspected over a separate
-/// connection, so only committed data counts. The host runs without the outbox dispatcher so the staged event
+/// job and the shared outbox message, and a failure or rollback leaves none of them. Rows are inspected over a separate
+/// connection, so only committed data counts. The host runs without the outbox delivery service so the staged message
 /// stays where the publisher put it.
 /// </summary>
 public sealed class SharedTransactionTests(ApiFactory factory) : IClassFixture<ApiFactory>
@@ -40,7 +41,7 @@ public sealed class SharedTransactionTests(ApiFactory factory) : IClassFixture<A
     }
 
     /// <summary>The four writes of one unit of work, identified by values no other test uses.</summary>
-    private sealed record Staged(string OrganizerEmail, string AuditEntityId, Guid JobKey, Guid EventId);
+    private sealed record Staged(string OrganizerEmail, string AuditEntityId, Guid JobKey, Guid EventCompetitionId);
 
     private sealed record Counts(long Organizers, long AuditLogs, long Jobs, long OutboxMessages)
     {
@@ -56,14 +57,23 @@ public sealed class SharedTransactionTests(ApiFactory factory) : IClassFixture<A
                 new Dictionary<string, string?> { ["Messaging:DispatcherEnabled"] = "false" }));
             builder.ConfigureServices(services =>
             {
+                // Keeps the committed message in the outbox instead of delivering and deleting it.
+                foreach (var descriptor in services
+                    .Where(d => d.ServiceType == typeof(IHostedService)
+                        && d.ImplementationType is { Name: var name } && name.StartsWith("BusOutboxDeliveryService", StringComparison.Ordinal))
+                    .ToList())
+                {
+                    services.Remove(descriptor);
+                }
+
                 // The real accessor reads the HTTP caller; there is no request here.
                 services.RemoveAll<IAuditActorAccessor>();
                 services.AddSingleton<IAuditActorAccessor, FixedAuditActor>();
             });
         });
 
-    /// <summary>Stages a module row, an audit entry, a job and an outbox event; saves nothing.</summary>
-    private static Staged StageEverything(IServiceProvider services, OrganizationDbContext organization, string? organizerEmail = null, string jobType = ProbeJobType)
+    /// <summary>Stages a module row, an audit entry, a job and an outbox message; saves nothing.</summary>
+    private static async Task<Staged> StageEverythingAsync(IServiceProvider services, OrganizationDbContext organization, string? organizerEmail = null, string jobType = ProbeJobType)
     {
         var email = organizerEmail ?? $"shared-{Guid.NewGuid():N}@brew.example";
         var staged = new Staged(email, Guid.NewGuid().ToString("N"), Guid.NewGuid(), Guid.Empty);
@@ -71,9 +81,9 @@ public sealed class SharedTransactionTests(ApiFactory factory) : IClassFixture<A
         organization.Organizers.Add(NewOrganizer(email));
         services.GetRequiredService<IAuditWriter>().Record("SharedTransactionProbe", "Organizer", staged.AuditEntityId);
         services.GetRequiredService<IJobQueue>().Stage(staged.JobKey, jobType, new { probe = true });
-        var eventId = services.GetRequiredService<IIntegrationEventPublisher>()
-            .Publish(new JudgeEmailChanged(Guid.NewGuid(), Guid.NewGuid()));
-        return staged with { EventId = eventId };
+        var competitionId = Guid.NewGuid();
+        await services.GetRequiredService<IOutboxPublisher>().PublishAsync(new JudgeEmailChanged(competitionId, Guid.NewGuid()));
+        return staged with { EventCompetitionId = competitionId };
     }
 
     private static Organizer NewOrganizer(string email) => new()
@@ -92,7 +102,8 @@ public sealed class SharedTransactionTests(ApiFactory factory) : IClassFixture<A
             await ScalarAsync(connection, """SELECT count(*) FROM organization."Organizers" WHERE "Email" = @v""", staged.OrganizerEmail),
             await ScalarAsync(connection, """SELECT count(*) FROM audit."AuditLogs" WHERE "EntityId" = @v""", staged.AuditEntityId),
             await ScalarAsync(connection, """SELECT count(*) FROM jobs."DispatchJobs" WHERE "CompetitionId" = @v""", staged.JobKey),
-            await ScalarAsync(connection, """SELECT count(*) FROM organization."OutboxMessages" WHERE "Id" = @v""", staged.EventId));
+            await ScalarAsync(
+                connection, """SELECT count(*) FROM messaging."OutboxMessage" WHERE "Body" ILIKE '%' || @v || '%'""", staged.EventCompetitionId.ToString()));
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities",
@@ -110,7 +121,7 @@ public sealed class SharedTransactionTests(ApiFactory factory) : IClassFixture<A
         await using var host = NewHost();
         await using var scope = host.Services.CreateAsyncScope();
         var organization = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
-        var staged = StageEverything(scope.ServiceProvider, organization);
+        var staged = await StageEverythingAsync(scope.ServiceProvider, organization);
 
         await organization.SaveChangesAsync(TestContext.Current.CancellationToken);
 
@@ -132,7 +143,7 @@ public sealed class SharedTransactionTests(ApiFactory factory) : IClassFixture<A
         await using var scope = host.Services.CreateAsyncScope();
         var organization = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
         // The organizer email is unique, so this save violates the index after the other three are staged.
-        var staged = StageEverything(scope.ServiceProvider, organization, organizerEmail: taken);
+        var staged = await StageEverythingAsync(scope.ServiceProvider, organization, organizerEmail: taken);
 
         await Assert.ThrowsAsync<DbUpdateException>(() => organization.SaveChangesAsync(TestContext.Current.CancellationToken));
 
@@ -151,7 +162,7 @@ public sealed class SharedTransactionTests(ApiFactory factory) : IClassFixture<A
         var organization = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
         // The job type column holds 30 characters, so the staged job fails when the unit of work saves it, after the
         // module row was already written into the transaction it owns.
-        var staged = StageEverything(scope.ServiceProvider, organization, jobType: new string('x', 40));
+        var staged = await StageEverythingAsync(scope.ServiceProvider, organization, jobType: new string('x', 40));
 
         await Assert.ThrowsAsync<DbUpdateException>(() => organization.SaveChangesAsync(TestContext.Current.CancellationToken));
 
@@ -179,7 +190,7 @@ public sealed class SharedTransactionTests(ApiFactory factory) : IClassFixture<A
 
         // The row is gone, so this update touches nothing; the staged audit entry makes the unit of work own a transaction.
         organizer.FirstName = "Changed";
-        var staged = StageEverything(scope.ServiceProvider, organization);
+        var staged = await StageEverythingAsync(scope.ServiceProvider, organization);
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => organization.SaveChangesAsync(TestContext.Current.CancellationToken));
 
         organization.ChangeTracker.Clear();
@@ -202,7 +213,7 @@ public sealed class SharedTransactionTests(ApiFactory factory) : IClassFixture<A
         await using var host = NewHost();
         await using var scope = host.Services.CreateAsyncScope();
         var organization = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
-        var staged = StageEverything(scope.ServiceProvider, organization);
+        var staged = await StageEverythingAsync(scope.ServiceProvider, organization);
 
         await using (var transaction = await organization.Database.BeginTransactionAsync(TestContext.Current.CancellationToken))
         {
@@ -220,7 +231,7 @@ public sealed class SharedTransactionTests(ApiFactory factory) : IClassFixture<A
         await using var host = NewHost();
         await using var scope = host.Services.CreateAsyncScope();
         var organization = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
-        var staged = StageEverything(scope.ServiceProvider, organization);
+        var staged = await StageEverythingAsync(scope.ServiceProvider, organization);
 
         await using (var transaction = await organization.Database.BeginTransactionAsync(TestContext.Current.CancellationToken))
         {
