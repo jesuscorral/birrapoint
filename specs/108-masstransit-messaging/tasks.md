@@ -74,7 +74,7 @@
 
 - [ ] T028 [US30] Per-module-context migrations `DropLegacyOutbox` in Organization, Judging, Publication (guard `RAISE EXCEPTION` first, then drop `OutboxMessages`/`InboxMessages`); migration-safety review
 - [ ] T029 [US30] Delete `src/BuildingBlocks/BuildingBlocks.Messaging/`, `tests/BuildingBlocks/BuildingBlocks.Messaging.Tests/`, solution entries, `AddMessagingInterceptors` in `Common/Persistence/DbContextRegistration.cs`, the `ConfigureMessaging` calls and old adapters, the old `Messaging` settings, `IT/IntegrationEvents/MessagingDb.cs`; `.github/labeler.yml`/CI globs that name the block
-- [ ] T030 [P] Runbook drain step (query + order of deploys) in `Docs/deployment/azure.md` and `Docs/deployment/aws.md`
+- [ ] T030 [P] Runbook drain step (query + order of deploys) in `Docs/deployment/azure.md` and `Docs/deployment/aws.md`; after the drain and once the legacy dispatcher is removed, run the Neon branch check from the same docs before deploying to a Neon-backed environment (R-108-4)
 
 **Checkpoint PR 3**: SC-043 holds; all suites green.
 

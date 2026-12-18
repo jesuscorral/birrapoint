@@ -1,6 +1,8 @@
 using BirraPoint.Common.Messaging;
 using MassTransit;
+using MassTransit.SqlTransport.PostgreSql;
 using Microsoft.Extensions.Configuration;
+using Npgsql;
 
 namespace BirraPoint.Api.UnitTests.Common.Messaging;
 
@@ -39,6 +41,17 @@ public sealed class TransportConnectionTests
         Assert.Equal("pooled.example", options.Host);
         Assert.Equal("u1", options.Username);
         Assert.Equal("p1", options.Password);
+    }
+
+    [Fact]
+    public void KeepsEveryOtherConnectionStringKeyTheLibraryBuildsItsConnectionFrom()
+    {
+        var options = Configure(new() { ["ConnectionStrings:dbDirect"] = Direct + ";SSL Mode=VerifyFull;Timeout=7" });
+
+        var builder = PostgresSqlTransportConnection.CreateBuilder(options);
+
+        Assert.Equal(SslMode.VerifyFull, builder.SslMode);
+        Assert.Equal(7, builder.Timeout);
     }
 
     [Fact]

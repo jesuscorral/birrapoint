@@ -592,7 +592,9 @@ usual.
 ### Neon branch check before enabling messaging
 
 Human step, once, before the first deploy that runs the messaging transport (the PostgreSQL transport keeps one
-`LISTEN` connection open). Variables (TimeSpan `hh:mm:ss`, `00:00:01` to `23:59:59`, default `00:10:00`):
+`LISTEN` connection open). Run it after the legacy outboxes are drained and the legacy dispatcher is no longer running
+(the release that removes it): the legacy dispatcher's 30 s poll keeps the compute awake on its own and would mask the
+`LISTEN` effect. Variables (TimeSpan `hh:mm:ss`, `00:00:01` to `23:59:59`, default `00:10:00`):
 `messaging_poll_interval` (`Messaging__Transport__PollingInterval`), `messaging_outbox_query_delay`
 (`Messaging__Outbox__QueryDelay`) and `messaging_maintenance_interval`
 (`Messaging__Transport__MaintenanceInterval`). `dispatch_poll_interval` keeps feeding only the job queue
@@ -607,6 +609,8 @@ Human step, once, before the first deploy that runs the messaging transport (the
    notification errors.
 3. Jobs poll: confirm the job queue still wakes compute on its own `dispatch_poll_interval` schedule (a dispatch
    enqueued while compute is suspended is delivered at the next poll).
+4. Transport objects: the transport creates schema `transport` and role `transport` at startup with the app's own
+   database credentials. Confirm that user could create them (the API log shows no transport-infrastructure error).
 
 ## Troubleshooting and known limitations
 

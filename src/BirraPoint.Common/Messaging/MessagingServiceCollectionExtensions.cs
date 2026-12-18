@@ -151,6 +151,9 @@ public static class MessagingServiceCollectionExtensions
             ?? throw new InvalidOperationException("ConnectionStrings:db is not configured.");
         var csb = new NpgsqlConnectionStringBuilder(connectionString);
 
+        // The library builds its connection from this string first and applies the fields below on top, so passing
+        // it whole keeps every other key (SSL Mode, Timeout, ...) the infrastructure set on it (R-108-3).
+        options.ConnectionString = connectionString;
         options.Host = csb.Host;
         options.Port = csb.Port;
         options.Database = csb.Database;
