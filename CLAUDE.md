@@ -108,7 +108,7 @@ src/Modules/BirraPoint.<M>/     ADR-0044: Catalog, Organization, Judging, Public
                           integration-event handlers) + flat slices `<Area>/<Slice>/{Endpoint,Request,Handler,Response}.cs`
                           + `<Area>/Setup.cs` (route groups, policies) + `<Area>/Shared/` + `<Area>/Jobs/`.
                           Module reference: Docs/modules.md. Compiler + architecture tests forbid module-to-module references
-src/BuildingBlocks/BuildingBlocks.<X>/   ADR-0035/0037: reusable cross-cutting blocks (Audit, DaprSecrets, EmailSender, Identity, Keycloak.Authentication, Keycloak.Admin, ProblemDetails, Validation.MediatR, Spreadsheet, Jobs, Messaging), no BirraPoint
+src/BuildingBlocks/BuildingBlocks.<X>/   ADR-0035/0037: reusable cross-cutting blocks (Audit, DaprSecrets, EmailSender, Identity, Keycloak.Authentication, Keycloak.Admin, ProblemDetails, Validation.MediatR, Spreadsheet, Jobs), no BirraPoint
                  reference, public API in BuildingBlocks.<X>; tests in tests/BuildingBlocks/
 tests/   BirraPoint.Api.UnitTests (incl. Architecture/) + BirraPoint.Api.IntegrationTests (names kept after the host rename)
 src/Birrapoint.Web/src/app/  FSD: core/ (auth, api, realtime, offline, layout), features/, shared/
@@ -130,7 +130,7 @@ tests/perf/      k6 API budgets (api-budgets.js)
   ADR-0044). Writes go through aggregates (`Domain/`: invariants as methods, private setters); reads use `AsNoTracking()` +
   `Select` projections. Module types are `internal`; `<M>Module : IModule` registers services and maps endpoints, listed explicitly
   in `Program.cs`. Cross-module interfaces, DTOs and events live in `src/BirraPoint.Contracts/<M>/`.
-  In-module requests use MediatR; cross-module writes only via integration events (`Contracts/IntegrationEvents/`, `BuildingBlocks.Messaging` outbox/inbox, ADR-0042; at-least-once, handlers idempotent and order-insensitive) or `Contracts/` interfaces. **MediatR pinned 12.x** (licensing).
+  In-module requests use MediatR; cross-module writes only via integration events (`Contracts/IntegrationEvents/`, MassTransit shared outbox/inbox, ADR-0045; at-least-once, handlers idempotent and order-insensitive) or `Contracts/` interfaces. **MediatR pinned 12.x** (licensing).
 - Errors: RFC 7807 with `urn:birrapoint:*` types from `rest-api.md` error catalog (closed list); each module declares its own errors in `src/Modules/BirraPoint.<M>/Errors/`, the host only validation + rate limit (ADR-0038).
   `400` validation, `409` state conflict, `404` for out-of-scope resources (never reveal existence).
 - Moving/renaming C# files: `git mv`, then `node .claude/scripts/move-namespace.mjs` (fixes namespaces +

@@ -562,6 +562,22 @@ Change the poll with the `dispatch_poll_interval` variable (TimeSpan `hh:mm:ss`,
 the API as `Dispatch__SafetyNetPollInterval`), e.g. in `prod.tfvars`: `dispatch_poll_interval = "00:05:00"` for
 faster recovery of missed dispatch wake-ups on a paid plan, then apply as usual.
 
+### Legacy outbox drain before the release that drops it
+
+Human step, once. The release that stopped writing to the old module outboxes (`organization."OutboxMessages"`,
+`judging."OutboxMessages"`) still runs the legacy dispatcher to drain them. The next release adds the
+`DropLegacyOutbox` migrations, which drop the old `OutboxMessages` and `InboxMessages` tables (Organization, Judging)
+and `publication."InboxMessages"`.
+
+1. With the drain release live, check each schema (`organization`, `judging`):
+   `SELECT "Status", count(*) FROM organization."OutboxMessages" GROUP BY 1;`. Expect no `Pending` or `Delivering`.
+2. Inspect any `Dead` row (type, last error, occurred at) and decide before deploying: `Dead` and `Delivered` rows are
+   dropped with the tables.
+3. Deploy the release with `DropLegacyOutbox` only after step 1 is clean. Migrations run at startup
+   (`Database:MigrateOnStartup`). If a row is still `Pending` or `Delivering`, the migration fails with an explicit
+   message (FR-128), the new revision does not start and the previous one keeps serving. Wait for the drain and redeploy.
+4. Then run the check below.
+
 ### Neon branch check before enabling messaging
 
 Human step, once, before the first deploy that runs the messaging transport (the PostgreSQL transport keeps one
