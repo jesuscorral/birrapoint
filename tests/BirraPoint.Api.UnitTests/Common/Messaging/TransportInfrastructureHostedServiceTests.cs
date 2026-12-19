@@ -11,7 +11,7 @@ namespace BirraPoint.Api.UnitTests.Common.Messaging;
 /// without ever stopping the host (R-108-3).</summary>
 public sealed class TransportInfrastructureHostedServiceTests
 {
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(60);
 
     private sealed class FakeMigrator(params Exception?[] outcomes) : ISqlTransportDatabaseMigrator
     {
@@ -20,6 +20,8 @@ public sealed class TransportInfrastructureHostedServiceTests
         public int SchemaCalls => _calls;
 
         public int InfrastructureCalls { get; private set; }
+
+        public TaskCompletionSource Retried { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public TaskCompletionSource Created { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -30,6 +32,11 @@ public sealed class TransportInfrastructureHostedServiceTests
         public Task CreateSchemaIfNotExist(SqlTransportOptions options, CancellationToken cancellationToken = default)
         {
             var index = Interlocked.Increment(ref _calls) - 1;
+            if (index >= 1)
+            {
+                Retried.TrySetResult();
+            }
+
             var outcome = index < outcomes.Length ? outcomes[index] : null;
             return outcome is null ? Task.CompletedTask : Task.FromException(outcome);
         }
@@ -154,6 +161,7 @@ public sealed class TransportInfrastructureHostedServiceTests
         using var service = Create(migrator, new ListLogger());
 
         await service.StartAsync(TestContext.Current.CancellationToken);
+        await migrator.Retried.Task.WaitAsync(Wait, TestContext.Current.CancellationToken);
         await service.StopAsync(TestContext.Current.CancellationToken);
 
         await service.ExecuteTask!.WaitAsync(Wait, TestContext.Current.CancellationToken);

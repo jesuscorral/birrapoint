@@ -25,15 +25,31 @@ internal class DiscrepancyAlert : Entity
 
     public DateTimeOffset? ResolvedAt { get; private set; }
 
-    /// <summary>A new open alert for one sample of a table.</summary>
-    public static DiscrepancyAlert Open(Guid tastingTableId, Guid beerEntryId) =>
+    private static DiscrepancyAlert Open(Guid tastingTableId, Guid beerEntryId) =>
         new() { TastingTableId = tastingTableId, BeerEntryId = beerEntryId };
+
+    /// <summary>A new open alert for one sample of a table, with the judges it involves (FR-031).</summary>
+    public static DiscrepancyAlert Open(Guid tastingTableId, Guid beerEntryId, IReadOnlyCollection<Guid> involvedJudgeIds)
+    {
+        ArgumentNullException.ThrowIfNull(involvedJudgeIds);
+        var alert = Open(tastingTableId, beerEntryId);
+        alert.Raise(new DiscrepancyRaised(alert.Id, tastingTableId, beerEntryId, [.. involvedJudgeIds]));
+        return alert;
+    }
+
+    /// <summary>The alert stays open after a new total: the judges it involves are announced again (FR-031).</summary>
+    public void Reassess(IReadOnlyCollection<Guid> involvedJudgeIds)
+    {
+        ArgumentNullException.ThrowIfNull(involvedJudgeIds);
+        Raise(new DiscrepancyRaised(Id, TastingTableId, BeerEntryId, [.. involvedJudgeIds]));
+    }
 
     /// <summary>Closes the alert once no judge is involved any more (FR-031).</summary>
     public void Resolve(DateTimeOffset resolvedAt)
     {
         Status = DiscrepancyStatus.Resolved;
         ResolvedAt = resolvedAt;
+        Raise(new DiscrepancyResolved(Id, TastingTableId, BeerEntryId));
     }
 
     /// <summary>

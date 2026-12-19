@@ -1,5 +1,3 @@
-using BirraPoint.Common.Messaging;
-using BirraPoint.Common.Realtime;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Domain;
 using BirraPoint.Judging.Errors;
@@ -15,9 +13,8 @@ using Microsoft.EntityFrameworkCore;
 namespace BirraPoint.Judging.Tables.Update;
 
 internal sealed class Handler(
-    JudgingDbContext dbContext, ICurrentUser currentUser, ICompetitionAccess competitionAccess, IAuditWriter auditWriter, IEventPublisher eventPublisher,
-    IConflictOfInterestChecker conflictChecker, TableProjector tableProjector, IJudgeDirectory judgeDirectory,
-    IEntryDirectory entryDirectory, IOutboxPublisher integrationEvents)
+    JudgingDbContext dbContext, ICurrentUser currentUser, ICompetitionAccess competitionAccess, IAuditWriter auditWriter,
+    IConflictOfInterestChecker conflictChecker, TableProjector tableProjector)
     : IRequestHandler<Request, TableMutationResult?>
 {
     public async Task<TableMutationResult?> Handle(Request request, CancellationToken cancellationToken)
@@ -54,7 +51,7 @@ internal sealed class Handler(
         if (isInEvaluationState)
         {
             return await LiveJudgeRemoval.ApplyAsync(
-                dbContext, tableProjector, judgeDirectory, entryDirectory, auditWriter, eventPublisher, competition.Id, table.Id,
+                dbContext, tableProjector, auditWriter, table.Id,
                 request.Name, request.JudgeIds, request.BeerEntryIds, cancellationToken);
         }
 
@@ -69,7 +66,7 @@ internal sealed class Handler(
         table.Rename(request.Name);
 
         var bosFlaggedEntryIds = await TableAssignmentApplier.ApplyAsync(
-            dbContext, conflictChecker, integrationEvents, table, request.JudgeIds, request.BeerEntryIds, cancellationToken);
+            dbContext, conflictChecker, table, request.JudgeIds, request.BeerEntryIds, cancellationToken);
 
         await dbContext.SaveChangesAsync(cancellationToken);
 

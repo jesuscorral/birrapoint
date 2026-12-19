@@ -49,8 +49,7 @@ internal sealed class Handler(
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        // Enqueued only after the SaveChangesAsync above commits (same convention as every other
-        // IJobQueue/IEventPublisher call — see the Competitions/ChangeState slice). ProvisionJudgeAccount only
+        // Enqueued only after the SaveChangesAsync above commits. ProvisionJudgeAccount only
         // (Keycloak account creation, no email) — SendInvitation is now enqueued exclusively by
         // the explicit "Notify judges" action (R-20/Session 2026-08-02, FR-059).
         foreach (var judge in createdJudges)

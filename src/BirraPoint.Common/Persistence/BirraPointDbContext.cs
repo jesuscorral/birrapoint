@@ -62,7 +62,7 @@ public abstract class BirraPointDbContext : DbContext
     /// <summary>CreatedAt/UpdatedAt are stamped centrally (data-model.md) — handlers never set them.
     /// <see cref="Job"/> belongs to the jobs block, which stamps its own writes; host edits to it (e.g. a
     /// manual retry) are stamped here so UpdatedAt keeps moving.</summary>
-    private void StampTimestamps()
+    internal void StampTimestamps()
     {
         var now = DateTimeOffset.UtcNow;
         foreach (var entry in ChangeTracker.Entries<Job>())

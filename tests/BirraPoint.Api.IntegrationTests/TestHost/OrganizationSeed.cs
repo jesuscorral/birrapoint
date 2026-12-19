@@ -26,6 +26,8 @@ internal static class OrganizationSeed
             competition.ChangeState(step, []);
         }
 
+        // Seeds stand for data that already exists, not for actions: the events the methods raised must not run their side effects.
+        competition.ClearDomainEvents();
         return competition;
     }
 }

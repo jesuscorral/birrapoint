@@ -20,6 +20,18 @@ internal sealed partial class AfterCommitQueue(ILogger<AfterCommitQueue> logger)
 
     public void Clear() => _pending = [];
 
+    /// <summary>How many actions are queued now: a mark for <see cref="DiscardAfter"/>.</summary>
+    public int Count => _pending.Count;
+
+    /// <summary>Drops what was queued after <paramref name="mark"/> (a <see cref="Count"/> taken earlier), keeping the rest.</summary>
+    public void DiscardAfter(int mark)
+    {
+        if (mark < _pending.Count)
+        {
+            _pending.RemoveRange(mark, _pending.Count - mark);
+        }
+    }
+
     /// <summary>Runs what was queued before the call, in order. A failing action is logged and does not stop the
     /// others: the commit already happened.</summary>
     public async Task FlushAsync()

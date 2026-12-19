@@ -1,4 +1,3 @@
-using BirraPoint.Common.Realtime;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Domain;
 using BirraPoint.Judging.Errors;
@@ -30,7 +29,7 @@ internal static class SubmitEvaluationQueryTags
 }
 
 internal sealed class Handler(
-    JudgingDbContext dbContext, IJudgeDirectory judgeDirectory, IEntryDirectory entryDirectory, ICompetitionAccess competitionAccess, IEventPublisher eventPublisher,
+    JudgingDbContext dbContext, IJudgeDirectory judgeDirectory, ICompetitionAccess competitionAccess,
     JudgeTableAccess judgeTableAccess, DiscrepancyViewBuilder discrepancyViewBuilder)
     : IRequestHandler<Request, Response?>
 {
@@ -151,34 +150,10 @@ internal sealed class Handler(
         // doc comment for why a bare catch-and-detach isn't enough here.
         var outcome = await DiscrepancyReconciler.ReconcileAndSaveAsync(dbContext, request.TableId, request.BeerEntryId, cancellationToken);
 
-        var tableProgress = await ComputeTableProgressAsync(request.TableId, cancellationToken);
-        var blindCode = (await entryDirectory.GetSamplesAsync([request.BeerEntryId], cancellationToken))[request.BeerEntryId].BlindCode;
-        var judgeDisplayName = judges.First(j => j.Id == judgeId).DisplayName;
+        // The realtime pushes (evaluation completed, discrepancy raised or resolved) come from the domain-event handlers of the
+        // two saves above, after their commit (FR-131).
 
-        // Emitted only after SaveChangesAsync above commits (contracts/signalr-hub.md §Delivery
-        // semantics) — never before, to avoid a phantom event for a rolled-back insert.
-        await eventPublisher.PublishToOrganizersAsync(
-            table.CompetitionId,
-            "EvaluationCompleted",
-            new { tableId = request.TableId, blindCode, judgeDisplayName, tableProgress },
-            CancellationToken.None);
-
-        // Events describe the entry as a whole (any judge involved) — contracts/signalr-hub.md's
-        // DiscrepancyRaised/Resolved are entry-level notifications, not judge-scoped.
-        if (outcome.InvolvedJudgeIds.Count > 0)
-        {
-            var payload = new { alertId = outcome.AlertId, tableId = request.TableId, blindCode, involvedJudgeIds = outcome.InvolvedJudgeIds };
-            await eventPublisher.PublishToTableAsync(request.TableId, CompetitionEvents.DiscrepancyRaised, payload, CancellationToken.None);
-            await eventPublisher.PublishToOrganizersAsync(table.CompetitionId, CompetitionEvents.DiscrepancyRaised, payload, CancellationToken.None);
-        }
-        else if (outcome.AlertResolved)
-        {
-            var payload = new { alertId = outcome.AlertId, tableId = request.TableId, blindCode };
-            await eventPublisher.PublishToTableAsync(request.TableId, CompetitionEvents.DiscrepancyResolved, payload, CancellationToken.None);
-            await eventPublisher.PublishToOrganizersAsync(table.CompetitionId, CompetitionEvents.DiscrepancyResolved, payload, CancellationToken.None);
-        }
-
-        // Unlike the events above, the response body's `discrepancy` field reflects the ACTING
+        // The response body's `discrepancy` field reflects the ACTING
         // judge's own situation — mirrors GET .../discrepancies' "involving the caller" semantics.
         // A judge landing cleanly between two already-divergent totals gets Confirmed + null here,
         // even though an alert remains open for this entry.
@@ -257,18 +232,6 @@ internal sealed class Handler(
         }
 
         return await discrepancyViewBuilder.BuildAsync(alertId.Value, tableId, storedEvaluation.BeerEntryId, callerJudgeId, cancellationToken);
-    }
-
-    private async Task<object> ComputeTableProgressAsync(Guid tableId, CancellationToken cancellationToken)
-    {
-        var judgeCount = await dbContext.TableJudges
-            .CountAsync(tj => tj.TastingTableId == tableId && tj.RemovedAt == null, cancellationToken);
-        var sampleCount = await dbContext.TableSamples.CountAsync(ts => ts.TastingTableId == tableId, cancellationToken);
-        var expected = judgeCount * sampleCount;
-        var completed = await dbContext.Evaluations.CountAsync(e => e.TastingTableId == tableId, cancellationToken);
-        var percent = expected == 0 ? 0 : (int)Math.Round(completed * 100.0 / expected, MidpointRounding.AwayFromZero);
-
-        return new { completed, expected, percent };
     }
 
     /// <summary>

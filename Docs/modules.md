@@ -47,6 +47,7 @@ Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/
 | Tables | `organization.`: `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `Invitations`, `JudgeImportBatches`, `JudgeImportRows` |
 | Contracts exposed | `ICompetitionAccess`, `IConflictOfInterestChecker`, `IEntryDirectory`, `IJudgeDirectory`, `IResultRecipients` (`Integration/`) |
 | Contracts consumed | `IStyleCatalog` (Catalog); `ICompetitionFinalizationGuard`, `IEntryTableAssignments`, `IJudgeEngagement` (defined in `Contracts/Organization`, implemented by Judging) |
+| Domain events (`DomainEvents/` handlers) | `CompetitionStateChanged` (push to organizers), `CompetitionFinalizedEvent` (publishes `CompetitionFinalized`), `JudgeEmailChangedEvent` (publishes `JudgeEmailChanged`) |
 | Events published | `CompetitionFinalized`, `JudgeEmailChanged` |
 | Events handled | `TableJudgesChanged` by `UpdateBosFlagsOnTableJudgesChanged` |
 | Jobs | `SendInvitation` (`SendInvitationHandler`), `ProvisionJudgeAccount` (`ProvisionJudgeAccountHandler`), both in `Judges/Jobs/` |
@@ -66,6 +67,7 @@ Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/
 | Tables | `judging.`: `TastingTables`, `TableJudges`, `TableSamples`, `Evaluations`, `DiscrepancyAlerts` |
 | Contracts exposed | `IStoredEvaluations`, `ITableMembership` (`Contracts/Judging`); `ICompetitionFinalizationGuard`, `IEntryTableAssignments`, `IJudgeEngagement` (`Contracts/Organization`, consumer-owned ports) (`Integration/`) |
 | Contracts consumed | `ICompetitionAccess`, `IConflictOfInterestChecker`, `IEntryDirectory`, `IJudgeDirectory` (Organization); `IStyleCatalog` (Catalog) |
+| Domain events (`DomainEvents/` handlers) | `TableJudgesChangedEvent` (publishes `TableJudgesChanged`), `JudgeRemoved`, `TableOrderFixed`, `EvaluationCompleted`, `TableClosed`, `DiscrepancyRaised`, `DiscrepancyResolved` (realtime pushes; the discrepancy pair fans out to the table and organizers in one handler), `EvaluationCorrectedEvent` (publishes `EvaluationCorrected`) |
 | Events published | `TableJudgesChanged`, `EvaluationCorrected` |
 | Events handled | `JudgeEmailChanged` by `AlertOrganizersOnJudgeConflict` |
 | Jobs | none |
@@ -92,7 +94,7 @@ Judge-facing DTOs (`TastingOrder/Shared/Dtos/`) carry no entrant fields (blind a
 | Project | Owns |
 |---|---|
 | `src/BirraPoint.Host` | `Program.cs` and the module list; auth and policy registration (`Extensions/`); error handling and rate limiting; `Realtime/` (`CompetitionHub` at `/hubs/competition`, `EventPublisher`, `DispatchProgressObserver`); audit writer registration (`Composition/CurrentUserAuditActor`); `StartupMigrations` and `LegacyDatabaseGuard` (`Common/Persistence/`) |
-| `src/BirraPoint.Common` | `Entity`, `ITimestamped`, `DispatchJobType`; `BirraPointDbContext`, `SharedTransaction` and interceptors, `JobsDbContext`, `AuditDbContext` with their migrations; `IEventPublisher` and Realtime names; `Policies`; `IModule`, `ICommand<T>`, `IQuery<T>` |
+| `src/BirraPoint.Common` | `Entity` (`Raise`), `IDomainEvent`, `ITimestamped`, `DispatchJobType`; `DomainEventsInterceptor`, `IAfterCommit`; `BirraPointDbContext`, `SharedTransaction` and interceptors, `JobsDbContext`, `AuditDbContext` with their migrations; `IEventPublisher` and Realtime names; `Policies`; `IModule`, `ICommand<T>`, `IQuery<T>` |
 | `src/BirraPoint.Contracts` | `Catalog/`, `Organization/`, `Judging/`: cross-module interfaces, DTOs, `IntegrationEvents/` |
 
 Event payloads and subscribers: `specs/001-birrapoint-mvp/contracts/integration-events.md`.
