@@ -52,6 +52,9 @@ public sealed class SharedTransaction
 
     public void Register(DbContext context) => _contexts.Add(context);
 
+    /// <summary>Every context created in the scope.</summary>
+    internal IReadOnlyList<DbContext> Contexts => _contexts;
+
     /// <summary>Contexts of the scope other than <paramref name="except"/> that hold unsaved changes.</summary>
     internal List<DbContext> ParticipantsWithChanges(DbContext except) =>
         [.. _contexts.Where(c => !ReferenceEquals(c, except) && c.ChangeTracker.HasChanges())];

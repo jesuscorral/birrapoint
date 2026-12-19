@@ -128,6 +128,7 @@ internal class Evaluation : Entity
         FeedbackComment = feedbackComment;
         Status = EvaluationStatus.Confirmed;
         SubmittedAt = submittedAt;
+        Raise(new EvaluationCompleted(TastingTableId, Id, BeerEntryId, JudgeId));
     }
 
     /// <summary>
@@ -166,6 +167,8 @@ internal class Evaluation : Entity
         {
             FeedbackComment = feedbackComment;
         }
+
+        Raise(new EvaluationCorrectedEvent(TastingTableId, Id, BeerEntryId));
     }
 
     /// <summary>Holds the sheet as provisional while a discrepancy involves its judge (FR-031).</summary>

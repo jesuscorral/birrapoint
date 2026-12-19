@@ -1,4 +1,3 @@
-using BirraPoint.Common.Messaging;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Domain;
 using BirraPoint.Judging.Errors;
@@ -12,7 +11,7 @@ namespace BirraPoint.Judging.Tables.Create;
 
 internal sealed class Handler(
     JudgingDbContext dbContext, ICurrentUser currentUser, ICompetitionAccess competitionAccess, IConflictOfInterestChecker conflictChecker,
-    TableProjector tableProjector, IOutboxPublisher integrationEvents)
+    TableProjector tableProjector)
     : IRequestHandler<Request, TableMutationResult?>
 {
     /// <summary>Returns null when the competition is not found or not owned by the caller — the
@@ -30,7 +29,7 @@ internal sealed class Handler(
         var table = AddTable(competition, request.Name);
 
         var bosFlaggedEntryIds = await TableAssignmentApplier.ApplyAsync(
-            dbContext, conflictChecker, integrationEvents, table, request.JudgeIds, request.BeerEntryIds, cancellationToken);
+            dbContext, conflictChecker, table, request.JudgeIds, request.BeerEntryIds, cancellationToken);
 
         await dbContext.SaveChangesAsync(cancellationToken);
 

@@ -1,4 +1,3 @@
-using BirraPoint.Common.Realtime;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Domain;
 using BirraPoint.Judging.Errors;
@@ -15,20 +14,13 @@ internal static class LiveJudgeRemoval
     public static async Task<TableMutationResult> ApplyAsync(
         JudgingDbContext dbContext,
         TableProjector tableProjector,
-        IJudgeDirectory judgeDirectory,
-        IEntryDirectory entryDirectory,
         IAuditWriter auditWriter,
-        IEventPublisher eventPublisher,
-        Guid competitionId,
         Guid tableId,
         string name,
         IReadOnlyList<Guid> judgeIds,
         IReadOnlyList<Guid> beerEntryIds,
         CancellationToken cancellationToken)
     {
-        var removedJudgeIds = new List<Guid>();
-        var resolvedAlerts = new List<(Guid AlertId, Guid BeerEntryId)>();
-        IReadOnlyDictionary<Guid, string> judgeNames = new Dictionary<Guid, string>();
 
         // Cheap pre-lock rejection with untracked reads; the decision is re-made after the lock
         // (the first tracked instance of each row must be the post-lock one, not an EF
@@ -73,11 +65,8 @@ internal static class LiveJudgeRemoval
 
             if (classification.Kind == LiveEditKind.Removal)
             {
-                removedJudgeIds.AddRange(classification.RemovedJudgeIds);
-                judgeNames = await judgeDirectory.GetDisplayNamesAsync(removedJudgeIds, cancellationToken);
-
                 var removedAt = DateTimeOffset.UtcNow;
-                foreach (var judgeId in lockedTable.RemoveJudges(removedJudgeIds, removedAt))
+                foreach (var judgeId in lockedTable.RemoveJudges(classification.RemovedJudgeIds, removedAt))
                 {
                     auditWriter.Record(
                         "JudgeRemoved",
@@ -98,41 +87,16 @@ internal static class LiveJudgeRemoval
 
                 foreach (var beerEntryId in openAlertEntryIds)
                 {
-                    var outcome = await DiscrepancyReconciler.ReconcileAndSaveAsync(
-                        dbContext, tableId, beerEntryId, cancellationToken);
-                    if (outcome.AlertResolved)
-                    {
-                        resolvedAlerts.Add((outcome.AlertId!.Value, beerEntryId));
-                    }
+                    await DiscrepancyReconciler.ReconcileAndSaveAsync(
+                        dbContext, tableId, beerEntryId, cancellationToken, reannounceOpenAlert: false);
                 }
 
                 await transaction.CommitAsync(cancellationToken);
             }
         }
 
-        // Events only after commit (contracts/signalr-hub.md §Delivery semantics).
-        foreach (var judgeId in removedJudgeIds)
-        {
-            await eventPublisher.PublishToTableAsync(
-                tableId, CompetitionEvents.JudgeRemoved, new { tableId, judgeId }, CancellationToken.None);
-
-            await eventPublisher.PublishToOrganizersAsync(
-                competitionId,
-                CompetitionEvents.JudgeRemoved,
-                new { tableId, judgeId, judgeDisplayName = judgeNames[judgeId] },
-                CancellationToken.None);
-        }
-
-        var resolvedSamples = await entryDirectory.GetSamplesAsync(
-            resolvedAlerts.Select(a => a.BeerEntryId).ToList(), cancellationToken);
-        foreach (var (alertId, beerEntryId) in resolvedAlerts)
-        {
-            var blindCode = resolvedSamples[beerEntryId].BlindCode;
-
-            var payload = new { alertId, tableId, blindCode };
-            await eventPublisher.PublishToTableAsync(tableId, CompetitionEvents.DiscrepancyResolved, payload, CancellationToken.None);
-            await eventPublisher.PublishToOrganizersAsync(competitionId, CompetitionEvents.DiscrepancyResolved, payload, CancellationToken.None);
-        }
+        // The pushes (judge removed, discrepancies resolved) come from the domain-event handlers, queued for after the commit
+        // above (contracts/signalr-hub.md §Delivery semantics, FR-131).
 
         // Drop tracked TableJudge/TastingTable instances (RemovedAt set above): the projector's
         // filtered Include (RemovedAt == null) would otherwise be merged with them by EF fixup.

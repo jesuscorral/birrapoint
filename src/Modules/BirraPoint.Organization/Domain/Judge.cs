@@ -5,10 +5,18 @@ namespace BirraPoint.Organization.Domain;
 /// <summary>Competition-scoped judge profile; identity lives in Keycloak (Principle VII).</summary>
 internal class Judge : Entity
 {
+    private string _email = string.Empty;
+
     public Guid CompetitionId { get; set; }
 
     /// <summary>COI matching key vs Participant.Email + EntryCollaborator.Email; unique per competition.</summary>
-    public required string Email { get; set; }
+#pragma warning disable S2292 // A required property is init-only, so a later change must go through the field (ChangeEmail).
+    public required string Email
+    {
+        get => _email;
+        init => _email = value;
+    }
+#pragma warning restore S2292
 
     /// <summary>Set once provisioned in Keycloak (R-10).</summary>
     public string? KeycloakUserId { get; set; }
@@ -33,4 +41,13 @@ internal class Judge : Entity
     /// text only — never interpreted as markup, even when the source cell contains literal
     /// `&lt;br&gt;`-style text (US14/FR-057/R-20).</summary>
     public string? Preferences { get; set; }
+
+    /// <summary>Corrects the address of a judge who has not logged in yet (FR-082), the only way to change it after
+    /// construction. The event goes out through the integration event, so Judging and the Best of Show flags react later.</summary>
+    public void ChangeEmail(string email)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(email);
+        _email = email;
+        Raise(new JudgeEmailChangedEvent(CompetitionId, Id));
+    }
 }

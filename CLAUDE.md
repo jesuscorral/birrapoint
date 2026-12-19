@@ -99,13 +99,13 @@ gh workflow run deploy-azure.yml -f version=X.Y.Z       # or deploy-aws.yml
 src/Aspire/{BirraPoint.AppHost, BirraPoint.ServiceDefaults}
 src/BirraPoint.Host/      entry point (`Program.cs`, module list), auth policy registration, error/rate-limit handling,
                           Realtime/ (CompetitionHub + emit-after-commit EventPublisher), audit writer wiring, startup migrations
-src/BirraPoint.Common/    shared kernel: Entity(+ITimestamped), DispatchJobType, Persistence/ (base context, SharedTransaction,
+src/BirraPoint.Common/    shared kernel: Entity(+ITimestamped, `Raise`), Domain/IDomainEvent, DomainEventsInterceptor, DispatchJobType, Persistence/ (base context, SharedTransaction,
                           Jobs + Audit contexts and migrations), Realtime contracts, Security/Policies, Modules/ (IModule, ICommand, IQuery)
 src/BirraPoint.Contracts/<M>/   cross-module interfaces, DTOs and IntegrationEvents/ (the only thing a module may use of another)
 src/Modules/BirraPoint.<M>/     ADR-0044: Catalog, Organization, Judging, Publication, one project each; only public type is
                           `<M>Module : IModule`. Domain/ (aggregates, private setters) + Errors/ (if it throws, ADR-0038) +
                           Persistence/ (own `<M>DbContext` + Migrations/, ADR-0043) + Integration/ (Contracts implementations,
-                          integration-event handlers) + flat slices `<Area>/<Slice>/{Endpoint,Request,Handler,Response}.cs`
+                          integration-event handlers) + `<Area>/DomainEvents/` handlers + flat slices `<Area>/<Slice>/{Endpoint,Request,Handler,Response}.cs`
                           + `<Area>/Setup.cs` (route groups, policies) + `<Area>/Shared/` + `<Area>/Jobs/`.
                           Module reference: Docs/modules.md. Compiler + architecture tests forbid module-to-module references
 src/BuildingBlocks/BuildingBlocks.<X>/   ADR-0035/0037: reusable cross-cutting blocks (Audit, DaprSecrets, EmailSender, Identity, Keycloak.Authentication, Keycloak.Admin, ProblemDetails, Validation.MediatR, Spreadsheet, Jobs), no BirraPoint
@@ -131,6 +131,7 @@ tests/perf/      k6 API budgets (api-budgets.js)
   `Select` projections. Module types are `internal`; `<M>Module : IModule` registers services and maps endpoints, listed explicitly
   in `Program.cs`. Cross-module interfaces, DTOs and events live in `src/BirraPoint.Contracts/<M>/`.
   In-module requests use MediatR; cross-module writes only via integration events (`Contracts/IntegrationEvents/`, MassTransit shared outbox/inbox, ADR-0045; at-least-once, handlers idempotent and order-insensitive) or `Contracts/` interfaces. **MediatR pinned 12.x** (licensing).
+- Domain events: aggregates raise `IDomainEvent` via `Entity.Raise`; `DomainEventsInterceptor` dispatches them through MediatR before commit (max 10 rounds). Handlers in `<Area>/DomainEvents/` are the only producers of integration events and of realtime pushes caused by aggregate changes (pushes via `IAfterCommit`, after commit). Slices never inject `IEventPublisher`/`IOutboxPublisher` (architecture test). Domain events named like a contract integration event take an `Event` suffix.
 - Errors: RFC 7807 with `urn:birrapoint:*` types from `rest-api.md` error catalog (closed list); each module declares its own errors in `src/Modules/BirraPoint.<M>/Errors/`, the host only validation + rate limit (ADR-0038).
   `400` validation, `409` state conflict, `404` for out-of-scope resources (never reveal existence).
 - Moving/renaming C# files: `git mv`, then `node .claude/scripts/move-namespace.mjs` (fixes namespaces +

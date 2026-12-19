@@ -92,6 +92,11 @@ internal class Competition : Entity
         }
 
         State = target;
+        Raise(new CompetitionStateChanged(Id, target));
+        if (target == CompetitionState.Finalized)
+        {
+            Raise(new CompetitionFinalizedEvent(Id));
+        }
     }
 
     /// <summary>Replaces the details (a full replace, as the wizard's PUT is); only while the setup is editable.</summary>

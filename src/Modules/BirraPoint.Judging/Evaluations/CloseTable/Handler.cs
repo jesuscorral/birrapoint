@@ -1,4 +1,3 @@
-using BirraPoint.Common.Realtime;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Domain;
 using BirraPoint.Judging.Persistence;
@@ -9,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BirraPoint.Judging.Evaluations.CloseTable;
 
 internal sealed class Handler(
-    JudgingDbContext dbContext, IJudgeDirectory judgeDirectory, IEntryDirectory entryDirectory, IEventPublisher eventPublisher,
+    JudgingDbContext dbContext, IJudgeDirectory judgeDirectory, IEntryDirectory entryDirectory,
     JudgeTableAccess judgeTableAccess)
     : IRequestHandler<Request, Response?>
 {
@@ -63,6 +62,12 @@ internal sealed class Handler(
             .Distinct()
             .ToListAsync(cancellationToken);
 
+        // Computed once: the response and the organizers' push (from the table's domain event) carry the same means.
+        var consolidatedScores = evaluationRows
+            .GroupBy(e => e.BeerEntryId)
+            .Select(g => new ConsolidatedScore(blindCodeByEntryId[g.Key], Evaluation.ConsolidatedMean(g.Select(e => e.Total).ToList())))
+            .ToList();
+
         // The aggregate decides: already closed, evaluations missing, discrepancy open — in that order (FR-032/FR-033).
         table.Close(
             new TableCloseFacts(
@@ -70,31 +75,15 @@ internal sealed class Handler(
                 sampleBeerEntryIds,
                 evaluationRows.Select(e => (e.JudgeId, e.BeerEntryId)).ToList(),
                 openDiscrepancyEntryIds,
-                blindCodeByEntryId),
+                blindCodeByEntryId,
+                consolidatedScores),
             DateTimeOffset.UtcNow);
-
-        var consolidatedScores = evaluationRows
-            .GroupBy(e => e.BeerEntryId)
-            .Select(g => new ConsolidatedScoreDto(
-                blindCodeByEntryId[g.Key], Evaluation.ConsolidatedMean(g.Select(e => e.Total).ToList())))
-            .ToList();
 
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        // Emitted only after the transaction above commits (contracts/signalr-hub.md §Delivery
-        // semantics). Two separate publishes with different payload shapes per audience
-        // (contracts/signalr-hub.md's TableClosed rows): the judge group only learns the table is
-        // closed; the organizer group also gets the consolidated means (FR-042).
-        await eventPublisher.PublishToTableAsync(
-            request.TableId, "TableClosed", new { tableId = request.TableId }, CancellationToken.None);
-
-        await eventPublisher.PublishToOrganizersAsync(
-            table.CompetitionId,
-            "TableClosed",
-            new { tableId = request.TableId, consolidatedScores },
-            CancellationToken.None);
-
+        // The push to the table's judges and the organizers (with the consolidated means, FR-042) comes from the table's
+        // domain-event handler, queued for after this commit (FR-131).
         return new Response(consolidatedScores);
     }
 }

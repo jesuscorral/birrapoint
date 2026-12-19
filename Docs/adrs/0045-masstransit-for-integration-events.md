@@ -22,7 +22,7 @@ Asynchronous mechanisms today:
 | `judging.table-judges-changed` v1 `TableJudgesChanged(CompetitionId, TableId, AddedJudgeIds, RemovedJudgeIds)` | Judging `Tables/Shared/TableAssignmentApplier` (Tables/Create, Tables/Update) | Organization `UpdateBosFlagsOnTableJudgesChanged` | Recomputes `NotValidForBos` flags (FR-018) |
 | `judging.evaluation-corrected` v1 `EvaluationCorrected(CompetitionId, BeerEntryId, EvaluationId)` | Judging `Evaluations/Correct/Handler` | Publication `StageRefreshOnEvaluationCorrected` | Stages job `RefreshResults` (FR-083) |
 
-**Domain events: none.** Aggregates raise nothing; slice handlers call side effects imperatively.
+**Domain events (before #108): none.** Aggregates raised nothing; slice handlers called side effects imperatively. Now see Decision below.
 
 **Realtime notifications** (`IEventPublisher`, `CompetitionEvents`, emitted after commit) act as de facto domain
 events: `CompetitionStateChanged` (Organization ChangeState), `TableOrderFixed` (FixOrder), `EvaluationCompleted`
