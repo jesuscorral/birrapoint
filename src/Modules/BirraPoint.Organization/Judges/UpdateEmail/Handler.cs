@@ -58,8 +58,7 @@ internal sealed class Handler(
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        // Side effect after the transaction above commits (same convention as
-        // IJobQueue/IEventPublisher calls elsewhere — see the Competitions/ChangeState slice). No-op if the
+        // Side effect after the transaction above commits: an external call that cannot join it. No-op if the
         // Keycloak account for oldEmail doesn't exist yet: the pending SendInvitation job reads
         // Judge.Email fresh when it eventually runs, so it will provision the corrected address
         // directly instead of needing an update here.

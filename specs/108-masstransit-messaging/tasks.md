@@ -82,21 +82,21 @@
 
 ### Tests first
 
-- [ ] T031 [P] [US32] `UT/Common/Domain/EntityDomainEventsTests.cs`: `Raise` collects, `ClearDomainEvents` empties, events not mapped by EF
-- [ ] T032 [P] [US32] `IT/Persistence/DomainEventsInterceptorTests.cs`: events dispatched before commit; handler writes and outbox publishes commit with the change; rollback ⇒ no outbox row, no realtime push; events raised by handlers are dispatched (depth limit 10) (FR-130)
-- [ ] T033 [P] [US32] `UT/Architecture/SliceSideEffectTests.cs`: no slice `Handler` depends on `IEventPublisher` or `IOutboxPublisher` (FR-131, SC-044)
+- [X] T031 [P] [US32] `UT/Common/Domain/EntityDomainEventsTests.cs`: `Raise` collects, `ClearDomainEvents` empties, events not mapped by EF
+- [X] T032 [P] [US32] `IT/Persistence/DomainEventsInterceptorTests.cs`: events dispatched before commit; handler writes and outbox publishes commit with the change; rollback ⇒ no outbox row, no realtime push; events raised by handlers are dispatched (depth limit 10) (FR-130)
+- [X] T033 [P] [US32] `UT/Architecture/SliceSideEffectTests.cs`: no slice `Handler` depends on `IEventPublisher` or `IOutboxPublisher` (FR-131, SC-044)
 
 ### Implementation
 
-- [ ] T034 [US32] `Common/Domain/IDomainEvent.cs`, `Entity` event list; `Common/Persistence/DomainEventsInterceptor.cs` registered in `DbContextRegistration`
-- [ ] T035 [P] [US32] Organization: `Competition` raises state-changed/finalized, `Judge` raises email-changed; handlers in `Competitions/DomainEvents/`, `Judges/DomainEvents/` publish integration events through `IOutboxPublisher` and enqueue `CompetitionStateChanged`; `ChangeState`, `UpdateEmail`, `Register` slices lose direct side effects
-- [ ] T036 [P] [US32] Judging: `TastingTable` (judges changed, order fixed, closed, judge removed), `Evaluation` (completed, corrected), `DiscrepancyAlert` (raised, resolved); handlers in `<Area>/DomainEvents/`; one discrepancy fan-out handler; `Submit`, `Adjust`, `CloseTable`, `FixOrder`, `Correct`, `Tables/Create`, `Tables/Update`, `LiveJudgeRemoval` lose direct side effects
-- [ ] T037 [US32] Existing realtime tests (`IT/**/HubTestClient` users) and E2E green unchanged
+- [X] T034 [US32] `Common/Domain/IDomainEvent.cs`, `Entity` event list; `Common/Persistence/DomainEventsInterceptor.cs` registered in `DbContextRegistration`
+- [X] T035 [P] [US32] Organization: `Competition` raises state-changed/finalized, `Judge` raises email-changed; handlers in `Competitions/DomainEvents/`, `Judges/DomainEvents/` publish integration events through `IOutboxPublisher` and enqueue `CompetitionStateChanged`; `ChangeState`, `UpdateEmail`, `Register` slices lose direct side effects
+- [X] T036 [P] [US32] Judging: `TastingTable` (judges changed, order fixed, closed, judge removed), `Evaluation` (completed, corrected), `DiscrepancyAlert` (raised, resolved); handlers in `<Area>/DomainEvents/`; one discrepancy fan-out handler; `Submit`, `Adjust`, `CloseTable`, `FixOrder`, `Correct`, `Tables/Create`, `Tables/Update`, `LiveJudgeRemoval` lose direct side effects
+- [X] T037 [US32] Existing realtime tests (`IT/**/HubTestClient` users) and E2E green unchanged
 
 ## Phase 7: Polish and docs (PR 4)
 
-- [ ] T038 [P] docs-keeper: `Docs/arquitectura_viva.md` (messaging section, debt), `CLAUDE.md` (stack, layout, building blocks list), `specs/001-birrapoint-mvp/quickstart.md`, `Docs/modules.md`
-- [ ] T039 Gates: `dotnet build`, `dotnet format --verify-no-changes`, unit + integration tests, `node .claude/hooks/guard.test.js`, `.github/scripts/check-no-task-ids.sh`; quickstart scenarios 1–4
+- [X] T038 [P] docs-keeper: `Docs/arquitectura_viva.md` (messaging section, debt), `CLAUDE.md` (stack, layout, building blocks list), `specs/001-birrapoint-mvp/quickstart.md`, `Docs/modules.md`
+- [X] T039 Gates: `dotnet build`, `dotnet format --verify-no-changes`, unit + integration tests, `node .claude/hooks/guard.test.js`, `.github/scripts/check-no-task-ids.sh`; quickstart scenarios 1–4
 
 ## Dependencies
 
