@@ -8,8 +8,7 @@ Modified sections: Technology & Architecture Constraints (Backend: MassTransit 8
   EF Core transactional outbox/inbox in one shared `messaging` context joined to each module's transaction; Dapr stays for secrets only, Dapr pub/sub is not adopted;
   ADR-0045, supersedes ADR-0042).
 Templates: none affected. CLAUDE.md version reference and Stack line ✅ updated.
-Follow-up TODOs: `Docs/arquitectura_viva.md`, `CLAUDE.md` layout/conventions and `BuildingBlocks.Messaging` removal
-  land with the later PRs of the feature.
+Follow-up TODOs: none (`BuildingBlocks.Messaging` removed, `CLAUDE.md` and `Docs/arquitectura_viva.md` updated).
 
 Previous report (v1.6.1):
 Version change: 1.6.0 → 1.6.1 (PATCH — Terraform root paths follow the environment/module layout of

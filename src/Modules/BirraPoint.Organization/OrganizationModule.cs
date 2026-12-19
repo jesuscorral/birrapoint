@@ -10,7 +10,6 @@ using BirraPoint.Organization.Integration;
 using BirraPoint.Organization.Judges.Jobs;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Jobs;
-using BuildingBlocks.Messaging;
 using BuildingBlocks.ProblemDetails;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -22,9 +21,6 @@ namespace BirraPoint.Organization;
 /// registration and invitations, plus the module's public contract implementations and integration events.</summary>
 public sealed class OrganizationModule : IModule
 {
-    /// <summary>Name of Organization's legacy outbox and inbox (drained until it is removed) (the schema-qualified tables are mapped in the module's context).</summary>
-    internal const string Messaging = "Organization";
-
     /// <summary>Registers the module's public contract implementations (scoped: they use the module's scoped context).</summary>
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -46,13 +42,6 @@ public sealed class OrganizationModule : IModule
         // is enqueued eagerly by RegisterJudges and ConsolidateJudgeImport (R-20/US14).
         services.AddScoped<IJobHandler, SendInvitationHandler>();
         services.AddScoped<IJobHandler, ProvisionJudgeAccountHandler>();
-
-        services.ConfigureMessaging(messaging => messaging
-            .Outbox<OrganizationDbContext>(Messaging)
-            .Inbox<OrganizationDbContext>(Messaging)
-            .Publishes<CompetitionFinalized>(Messaging)
-            .Publishes<JudgeEmailChanged>(Messaging)
-            .Subscribe<TableJudgesChanged, LegacyUpdateBosFlagsOnTableJudgesChanged>(Messaging));
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

@@ -14,6 +14,8 @@ public sealed partial class MessagingArchitectureTests
 {
     private static readonly Assembly ContractsAssembly = typeof(CompetitionFinalized).Assembly;
 
+    private static readonly string[] CoreAssemblies = ["BirraPoint.Host", "BirraPoint.Common", "BirraPoint.Contracts"];
+
     private static readonly string[] AllowedContractAttributes = ["EntityNameAttribute", "MessageUrnAttribute"];
 
     [Fact]
@@ -69,6 +71,34 @@ public sealed partial class MessagingArchitectureTests
         var offenders = ModuleSources()
             .Where(f => MessagingMapping().IsMatch(ModuleBoundaryScanner.StripComments(f.Source)))
             .Select(f => f.Relative)
+            .ToList();
+
+        Assert.Empty(offenders);
+    }
+
+    // FR-128, SC-043: the legacy outbox/inbox block is gone; no BirraPoint assembly or project may depend on it.
+    [Fact]
+    public void NoBirraPointAssemblyReferencesTheLegacyMessagingBlock()
+    {
+        var names = CoreAssemblies
+            .Concat(ArchitectureScope.Modules.Select(m => $"BirraPoint.{m}"));
+
+        var offenders = names
+            .Where(name => Assembly.Load(name).GetReferencedAssemblies()
+                .Any(a => string.Equals(a.Name, "BuildingBlocks.Messaging", StringComparison.Ordinal)))
+            .ToList();
+
+        Assert.Empty(offenders);
+    }
+
+    // FR-128, SC-043
+    [Fact]
+    public void NoSourceProjectReferencesTheLegacyMessagingBlock()
+    {
+        var offenders = Directory.EnumerateFiles(Path.Combine(ArchitectureScope.RepositoryRoot, "src"), "*.csproj", SearchOption.AllDirectories)
+            .Where(f => !Path.GetFileName(f).Equals("BuildingBlocks.Messaging.csproj", StringComparison.Ordinal))
+            .Where(f => File.ReadAllText(f).Contains("BuildingBlocks.Messaging.csproj", StringComparison.Ordinal))
+            .Select(f => Path.GetRelativePath(ArchitectureScope.RepositoryRoot, f))
             .ToList();
 
         Assert.Empty(offenders);

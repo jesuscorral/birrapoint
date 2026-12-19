@@ -44,7 +44,7 @@ Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/
 
 | Aspect | Detail |
 |---|---|
-| Tables | `organization.`: `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `Invitations`, `JudgeImportBatches`, `JudgeImportRows`, plus `OutboxMessages` and `InboxMessages` |
+| Tables | `organization.`: `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `Invitations`, `JudgeImportBatches`, `JudgeImportRows` |
 | Contracts exposed | `ICompetitionAccess`, `IConflictOfInterestChecker`, `IEntryDirectory`, `IJudgeDirectory`, `IResultRecipients` (`Integration/`) |
 | Contracts consumed | `IStyleCatalog` (Catalog); `ICompetitionFinalizationGuard`, `IEntryTableAssignments`, `IJudgeEngagement` (defined in `Contracts/Organization`, implemented by Judging) |
 | Events published | `CompetitionFinalized`, `JudgeEmailChanged` |
@@ -63,7 +63,7 @@ Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/
 
 | Aspect | Detail |
 |---|---|
-| Tables | `judging.`: `TastingTables`, `TableJudges`, `TableSamples`, `Evaluations`, `DiscrepancyAlerts`, plus `OutboxMessages` and `InboxMessages` |
+| Tables | `judging.`: `TastingTables`, `TableJudges`, `TableSamples`, `Evaluations`, `DiscrepancyAlerts` |
 | Contracts exposed | `IStoredEvaluations`, `ITableMembership` (`Contracts/Judging`); `ICompetitionFinalizationGuard`, `IEntryTableAssignments`, `IJudgeEngagement` (`Contracts/Organization`, consumer-owned ports) (`Integration/`) |
 | Contracts consumed | `ICompetitionAccess`, `IConflictOfInterestChecker`, `IEntryDirectory`, `IJudgeDirectory` (Organization); `IStyleCatalog` (Catalog) |
 | Events published | `TableJudgesChanged`, `EvaluationCorrected` |
@@ -80,7 +80,7 @@ Judge-facing DTOs (`TastingOrder/Shared/Dtos/`) carry no entrant fields (blind a
 
 | Aspect | Detail |
 |---|---|
-| Tables | `publication.`: `GeneratedScoreSheets`, `ResultsArchives`, plus `InboxMessages` |
+| Tables | `publication.`: `GeneratedScoreSheets`, `ResultsArchives` |
 | Contracts exposed | none |
 | Contracts consumed | `ICompetitionAccess`, `IResultRecipients` (Organization); `IStoredEvaluations` (Judging); `IStyleCatalog` (Catalog) |
 | Events published | none |

@@ -4,7 +4,7 @@
 > step 6). It describes what exists, not how it got there: history lives in git and PRs, decisions
 > with trade-offs in `Docs/adrs/`, the approved design in `specs/001-birrapoint-mvp/`.
 
-**Last updated:** 2026-12-02 (infrastructure layout: environment roots, cloud modules and deployment docs under `Docs/deployment/`, ADR-0046; one project per module with flat slices, ADR-0044, `Docs/modules.md`; one data context per module, ADR-0043; integration events with transactional outbox/inbox, ADR-0042; schema per module, single baseline migration and DB reset command, ADR-0041; MVP closed; `tasks.md` retired; issue-driven workflow, ADR-0040; Identity block extracted, ADR-0037; Aspire 13.6.4 + Aspire MCP for agents, ADR-0039; Jobs block extracted, ADR-0037; Spreadsheet block extracted; ProblemDetails and Validation.MediatR extracted; per-module domain errors, ADR-0038)
+**Last updated:** 2026-12-18 (legacy messaging block removed, integration events on MassTransit only, ADR-0045; infrastructure layout: environment roots, cloud modules and deployment docs under `Docs/deployment/`, ADR-0046; one project per module with flat slices, ADR-0044, `Docs/modules.md`; one data context per module, ADR-0043; integration events with transactional outbox/inbox, ADR-0042; schema per module, single baseline migration and DB reset command, ADR-0041; MVP closed; `tasks.md` retired; issue-driven workflow, ADR-0040; Identity block extracted, ADR-0037; Aspire 13.6.4 + Aspire MCP for agents, ADR-0039; Jobs block extracted, ADR-0037; Spreadsheet block extracted; ProblemDetails and Validation.MediatR extracted; per-module domain errors, ADR-0038)
 
 ## Status
 
@@ -124,7 +124,7 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
 (ADR-0035, ADR-0037; today `BuildingBlocks.Audit`, `BuildingBlocks.DaprSecrets`,
 `BuildingBlocks.EmailSender`, `BuildingBlocks.Keycloak.Authentication` and
 `BuildingBlocks.Keycloak.Admin`, `BuildingBlocks.ProblemDetails` and
-`BuildingBlocks.Validation.MediatR`, `BuildingBlocks.Spreadsheet`, `BuildingBlocks.Jobs`, `BuildingBlocks.Messaging` and `BuildingBlocks.Identity`, each tested by its own
+`BuildingBlocks.Validation.MediatR`, `BuildingBlocks.Spreadsheet`, `BuildingBlocks.Jobs` and `BuildingBlocks.Identity`, each tested by its own
 `tests/BuildingBlocks/BuildingBlocks.<X>.Tests`). Package versions are centralized in
 `Directory.Packages.props` (including `$(BirraPointTargetFramework)`).
 
@@ -199,18 +199,7 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   columns validated through `Contracts/`. All contexts in a scope share one `NpgsqlConnection` and transaction
   (`SharedTransactionInterceptor`, `UnitOfWorkSaveChangesInterceptor`), so one `SaveChangesAsync` commits the module row,
   audit entry, staged job and outbox row together.
-- **Integration events (current)**: run on one MassTransit bus (PostgreSQL SQL transport, schema `transport`; shared EF outbox/inbox in schema `messaging`, ADR-0045). The legacy `BuildingBlocks.Messaging` dispatcher described below stays only to drain the old module outboxes until they are dropped. Domain events and the full update of this section come later (#108).
-- **Integration events, legacy** (`BuildingBlocks.Messaging`, ADR-0042; PostgreSQL only): `IIntegrationEventPublisher` stages an
-  outbox row per publishing module (in its schema; `Outbox<TContext>`/`Inbox<TContext>` bind each to its context) in the caller's `SaveChanges`. `OutboxDispatcher` wakes after commit
-  (plus a safety-net poll), claims rows with a lease, hands them to `IIntegrationEventTransport` (`LocalTransport`,
-  in-process; Dapr in #108), and `InboxRunner` runs each `IIntegrationEventHandler<T>` once per `(EventId, Handler)`
-  in the handler's own transaction. Retry with backoff up to `Messaging:MaxAttempts`, then `Dead`. The transport returns a `DeliveryOutcome` (`Delivered`/`Deferred`): an unknown
-  event type or version is `Deferred`, so the row stays `Pending`, is retried every `MaxBackoff` without using attempts
-  and logs a warning. `RetentionPurger`
-  deletes old rows in batches. Config (`appsettings.json`, `Messaging`): `DispatcherEnabled`, `LeaseDuration`,
-  `SafetyNetPollInterval`, `MaxAttempts`, `MaxBackoff`, `OutboxRetention` 7 d, `DeadRetention` 30 d,
-  `InboxRetention` 30 d, `PurgeInterval`, `PurgeBatchSize`; startup fails if `InboxRetention <= OutboxRetention` or
-  `InboxRetention < DeadRetention`.
+- **Integration events**: run on one MassTransit bus (PostgreSQL SQL transport, schema `transport`; shared EF outbox/inbox in schema `messaging`, ADR-0045). Consumers are `IConsumer<T>` in each module's `Integration/`. The custom `BuildingBlocks.Messaging` block (ADR-0042) is removed; guarded `DropLegacyOutbox` migrations dropped the old per-module `OutboxMessages`/`InboxMessages` tables (they fail while a row is `Pending` or `Delivering`; startup checks every old outbox first and migrates nothing until all are drained). Domain events are the next step (#108).
   Contract: `specs/001-birrapoint-mvp/contracts/integration-events.md`.
 - **Background jobs** (`BuildingBlocks.Jobs`, ADR-0037, R-06; PostgreSQL only): `IJobQueue` inserts a `Pending` `Job` row and wakes
   the generic `JobWorker` through a channel (plus a safety-net poll, `Dispatch:SafetyNetPollInterval`, default 30 s, floor 1 s; cloud deployments set 1 h, ADR-0025). The worker claims one eligible
@@ -280,7 +269,7 @@ registered by `<M>Module.AddServices` (ADR-0034, ADR-0044).
 | `IntegrationEvents/CompetitionFinalized`, `JudgeEmailChanged` | Organization | published by Organization; handled by Publication / Judging |
 | `IntegrationEvents/TableJudgesChanged`, `EvaluationCorrected` | Judging | published by Judging; handled by Organization / Publication |
 
-Event flows (outbox/inbox, ADR-0042; payloads and subscribers in `contracts/integration-events.md`):
+Event flows (MassTransit outbox/inbox, ADR-0045; payloads and subscribers in `contracts/integration-events.md`):
 
 - **Finalize**: `ChangeCompetitionStateCommand` publishes `CompetitionFinalized`; Publication stages `GeneratePdfs`
   via `IJobQueue.Stage` and wakes the worker after commit.
@@ -408,8 +397,7 @@ Shared primitives live in `shared/components/` (`bp-button`, `bp-input`, `bp-ale
 - **Keycloak**: JDBC uses `sslmode=require` (API uses `VerifyFull`). The password policy is
   limited to length and username/email rules until the judge temp-password generator changes
   (ADR-0026).
-- **Messaging**: `Dead` outbox rows have no UI or alert and go only by retention (`DeadRetention`, 30 d); retention
-  values are not tuned for the cloud targets.
+- **Messaging**: faulted messages go to the transport's `_error` queues, which have no UI or alert.
 - **Monitor "Order fixed by"** note comes only from the live event; no REST backfill.
 - **Outbox rows** rejected definitively before ever persisting keep retrying with no UI to discard
   them.

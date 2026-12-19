@@ -17,9 +17,9 @@ shared history no longer exists (a database that still has it is refused at star
 | Schema | Owner | Tables |
 |---|---|---|
 | `catalog` | Catalog module | `BjcpStyles` |
-| `organization` | Organization module | `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `Invitations`, `JudgeImportBatches`, `JudgeImportRows`, `OutboxMessages`, `InboxMessages` |
-| `judging` | Judging module | `TastingTables`, `TableJudges`, `TableSamples`, `Evaluations`, `DiscrepancyAlerts`, `OutboxMessages`, `InboxMessages` |
-| `publication` | Publication module | `GeneratedScoreSheets`, `ResultsArchives`, `InboxMessages` |
+| `organization` | Organization module | `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `Invitations`, `JudgeImportBatches`, `JudgeImportRows` |
+| `judging` | Judging module | `TastingTables`, `TableJudges`, `TableSamples`, `Evaluations`, `DiscrepancyAlerts` |
+| `publication` | Publication module | `GeneratedScoreSheets`, `ResultsArchives` |
 | `jobs` | `BuildingBlocks.Jobs` (set by the host) | `DispatchJobs` |
 | `audit` | `BuildingBlocks.Audit` (set by the host) | `AuditLogs` |
 
@@ -506,8 +506,8 @@ library's and are not redefined here. Message types and payloads:
 The outbox row commits in the publishing module's transaction (shared unit of work, FR-096); the inbox row commits with the consumer's effect.
 Inbox rows are kept for the duplicate-detection window (default 30 d).
 
-The ADR-0042 tables `OutboxMessages`/`InboxMessages` are dropped once drained (PR 3 of #108; the drop
-migration refuses while any `OutboxMessages` row is `Pending` or `Delivering`).
+The ADR-0042 tables `OutboxMessages`/`InboxMessages` no longer exist: the `DropLegacyOutbox` migrations (Organization,
+Judging, Publication) dropped them, and refuse to run while any `OutboxMessages` row is `Pending` or `Delivering` (FR-128).
 
 ## Anonymity boundary (BR-01 / FR-019 — structural enforcement)
 

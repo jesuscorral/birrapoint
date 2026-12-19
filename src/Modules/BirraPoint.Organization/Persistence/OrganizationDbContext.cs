@@ -1,12 +1,11 @@
 using BirraPoint.Common.Persistence;
 using BirraPoint.Organization.Domain;
-using BuildingBlocks.Messaging;
 using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Organization.Persistence;
 
 /// <summary>The <c>organization</c> schema: competitions, categories, participants, entries, judges, invitations and
-/// the two import pipelines, plus the module's outbox and inbox (FR-076-FR-080). References to other modules
+/// the two import pipelines (FR-076-FR-080). References to other modules
 /// (<c>StyleCode</c>) are plain values validated through their contracts, never foreign keys (FR-093).</summary>
 internal sealed class OrganizationDbContext(DbContextOptions<OrganizationDbContext> options, SharedTransaction? sharedTransaction = null)
     : BirraPointDbContext(options, DbSchemas.Organization, sharedTransaction)
@@ -41,8 +40,5 @@ internal sealed class OrganizationDbContext(DbContextOptions<OrganizationDbConte
     {
         base.OnModelCreating(modelBuilder);
         ApplyConfigurationsOf(modelBuilder, "BirraPoint.Organization.Persistence");
-
-        modelBuilder.ApplyOutbox(OrganizationModule.Messaging, DbSchemas.Organization);
-        modelBuilder.ApplyInbox(OrganizationModule.Messaging, DbSchemas.Organization);
     }
 }

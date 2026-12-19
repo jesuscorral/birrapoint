@@ -2,8 +2,7 @@ using Microsoft.Extensions.Options;
 
 namespace BirraPoint.Common.Messaging;
 
-/// <summary>Settings of the integration-event bus (ADR-0045), bound from the <c>Messaging</c> section. The section is
-/// shared with the legacy dispatcher during the drain; keys of the other block are ignored. Unset intervals keep the
+/// <summary>Settings of the integration-event bus (ADR-0045), bound from the <c>Messaging</c> section. Unset intervals keep the
 /// library's defaults (R-108-4).</summary>
 public sealed class MessagingOptions
 {

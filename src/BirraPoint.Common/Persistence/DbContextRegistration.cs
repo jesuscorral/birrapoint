@@ -1,5 +1,4 @@
 using BirraPoint.Common.Messaging;
-using BuildingBlocks.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,7 +37,7 @@ public static class DbContextRegistration
     }
 
     /// <summary>
-    /// Registers <typeparamref name="TContext"/> on the scope's shared connection with the unit-of-work and messaging
+    /// Registers <typeparamref name="TContext"/> on the scope's shared connection with the unit-of-work
     /// interceptors, and as a startup migration target (ADR-0043).
     /// </summary>
     public static IServiceCollection AddBirraPointDbContext<TContext>(this IServiceCollection services)
@@ -56,8 +55,7 @@ public static class DbContextRegistration
             .UseNpgsql(sp.GetRequiredService<NpgsqlConnection>())
             .AddInterceptors(
                 sp.GetRequiredService<SharedTransactionInterceptor>(),
-                sp.GetRequiredService<UnitOfWorkSaveChangesInterceptor>())
-            .AddMessagingInterceptors(sp));
+                sp.GetRequiredService<UnitOfWorkSaveChangesInterceptor>()));
         services.AddSingleton(new MigrationTarget(typeof(TContext).Name.Replace("DbContext", string.Empty, StringComparison.Ordinal), CreateForMigration<TContext>));
         return services;
     }

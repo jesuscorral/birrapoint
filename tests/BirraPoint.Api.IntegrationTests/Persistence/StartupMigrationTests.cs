@@ -99,7 +99,7 @@ public sealed class SharedHistoryDatabaseApiFactory : StartupMigrationApiFactory
 
 /// <summary>
 /// Every store migrates on its own (FR-097, FR-098): after startup on an empty database each schema owns an
-/// <c>__EFMigrationsHistory</c> with its single <c>InitialCreate</c> baseline, the shared <c>migrations</c> schema
+/// <c>__EFMigrationsHistory</c> with its <c>InitialCreate</c> baseline (and the legacy outbox drop where a module had one), the shared <c>migrations</c> schema
 /// is gone and the BJCP catalog is seeded; a second start applies nothing; a database that still carries the
 /// shared history is refused with the reset instruction.
 /// </summary>
@@ -107,6 +107,8 @@ public sealed class StartupMigrationTests(EmptyDatabaseApiFactory empty, SharedH
     : IClassFixture<EmptyDatabaseApiFactory>, IClassFixture<SharedHistoryDatabaseApiFactory>
 {
     private static readonly string[] Schemas = ["jobs", "audit", "catalog", "organization", "judging", "publication"];
+
+    private static readonly string[] SchemasWithLegacyOutboxDrop = ["organization", "judging", "publication"];
 
     [Fact]
     public async Task StartupOnAnEmptyDatabaseGivesEverySchemaItsOwnHistoryWithOneBaselineAndSeedsTheCatalog()
@@ -117,8 +119,18 @@ public sealed class StartupMigrationTests(EmptyDatabaseApiFactory empty, SharedH
         {
             var applied = await QueryAsync(
                 empty.ConnectionString, $"""SELECT "MigrationId" FROM {schema}."__EFMigrationsHistory" ORDER BY "MigrationId" """);
-            var migration = Assert.Single(applied);
-            Assert.EndsWith("_InitialCreate", migration, StringComparison.Ordinal);
+            Assert.EndsWith("_InitialCreate", applied[0], StringComparison.Ordinal);
+
+            // The modules that owned a legacy outbox or inbox carry the migration that drops it (FR-128) after the baseline.
+            if (SchemasWithLegacyOutboxDrop.Contains(schema))
+            {
+                Assert.Equal(2, applied.Count);
+                Assert.EndsWith("_DropLegacyOutbox", applied[1], StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Single(applied);
+            }
         }
 
         var migrationsSchema = await QueryAsync(

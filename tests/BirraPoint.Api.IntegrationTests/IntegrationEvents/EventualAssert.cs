@@ -15,8 +15,6 @@ internal static class EventualAssert
     /// <summary>Allowance for waits that include the PDF, ZIP and email pipeline (not a cross-module reaction).</summary>
     public static readonly TimeSpan PipelineTimeout = TimeSpan.FromSeconds(30);
 
-    private static readonly string[] OutboxSchemas = ["organization", "judging"];
-
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(50);
 
     /// <summary>Waits until <paramref name="condition"/> holds; fails with <paramref name="because"/> otherwise.</summary>
@@ -85,35 +83,16 @@ internal static class EventualAssert
     }
 
     /// <summary>
-    /// Waits until nothing is in flight: no <c>Pending</c> or <c>Delivering</c> row in the legacy module outboxes, no
-    /// row left in the shared bus outbox and no delivery waiting in a consumer queue (error and skipped queues do not
+    /// Waits until nothing is in flight: no row left in the shared bus outbox and no delivery waiting in a consumer queue (error and skipped queues do not
     /// count), so that a test asserting "nothing changed" does so after the reaction had its chance to run. Tables that
     /// do not exist yet (a database built before them) are skipped.
     /// </summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities",
-        Justification = "Schema names come from the fixed OutboxSchemas list; no input reaches the query.")]
     public static async Task OutboxDrainedAsync(string connectionString, TimeSpan? timeout = null)
     {
         await TrueAsync(async () =>
         {
             await using var connection = new NpgsqlConnection(connectionString);
             await connection.OpenAsync(TestContext.Current.CancellationToken);
-            foreach (var schema in OutboxSchemas)
-            {
-                await using var exists = new NpgsqlCommand($"SELECT to_regclass('{schema}.\"OutboxMessages\"') IS NOT NULL", connection);
-                if (!(bool)(await exists.ExecuteScalarAsync(TestContext.Current.CancellationToken))!)
-                {
-                    continue;
-                }
-
-                await using var open = new NpgsqlCommand(
-                    $"SELECT count(*) FROM {schema}.\"OutboxMessages\" WHERE \"Status\" IN ('Pending', 'Delivering')", connection);
-                if ((long)(await open.ExecuteScalarAsync(TestContext.Current.CancellationToken))! > 0)
-                {
-                    return false;
-                }
-            }
-
             await using var bus = new NpgsqlCommand(
                 "SELECT (SELECT CASE WHEN to_regclass('messaging.\"OutboxMessage\"') IS NULL THEN 0 " +
                 "ELSE (SELECT count(*) FROM messaging.\"OutboxMessage\") END) + " +

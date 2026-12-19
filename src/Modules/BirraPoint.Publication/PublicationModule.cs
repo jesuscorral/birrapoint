@@ -7,7 +7,6 @@ using BirraPoint.Publication.Dispatch.Jobs;
 using BirraPoint.Publication.Dispatch.Shared;
 using BirraPoint.Publication.Persistence;
 using BuildingBlocks.Jobs;
-using BuildingBlocks.Messaging;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,9 +17,6 @@ namespace BirraPoint.Publication;
 /// retry endpoints, and the integration events that start and refresh it.</summary>
 public sealed class PublicationModule : IModule
 {
-    /// <summary>Name of Publication's legacy inbox (drained until it is removed) (the schema-qualified table is mapped in the module's context).</summary>
-    internal const string Messaging = "Publication";
-
     /// <summary>Registers the results dispatch pipeline handlers (GeneratePdfs, BundleZip, SendResultEmail),
     /// each enqueuing the next on success, the results refresh after a correction, and the module's
     /// integration event subscriptions.</summary>
@@ -36,11 +32,6 @@ public sealed class PublicationModule : IModule
         services.AddScoped<ResultsPipelineStaging>();
         services.AddBirraPointConsumer<StageGeneratePdfsOnCompetitionFinalized>();
         services.AddBirraPointConsumer<StageRefreshOnEvaluationCorrected>();
-
-        services.ConfigureMessaging(messaging => messaging
-            .Inbox<PublicationDbContext>(Messaging)
-            .Subscribe<CompetitionFinalized, LegacyStageGeneratePdfsOnCompetitionFinalized>(Messaging)
-            .Subscribe<EvaluationCorrected, LegacyStageRefreshOnEvaluationCorrected>(Messaging));
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
