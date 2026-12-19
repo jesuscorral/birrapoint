@@ -31,6 +31,7 @@ public static class DbContextRegistration
         services.TryAddScoped<SharedTransaction>();
         services.TryAddScoped<AfterCommitQueue>();
         services.TryAddScoped<IAfterCommit>(sp => sp.GetRequiredService<AfterCommitQueue>());
+        services.TryAddScoped<DomainEventsInterceptor>();
         services.TryAddScoped<SharedTransactionInterceptor>();
         services.TryAddScoped<UnitOfWorkSaveChangesInterceptor>();
         return services;
@@ -54,6 +55,8 @@ public static class DbContextRegistration
         services.AddDbContext<TContext>((sp, options) => options
             .UseNpgsql(sp.GetRequiredService<NpgsqlConnection>())
             .AddInterceptors(
+                // First: what the handlers write must be pending before the unit of work looks for changes elsewhere.
+                sp.GetRequiredService<DomainEventsInterceptor>(),
                 sp.GetRequiredService<SharedTransactionInterceptor>(),
                 sp.GetRequiredService<UnitOfWorkSaveChangesInterceptor>()));
         services.AddSingleton(new MigrationTarget(typeof(TContext).Name.Replace("DbContext", string.Empty, StringComparison.Ordinal), CreateForMigration<TContext>));
