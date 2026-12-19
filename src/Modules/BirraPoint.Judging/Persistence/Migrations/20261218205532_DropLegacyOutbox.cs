@@ -12,10 +12,13 @@ namespace BirraPoint.Judging.Persistence.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             // Refuse to drop a legacy outbox that still holds undelivered rows: they would be lost for good (FR-128).
+            // The lock, held by the migration transaction until the drop commits, stops a row written after the check
+            // from being dropped unseen.
             migrationBuilder.Sql(
                 """
                 DO $$
                 BEGIN
+                    LOCK TABLE judging."OutboxMessages" IN ACCESS EXCLUSIVE MODE;
                     IF EXISTS (SELECT 1 FROM judging."OutboxMessages" WHERE "Status" IN ('Pending', 'Delivering')) THEN
                         RAISE EXCEPTION 'The legacy outbox in schema judging still has pending or in-flight rows; let the previous release drain it before deploying this one (FR-128).';
                     END IF;

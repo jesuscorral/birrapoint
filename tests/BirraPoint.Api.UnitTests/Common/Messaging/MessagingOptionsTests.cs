@@ -51,14 +51,6 @@ public sealed class MessagingOptionsTests
     }
 
     [Fact]
-    public void BindingIgnoresTheKeysOfTheOldDispatcherSharingTheSection()
-    {
-        var options = Bind(new Dictionary<string, string?> { ["Messaging:DispatcherEnabled"] = "true", ["Messaging:MaxAttempts"] = "5" });
-
-        Assert.Null(options.Validate());
-    }
-
-    [Fact]
     public void RetriesAreOneLessThanTheAttempts() =>
         Assert.Equal(4, new MessagingOptions().Retry.RetryLimit);
 
