@@ -574,8 +574,10 @@ and `publication."InboxMessages"`.
 2. Inspect any `Dead` row (type, last error, occurred at) and decide before deploying: `Dead` and `Delivered` rows are
    dropped with the tables.
 3. Deploy the release with `DropLegacyOutbox` only after step 1 is clean. Migrations run at startup
-   (`Database:MigrateOnStartup`). If a row is still `Pending` or `Delivering`, the migration fails with an explicit
-   message (FR-128), the new revision does not start and the previous one keeps serving. Wait for the drain and redeploy.
+   (`Database:MigrateOnStartup`). Before any context migrates, startup checks both old outboxes at once: if a row
+   is still `Pending` or `Delivering` in either schema, it stops with an explicit message (FR-128) and migrates
+   nothing, so no old table is dropped. The new revision does not start and the previous one keeps serving and
+   draining. Wait for the drain and redeploy.
 4. Then run the check below.
 
 ### Neon branch check before enabling messaging

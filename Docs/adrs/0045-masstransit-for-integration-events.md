@@ -92,6 +92,8 @@ Options weighed:
 - **Cutover (drain then drop)**: the PR that switches publishers keeps the old dispatcher and handlers so rows already
   in `OutboxMessages` drain inside the app; the next PR removes `BuildingBlocks.Messaging` and adds in each module context a
   migration that fails (`RAISE EXCEPTION`) while any row is `Pending` or `Delivering`, then drops the old tables.
+  Startup checks every old outbox before any context migrates and migrates nothing while one is undrained, so one
+  module's drop never commits ahead of another module's refusal.
   Pending rows are not copied.
 - **Delivery**: four PRs under #108 (spike and transport, publishers and consumers switch, removal and drop
   migration, living docs).

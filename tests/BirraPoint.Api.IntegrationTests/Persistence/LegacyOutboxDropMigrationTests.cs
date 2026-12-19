@@ -1,9 +1,17 @@
+using BirraPoint.Catalog.Persistence;
+using BirraPoint.Common.Messaging;
+using BirraPoint.Common.Persistence;
+using BirraPoint.Common.Persistence.Audit;
+using BirraPoint.Common.Persistence.Jobs;
+using BirraPoint.Host.Common.Persistence;
 using BirraPoint.Judging.Persistence;
 using BirraPoint.Organization.Persistence;
 using BirraPoint.Publication.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Testcontainers.PostgreSql;
 
@@ -63,6 +71,47 @@ public sealed class LegacyOutboxDropMigrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task StartupMigratesNothingWhileAnotherModulesOutboxStillHoldsAPendingRow()
+    {
+        var connectionString = await CreateDatabaseAsync();
+        await PrepareAllContextsBeforeTheDropAsync(connectionString);
+        await using (var judging = new JudgingDbContext(Options<JudgingDbContext>(connectionString)))
+        {
+            await InsertOutboxRowAsync(judging, "judging", "Pending");
+        }
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            StartupMigrations.MigrateAllAsync(StartupServices(), StartupConfiguration(connectionString), TestContext.Current.CancellationToken));
+
+        Assert.Contains("FR-128", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("judging", ex.Message, StringComparison.Ordinal);
+        await using var probe = new OrganizationDbContext(Options<OrganizationDbContext>(connectionString));
+        Assert.True(await TableExistsAsync(probe, "organization", "OutboxMessages"));
+        Assert.True(await TableExistsAsync(probe, "organization", "InboxMessages"));
+        Assert.True(await TableExistsAsync(probe, "judging", "OutboxMessages"));
+    }
+
+    [Fact]
+    public async Task StartupDropsEveryLegacyTableOnceAllOutboxesAreDrained()
+    {
+        var connectionString = await CreateDatabaseAsync();
+        await PrepareAllContextsBeforeTheDropAsync(connectionString);
+        await using (var judging = new JudgingDbContext(Options<JudgingDbContext>(connectionString)))
+        {
+            await InsertOutboxRowAsync(judging, "judging", "Delivered");
+        }
+
+        await StartupMigrations.MigrateAllAsync(StartupServices(), StartupConfiguration(connectionString), TestContext.Current.CancellationToken);
+
+        await using var probe = new OrganizationDbContext(Options<OrganizationDbContext>(connectionString));
+        foreach (var schema in new[] { "organization", "judging" })
+        {
+            Assert.False(await TableExistsAsync(probe, schema, "OutboxMessages"));
+            Assert.False(await TableExistsAsync(probe, schema, "InboxMessages"));
+        }
+    }
+
+    [Fact]
     public async Task PublicationMigrationDropsItsInbox()
     {
         await using var context = await ContextAtPreviousMigrationAsync("publication");
@@ -90,37 +139,102 @@ public sealed class LegacyOutboxDropMigrationTests : IAsyncLifetime
     /// the legacy drop. Fails with a clear message while that migration does not exist.</summary>
     private async Task<DbContext> ContextAtPreviousMigrationAsync(string schema)
     {
+        var connectionString = await CreateDatabaseAsync();
+        var context = ContextFor(schema, connectionString);
+        try
+        {
+            await MigrateToBeforeTheDropAsync(context, schema);
+        }
+        catch
+        {
+            await context.DisposeAsync();
+            throw;
+        }
+
+        return context;
+    }
+
+    private async Task<string> CreateDatabaseAsync()
+    {
         var builder = new NpgsqlConnectionStringBuilder(_container.GetConnectionString())
         {
             Database = $"drop_{Guid.NewGuid():N}",
         };
-        await using (var admin = new NpgsqlConnection(_container.GetConnectionString()))
-        {
-            await admin.OpenAsync(TestContext.Current.CancellationToken);
+        await using var admin = new NpgsqlConnection(_container.GetConnectionString());
+        await admin.OpenAsync(TestContext.Current.CancellationToken);
 #pragma warning disable CA2100 // Test-generated database name (a Guid), no user input.
-            await using var create = new NpgsqlCommand($"CREATE DATABASE \"{builder.Database}\"", admin);
+        await using var create = new NpgsqlCommand($"CREATE DATABASE \"{builder.Database}\"", admin);
 #pragma warning restore CA2100
-            await create.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        await create.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        return builder.ConnectionString;
+    }
+
+    private static DbContext ContextFor(string schema, string connectionString) => schema switch
+    {
+        "organization" => new OrganizationDbContext(Options<OrganizationDbContext>(connectionString)),
+        "judging" => new JudgingDbContext(Options<JudgingDbContext>(connectionString)),
+        "publication" => new PublicationDbContext(Options<PublicationDbContext>(connectionString)),
+        _ => throw new ArgumentOutOfRangeException(nameof(schema), schema, null),
+    };
+
+    /// <summary>Migrates every startup context, holding organization and judging just before their drop migration.</summary>
+    private static async Task PrepareAllContextsBeforeTheDropAsync(string connectionString)
+    {
+        foreach (var target in StartupTargets())
+        {
+            await using var context = target.Create(connectionString);
+            if (target.Name is "Organization" or "Judging")
+            {
+                await MigrateToBeforeTheDropAsync(context, target.Name);
+            }
+            else
+            {
+                await context.Database.MigrateAsync(TestContext.Current.CancellationToken);
+            }
+        }
+    }
+
+    private static MigrationTarget[] StartupTargets() =>
+    [
+        Target<JobsDbContext>(),
+        Target<AuditDbContext>(),
+        Target<MessagingDbContext>(),
+        Target<CatalogDbContext>(),
+        Target<OrganizationDbContext>(),
+        Target<JudgingDbContext>(),
+        Target<PublicationDbContext>(),
+    ];
+
+    private static MigrationTarget Target<T>() where T : BirraPointDbContext =>
+        new(typeof(T).Name.Replace("DbContext", string.Empty, StringComparison.Ordinal),
+            connectionString => (T)Activator.CreateInstance(typeof(T), Options<T>(connectionString), null)!);
+
+    private static ServiceProvider StartupServices()
+    {
+        var services = new ServiceCollection().AddLogging();
+        foreach (var target in StartupTargets())
+        {
+            services.AddSingleton(target);
         }
 
-        DbContext context = schema switch
-        {
-            "organization" => new OrganizationDbContext(Options<OrganizationDbContext>(builder.ConnectionString)),
-            "judging" => new JudgingDbContext(Options<JudgingDbContext>(builder.ConnectionString)),
-            "publication" => new PublicationDbContext(Options<PublicationDbContext>(builder.ConnectionString)),
-            _ => throw new ArgumentOutOfRangeException(nameof(schema), schema, null),
-        };
+        return services.BuildServiceProvider();
+    }
 
+    private static IConfiguration StartupConfiguration(string connectionString) =>
+        new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:db"] = connectionString })
+            .Build();
+
+    private static async Task MigrateToBeforeTheDropAsync(DbContext context, string schema)
+    {
         var migrations = context.Database.GetMigrations().ToList();
         var dropIndex = migrations.FindIndex(m => m.EndsWith(DropMigrationSuffix, StringComparison.Ordinal));
         if (dropIndex < 1)
         {
-            await context.DisposeAsync();
             Assert.Fail($"The {schema} context has no '*{DropMigrationSuffix}' migration after InitialCreate (FR-128); migrations: [{string.Join(", ", migrations)}].");
         }
 
         await context.GetService<IMigrator>().MigrateAsync(migrations[dropIndex - 1], TestContext.Current.CancellationToken);
-        return context;
     }
 
     private static DbContextOptions<T> Options<T>(string connectionString) where T : DbContext =>

@@ -40,8 +40,9 @@ internal static partial class StartupMigrations
         ?? configuration.GetConnectionString("db")
         ?? throw new InvalidOperationException("Neither ConnectionStrings:dbDirect nor ConnectionStrings:db is configured.");
 
-    /// <summary>Refuses a legacy database once, then migrates every registered context in order over the migration
-    /// connection string.</summary>
+    /// <summary>Refuses a legacy database once and refuses while any legacy outbox still holds undelivered rows
+    /// (<see cref="LegacyOutboxDrainGuard"/>, FR-128: checked across all schemas before anything migrates), then
+    /// migrates every registered context in order over the migration connection string.</summary>
     public static async Task MigrateAllAsync(IServiceProvider services, IConfiguration configuration, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -62,6 +63,7 @@ internal static partial class StartupMigrations
         try
         {
             await LegacyDatabaseGuard.EnsureCompatibleAsync([.. contexts.Select(c => c.Context)], cancellationToken);
+            await LegacyOutboxDrainGuard.EnsureDrainedAsync(contexts[0].Context.Database.GetDbConnection(), cancellationToken);
 
             foreach (var (name, context) in contexts)
             {
