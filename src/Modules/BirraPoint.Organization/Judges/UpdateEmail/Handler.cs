@@ -1,6 +1,4 @@
-using BirraPoint.Common.Messaging;
 using BirraPoint.Contracts.Organization;
-using BirraPoint.Contracts.Organization.IntegrationEvents;
 using BirraPoint.Organization.Errors;
 using BirraPoint.Organization.Integration;
 using BirraPoint.Organization.Judges.Shared.Dtos;
@@ -14,7 +12,7 @@ namespace BirraPoint.Organization.Judges.UpdateEmail;
 
 internal sealed class Handler(
     OrganizationDbContext dbContext, ICurrentUser currentUser, IKeycloakAdminClient keycloakAdminClient,
-    IConflictOfInterestChecker conflictChecker, BosFlagRecalculator bosFlagRecalculator, IOutboxPublisher integrationEvents)
+    IConflictOfInterestChecker conflictChecker, BosFlagRecalculator bosFlagRecalculator)
     : IRequestHandler<Request, JudgeProfileDto?>
 {
     public async Task<JudgeProfileDto?> Handle(Request request, CancellationToken cancellationToken)
@@ -50,8 +48,7 @@ internal sealed class Handler(
         var ownedBefore = await conflictChecker.GetEntriesOwnedByJudgesAsync(competition.Id, [judge.Id], cancellationToken);
 
         var oldEmail = judge.Email;
-        judge.Email = request.Email;
-        await integrationEvents.PublishAsync(new JudgeEmailChanged(competition.Id, judge.Id), cancellationToken);
+        judge.ChangeEmail(request.Email);
         await dbContext.SaveChangesAsync(cancellationToken);
 
         var ownedAfter = await conflictChecker.GetEntriesOwnedByJudgesAsync(competition.Id, [judge.Id], cancellationToken);

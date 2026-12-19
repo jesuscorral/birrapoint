@@ -87,7 +87,13 @@ internal class TastingTable : Entity
             _samples.Remove(row);
         }
 
-        return new TableAssignmentChange(judgesToAdd, judgeRowsToRemove.Select(row => row.JudgeId).ToList(), judgeRowsToRemove, sampleRowsToRemove);
+        var removedJudgeIds = judgeRowsToRemove.Select(row => row.JudgeId).ToList();
+        if (judgesToAdd.Count > 0 || removedJudgeIds.Count > 0)
+        {
+            Raise(new TableJudgesChangedEvent(CompetitionId, Id, judgesToAdd, removedJudgeIds));
+        }
+
+        return new TableAssignmentChange(judgesToAdd, removedJudgeIds, judgeRowsToRemove, sampleRowsToRemove);
     }
 
     /// <summary>
@@ -102,6 +108,7 @@ internal class TastingTable : Entity
         foreach (var row in rows)
         {
             row.Remove(removedAt);
+            Raise(new JudgeRemoved(CompetitionId, Id, row.JudgeId));
         }
 
         return rows.Select(row => row.JudgeId).ToList();
@@ -166,6 +173,7 @@ internal class TastingTable : Entity
 
         OrderFixedByJudgeId = fixedByJudgeId;
         OrderFixedAt = fixedAt;
+        Raise(new TableOrderFixed(CompetitionId, Id, fixedByJudgeId, [.. orderedBeerEntryIds]));
     }
 
     /// <summary>
@@ -229,6 +237,7 @@ internal class TastingTable : Entity
 
         State = TableState.Closed;
         ClosedAt = closedAt;
+        Raise(new TableClosed(CompetitionId, Id));
     }
 
     /// <summary>True only when <paramref name="submitted"/> has no duplicates and is exactly the same set as

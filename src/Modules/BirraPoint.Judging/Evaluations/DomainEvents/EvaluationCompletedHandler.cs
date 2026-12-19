@@ -1,0 +1,44 @@
+using BirraPoint.Common.Messaging;
+using BirraPoint.Common.Realtime;
+using BirraPoint.Contracts.Organization;
+using BirraPoint.Judging.Domain;
+using BirraPoint.Judging.Persistence;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BirraPoint.Judging.Evaluations.DomainEvents;
+
+/// <summary>Tells the organizers an evaluation was submitted, with the table's progress (FR-042). Queued for after the
+/// commit; the progress is counted then, so it includes the evaluation just stored.</summary>
+internal sealed class EvaluationCompletedHandler(
+    JudgingDbContext dbContext, IEventPublisher eventPublisher, IEntryDirectory entryDirectory, IJudgeDirectory judgeDirectory, IAfterCommit afterCommit)
+    : INotificationHandler<EvaluationCompleted>
+{
+    public async Task Handle(EvaluationCompleted notification, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(notification);
+        var tableId = notification.TableId;
+        var competitionId = await dbContext.TastingTables.AsNoTracking()
+            .Where(t => t.Id == tableId).Select(t => t.CompetitionId).SingleAsync(cancellationToken).ConfigureAwait(false);
+        var blindCode = (await entryDirectory.GetSamplesAsync([notification.BeerEntryId], cancellationToken).ConfigureAwait(false))[notification.BeerEntryId].BlindCode;
+        var judgeDisplayName = (await judgeDirectory.GetDisplayNamesAsync([notification.JudgeId], cancellationToken).ConfigureAwait(false))[notification.JudgeId];
+
+        afterCommit.Enqueue(async () =>
+        {
+            var tableProgress = await ComputeTableProgressAsync(tableId);
+            await eventPublisher.PublishToOrganizersAsync(
+                competitionId, "EvaluationCompleted", new { tableId, blindCode, judgeDisplayName, tableProgress }, CancellationToken.None);
+        });
+    }
+
+    private async Task<object> ComputeTableProgressAsync(Guid tableId)
+    {
+        var judgeCount = await dbContext.TableJudges.CountAsync(tj => tj.TastingTableId == tableId && tj.RemovedAt == null);
+        var sampleCount = await dbContext.TableSamples.CountAsync(ts => ts.TastingTableId == tableId);
+        var expected = judgeCount * sampleCount;
+        var completed = await dbContext.Evaluations.CountAsync(e => e.TastingTableId == tableId);
+        var percent = expected == 0 ? 0 : (int)Math.Round(completed * 100.0 / expected, MidpointRounding.AwayFromZero);
+
+        return new { completed, expected, percent };
+    }
+}

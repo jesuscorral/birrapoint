@@ -1,5 +1,3 @@
-using BirraPoint.Common.Messaging;
-using BirraPoint.Contracts.Judging.IntegrationEvents;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Domain;
 using BirraPoint.Judging.Errors;
@@ -10,14 +8,12 @@ namespace BirraPoint.Judging.Tables.Shared;
 internal static class TableAssignmentApplier
 {
     /// <summary>Validates COI, stages the table's judge/sample diff on <paramref name="dbContext"/> and
-    /// stages <see cref="TableJudgesChanged"/> in the shared messaging outbox so Organization recomputes the competition-wide
-    /// BOS flags after delivery (FR-018). Does not save: the calling handler owns the unit of work and calls SaveChangesAsync.
+    /// raises, through the aggregate, the change that makes Organization recompute the competition-wide BOS flags after delivery (FR-018). Does not save: the calling handler owns the unit of work and calls SaveChangesAsync.
     /// Throws ConflictOfInterest before staging anything. Returns the entries owned by added judges
     /// (now not valid for BOS).</summary>
     public static async Task<IReadOnlyList<Guid>> ApplyAsync(
         JudgingDbContext dbContext,
         IConflictOfInterestChecker conflictChecker,
-        IOutboxPublisher integrationEvents,
         TastingTable table,
         IReadOnlyList<Guid> judgeIds,
         IReadOnlyList<Guid> beerEntryIds,
@@ -49,12 +45,6 @@ internal static class TableAssignmentApplier
         // receives the event; the response only needs the entries the added judges own. ---
         var ownedEntriesByJudgeId = await conflictChecker.GetEntriesOwnedByJudgesAsync(
             table.CompetitionId, change.AddedJudgeIds.Union(change.RemovedJudgeIds).ToList(), cancellationToken);
-
-        if (change.AddedJudgeIds.Count > 0 || change.RemovedJudgeIds.Count > 0)
-        {
-            await integrationEvents.PublishAsync(
-                new TableJudgesChanged(table.CompetitionId, table.Id, change.AddedJudgeIds, change.RemovedJudgeIds), cancellationToken);
-        }
 
         return EntriesOwnedByJudges(change.AddedJudgeIds, ownedEntriesByJudgeId).ToList();
     }

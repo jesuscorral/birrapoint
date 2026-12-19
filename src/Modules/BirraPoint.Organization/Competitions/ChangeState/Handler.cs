@@ -1,7 +1,4 @@
-using BirraPoint.Common.Messaging;
-using BirraPoint.Common.Realtime;
 using BirraPoint.Contracts.Organization;
-using BirraPoint.Contracts.Organization.IntegrationEvents;
 using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Audit;
@@ -12,8 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace BirraPoint.Organization.Competitions.ChangeState;
 
 internal sealed class Handler(
-    OrganizationDbContext dbContext, ICurrentUser currentUser, IAuditWriter auditWriter, IEventPublisher eventPublisher,
-    ICompetitionFinalizationGuard finalizationGuard, IOutboxPublisher integrationEvents)
+    OrganizationDbContext dbContext, ICurrentUser currentUser, IAuditWriter auditWriter,
+    ICompetitionFinalizationGuard finalizationGuard)
     : IRequestHandler<Request, Response?>
 {
     public async Task<Response?> Handle(
@@ -53,23 +50,10 @@ internal sealed class Handler(
             before: new { State = previousState },
             after: new { State = competition.State });
 
-        // The event is staged in the shared messaging outbox with the state change and audit in one SaveChanges
-        // (FR-077); Publication reacts after delivery (FR-036), never inside this transaction.
-        if (request.Target == CompetitionState.Finalized)
-        {
-            await integrationEvents.PublishAsync(new CompetitionFinalized(competition.Id), cancellationToken);
-        }
-
+        // The competition raised its state change; its handlers stage the integration event with this save and queue the
+        // realtime push for after the commit (FR-077, FR-131).
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-
-        // Emitted only after the transaction above commits (contracts/signalr-hub.md §Delivery
-        // semantics) — never before, to avoid phantom events from a rolled-back change.
-        await eventPublisher.PublishToOrganizersAsync(
-            competition.Id,
-            "CompetitionStateChanged",
-            new { competitionId = competition.Id, state = competition.State },
-            CancellationToken.None);
 
         return new Response(competition.State);
     }

@@ -135,10 +135,11 @@ internal static class DiscrepancyReconciler
         {
             if (existingAlert is not null)
             {
+                existingAlert.Reassess(involved);
                 return new DiscrepancyReconciliationOutcome(involved, existingAlert.Id, AlertOpened: false, AlertResolved: false);
             }
 
-            var alert = DiscrepancyAlert.Open(tableId, beerEntryId);
+            var alert = DiscrepancyAlert.Open(tableId, beerEntryId, involved);
             dbContext.DiscrepancyAlerts.Add(alert);
             return new DiscrepancyReconciliationOutcome(involved, alert.Id, AlertOpened: true, AlertResolved: false);
         }

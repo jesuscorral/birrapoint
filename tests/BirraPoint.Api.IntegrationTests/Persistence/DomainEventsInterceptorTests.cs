@@ -174,4 +174,22 @@ public sealed class DomainEventsInterceptorTests(ApiFactory factory) : Integrati
         Assert.Empty(recorder.AfterCommitRuns);
         Assert.Equal(0, await MassTransitDb.OutboxRowCountAsync(ConnectionString, ProbeEntity, marker));
     }
+
+    [Fact]
+    public async Task AnEventRaisedByAnUnchangedAggregateIsStillDispatched()
+    {
+        var recorder = new Recorder();
+        await using var host = Host(recorder);
+        var marker = Guid.NewGuid();
+        await using var scope = host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
+        var organizer = NewOrganizer($"origin-{marker:N}@brew.example");
+        db.Organizers.Add(organizer);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        Raise(organizer, new ProbeRaised(marker, 0)); // nothing else about the aggregate changed
+
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal([(marker, 0)], recorder.Seen);
+    }
 }

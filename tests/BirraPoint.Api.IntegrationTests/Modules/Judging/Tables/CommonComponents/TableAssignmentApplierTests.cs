@@ -139,7 +139,7 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
             .SingleAsync(t => t.Id == tableId);
         var flaggedEntryIds = await TableAssignmentApplier.ApplyAsync(
             judging, scope.ServiceProvider.GetRequiredService<IConflictOfInterestChecker>(),
-            scope.ServiceProvider.GetRequiredService<IOutboxPublisher>(), table, judgeIds, beerEntryIds, CancellationToken.None);
+            table, judgeIds, beerEntryIds, CancellationToken.None);
         await judging.SaveChangesAsync();
         return flaggedEntryIds;
     }
@@ -188,7 +188,7 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
             // Judge owns ownedEntryId (unassigned), so adding them would flag it for BOS.
             await TableAssignmentApplier.ApplyAsync(
                 judging, scope.ServiceProvider.GetRequiredService<IConflictOfInterestChecker>(),
-                scope.ServiceProvider.GetRequiredService<IOutboxPublisher>(), table, [judgeId], [], TestContext.Current.CancellationToken);
+                table, [judgeId], [], TestContext.Current.CancellationToken);
 
             Assert.True(judging.ChangeTracker.HasChanges());
         }

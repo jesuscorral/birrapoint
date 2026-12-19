@@ -33,4 +33,13 @@ internal class Judge : Entity
     /// text only — never interpreted as markup, even when the source cell contains literal
     /// `&lt;br&gt;`-style text (US14/FR-057/R-20).</summary>
     public string? Preferences { get; set; }
+
+    /// <summary>Corrects the address of a judge who has not logged in yet (FR-082); the event lets Judging and the Best of
+    /// Show flags react in the same unit of work.</summary>
+    public void ChangeEmail(string email)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(email);
+        Email = email;
+        Raise(new JudgeEmailChangedEvent(CompetitionId, Id));
+    }
 }

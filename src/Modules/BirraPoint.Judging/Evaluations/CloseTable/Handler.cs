@@ -1,4 +1,3 @@
-using BirraPoint.Common.Realtime;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Domain;
 using BirraPoint.Judging.Persistence;
@@ -9,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BirraPoint.Judging.Evaluations.CloseTable;
 
 internal sealed class Handler(
-    JudgingDbContext dbContext, IJudgeDirectory judgeDirectory, IEntryDirectory entryDirectory, IEventPublisher eventPublisher,
+    JudgingDbContext dbContext, IJudgeDirectory judgeDirectory, IEntryDirectory entryDirectory,
     JudgeTableAccess judgeTableAccess)
     : IRequestHandler<Request, Response?>
 {
@@ -82,19 +81,8 @@ internal sealed class Handler(
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        // Emitted only after the transaction above commits (contracts/signalr-hub.md §Delivery
-        // semantics). Two separate publishes with different payload shapes per audience
-        // (contracts/signalr-hub.md's TableClosed rows): the judge group only learns the table is
-        // closed; the organizer group also gets the consolidated means (FR-042).
-        await eventPublisher.PublishToTableAsync(
-            request.TableId, "TableClosed", new { tableId = request.TableId }, CancellationToken.None);
-
-        await eventPublisher.PublishToOrganizersAsync(
-            table.CompetitionId,
-            "TableClosed",
-            new { tableId = request.TableId, consolidatedScores },
-            CancellationToken.None);
-
+        // The push to the table's judges and the organizers (with the consolidated means, FR-042) comes from the table's
+        // domain-event handler, queued for after this commit (FR-131).
         return new Response(consolidatedScores);
     }
 }
