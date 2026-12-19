@@ -33,14 +33,22 @@ internal static class JudgingSeed
             evaluation.Reopen();
         }
 
+        // Seeds stand for data that already exists, not for actions: the events the methods raised must not run their side effects.
+        evaluation.ClearDomainEvents();
         return evaluation;
     }
 
     /// <summary>Closes the table as a table with nothing outstanding would (no judges, samples or open discrepancies to wait for).</summary>
-    public static void Close(TastingTable table) =>
+    public static void Close(TastingTable table)
+    {
         table.Close(new TableCloseFacts([], [], [], [], new Dictionary<Guid, string>()), DateTimeOffset.UtcNow);
+        table.ClearDomainEvents();
+    }
 
     /// <summary>Fixes the tasting order as POST .../order would, without the HTTP round trip; the table's samples must be loaded.</summary>
-    public static void FixOrder(TastingTable table, Guid judgeId, IReadOnlyList<Guid> orderedEntryIds) =>
+    public static void FixOrder(TastingTable table, Guid judgeId, IReadOnlyList<Guid> orderedEntryIds)
+    {
         table.FixOrder(judgeId, orderedEntryIds, BirraPoint.Contracts.Organization.CompetitionState.Active, null, DateTimeOffset.UtcNow);
+        table.ClearDomainEvents();
+    }
 }
