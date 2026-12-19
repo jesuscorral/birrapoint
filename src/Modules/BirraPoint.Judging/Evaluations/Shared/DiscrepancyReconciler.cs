@@ -32,11 +32,16 @@ internal static class DiscrepancyReconciler
     /// re-derive from what the winning transaction actually committed before retrying — the retry's
     /// own reconciliation only ever UPDATEs the now-existing Open alert (or nothing), so it cannot
     /// hit the same unique index again.
+    ///
+    /// <paramref name="reannounceOpenAlert"/>: Submit/Adjust re-announce an alert that stays open
+    /// (the involved set may have changed); live judge removal passes false so an alert that merely
+    /// stays open pushes nothing — only a resolution does (FR-031, FR-039, FR-131).
     /// </summary>
     public static async Task<DiscrepancyReconciliationOutcome> ReconcileAndSaveAsync(
-        JudgingDbContext dbContext, Guid tableId, Guid beerEntryId, CancellationToken cancellationToken)
+        JudgingDbContext dbContext, Guid tableId, Guid beerEntryId, CancellationToken cancellationToken,
+        bool reannounceOpenAlert = true)
     {
-        var outcome = await ReconcileAsync(dbContext, tableId, beerEntryId, cancellationToken);
+        var outcome = await ReconcileAsync(dbContext, tableId, beerEntryId, reannounceOpenAlert, cancellationToken);
 
         try
         {
@@ -47,7 +52,7 @@ internal static class DiscrepancyReconciler
         {
             await DiscardStagedChangesAsync(dbContext, tableId, beerEntryId, cancellationToken);
 
-            var retryOutcome = await ReconcileAsync(dbContext, tableId, beerEntryId, cancellationToken);
+            var retryOutcome = await ReconcileAsync(dbContext, tableId, beerEntryId, reannounceOpenAlert, cancellationToken);
             await dbContext.SaveChangesAsync(cancellationToken);
             return retryOutcome;
         }
@@ -81,7 +86,7 @@ internal static class DiscrepancyReconciler
     }
 
     private static async Task<DiscrepancyReconciliationOutcome> ReconcileAsync(
-        JudgingDbContext dbContext, Guid tableId, Guid beerEntryId, CancellationToken cancellationToken)
+        JudgingDbContext dbContext, Guid tableId, Guid beerEntryId, bool reannounceOpenAlert, CancellationToken cancellationToken)
     {
         // Tracked entities (not a projection) — mutating .Status below must stick when
         // ReconcileAndSaveAsync's own SaveChangesAsync runs. The identity map means a retry's
@@ -135,7 +140,11 @@ internal static class DiscrepancyReconciler
         {
             if (existingAlert is not null)
             {
-                existingAlert.Reassess(involved);
+                if (reannounceOpenAlert)
+                {
+                    existingAlert.Reassess(involved);
+                }
+
                 return new DiscrepancyReconciliationOutcome(involved, existingAlert.Id, AlertOpened: false, AlertResolved: false);
             }
 

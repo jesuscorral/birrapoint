@@ -87,7 +87,8 @@ internal static class LiveJudgeRemoval
 
                 foreach (var beerEntryId in openAlertEntryIds)
                 {
-                    await DiscrepancyReconciler.ReconcileAndSaveAsync(dbContext, tableId, beerEntryId, cancellationToken);
+                    await DiscrepancyReconciler.ReconcileAndSaveAsync(
+                        dbContext, tableId, beerEntryId, cancellationToken, reannounceOpenAlert: false);
                 }
 
                 await transaction.CommitAsync(cancellationToken);

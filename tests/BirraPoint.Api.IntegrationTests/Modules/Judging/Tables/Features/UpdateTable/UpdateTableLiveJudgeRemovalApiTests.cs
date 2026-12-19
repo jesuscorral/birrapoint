@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BirraPoint.Api.IntegrationTests.IntegrationEvents;
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Domain;
@@ -486,6 +487,43 @@ public sealed class UpdateTableLiveJudgeRemovalApiTests(ApiFactory factory) : IC
         Assert.Equal(HttpStatusCode.Conflict, close.StatusCode);
         using var closeDocument = JsonDocument.Parse(await close.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Contains("discrepancy-open", closeDocument.RootElement.GetProperty("type").GetString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>Live removal pushes only JudgeRemoved (plus DiscrepancyResolved when an alert resolves):
+    /// an alert that merely stays open is not re-announced (FR-031, FR-039, FR-131).</summary>
+    [Fact]
+    public async Task RemovingAJudgeWhileTheAlertStaysOpenPushesJudgeRemovedAndNoDiscrepancyRaised()
+    {
+        var organizerSub = $"organizer-{Guid.NewGuid():N}";
+        using var organizer = OrganizerClient(organizerSub);
+        var fixture = await SeedReadyTableAsync(organizer, judgeCount: 3);
+        var entryId = fixture.EntryIds[0];
+
+        using var judgeA = JudgeClient(fixture.Judges[0].JudgeSub);
+        using var judgeB = JudgeClient(fixture.Judges[1].JudgeSub);
+        using var judgeC = JudgeClient(fixture.Judges[2].JudgeSub);
+        Assert.Equal(HttpStatusCode.Created, (await SubmitAsync(judgeA, fixture.TableId, entryId, Scores(1, 0, 2, 1, 1))).StatusCode); // 5
+        Assert.Equal(HttpStatusCode.Created, (await SubmitAsync(judgeB, fixture.TableId, entryId, Scores(6, 1, 12, 3, 3))).StatusCode); // 25
+        Assert.Equal(HttpStatusCode.Created, (await SubmitAsync(judgeC, fixture.TableId, entryId, Scores(11, 3, 17, 5, 9))).StatusCode); // 45
+        Assert.Equal(1, await CountOpenAlertsAsync(fixture.TableId, entryId));
+
+        await using var organizerHub = await HubTestClient.ConnectAsync(
+            factory.Server, TestJwtIssuer.IssueToken(organizerSub, null, "ORGANIZER"));
+        await organizerHub.InvokeAsync("JoinCompetitionAsOrganizer", fixture.CompetitionId);
+        var keptJudge = fixture.Judges[1];
+        await using var judgeHub = await HubTestClient.ConnectAsync(
+            factory.Server, TestJwtIssuer.IssueToken(keptJudge.JudgeSub, $"{keptJudge.JudgeSub}@brew.example", "JUDGE"));
+        await judgeHub.InvokeAsync("JoinTable", fixture.TableId);
+
+        // B (25) and C (45) remain 20 apart: the alert stays open.
+        var removeResponse = await RemoveJudgeAsync(organizer, fixture.CompetitionId, fixture.TableId, fixture.Judges[0].JudgeId);
+        Assert.Equal(HttpStatusCode.OK, removeResponse.StatusCode);
+        Assert.Equal(1, await CountOpenAlertsAsync(fixture.TableId, entryId));
+
+        Assert.NotNull(await organizerHub.NextAsync("JudgeRemoved", TimeSpan.FromSeconds(5)));
+        Assert.NotNull(await judgeHub.NextAsync("JudgeRemoved", TimeSpan.FromSeconds(5)));
+        Assert.Null(await organizerHub.NextAsync("DiscrepancyRaised", TimeSpan.FromSeconds(1)));
+        Assert.Null(await judgeHub.NextAsync("DiscrepancyRaised", TimeSpan.FromSeconds(1)));
     }
 
     // ---- Concurrency: the FOR UPDATE lock must survive a real race, not just sequential replay -----
