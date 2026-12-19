@@ -92,7 +92,10 @@ public sealed class JudgingDomainEventsTests
 
         table.Close(new TableCloseFacts([], [], [], [], new Dictionary<Guid, string>()), Now);
 
-        Assert.Equal([new TableClosed(competitionId, table.Id)], table.DomainEvents);
+        var closed = Assert.IsType<TableClosed>(Assert.Single(table.DomainEvents));
+        Assert.Equal(competitionId, closed.CompetitionId);
+        Assert.Equal(table.Id, closed.TableId);
+        Assert.Empty(closed.ConsolidatedScores);
     }
 
     [Fact]
@@ -165,7 +168,8 @@ public sealed class JudgingDomainEventsTests
     {
         var table = Guid.NewGuid();
         var entry = Guid.NewGuid();
-        var alert = DiscrepancyAlert.Open(table, entry);
+        var alert = DiscrepancyAlert.Open(table, entry, []);
+        alert.ClearDomainEvents();
 
         alert.Resolve(Now);
 

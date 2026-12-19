@@ -10,8 +10,12 @@ internal sealed record TableJudgesChangedEvent(
 internal sealed record TableOrderFixed(
     Guid CompetitionId, Guid TableId, Guid FixedByJudgeId, IReadOnlyList<Guid> OrderedBeerEntryIds) : IDomainEvent;
 
-/// <summary>A table closed (FR-033).</summary>
-internal sealed record TableClosed(Guid CompetitionId, Guid TableId) : IDomainEvent;
+/// <summary>The consolidated mean of one sample, by blind code (FR-042); `{ blindCode, mean }` on the wire.</summary>
+internal sealed record ConsolidatedScore(string BlindCode, decimal Mean);
+
+/// <summary>A table closed (FR-033); <paramref name="ConsolidatedScores"/> are the means computed once when closing, for the
+/// response and the organizers' push alike (FR-042).</summary>
+internal sealed record TableClosed(Guid CompetitionId, Guid TableId, IReadOnlyList<ConsolidatedScore> ConsolidatedScores) : IDomainEvent;
 
 /// <summary>A judge was removed from a table during evaluation (FR-039).</summary>
 internal sealed record JudgeRemoved(Guid CompetitionId, Guid TableId, Guid JudgeId) : IDomainEvent;

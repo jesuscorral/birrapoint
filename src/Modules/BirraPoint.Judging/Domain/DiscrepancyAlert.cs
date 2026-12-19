@@ -25,8 +25,7 @@ internal class DiscrepancyAlert : Entity
 
     public DateTimeOffset? ResolvedAt { get; private set; }
 
-    /// <summary>A new open alert for one sample of a table.</summary>
-    public static DiscrepancyAlert Open(Guid tastingTableId, Guid beerEntryId) =>
+    private static DiscrepancyAlert Open(Guid tastingTableId, Guid beerEntryId) =>
         new() { TastingTableId = tastingTableId, BeerEntryId = beerEntryId };
 
     /// <summary>A new open alert for one sample of a table, with the judges it involves (FR-031).</summary>

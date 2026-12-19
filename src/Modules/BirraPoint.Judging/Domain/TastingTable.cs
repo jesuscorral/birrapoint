@@ -237,7 +237,7 @@ internal class TastingTable : Entity
 
         State = TableState.Closed;
         ClosedAt = closedAt;
-        Raise(new TableClosed(CompetitionId, Id));
+        Raise(new TableClosed(CompetitionId, Id, facts.ConsolidatedScores ?? []));
     }
 
     /// <summary>True only when <paramref name="submitted"/> has no duplicates and is exactly the same set as

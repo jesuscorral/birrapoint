@@ -136,6 +136,38 @@ public sealed class DomainEventsInterceptorTests(ApiFactory factory) : Integrati
     }
 
     [Fact]
+    public async Task AFailedSaveInsideAnOpenTransactionDropsOnlyThePushesItsHandlersQueued()
+    {
+        var recorder = new Recorder();
+        await using var host = Host(recorder);
+        var marker = Guid.NewGuid();
+        await using var scope = host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
+        var afterCommit = scope.ServiceProvider.GetRequiredService<IAfterCommit>();
+        var taken = NewOrganizer($"taken-{marker:N}@brew.example");
+        db.Organizers.Add(taken);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        afterCommit.Enqueue(() =>
+        {
+            recorder.AfterCommitRuns.Add("before");
+            return Task.CompletedTask;
+        });
+        var duplicate = NewOrganizer(taken.Email); // the organizer email is unique, so the save fails
+        Raise(duplicate, new ProbeRaised(marker, 0));
+        db.Organizers.Add(duplicate);
+        await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(TestContext.Current.CancellationToken));
+        Assert.Single(recorder.Seen); // the handler ran, and queued its push, before the statement failed
+
+        // The caller catches the failure and carries on, as a retry inside a larger transaction does.
+        db.ChangeTracker.Clear();
+        await transaction.CommitAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["before"], recorder.AfterCommitRuns);
+    }
+
+    [Fact]
     public async Task EventsRaisedByHandlersAreDispatchedToo()
     {
         var recorder = new Recorder();

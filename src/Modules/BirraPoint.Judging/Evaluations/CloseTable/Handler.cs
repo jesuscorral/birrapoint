@@ -62,6 +62,12 @@ internal sealed class Handler(
             .Distinct()
             .ToListAsync(cancellationToken);
 
+        // Computed once: the response and the organizers' push (from the table's domain event) carry the same means.
+        var consolidatedScores = evaluationRows
+            .GroupBy(e => e.BeerEntryId)
+            .Select(g => new ConsolidatedScore(blindCodeByEntryId[g.Key], Evaluation.ConsolidatedMean(g.Select(e => e.Total).ToList())))
+            .ToList();
+
         // The aggregate decides: already closed, evaluations missing, discrepancy open — in that order (FR-032/FR-033).
         table.Close(
             new TableCloseFacts(
@@ -69,14 +75,9 @@ internal sealed class Handler(
                 sampleBeerEntryIds,
                 evaluationRows.Select(e => (e.JudgeId, e.BeerEntryId)).ToList(),
                 openDiscrepancyEntryIds,
-                blindCodeByEntryId),
+                blindCodeByEntryId,
+                consolidatedScores),
             DateTimeOffset.UtcNow);
-
-        var consolidatedScores = evaluationRows
-            .GroupBy(e => e.BeerEntryId)
-            .Select(g => new ConsolidatedScoreDto(
-                blindCodeByEntryId[g.Key], Evaluation.ConsolidatedMean(g.Select(e => e.Total).ToList())))
-            .ToList();
 
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

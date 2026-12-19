@@ -70,7 +70,7 @@ public sealed class DiscrepancyAlertTests
         var table = Guid.NewGuid();
         var entry = Guid.NewGuid();
 
-        var alert = DiscrepancyAlert.Open(table, entry);
+        var alert = DiscrepancyAlert.Open(table, entry, []);
 
         Assert.Equal(table, alert.TastingTableId);
         Assert.Equal(entry, alert.BeerEntryId);
@@ -81,7 +81,7 @@ public sealed class DiscrepancyAlertTests
     [Fact]
     public void ResolveClosesTheAlertAndStampsTheInstant()
     {
-        var alert = DiscrepancyAlert.Open(Guid.NewGuid(), Guid.NewGuid());
+        var alert = DiscrepancyAlert.Open(Guid.NewGuid(), Guid.NewGuid(), []);
         var at = new DateTimeOffset(2026, 11, 29, 10, 0, 0, TimeSpan.Zero);
 
         alert.Resolve(at);

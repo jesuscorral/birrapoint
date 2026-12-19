@@ -215,18 +215,26 @@ public sealed class SchemaTests(PostgresFixture fixture) : IClassFixture<Postgre
         var (_, _, entry, table) = await SeedTableGraphAsync(db);
 
         // A resolved alert plus an open one may coexist for the same (table, entry)…
-        var resolved = DiscrepancyAlert.Open(table.Id, entry.Id);
+        var resolved = OpenAlert(table.Id, entry.Id);
         resolved.Resolve(DateTimeOffset.UtcNow);
         db.DiscrepancyAlerts.Add(resolved);
-        db.DiscrepancyAlerts.Add(DiscrepancyAlert.Open(table.Id, entry.Id));
+        db.DiscrepancyAlerts.Add(OpenAlert(table.Id, entry.Id));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // …but a second open alert violates the partial unique index.
         await using var second = NewContext();
-        second.DiscrepancyAlerts.Add(DiscrepancyAlert.Open(table.Id, entry.Id));
+        second.DiscrepancyAlerts.Add(OpenAlert(table.Id, entry.Id));
         var ex = await Assert.ThrowsAsync<DbUpdateException>(() => second.SaveChangesAsync(TestContext.Current.CancellationToken));
         var pg = Assert.IsType<PostgresException>(ex.InnerException);
         Assert.Equal(PostgresErrorCodes.UniqueViolation, pg.SqlState);
+    }
+
+    /// <summary>A schema fixture: the alert is stored as it is, without the event a real opening announces.</summary>
+    private static DiscrepancyAlert OpenAlert(Guid tableId, Guid entryId)
+    {
+        var alert = DiscrepancyAlert.Open(tableId, entryId, []);
+        alert.ClearDomainEvents();
+        return alert;
     }
 
     [Fact]
