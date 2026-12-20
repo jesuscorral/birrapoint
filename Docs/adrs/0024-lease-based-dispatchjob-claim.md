@@ -1,6 +1,6 @@
 # 0024 - Lease-based atomic claim for `DispatchJob`
 
-**Status:** Accepted
+**Status:** Superseded by [ADR-0047](0047-background-work-on-masstransit.md)
 **Date:** 2026-10-10
 
 ## Context

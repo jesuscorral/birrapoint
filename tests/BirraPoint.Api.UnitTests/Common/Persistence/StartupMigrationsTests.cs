@@ -15,7 +15,7 @@ public sealed class StartupMigrationsTests
     [Fact]
     public void ContextsMigrateInDependencyOrder() =>
         Assert.Equal(
-            ["Jobs", "Audit", "Messaging", "Catalog", "Organization", "Judging", "Publication"],
+            ["Audit", "Messaging", "Catalog", "Organization", "Judging", "Publication"],
             StartupMigrations.ContextsInOrder);
 
     [Fact]

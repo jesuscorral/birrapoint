@@ -20,7 +20,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\BuildingBlocks\BuildingBlocks.Audit\BuildingBlocks.Audit.csproj" />
-    <ProjectReference Include="..\BuildingBlocks\BuildingBlocks.Jobs\BuildingBlocks.Jobs.csproj" />
     <ProjectReference Include="..\BuildingBlocks\BuildingBlocks.Keycloak.Admin\BuildingBlocks.Keycloak.Admin.csproj" />
   </ItemGroup>
 </Project>

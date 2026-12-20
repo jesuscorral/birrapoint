@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-11-06
-**Note:** the Jobs block is being replaced by MassTransit messages, see ADR-0047.
+**Note:** the Jobs block is superseded and removed, see ADR-0047.
 **Note:** `BirraPoint.Api` was renamed `BirraPoint.Host` (ADR-0044); paths below are historical.
 
 ## Context

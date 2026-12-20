@@ -30,9 +30,12 @@ you; otherwise they belong to `qa-engineer`. Never touch `src/Birrapoint.Web/**`
    right reason, then implement.
 4. **Slice shape**: `Endpoint.cs` + `Request.cs` (+ `Validator`) + `Handler.cs` (+ `Response.cs`) in
    `src/Modules/BirraPoint.<M>/<Area>/<Slice>/` (ADR-0044); writes through aggregates in `Domain/`, reads `AsNoTracking()` + `Select`; other modules only via `src/BirraPoint.Contracts/<M>/` (implementations in the module's `Integration/`, enforced by the compiler and `tests/BirraPoint.Api.UnitTests/Architecture`); `internal` types, `<M>Module : IModule` is the only public type.
-   Emit SignalR events only after `SaveChangesAsync`/commit. Jobs: `IJobQueue.EnqueueAsync` after
-   commit, or `Stage` before your own `SaveChangesAsync` + `IJobWakeUp.Signal()` after commit when the
-   job must commit atomically with the change (ADR-0034). One-shot state flips
+   Emit SignalR events only after `SaveChangesAsync`/commit. Background work (ADR-0047): the aggregate
+   raises a domain event, its handler in `<Area>/DomainEvents/` publishes a module-internal message
+   (`internal sealed record` with `[EntityName]`/`[MessageUrn]`) through `IOutboxPublisher`, so it commits
+   with the change; the consumer lives in `<Area>/Jobs/`, is idempotent against duplicates and any arrival
+   order, and records failed attempts through `IIsolatedWriter` (never on a row its own transaction
+   touched). Renaming an integration-event consumer must pin its endpoint name. One-shot state flips
    use `SELECT … FOR UPDATE` in a transaction (see `FixOrder`, `CloseTable`).
 5. **Schema changes**: `dotnet ef migrations add <Name> --project src/Modules/BirraPoint.<M> --startup-project src/BirraPoint.Host --context <X>DbContext --output-dir Persistence/Migrations` (then run
    the `migration-safety` skill),

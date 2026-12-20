@@ -36,7 +36,7 @@ variables {
   }
   env = [
     { name = "ASPNETCORE_ENVIRONMENT", value = "Production" },
-    { name = "Dispatch__SafetyNetPollInterval", value = "01:00:00" },
+    { name = "Database__MigrateOnStartup", value = "true" },
   ]
 }
 
@@ -125,11 +125,11 @@ run "environment_keeps_the_given_order" {
   command = plan
 
   assert {
-    condition     = [for e in azurerm_container_app.this.template[0].container[0].env : e.name] == ["ASPNETCORE_ENVIRONMENT", "Dispatch__SafetyNetPollInterval"]
+    condition     = [for e in azurerm_container_app.this.template[0].container[0].env : e.name] == ["ASPNETCORE_ENVIRONMENT", "Database__MigrateOnStartup"]
     error_message = "environment variables must keep the order they are given in"
   }
   assert {
-    condition     = [for e in azurerm_container_app.this.template[0].container[0].env : e.value if e.name == "Dispatch__SafetyNetPollInterval"] == ["01:00:00"]
+    condition     = [for e in azurerm_container_app.this.template[0].container[0].env : e.value if e.name == "Database__MigrateOnStartup"] == ["true"]
     error_message = "environment values must reach the container unchanged"
   }
 }

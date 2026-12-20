@@ -1,5 +1,5 @@
 using BirraPoint.Common.Persistence;
-using BirraPoint.Common.Persistence.Jobs;
+using BirraPoint.Common.Persistence.Audit;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BirraPoint.Api.UnitTests.Common.Persistence;
@@ -12,10 +12,10 @@ public sealed class DbContextRegistrationTests
     {
         var services = new ServiceCollection();
 
-        services.AddBirraPointDbContext<JobsDbContext>();
-        services.AddBirraPointDbContext<JobsDbContext>();
+        services.AddBirraPointDbContext<AuditDbContext>();
+        services.AddBirraPointDbContext<AuditDbContext>();
 
         Assert.Single(services, d => d.ServiceType == typeof(MigrationTarget));
-        Assert.Single(services, d => d.ServiceType == typeof(JobsDbContext));
+        Assert.Single(services, d => d.ServiceType == typeof(AuditDbContext));
     }
 }

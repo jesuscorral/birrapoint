@@ -44,7 +44,7 @@ public sealed class DispatchHistoryBackfillTests : IAsyncLifetime
         var connectionString = await CreateDatabaseAsync();
         await using (var db = TestDb.Connect(connectionString))
         {
-            await db.Jobs.Database.MigrateAsync(TestContext.Current.CancellationToken);
+            await LegacyJobs.CreateTableAsync(db.Publication, TestContext.Current.CancellationToken);
         }
 
         await using var publication = await PublicationBeforeTheMigrationAsync(connectionString);
@@ -185,156 +185,34 @@ public sealed class DispatchHistoryBackfillTests : IAsyncLifetime
     }
 }
 
-/// <summary>
-/// A <c>BundleZip</c> job still <c>Pending</c> when the application is upgraded is processed by the old job worker, whose
-/// handler now only forwards it as the new message, so the consumer builds the archive, creates the delivery and sends the
-/// email exactly once, and the job ends <c>Completed</c> (FR-142, R-151-6). The database is prepared before the host starts:
-/// every context migrated, the Publication one held just before the <c>ResultsPipelineAndDeliveries</c> migration, a finalized
-/// competition with one participant and entry, the entry's stored score sheet, a <c>Completed</c> <c>GeneratePdfs</c> job and the
-/// <c>Pending</c> <c>BundleZip</c> job; the host's own startup migration then applies the backfill.
-/// </summary>
-public sealed class LegacyDispatchForwarderTests(LegacyDispatchForwarderApiFactory factory) : IClassFixture<LegacyDispatchForwarderApiFactory>
-{
-    [Fact]
-    public async Task APendingBundleZipJobBuildsTheArchiveOnTheNewConsumerAndTheParticipantIsEmailedOnce()
-    {
-        _ = factory.Server;
-        var sender = (FakeEmailSender)factory.Services.GetRequiredService<IEmailSender>();
-
-        await EventualAssert.EqualAsync(
-            "Completed", JobStatusAsync, "the legacy job completed", EventualAssert.PipelineTimeout);
-        await EventualAssert.EqualAsync(
-            1, () => Task.FromResult(sender.SentCount(factory.ParticipantEmail)), "the participant was emailed", EventualAssert.PipelineTimeout);
-        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString, EventualAssert.PipelineTimeout);
-
-        var pipeline = Expect.NotNull(await DispatchDb.PipelineAsync(factory.ConnectionString, factory.CompetitionId));
-        Assert.Equal("Completed", pipeline.SheetsStatus);
-        Assert.Equal("Completed", pipeline.ArchiveStatus);
-        var archive = Expect.NotNull(await DispatchDb.ArchiveAsync(factory.ConnectionString, factory.CompetitionId));
-        var pdf = Assert.Single((await DispatchDb.ZipEntriesAsync(archive.Bytes)).Values);
-        Assert.Equal(LegacyDispatchForwarderApiFactory.SheetBytes, pdf);
-        var delivery = Expect.NotNull(await DispatchDb.DeliveryAsync(factory.ConnectionString, factory.CompetitionId, factory.ParticipantId));
-        Assert.Equal("Completed", delivery.Status);
-        Assert.Equal(1, sender.SentCount(factory.ParticipantEmail));
-    }
-
-    private async Task<string> JobStatusAsync() =>
-        (string)(await MessagingDb.ScalarAsync(
-            factory.ConnectionString, "SELECT \"Status\" FROM jobs.\"DispatchJobs\" WHERE \"Id\" = @id", ("id", factory.BundleZipJobId)))!;
-}
-
-/// <summary>Hosts the API in the production topology (startup migrations on) over a database prepared as described on
-/// <see cref="LegacyDispatchForwarderTests"/>.</summary>
-[System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1515:Consider making public types internal",
-    Justification = "xUnit requires fixtures used in public test-class constructors (IClassFixture<T>) to be public.")]
-public sealed class LegacyDispatchForwarderApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
-{
-    internal static readonly byte[] SheetBytes = "%PDF-1.4 legacy score sheet"u8.ToArray();
-
-    private readonly TestDatabase _database = new();
-
-    public string ConnectionString => _database.GetConnectionString();
-
-    public Guid CompetitionId { get; private set; }
-
-    public Guid ParticipantId { get; private set; }
-
-    public Guid BundleZipJobId { get; private set; }
-
-    public string ParticipantEmail { get; } = $"legacy-results-{Guid.NewGuid():N}@brew.example";
-
-    public async ValueTask InitializeAsync()
-    {
-        await _database.StartAsync();
-
-        await using var db = TestDb.Connect(ConnectionString);
-        foreach (var context in new DbContext[] { db.Jobs, db.Audit, db.Messaging, db.Catalog, db.Judging, db.Organization })
-        {
-            await context.Database.MigrateAsync();
-        }
-
-        var publicationMigrations = db.Publication.Database.GetMigrations().ToList();
-        var index = publicationMigrations.FindIndex(m => m.EndsWith("_ResultsPipelineAndDeliveries", StringComparison.Ordinal));
-        if (index < 1)
-        {
-            Assert.Fail($"The Publication context has no '*_ResultsPipelineAndDeliveries' migration after InitialCreate (FR-142); migrations: [{string.Join(", ", publicationMigrations)}].");
-        }
-
-        await db.Publication.GetService<IMigrator>().MigrateAsync(publicationMigrations[index - 1]);
-
-        var competition = OrganizationSeed.Competition(
-            $"Legacy results {Guid.NewGuid():N}", "Venue", new DateOnly(2026, 8, 1), new DateOnly(2026, 8, 3), "legacy-organizer",
-            CompetitionState.Finalized);
-        db.Competitions.Add(competition);
-        var participant = new Participant { CompetitionId = competition.Id, Name = "Legacy Brewer", Email = ParticipantEmail };
-        db.Participants.Add(participant);
-        var entry = new BeerEntry
-        {
-            CompetitionId = competition.Id,
-            ParticipantId = participant.Id,
-            BeerName = "Legacy Beer",
-            StyleCode = "21A",
-            BlindCode = $"B{Guid.NewGuid():N}"[..8],
-        };
-        db.BeerEntries.Add(entry);
-        await db.Organization.SaveChangesAsync();
-        db.GeneratedScoreSheets.Add(new GeneratedScoreSheet { BeerEntryId = entry.Id, PdfBytes = SheetBytes, GeneratedAt = DateTimeOffset.UtcNow });
-        await db.Publication.SaveChangesAsync();
-
-        CompetitionId = competition.Id;
-        ParticipantId = participant.Id;
-        await LegacyJobs.InsertAsync(ConnectionString, CompetitionId, "GeneratePdfs", "Completed", ago: 2);
-        BundleZipJobId = await LegacyJobs.InsertAsync(ConnectionString, CompetitionId, "BundleZip", "Pending", ago: 1);
-    }
-
-    async ValueTask IAsyncDisposable.DisposeAsync()
-    {
-        await base.DisposeAsync();
-        await _database.DisposeAsync();
-    }
-
-    protected override void ConfigureWebHost(IWebHostBuilder builder)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        builder.UseEnvironment("Production");
-
-        builder.ConfigureAppConfiguration((_, config) =>
-        {
-            config.AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["ConnectionStrings:db"] = _database.GetConnectionString(),
-                ["Database:MigrateOnStartup"] = "true",
-                ["Frontend:BaseUrl"] = "http://localhost:4200",
-                // Production env enforces a non-placeholder admin secret at startup.
-                ["Keycloak:AdminClientSecret"] = "integration-test-secret",
-                ["Messaging:WaitUntilStarted"] = "true",
-                ["Dispatch:SafetyNetPollInterval"] = "00:00:01",
-            });
-        });
-
-        builder.ConfigureServices(services =>
-        {
-            services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
-            {
-                options.Authority = null;
-                options.TokenValidationParameters = TestJwtIssuer.ValidationParameters;
-            });
-
-            services.RemoveAll<IKeycloakAdminClient>();
-            services.AddSingleton<IKeycloakAdminClient, FakeKeycloakAdminClient>();
-
-            services.RemoveAll<IEmailSender>();
-            services.AddSingleton<IEmailSender, FakeEmailSender>();
-        });
-    }
-}
-
 /// <summary>Raw SQL for the job rows a pre-upgrade database holds, written as the old queue wrote them (the competition as group
 /// key, <c>{"ParticipantId": ...}</c> as the email payload).</summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities",
     Justification = "Test-only helper: SQL text is fixed, values are always parameters.")]
 internal static class LegacyJobs
 {
+    /// <summary>Creates the legacy queue table, whose owning context no longer exists, as the old schema defined it.</summary>
+    public static async Task CreateTableAsync(DbContext context, CancellationToken cancellationToken) =>
+        await context.Database.ExecuteSqlRawAsync(
+            """
+            CREATE SCHEMA IF NOT EXISTS jobs;
+            CREATE TABLE IF NOT EXISTS jobs."DispatchJobs" (
+                "Id" uuid NOT NULL PRIMARY KEY,
+                "CompetitionId" uuid NOT NULL,
+                "Type" character varying(30) NOT NULL,
+                "PayloadJson" jsonb NOT NULL,
+                "Status" character varying(20) NOT NULL,
+                "Attempts" integer NOT NULL,
+                "LastError" character varying(2000) NULL,
+                "NextAttemptAt" timestamp with time zone NULL,
+                "LeaseOwner" character varying(200) NULL,
+                "LeaseExpiresAt" timestamp with time zone NULL,
+                "CreatedAt" timestamp with time zone NOT NULL,
+                "UpdatedAt" timestamp with time zone NOT NULL
+            );
+            """,
+            cancellationToken);
+
     public static async Task<Guid> InsertAsync(
         string connectionString, Guid competitionId, string type, string status, int ago,
         string payloadJson = "{}", int attempts = 0, string? lastError = null)

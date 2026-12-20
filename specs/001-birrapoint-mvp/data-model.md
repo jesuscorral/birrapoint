@@ -10,7 +10,7 @@ All PKs are `Guid` (v7/sequential). All entities carry `CreatedAt`/`UpdatedAt` (
 Each table lives in the schema of the module that owns it. Table names carry no schema prefix in the
 sections below. Each schema is mapped by exactly one data context (FR-092) and built by that
 context's own baseline migration, `InitialCreate`; each context's EF history table is
-`<schema>.__EFMigrationsHistory`. Startup migrates `jobs`, `audit`, `catalog`, `organization`,
+`<schema>.__EFMigrationsHistory`. Startup migrates `audit`, `messaging`, `catalog`, `organization`,
 `judging`, `publication` in that order (FR-097). `public` has no table; the `migrations` schema of the
 shared history no longer exists (a database that still has it is refused at startup, FR-098).
 
@@ -20,12 +20,11 @@ shared history no longer exists (a database that still has it is refused at star
 | `organization` | Organization module | `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `Invitations`, `JudgeImportBatches`, `JudgeImportRows` |
 | `judging` | Judging module | `TastingTables`, `TableJudges`, `TableSamples`, `Evaluations`, `DiscrepancyAlerts` |
 | `publication` | Publication module | `GeneratedScoreSheets`, `ResultsArchives` |
-| `jobs` | `BuildingBlocks.Jobs` (set by the host) | `DispatchJobs` |
 | `audit` | `BuildingBlocks.Audit` (set by the host) | `AuditLogs` |
 
 Every schema also holds its own `__EFMigrationsHistory`.
 
-Explicit indexes that replace those the dropped cross-module FKs created: `jobs.DispatchJobs(CompetitionId)`, `judging.TableJudges(JudgeId)`, `judging.Evaluations(BeerEntryId)`, `judging.DiscrepancyAlerts(BeerEntryId)`, `judging.TastingTables(OrderFixedByJudgeId)`, `organization.BeerEntries(StyleCode)`, `organization.CompetitionCategoryStyles(StyleCode)`.
+Explicit indexes that replace those the dropped cross-module FKs created: `judging.TableJudges(JudgeId)`, `judging.Evaluations(BeerEntryId)`, `judging.DiscrepancyAlerts(BeerEntryId)`, `judging.TastingTables(OrderFixedByJudgeId)`, `organization.BeerEntries(StyleCode)`, `organization.CompetitionCategoryStyles(StyleCode)`.
 
 **Cross-module references are ids only (FR-093)**: there is no foreign key between two schemas and no
 navigation between modules' entities. In the sections below, `ref → X (id only)` marks a column that
@@ -444,29 +443,11 @@ contract. Submission with no >7 divergence goes directly to `Confirmed`. Judge m
 Involved judges are derived at read time: every judge whose total for the entry differs by > 7
 points from any other submitted total (spec edge case: ≥3 judges).
 
-### DispatchJob *(R-06 background queue — removed by #151)*
+### DispatchJob *(removed, #151)*
 
-*Being replaced (FR-134, FR-142, ADR-0047)*: no code writes new rows after #151 PR 1–2; rows left at deployment are
-drained by forwarders into the background messages; #151 PR 3 drops the table (guarded: fails while a row is
-`Pending` or `Running`) and the `jobs` schema. Dispatch status lives in §ResultsPipeline and §ResultEmailDelivery.
-
-*Implemented (ADR-0037, research R-22)* by `BuildingBlocks.Jobs` as `Job` (string
-`Type`, generic group key). BirraPoint maps it onto this same table, columns and indexes, so the
-schema below stays exactly as is; `CompetitionId` is the group key, a plain id with no foreign key
-(FR-093). Mapped by `JobsDbContext`.
-
-| Field | Type | Constraints |
-|-------|------|-------------|
-| Id | Guid | PK |
-| CompetitionId | Guid | ref → Competition (id only) |
-| Type | enum | `GeneratePdfs` \| `BundleZip` \| `SendResultEmail` \| `SendInvitation` \| `ProvisionJudgeAccount` *(added R-20)* \| `RefreshResults` *(added FR-083: payload `{ beerEntryId }`; regenerates that PDF and the ZIP when they exist, never emails)* |
-| PayloadJson | jsonb | e.g. `{ "participantId": … }` |
-| Status | enum | `Pending` \| `Running` \| `Completed` \| `Failed` |
-| Attempts | int | retry with backoff; `Failed` after max attempts, retryable via API (FR-041) |
-| LastError | string? | truncated to 2000 chars |
-| NextAttemptAt | DateTimeOffset? | null until a failed attempt schedules a backoff-delayed retry (ADR-0008); a `Pending` job is dispatch-eligible only once this has passed or is null; indexed together with `Status` |
-| LeaseOwner | string? | worker-process id holding the job (ADR-0024); set atomically on claim (`FOR UPDATE SKIP LOCKED`), cleared on completion/failure; outcome writes require `LeaseOwner = me` |
-| LeaseExpiresAt | DateTimeOffset? | claim validity, renewed while the handler runs (`Dispatch:LeaseDuration`, default 2 min); a `Running` job with an expired lease, or a null lease and `UpdatedAt` older than `LeaseDuration` (legacy pre-lease claim, ADR-0024), is recovered through the retry path by any worker; indexed together with `Status` |
+The R-06 background queue is gone (FR-134, FR-142, ADR-0047). Migration `DropLegacyJobs` drops `jobs."DispatchJobs"`
+and the `jobs` schema; it fails while a row is `Pending` or `Running`. Dispatch status lives in §ResultsPipeline and
+§ResultEmailDelivery.
 
 ### ResultsPipeline *(Publication, added FR-137/FR-139, #151)*
 
@@ -590,7 +571,6 @@ Competition 1─* TastingTable 1─* TableJudge *─1 Judge
 TastingTable 1─* TableSample *─1 BeerEntry (entry in at most one table)
 TastingTable 1─* Evaluation *─1 Judge ; Evaluation *─1 BeerEntry
 TastingTable 1─* DiscrepancyAlert *─1 BeerEntry
-Competition 1─* DispatchJob
 Competition 1─1 ResultsArchive
 BeerEntry 1─1 GeneratedScoreSheet
 BeerEntry 1─* EntryCollaborator

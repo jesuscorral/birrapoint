@@ -585,48 +585,6 @@ run "task_definition_arns_output_matches_the_services" {
   }
 }
 
-run "dispatch_poll_interval_defaults_to_one_hour" {
-  command = apply
-
-  assert {
-    condition     = [for e in [for c in jsondecode(module.api.task_definition.container_definitions) : c if c.name == "api"][0].environment : e.value if e.name == "Dispatch__SafetyNetPollInterval"] == ["01:00:00"]
-    error_message = "the API must receive Dispatch__SafetyNetPollInterval=01:00:00 by default (Neon compute budget)"
-  }
-}
-
-run "dispatch_poll_interval_is_configurable" {
-  command = apply
-
-  variables {
-    dispatch_poll_interval = "00:05:00"
-  }
-
-  assert {
-    condition     = [for e in [for c in jsondecode(module.api.task_definition.container_definitions) : c if c.name == "api"][0].environment : e.value if e.name == "Dispatch__SafetyNetPollInterval"] == ["00:05:00"]
-    error_message = "dispatch_poll_interval must reach the API container"
-  }
-}
-
-run "invalid_dispatch_poll_interval_is_rejected" {
-  command = plan
-
-  variables {
-    dispatch_poll_interval = "30s"
-  }
-
-  expect_failures = [var.dispatch_poll_interval]
-}
-
-run "zero_dispatch_poll_interval_is_rejected" {
-  command = plan
-
-  variables {
-    dispatch_poll_interval = "00:00:00"
-  }
-
-  expect_failures = [var.dispatch_poll_interval]
-}
-
 run "messaging_poll_interval_defaults_to_ten_minutes" {
   command = apply
 

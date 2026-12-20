@@ -233,7 +233,6 @@ module "api" {
     Keycloak__Authority                       = "${local.keycloak_url}/realms/birrapoint"
     Keycloak__ApiAudience                     = "birrapoint-api"
     Keycloak__AdminClientId                   = "birrapoint-api-admin"
-    Dispatch__SafetyNetPollInterval           = var.dispatch_poll_interval
     Messaging__Transport__PollingInterval     = var.messaging_poll_interval
     Messaging__Outbox__QueryDelay             = var.messaging_outbox_query_delay
     Messaging__Transport__MaintenanceInterval = var.messaging_maintenance_interval

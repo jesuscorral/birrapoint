@@ -3,7 +3,6 @@ using BirraPoint.Catalog.Persistence;
 using BirraPoint.Common.Messaging;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Common.Persistence.Audit;
-using BirraPoint.Common.Persistence.Jobs;
 using BirraPoint.Host.Common.Persistence;
 using BirraPoint.Judging.Persistence;
 using BirraPoint.Organization.Persistence;
@@ -196,7 +195,6 @@ public sealed class LegacyOutboxDropMigrationTests : IAsyncLifetime
 
     private static MigrationTarget[] StartupTargets() =>
     [
-        Target<JobsDbContext>(),
         Target<AuditDbContext>(),
         Target<MessagingDbContext>(),
         Target<CatalogDbContext>(),

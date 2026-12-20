@@ -182,7 +182,6 @@ module "api" {
     { name = "Keycloak__Authority", value = "${local.keycloak_url}/realms/birrapoint" },
     { name = "Keycloak__ApiAudience", value = "birrapoint-api" },
     { name = "Keycloak__AdminClientId", value = "birrapoint-api-admin" },
-    { name = "Dispatch__SafetyNetPollInterval", value = var.dispatch_poll_interval },
     { name = "Messaging__Transport__PollingInterval", value = var.messaging_poll_interval },
     { name = "Messaging__Outbox__QueryDelay", value = var.messaging_outbox_query_delay },
     { name = "Messaging__Transport__MaintenanceInterval", value = var.messaging_maintenance_interval },

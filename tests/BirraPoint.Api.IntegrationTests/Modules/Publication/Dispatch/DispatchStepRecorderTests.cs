@@ -4,7 +4,6 @@ using BirraPoint.Api.IntegrationTests.Persistence;
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Publication.Dispatch.Jobs;
-using BuildingBlocks.Jobs;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -216,59 +215,5 @@ public sealed class DispatchStepRecorderTests(ApiFactory factory) : IntegrationE
 
             return returnType.IsValueType ? Activator.CreateInstance(returnType) : null;
         }
-    }
-}
-
-/// <summary>
-/// While legacy jobs drain, the job queue's observer must not announce progress for a forwarded Publication job: the organizers
-/// see only what the consumer does (FR-138), so a legacy <c>GeneratePdfs</c> job yields exactly the consumer's <c>Running</c>
-/// then <c>Completed</c>, and never a <c>Completed</c> before anything was rendered.
-/// </summary>
-public sealed class LegacyForwardedProgressTests(ApiFactory factory) : IntegrationEventsTestBase(factory), IClassFixture<ApiFactory>
-{
-    private sealed record Push(string JobType, string Status);
-
-    [Fact]
-    public async Task ADrainedLegacyGeneratePdfsJobPushesOnlyTheConsumersRunningThenCompleted()
-    {
-        await using var host = NewMessagingHost();
-        var organizerSub = NewOrganizerSub();
-        using var organizer = OrganizerClient(host.Factory, organizerSub);
-        var closed = await SeedClosedCompetitionAsync(host.Factory, organizer, "LegacyPush");
-        Assert.True(await SeedCompetitionStateAsync(host.Services, closed.CompetitionId, CompetitionState.Finalized));
-        await using var hub = await HubTestClient.ConnectAsync(host.Factory.Server, TestJwtIssuer.IssueToken(organizerSub, null, "ORGANIZER"));
-        await hub.InvokeAsync("JoinCompetitionAsOrganizer", closed.CompetitionId);
-
-        var jobId = await LegacyJobs.InsertAsync(ConnectionString, closed.CompetitionId, "GeneratePdfs", "Pending", ago: 1);
-        host.Services.GetRequiredService<IJobWakeUp>().Signal();
-
-        var pushes = new List<Push>();
-        var sheetsAtFirstCompleted = -1L;
-        var deadline = DateTime.UtcNow + EventualAssert.PipelineTimeout;
-        while (!pushes.Any(p => p.JobType == "GeneratePdfs" && p.Status == "Completed") && DateTime.UtcNow < deadline)
-        {
-            var next = await hub.NextAsync("DispatchProgress", TimeSpan.FromSeconds(1));
-            if (next is { } payload)
-            {
-                var push = new Push(payload.GetProperty("jobType").GetString()!, payload.GetProperty("status").GetString()!);
-                pushes.Add(push);
-                if (push is { JobType: "GeneratePdfs", Status: "Completed" })
-                {
-                    sheetsAtFirstCompleted = await DispatchDb.SheetCountAsync(ConnectionString, closed.CompetitionId);
-                }
-            }
-        }
-
-        // Let any further pushes of the same job arrive before judging the sequence.
-        while (await hub.NextAsync("DispatchProgress", TimeSpan.FromSeconds(3)) is { } extra)
-        {
-            pushes.Add(new Push(extra.GetProperty("jobType").GetString()!, extra.GetProperty("status").GetString()!));
-        }
-
-        var generatePdfs = pushes.Where(p => p.JobType == "GeneratePdfs").Select(p => p.Status).ToArray();
-        Assert.Equal(["Running", "Completed"], generatePdfs);
-        Assert.True(sheetsAtFirstCompleted > 0, "GeneratePdfs was announced Completed before the consumer rendered any sheet.");
-        Assert.Equal("Completed", (string)(await MessagingDb.ScalarAsync(
-            ConnectionString, "SELECT \"Status\" FROM jobs.\"DispatchJobs\" WHERE \"Id\" = @id", ("id", jobId)))!);
     }
 }

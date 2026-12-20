@@ -1,7 +1,6 @@
 using BirraPoint.Catalog.Persistence;
 using BirraPoint.Common.Messaging;
 using BirraPoint.Common.Persistence.Audit;
-using BirraPoint.Common.Persistence.Jobs;
 using BirraPoint.Judging.Persistence;
 using BirraPoint.Organization.Persistence;
 using BirraPoint.Publication.Persistence;
@@ -11,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BirraPoint.Api.IntegrationTests.TestHost;
 
 /// <summary>
-/// Test-side view over the six data contexts (one per module plus jobs and audit; FR-091). Every set belongs to
+/// Test-side view over the data contexts (one per module plus audit and messaging; FR-091). Every set belongs to
 /// exactly one context, so a query never spans modules; <see cref="SaveChangesAsync"/> saves the contexts one after
 /// another, which is enough to seed or inspect rows (there are no cross-schema foreign keys, FR-093). Resolved from a
 /// scope the contexts share one connection, so they are used sequentially, never concurrently.
@@ -25,7 +24,6 @@ internal sealed class TestDb : IAsyncDisposable
         JudgingDbContext judging,
         PublicationDbContext publication,
         CatalogDbContext catalog,
-        JobsDbContext jobs,
         AuditDbContext audit,
         MessagingDbContext messaging,
         bool ownsContexts)
@@ -34,7 +32,6 @@ internal sealed class TestDb : IAsyncDisposable
         Judging = judging;
         Publication = publication;
         Catalog = catalog;
-        Jobs = jobs;
         Audit = audit;
         Messaging = messaging;
         _ownsContexts = ownsContexts;
@@ -48,13 +45,11 @@ internal sealed class TestDb : IAsyncDisposable
 
     public CatalogDbContext Catalog { get; }
 
-    public JobsDbContext Jobs { get; }
-
     public AuditDbContext Audit { get; }
 
     public MessagingDbContext Messaging { get; }
 
-    public IEnumerable<DbContext> All => [Organization, Judging, Publication, Catalog, Jobs, Audit];
+    public IEnumerable<DbContext> All => [Organization, Judging, Publication, Catalog, Audit];
 
     // Organization
     public DbSet<BirraPoint.Organization.Domain.Competition> Competitions => Organization.Competitions;
@@ -91,8 +86,6 @@ internal sealed class TestDb : IAsyncDisposable
 
     public DbSet<BirraPoint.Catalog.Domain.BjcpStyle> BjcpStyles => Catalog.BjcpStyles;
 
-    public DbSet<BuildingBlocks.Jobs.Job> DispatchJobs => Jobs.DispatchJobs;
-
     public DbSet<BuildingBlocks.Audit.AuditLog> AuditLogs => Audit.AuditLogs;
 
     public static TestDb From(IServiceProvider services)
@@ -103,7 +96,6 @@ internal sealed class TestDb : IAsyncDisposable
             services.GetRequiredService<JudgingDbContext>(),
             services.GetRequiredService<PublicationDbContext>(),
             services.GetRequiredService<CatalogDbContext>(),
-            services.GetRequiredService<JobsDbContext>(),
             services.GetRequiredService<AuditDbContext>(),
             services.GetRequiredService<MessagingDbContext>(),
             ownsContexts: false);
@@ -115,7 +107,6 @@ internal sealed class TestDb : IAsyncDisposable
         new JudgingDbContext(Options<JudgingDbContext>(connectionString)),
         new PublicationDbContext(Options<PublicationDbContext>(connectionString)),
         new CatalogDbContext(Options<CatalogDbContext>(connectionString)),
-        new JobsDbContext(Options<JobsDbContext>(connectionString)),
         new AuditDbContext(Options<AuditDbContext>(connectionString)),
         new MessagingDbContext(Options<MessagingDbContext>(connectionString)),
         ownsContexts: true);
@@ -124,7 +115,7 @@ internal sealed class TestDb : IAsyncDisposable
     public static async Task MigrateAsync(string connectionString)
     {
         await using var db = Connect(connectionString);
-        foreach (var context in new DbContext[] { db.Jobs, db.Audit, db.Messaging, db.Catalog, db.Organization, db.Judging, db.Publication })
+        foreach (var context in new DbContext[] { db.Audit, db.Messaging, db.Catalog, db.Organization, db.Judging, db.Publication })
         {
             await context.Database.MigrateAsync();
         }

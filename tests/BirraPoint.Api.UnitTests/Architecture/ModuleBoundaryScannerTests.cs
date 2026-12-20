@@ -132,7 +132,7 @@ public sealed class ModuleBoundaryScannerTests : IDisposable
 
     [Fact]
     public void BuildingBlockContextsAreAllowedFromAnyModule() =>
-        Assert.Empty(Scan("private readonly JobsDbContext _jobs; private readonly AuditDbContext _audit;"));
+        Assert.Empty(Scan("private readonly MessagingDbContext _messaging; private readonly AuditDbContext _audit;"));
 
     [Fact]
     public void KernelMayNotUseAnyModuleDbContext() =>

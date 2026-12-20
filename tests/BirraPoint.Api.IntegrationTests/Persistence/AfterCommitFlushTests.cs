@@ -1,8 +1,8 @@
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Common.Messaging;
+using BirraPoint.Contracts.Organization.IntegrationEvents;
 using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Persistence;
-using BuildingBlocks.Jobs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -23,10 +23,10 @@ public sealed class AfterCommitFlushTests(ApiFactory factory) : IClassFixture<Ap
         LastName = "Commit",
     };
 
-    /// <summary>A staged job is a pending change of another context, so the save runs in a transaction of the unit of
+    /// <summary>A staged outbox message is a pending change of another context, so the save runs in a transaction of the unit of
     /// work (FR-096): a real commit or rollback is then there to flush or discard the queue.</summary>
-    private static void StageJob(IServiceProvider services) =>
-        services.GetRequiredService<IJobQueue>().Stage(Guid.NewGuid(), "after-commit-probe", new { probe = true });
+    private static Task StageEventAsync(IServiceProvider services) =>
+        services.GetRequiredService<IOutboxPublisher>().PublishAsync(new JudgeEmailChanged(Guid.NewGuid(), Guid.NewGuid()));
 
     [Fact]
     public async Task AQueuedActionRunsAfterTheUnitOfWorkCommits()
@@ -41,13 +41,13 @@ public sealed class AfterCommitFlushTests(ApiFactory factory) : IClassFixture<Ap
             return Task.CompletedTask;
         });
         organization.Organizers.Add(NewOrganizer());
-        StageJob(scope.ServiceProvider);
+        await StageEventAsync(scope.ServiceProvider);
 
         await organization.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(1, runs);
         organization.Organizers.Add(NewOrganizer());
-        StageJob(scope.ServiceProvider);
+        await StageEventAsync(scope.ServiceProvider);
         await organization.SaveChangesAsync(TestContext.Current.CancellationToken);
         Assert.Equal(1, runs); // flushed once, not again by the next commit
 
@@ -141,7 +141,7 @@ public sealed class AfterCommitFlushTests(ApiFactory factory) : IClassFixture<Ap
         duplicate.Email = taken.Email; // the organizer email is unique, so the save fails
 
         organization.Organizers.Add(duplicate);
-        StageJob(scope.ServiceProvider);
+        await StageEventAsync(scope.ServiceProvider);
         await Assert.ThrowsAsync<DbUpdateException>(() => organization.SaveChangesAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(0, runs);
@@ -171,7 +171,7 @@ public sealed class AfterCommitFlushTests(ApiFactory factory) : IClassFixture<Ap
         });
         var organizer = NewOrganizer();
         organization.Organizers.Add(organizer);
-        StageJob(scope.ServiceProvider);
+        await StageEventAsync(scope.ServiceProvider);
 
         await organization.SaveChangesAsync(TestContext.Current.CancellationToken);
 

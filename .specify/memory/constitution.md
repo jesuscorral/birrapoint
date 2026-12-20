@@ -6,7 +6,7 @@ Modified principles: none
 Modified sections: Technology & Architecture Constraints (Backend: the MassTransit line covers integration events
   between modules and background work inside a module, which replaces the custom DB job queue; ADR-0047).
 Templates: none affected. CLAUDE.md version reference ✅ updated.
-Follow-up TODOs: `BuildingBlocks.Jobs` removed and CLAUDE.md background conventions updated with #151 PR 3.
+Follow-up TODOs: none (resolved: `BuildingBlocks.Jobs` removed and CLAUDE.md background conventions updated with #151 PR 3).
 
 Previous report (v1.7.0):
 Version change: 1.6.1 → 1.7.0 (MINOR — backend stack gains MassTransit for integration events between modules)
