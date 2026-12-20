@@ -32,10 +32,10 @@ Rules:
 
 | Type (v1) | Publisher (outbox) | Payload | Subscribers (inbox): reaction |
 |---|---|---|---|
-| `organization.competition-finalized` | Organization: `PUT /competitions/{id}/state` to `Finalized` | `{ competitionId }` | Publication: stages `GeneratePdfs` (FR-036), wakes the job worker after commit |
+| `organization.competition-finalized` | Organization: `PUT /competitions/{id}/state` to `Finalized` | `{ competitionId }` | Publication: creates the competition's `ResultsPipeline` and publishes `publication.generate-pdfs` (FR-036, FR-136) |
 | `organization.judge-email-changed` | Organization: `PUT /competitions/{id}/judges/{judgeId}` | `{ competitionId, judgeId }` | Judging: if the judge sits at a table holding an entry they now own, sends `JudgeConflictDetected` to the competition's organizers (FR-082). BOS flags are recomputed by Organization in the publishing transaction, not here. |
 | `judging.table-judges-changed` | Judging: `POST /competitions/{id}/tables`, `PUT /competitions/{id}/tables/{tableId}` | `{ competitionId, tableId, addedJudgeIds: [Guid], removedJudgeIds: [Guid] }` | Organization: recomputes `NotValidForBos` for entries owned by the added and removed judges against current engagement (FR-018) |
-| `judging.evaluation-corrected` | Judging: `PUT /competitions/{id}/evaluations/{evaluationId}` on a `Finalized` competition | `{ competitionId, beerEntryId, evaluationId }` | Publication: stages `RefreshResults` (regenerate the entry PDF, rebuild the ZIP, no emails; FR-083) |
+| `judging.evaluation-corrected` | Judging: `PUT /competitions/{id}/evaluations/{evaluationId}` on a `Finalized` competition | `{ competitionId, beerEntryId, evaluationId }` | Publication: publishes `publication.refresh-results` (regenerate the entry PDF, rebuild the ZIP, no emails; FR-083, FR-139) |
 
 ## Delivery
 
@@ -54,3 +54,23 @@ Rules:
 - Cloud defaults: transport polling, outbox `QueryDelay` and maintenance are 10 min. Latency does not depend on them:
   the outbox is notified in-process after commit and consumers by the transport's `LISTEN`/`NOTIFY`, which needs the
   direct (non-pooled) database connection; on a pooled endpoint delivery falls back to polling.
+
+## Background messages
+
+Module-internal commands (FR-134, ADR-0047): same envelope, naming, outbox, inbox, retry and `_error` rules as the
+events above, but each has exactly one consumer in the publishing module, the record is internal to that module (never
+in `Contracts/`) and no other module may consume it. Listed here so operators can read the `transport` queues.
+Payloads are identifiers only; no personal data, no secrets (temporary passwords are generated inside the consumer).
+
+| Type (v1) | Module | Published by | Payload | Consumer effect |
+|---|---|---|---|---|
+| `organization.provision-judge-account` | Organization | judge registration and roster consolidation (domain event) | `{ judgeId }` | creates or reuses the Keycloak account while the invitation is `Pending`; no email (R-20) |
+| `organization.send-invitation` | Organization | Notify and per-judge resend (domain event) | `{ competitionId, judgeId }` | sends the invitation email if the invitation is still queued (`SendQueuedAt`), then `Sent` |
+| `publication.generate-pdfs` | Publication | `organization.competition-finalized` consumer | `{ competitionId }` | one score sheet per entry, `SheetsStatus = Completed`, publishes `bundle-zip` |
+| `publication.bundle-zip` | Publication | `generate-pdfs` consumer | `{ competitionId }` | builds the ZIP, `ArchiveStatus = Completed`, creates a `ResultEmailDelivery` and publishes `send-result-email` per participant, publishes the pending refreshes |
+| `publication.send-result-email` | Publication | `bundle-zip` consumer; `POST .../dispatch/retries` (domain event) | `{ competitionId, participantId }` | emails the participant's sheets unless the delivery is `Completed` |
+| `publication.refresh-results` | Publication | `judging.evaluation-corrected` consumer; `bundle-zip` consumer (pending refreshes) | `{ competitionId, beerEntryId }` | while the archive is not built: adds the entry to the pending list; otherwise regenerates the sheet and rebuilds the ZIP when they exist; never emails |
+
+Status that must survive a failed attempt (`Running`, attempts, last error, final `Failed`) is written in a separate
+transaction; `DispatchProgress` (signalr-hub.md) is pushed by the Publication consumers after each step's state change
+commits, with the `jobType` values `GeneratePdfs`, `BundleZip`, `SendResultEmail`.

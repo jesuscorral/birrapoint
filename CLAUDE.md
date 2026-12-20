@@ -14,7 +14,7 @@ Current system state and known debt: `Docs/arquitectura_viva.md`.
 
 ## Source of truth (priority order)
 
-1. `.specify/memory/constitution.md` (v1.7.0) — overrides everything; stack changes need an amendment.
+1. `.specify/memory/constitution.md` (v1.7.1) — overrides everything; stack changes need an amendment.
 2. The feature's `specs/NNN-<slug>/` (`NNN` = issue number): `spec.md` → `plan.md` → `tasks.md`.
 3. Baseline `specs/001-birrapoint-mvp/`: `spec.md` (US1–US14, FR-001–FR-065, SC-001–SC-013),
    `research.md` (R-01–R-21), `quickstart.md` (one validation scenario per story) and the
@@ -140,7 +140,7 @@ tests/perf/      k6 API budgets (api-budgets.js)
   (namespace = folder) is a build error; `dotnet build` stays the final check.
 - SignalR: one `CompetitionHub`, server→client only; groups `competition:{id}:organizers`,
   `table:{tableId}`; emit after commit; clients re-fetch on reconnect.
-- Background: DB job queue (`BuildingBlocks.Jobs`, `DispatchJobs` table) + `BackgroundService`, idempotent, atomic lease-based claim (`SKIP LOCKED`), recovers expired leases.
+- Background: Organization work (`ProvisionJudgeAccount`, `SendInvitation`) = module-internal MassTransit messages, consumers in `<Area>/Jobs/`, published by domain-event handlers via the outbox; failed attempts via `IIsolatedWriter` (ADR-0047). Publication still uses the DB job queue (`BuildingBlocks.Jobs`, `DispatchJobs` table) + `BackgroundService`, idempotent, atomic lease-based claim (`SKIP LOCKED`), recovers expired leases.
 - Judges provisioned via Keycloak Admin API (temp password + `UPDATE_PASSWORD`); emails via MailKit.
 
 ## Frontend conventions
