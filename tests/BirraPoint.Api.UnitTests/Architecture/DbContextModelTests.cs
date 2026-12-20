@@ -2,7 +2,6 @@ using BirraPoint.Catalog.Persistence;
 using BirraPoint.Common.Messaging;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Common.Persistence.Audit;
-using BirraPoint.Common.Persistence.Jobs;
 using BirraPoint.Judging.Persistence;
 using BirraPoint.Organization.Persistence;
 using BirraPoint.Publication.Persistence;
@@ -12,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace BirraPoint.Api.UnitTests.Architecture;
 
-/// <summary>Each of the six contexts maps only its own schema, its own module's entities (or its building block's), has
+/// <summary>Each of the contexts maps only its own schema, its own module's entities (or its building block's), has
 /// no foreign key leaving its model and keeps its migration history in its own schema (FR-092, FR-093, FR-097, FR-099).
 /// Models are built without a database connection.</summary>
 public sealed class DbContextModelTests
@@ -27,7 +26,6 @@ public sealed class DbContextModelTests
 
     public static TheoryData<Type, string, string> Contexts => new()
     {
-        { typeof(JobsDbContext), "jobs", "BuildingBlocks.Jobs" },
         { typeof(AuditDbContext), "audit", "BuildingBlocks.Audit" },
         { typeof(MessagingDbContext), "messaging", "MassTransit" },
         { typeof(CatalogDbContext), "catalog", "BirraPoint.Catalog" },
@@ -35,6 +33,17 @@ public sealed class DbContextModelTests
         { typeof(JudgingDbContext), "judging", "BirraPoint.Judging" },
         { typeof(PublicationDbContext), "publication", "BirraPoint.Publication" },
     };
+
+    [Fact]
+    public void NoJobsContextRemains()
+    {
+        var contextTypes = new[] { typeof(BirraPointDbContext).Assembly, typeof(CatalogDbContext).Assembly }
+            .SelectMany(a => a.GetTypes())
+            .Where(t => t.Name == "JobsDbContext")
+            .ToList();
+
+        Assert.Empty(contextTypes);
+    }
 
     [Theory]
     [MemberData(nameof(Contexts))]

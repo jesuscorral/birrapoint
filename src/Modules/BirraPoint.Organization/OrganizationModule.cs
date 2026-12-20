@@ -9,7 +9,6 @@ using BirraPoint.Organization.Identity;
 using BirraPoint.Organization.Integration;
 using BirraPoint.Organization.Judges.Jobs;
 using BirraPoint.Organization.Persistence;
-using BuildingBlocks.Jobs;
 using BuildingBlocks.ProblemDetails;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -42,10 +41,6 @@ public sealed class OrganizationModule : IModule
         // requested eagerly by RegisterJudges and ConsolidateJudgeImport (R-20/US14, FR-140).
         services.AddBirraPointConsumer<SendInvitationConsumer>();
         services.AddBirraPointConsumer<ProvisionJudgeAccountConsumer>();
-
-        // Jobs left in the legacy queue at deployment drain into the consumers above (FR-142).
-        services.AddScoped<IJobHandler, SendInvitationForwarder>();
-        services.AddScoped<IJobHandler, ProvisionJudgeAccountForwarder>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

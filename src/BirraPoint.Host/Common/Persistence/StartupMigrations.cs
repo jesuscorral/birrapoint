@@ -13,7 +13,7 @@ namespace BirraPoint.Host.Common.Persistence;
 /// session-scoped and breaks under pgbouncer transaction pooling), falling back to
 /// ConnectionStrings:db (e.g. local AppHost/Testcontainers Postgres, which isn't pooled at all).
 /// <para>
-/// Six contexts migrate one after another in <see cref="ContextsInOrder"/> (FR-097): the building-block stores first,
+/// The contexts migrate one after another in <see cref="ContextsInOrder"/> (FR-097): the building-block stores first,
 /// then the modules in dependency order. A failure stops startup and logs which context failed; the contexts before it
 /// stay migrated.
 /// </para>
@@ -23,7 +23,6 @@ internal static partial class StartupMigrations
     /// <summary>Context names (type name without the DbContext suffix) in the order they migrate (FR-097). Every registered context must be listed here.</summary>
     public static readonly IReadOnlyList<string> ContextsInOrder =
     [
-        "Jobs",
         "Audit",
         "Messaging",
         "Catalog",
@@ -41,7 +40,7 @@ internal static partial class StartupMigrations
         ?? throw new InvalidOperationException("Neither ConnectionStrings:dbDirect nor ConnectionStrings:db is configured.");
 
     /// <summary>Refuses a legacy database once and refuses while any legacy outbox still holds undelivered rows
-    /// (<see cref="LegacyOutboxDrainGuard"/>, FR-128: checked across all schemas before anything migrates), then
+    /// (<see cref="LegacyOutboxDrainGuard"/>, FR-128: checked across all schemas before anything migrates), likewise refuses while the legacy job queue still holds Pending/Running rows (<see cref="LegacyJobsDrainGuard"/>, FR-142), then
     /// migrates every registered context in order over the migration connection string.</summary>
     public static async Task MigrateAllAsync(IServiceProvider services, IConfiguration configuration, CancellationToken cancellationToken = default)
     {
@@ -64,6 +63,7 @@ internal static partial class StartupMigrations
         {
             await LegacyDatabaseGuard.EnsureCompatibleAsync([.. contexts.Select(c => c.Context)], cancellationToken);
             await LegacyOutboxDrainGuard.EnsureDrainedAsync(contexts[0].Context.Database.GetDbConnection(), cancellationToken);
+            await LegacyJobsDrainGuard.EnsureDrainedAsync(contexts[0].Context.Database.GetDbConnection(), cancellationToken);
 
             foreach (var (name, context) in contexts)
             {

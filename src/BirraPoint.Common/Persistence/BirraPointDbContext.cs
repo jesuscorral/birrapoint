@@ -1,11 +1,10 @@
 using BirraPoint.Common.Domain;
-using BuildingBlocks.Jobs;
 using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Common.Persistence;
 
 /// <summary>
-/// Base of the six data contexts (one per module, plus Jobs and Audit; ADR-0043). Each context maps exactly one
+/// Base of the data contexts (one per module, plus Audit and Messaging; ADR-0043). Each context maps exactly one
 /// PostgreSQL schema, keeps its migration history in that schema (FR-092, FR-097) and stamps <c>CreatedAt</c>/
 /// <c>UpdatedAt</c> centrally. Contexts of one DI scope share a connection and a unit of work through
 /// <see cref="SharedTransaction"/> (FR-096).
@@ -60,24 +59,10 @@ public abstract class BirraPointDbContext : DbContext
     }
 
     /// <summary>CreatedAt/UpdatedAt are stamped centrally (data-model.md) — handlers never set them.
-    /// <see cref="Job"/> belongs to the jobs block, which stamps its own writes; host edits to it (e.g. a
-    /// manual retry) are stamped here so UpdatedAt keeps moving.</summary>
+    /// </summary>
     internal void StampTimestamps()
     {
         var now = DateTimeOffset.UtcNow;
-        foreach (var entry in ChangeTracker.Entries<Job>())
-        {
-            if (entry.State == EntityState.Added)
-            {
-                entry.Entity.CreatedAt = now;
-                entry.Entity.UpdatedAt = now;
-            }
-            else if (entry.State == EntityState.Modified)
-            {
-                entry.Entity.UpdatedAt = now;
-            }
-        }
-
         foreach (var entry in ChangeTracker.Entries<ITimestamped>())
         {
             if (entry.State == EntityState.Added)

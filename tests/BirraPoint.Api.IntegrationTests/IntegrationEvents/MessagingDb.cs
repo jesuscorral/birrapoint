@@ -51,10 +51,4 @@ internal static class MessagingDb
 
         await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
     }
-
-    public static Task<long> JobCountAsync(string connectionString, Guid competitionId, string type) =>
-        CountAsync(
-            connectionString,
-            "SELECT count(*) FROM jobs.\"DispatchJobs\" WHERE \"CompetitionId\" = @group AND \"Type\" = @type",
-            ("group", competitionId), ("type", type));
 }

@@ -82,7 +82,7 @@ dotnet test <project> --filter "FullyQualifiedName~Name"
 bash .claude/scripts/test-summary.sh <project> ["<filter>"]   # failed tests + totals only, log kept on disk
 dotnet format BirraPoint.sln --verify-no-changes
 dotnet ef migrations add <Name> --project src/Modules/BirraPoint.<M> --startup-project src/BirraPoint.Host --context <X>DbContext --output-dir Persistence/Migrations   # one history per context
-  # Jobs/Audit contexts live in BirraPoint.Common: --project src/BirraPoint.Common --startup-project src/BirraPoint.Host --context <Jobs|Audit>DbContext --output-dir Persistence/<Jobs|Audit>/Migrations
+  # Messaging/Audit contexts live in BirraPoint.Common: --project src/BirraPoint.Common --startup-project src/BirraPoint.Host --context <Messaging|Audit>DbContext --output-dir Persistence/<Messaging|Audit>/Migrations
 
 cd src/Birrapoint.Web && npm ci && npm start    # ng serve :4200
 npx jest | npx ng lint | npm run format:check | npm run build:budget   # (from src/Birrapoint.Web/)
@@ -104,16 +104,16 @@ gh workflow run deploy-azure.yml -f version=X.Y.Z       # or deploy-aws.yml
 src/Aspire/{BirraPoint.AppHost, BirraPoint.ServiceDefaults}
 src/BirraPoint.Host/      entry point (`Program.cs`, module list), auth policy registration, error/rate-limit handling,
                           Realtime/ (CompetitionHub + emit-after-commit EventPublisher), audit writer wiring, startup migrations
-src/BirraPoint.Common/    shared kernel: Entity(+ITimestamped, `Raise`), Domain/IDomainEvent, DomainEventsInterceptor, DispatchJobType, Persistence/ (base context, SharedTransaction,
-                          Jobs + Audit contexts and migrations), Realtime contracts, Security/Policies, Modules/ (IModule, ICommand, IQuery)
+src/BirraPoint.Common/    shared kernel: Entity(+ITimestamped, `Raise`), Domain/IDomainEvent, DomainEventsInterceptor, Persistence/ (base context, SharedTransaction,
+                          Messaging + Audit contexts and migrations), Realtime contracts, Security/Policies, Modules/ (IModule, ICommand, IQuery)
 src/BirraPoint.Contracts/<M>/   cross-module interfaces, DTOs and IntegrationEvents/ (the only thing a module may use of another)
 src/Modules/BirraPoint.<M>/     ADR-0044: Catalog, Organization, Judging, Publication, one project each; only public type is
                           `<M>Module : IModule`. Domain/ (aggregates, private setters) + Errors/ (if it throws, ADR-0038) +
                           Persistence/ (own `<M>DbContext` + Migrations/, ADR-0043) + Integration/ (Contracts implementations,
                           integration-event handlers) + `<Area>/DomainEvents/` handlers + flat slices `<Area>/<Slice>/{Endpoint,Request,Handler,Response}.cs`
-                          + `<Area>/Setup.cs` (route groups, policies) + `<Area>/Shared/` + `<Area>/Jobs/`.
+                          + `<Area>/Setup.cs` (route groups, policies) + `<Area>/Shared/` + `<Area>/Jobs/` (background messages + consumers).
                           Module reference: Docs/modules.md. Compiler + architecture tests forbid module-to-module references
-src/BuildingBlocks/BuildingBlocks.<X>/   ADR-0035/0037: reusable cross-cutting blocks (Audit, DaprSecrets, EmailSender, Identity, Keycloak.Authentication, Keycloak.Admin, ProblemDetails, Validation.MediatR, Spreadsheet, Jobs), no BirraPoint
+src/BuildingBlocks/BuildingBlocks.<X>/   ADR-0035/0037: reusable cross-cutting blocks (Audit, DaprSecrets, EmailSender, Identity, Keycloak.Authentication, Keycloak.Admin, ProblemDetails, Validation.MediatR, Spreadsheet), no BirraPoint
                  reference, public API in BuildingBlocks.<X>; tests in tests/BuildingBlocks/
 tests/   BirraPoint.Api.UnitTests (incl. Architecture/) + BirraPoint.Api.IntegrationTests (names kept after the host rename)
 src/Birrapoint.Web/src/app/  FSD: core/ (auth, api, realtime, offline, layout), features/, shared/
@@ -145,7 +145,7 @@ tests/perf/      k6 API budgets (api-budgets.js)
   (namespace = folder) is a build error; `dotnet build` stays the final check.
 - SignalR: one `CompetitionHub`, server→client only; groups `competition:{id}:organizers`,
   `table:{tableId}`; emit after commit; clients re-fetch on reconnect.
-- Background: Organization work (`ProvisionJudgeAccount`, `SendInvitation`) = module-internal MassTransit messages, consumers in `<Area>/Jobs/`, published by domain-event handlers via the outbox; failed attempts via `IIsolatedWriter` (ADR-0047). Publication follows the same pattern (`GeneratePdfs`, `BundleZip`, `SendResultEmail`, `RefreshResults`; consumers publish the next step through `IOutboxPublisher`, status in `ResultsPipeline`/`ResultEmailDelivery`). The DB job queue (`BuildingBlocks.Jobs`, `DispatchJobs`, `JobWorker`) stays only to drain old rows through forwarders until its removal (ADR-0047).
+- Background: Organization work (`ProvisionJudgeAccount`, `SendInvitation`) = module-internal MassTransit messages, consumers in `<Area>/Jobs/`, published by domain-event handlers via the outbox; failed attempts via `IIsolatedWriter` (ADR-0047). Publication follows the same pattern (`GeneratePdfs`, `BundleZip`, `SendResultEmail`, `RefreshResults`; consumers publish the next step through `IOutboxPublisher`, status in `ResultsPipeline`/`ResultEmailDelivery`). The old DB job queue is removed (`DropLegacyJobs` migration, ADR-0047).
 - Judges provisioned via Keycloak Admin API (temp password + `UPDATE_PASSWORD`); emails via MailKit.
 
 ## Frontend conventions

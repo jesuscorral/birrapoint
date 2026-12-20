@@ -9,7 +9,6 @@ public static class DbSchemas
     public const string Organization = "organization";
     public const string Judging = "judging";
     public const string Publication = "publication";
-    public const string Jobs = "jobs";
     public const string Audit = "audit";
     public const string Messaging = "messaging";
 

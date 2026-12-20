@@ -47,7 +47,7 @@ public class ModuleLayoutTests
     [Fact]
     public void SharedDomainNamespaceOnlyHoldsTheSharedKernel()
     {
-        string[] allowed = ["Entity", "DispatchJobType", "IDomainEvent", "ITimestamped"];
+        string[] allowed = ["Entity", "IDomainEvent", "ITimestamped"];
         var actual = ApiTypes()
             .Where(t => t.Namespace == "BirraPoint.Common.Domain")
             .Select(t => t.Name)

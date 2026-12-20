@@ -4,7 +4,6 @@ using BirraPoint.Common.Messaging;
 using BirraPoint.Common.Modules;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Common.Persistence.Audit;
-using BirraPoint.Common.Persistence.Jobs;
 using BirraPoint.Common.Realtime;
 using BirraPoint.Common.Security;
 using BirraPoint.Host.Common.Persistence;
@@ -18,7 +17,6 @@ using BirraPoint.ServiceDefaults;
 using BuildingBlocks.Audit;
 using BuildingBlocks.DaprSecrets;
 using BuildingBlocks.EmailSender;
-using BuildingBlocks.Jobs;
 using BuildingBlocks.Keycloak.Admin;
 using BuildingBlocks.Validation.MediatR;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -40,11 +38,10 @@ builder.Configuration.AddDaprSecrets(BirraPointSecrets.Configure);
 builder.AddServiceDefaults();
 
 // PostgreSQL via the "db" connection string the AppHost injects (quickstart env contract). One data context per
-// module (registered by each module) plus the Jobs and Audit contexts below share one connection and one unit of
+// module (registered by each module) plus the Audit context below share one connection and one unit of
 // work per scope (ADR-0043). The messaging interceptors wake the integration-event dispatcher right after a commit that
 // staged events.
 builder.Services.AddBirraPointPersistence();
-builder.Services.AddBirraPointDbContext<JobsDbContext>();
 builder.Services.AddBirraPointDbContext<AuditDbContext>();
 
 // Readiness: /health runs this, /alive does not (Neon scale-to-zero, ADR-0025).
@@ -96,20 +93,13 @@ builder.Services.AddSignalR()
     .AddJsonProtocol(options => options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddSingleton<IEventPublisher, EventPublisher>();
 
-// Job queue + hosted worker (R-06, BuildingBlocks.Jobs, ADR-0037): enqueues and retries wake the worker
-// immediately; its periodic safety-net poll (Dispatch:SafetyNetPollInterval) covers any missed signal.
-// No IJobObserver is registered: every remaining job type is a forwarder to a consumer, which pushes its own
-// DispatchProgress (a legacy job's state change must not announce work that has not happened yet).
-builder.Services.AddJobs<JobsDbContext>(builder.Configuration.GetSection("Dispatch"));
-
 // Judge provisioning (R-10): Keycloak Admin REST API via a typed HttpClient (client-credentials
 // grant against Keycloak:AdminClientId/AdminClientSecret).
 builder.Services.AddKeycloakAdmin(builder.Configuration.GetSection("Keycloak"), BirraPointKeycloak.ConfigureAdmin);
 
-// Module registrations: contract implementations plus the module's DispatchJob handlers
-// (auto-discovered by DispatchWorker): Organization (SendInvitation, judge account provisioning,
-// R-20/US14); Publication (results pipeline GeneratePdfs -> BundleZip -> SendResultEmail,
-// FR-036/FR-040/FR-041) registers from the module list above.
+// Module registrations: contract implementations plus the module's MassTransit consumers: Organization
+// (SendInvitation, judge account provisioning, R-20/US14); Publication (results pipeline GeneratePdfs -> BundleZip ->
+// SendResultEmail, FR-036/FR-040/FR-041).
 foreach (var module in modules)
 {
     module.AddServices(builder.Services, builder.Configuration);
@@ -202,8 +192,8 @@ foreach (var module in modules)
 
 // EF migrations apply on startup in Development; outside Development, only when
 // Database:MigrateOnStartup=true (Terraform sets this on the single long-running API
-// replica, so every start of that replica migrates over Neon before serving traffic). Each of the six contexts
-// migrates in turn (Jobs, Audit, Catalog, Organization, Judging, Publication); the BJCP seed ships in Catalog's
+// replica, so every start of that replica migrates over Neon before serving traffic). Each of the contexts
+// migrates in turn (Audit, Messaging, Catalog, Organization, Judging, Publication); the BJCP seed ships in Catalog's
 // baseline. Migrates over the non-pooled ConnectionStrings:dbDirect when configured (Neon's pooled
 // ConnectionStrings:db breaks EF's session-scoped migration advisory lock under pgbouncer transaction pooling).
 if (StartupMigrations.ShouldMigrate(app.Environment.IsDevelopment(), app.Configuration))

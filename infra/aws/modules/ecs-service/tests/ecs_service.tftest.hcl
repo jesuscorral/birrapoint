@@ -25,8 +25,8 @@ variables {
   security_group_ids                = ["sg-0123456789abcdef0"]
   desired_count                     = 1
   environment = {
-    ASPNETCORE_ENVIRONMENT          = "Production"
-    Dispatch__SafetyNetPollInterval = "01:00:00"
+    ASPNETCORE_ENVIRONMENT     = "Production"
+    Database__MigrateOnStartup = "true"
   }
   dapr = {
     app_id         = "birrapoint-prod-api"
@@ -62,7 +62,7 @@ run "environment_and_ports_are_rendered_from_the_inputs" {
   command = apply
 
   assert {
-    condition     = [for c in jsondecode(aws_ecs_task_definition.this.container_definitions) : c.environment if c.name == "api"][0] == [{ name = "ASPNETCORE_ENVIRONMENT", value = "Production" }, { name = "Dispatch__SafetyNetPollInterval", value = "01:00:00" }]
+    condition     = [for c in jsondecode(aws_ecs_task_definition.this.container_definitions) : c.environment if c.name == "api"][0] == [{ name = "ASPNETCORE_ENVIRONMENT", value = "Production" }, { name = "Database__MigrateOnStartup", value = "true" }]
     error_message = "the environment must be rendered as name/value pairs sorted by name"
   }
   assert {

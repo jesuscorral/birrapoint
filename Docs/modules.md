@@ -16,8 +16,7 @@ fallback (any authenticated user).
 | Judging | `judging` | `JudgingDbContext` | `Evaluation`, `TastingTable` (owns `TableJudge`, `TableSample`), `DiscrepancyAlert` |
 | Publication | `publication` | `PublicationDbContext` | none |
 
-Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/`): `JobsDbContext` (`jobs`) and
-`AuditDbContext` (`audit`). Migrations live in each context's `Persistence/Migrations/`. Slices live in
+Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/`): `MessagingDbContext` and `AuditDbContext` (`audit`). Migrations live in each context's `Persistence/Migrations/`. Slices live in
 `<Area>/<Slice>/{Endpoint,Request,Handler,Response}.cs`; each area has a `Setup.cs` with its route groups.
 
 ## Catalog
@@ -50,7 +49,7 @@ Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/
 | Domain events (`DomainEvents/` handlers) | `CompetitionStateChanged` (push to organizers), `CompetitionFinalizedEvent` (publishes `CompetitionFinalized`), `JudgeEmailChangedEvent` (publishes `JudgeEmailChanged`), `JudgeAccountRequested` (publishes `ProvisionJudgeAccount`), `InvitationSendQueued` (publishes `SendInvitation`) |
 | Events published | `CompetitionFinalized`, `JudgeEmailChanged` |
 | Events handled | `TableJudgesChanged` by `UpdateBosFlagsOnTableJudgesChanged` |
-| Background messages (internal, ADR-0047) | `ProvisionJudgeAccount` (`organization.provision-judge-account`), `SendInvitation` (`organization.send-invitation`); consumers in `Judges/Jobs/`. `Invitation.SendQueuedAt` marks a queued send. Legacy `IJobHandler` forwarders drain old `DispatchJobs` rows |
+| Background messages (internal, ADR-0047) | `ProvisionJudgeAccount` (`organization.provision-judge-account`), `SendInvitation` (`organization.send-invitation`); consumers in `Judges/Jobs/`. `Invitation.SendQueuedAt` marks a queued send. |
 
 ## Judging
 
@@ -88,14 +87,14 @@ Judge-facing DTOs (`TastingOrder/Shared/Dtos/`) carry no entrant fields (blind a
 | Events published | none |
 | Domain events (`DomainEvents/` handlers) | `ResultEmailRetryRequested` (publishes `SendResultEmail`) |
 | Events handled | `CompetitionFinalized` by `StartPipelineOnCompetitionFinalized`; `EvaluationCorrected` by `RequestRefreshOnEvaluationCorrected` |
-| Background messages (internal, ADR-0047) | `GeneratePdfs` (`publication.generate-pdfs`), `BundleZip`, `SendResultEmail`, `RefreshResults`; consumers in `Dispatch/Jobs/`. Status in `ResultsPipeline` and `ResultEmailDelivery`. Legacy `IJobHandler` forwarders drain old `DispatchJobs` rows |
+| Background messages (internal, ADR-0047) | `GeneratePdfs` (`publication.generate-pdfs`), `BundleZip`, `SendResultEmail`, `RefreshResults`; consumers in `Dispatch/Jobs/`. Status in `ResultsPipeline` and `ResultEmailDelivery`. |
 
 ## Host and shared projects
 
 | Project | Owns |
 |---|---|
 | `src/BirraPoint.Host` | `Program.cs` and the module list; auth and policy registration (`Extensions/`); error handling and rate limiting; `Realtime/` (`CompetitionHub` at `/hubs/competition`, `EventPublisher`, `DispatchProgressObserver`); audit writer registration (`Composition/CurrentUserAuditActor`); `StartupMigrations` and `LegacyDatabaseGuard` (`Common/Persistence/`) |
-| `src/BirraPoint.Common` | `Entity` (`Raise`), `IDomainEvent`, `ITimestamped`, `DispatchJobType`; `DomainEventsInterceptor`, `IAfterCommit`; `BirraPointDbContext`, `SharedTransaction` and interceptors, `JobsDbContext`, `AuditDbContext` with their migrations; `IEventPublisher` and Realtime names; `Policies`; `IModule`, `ICommand<T>`, `IQuery<T>` |
+| `src/BirraPoint.Common` | `Entity` (`Raise`), `IDomainEvent`, `ITimestamped`; `DomainEventsInterceptor`, `IAfterCommit`; `BirraPointDbContext`, `SharedTransaction` and interceptors, `AuditDbContext` with its migrations; `IEventPublisher` and Realtime names; `Policies`; `IModule`, `ICommand<T>`, `IQuery<T>` |
 | `src/BirraPoint.Contracts` | `Catalog/`, `Organization/`, `Judging/`: cross-module interfaces, DTOs, `IntegrationEvents/` |
 
 Event payloads and subscribers: `specs/001-birrapoint-mvp/contracts/integration-events.md`.

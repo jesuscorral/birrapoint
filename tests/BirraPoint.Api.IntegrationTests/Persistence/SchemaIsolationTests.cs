@@ -34,7 +34,6 @@ public sealed class SchemaIsolationTests(ApiFactory factory) : IClassFixture<Api
             "TastingTables", "TableJudges", "TableSamples", "Evaluations", "DiscrepancyAlerts",
         ],
         ["publication"] = ["GeneratedScoreSheets", "ResultsArchives", "ResultsPipelines", "ResultEmailDeliveries"],
-        ["jobs"] = ["DispatchJobs"],
         ["audit"] = ["AuditLogs"],
     };
 

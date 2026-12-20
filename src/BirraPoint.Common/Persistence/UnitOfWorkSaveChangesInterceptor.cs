@@ -7,10 +7,10 @@ namespace BirraPoint.Common.Persistence;
 
 /// <summary>
 /// Makes one <c>SaveChangesAsync</c> on any context of the scope commit every context's pending changes (staged audit
-/// entries, staged jobs, outbox rows of another context) atomically (FR-096, R-107-2):
+/// entries, outbox rows of another context) atomically (FR-096, R-107-2):
 /// <list type="bullet">
-/// <item>Inside a transaction already open on the scope's connection (an explicit one begun on any context, the job
-/// worker's, the inbox runner's) the saving context joins it and the other contexts with changes are saved into it
+/// <item>Inside a transaction already open on the scope's connection (an explicit one begun on any context, the inbox
+/// runner's) the saving context joins it and the other contexts with changes are saved into it
 /// after the main save; the transaction's owner commits or rolls back.</item>
 /// <item>With no transaction open, and other contexts holding changes, the saving context begins one, the others are
 /// saved into it after the main save, and the unit of work commits it (or rolls it back when any save fails).</item>

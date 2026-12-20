@@ -55,8 +55,7 @@ Both run the same `terraform apply` against the same HCP Terraform state, with t
   secrets from Key Vault (below).
 - **The API is not publicly reachable.** Browsers only talk to the web app (same origin, no
   CORS) and to Keycloak.
-- **The API runs exactly one replica**: SignalR has no backplane. The `DispatchJob` queue itself is
-  multi-worker safe (lease + `SKIP LOCKED`, ADR-0024). Scaling out requires a backplane first.
+- **The API runs exactly one replica**: SignalR has no backplane. Messaging consumers are multi-replica safe (ADR-0047). Scaling out requires a backplane first.
 - **Secrets** (Neon credentials, Keycloak bootstrap admin password, API admin-client secret,
   SMTP password) live in **Key Vault** `birrapoint-<env>-kv` (and in
   Terraform's state in HCP, which writes them; the generated ones come from `random_password`).
@@ -146,7 +145,7 @@ Non-secret inputs and secrets are kept apart.
 
 | Where | What | In git |
 |---|---|---|
-| `infra/azure/environments/<env>/<env>.tfvars` | Every non-secret input: `environment`, `location`, `image_namespace`, `smtp_host`, `smtp_port`, `smtp_username`, `smtp_use_starttls`, `smtp_from_address`, Neon and sizing settings, `key_vault_secrets_officer_principal_ids`, optional `key_vault_name`, `dispatch_poll_interval`, `messaging_poll_interval`, `messaging_outbox_query_delay`, `messaging_maintenance_interval` | yes; shared by a local apply and `deploy-azure.yml` |
+| `infra/azure/environments/<env>/<env>.tfvars` | Every non-secret input: `environment`, `location`, `image_namespace`, `smtp_host`, `smtp_port`, `smtp_username`, `smtp_use_starttls`, `smtp_from_address`, Neon and sizing settings, `key_vault_secrets_officer_principal_ids`, optional `key_vault_name`, `messaging_poll_interval`, `messaging_outbox_query_delay`, `messaging_maintenance_interval` | yes; shared by a local apply and `deploy-azure.yml` |
 | `infra/azure/environments/<env>/terraform.tfvars` | **Secrets only**: `smtp_password`, `dockerhub_username`, `dockerhub_token` | no (git-ignored, loaded automatically) |
 | `TF_VAR_<name>` environment variables | The same three secrets, instead of the file; also `TF_VAR_neon_org_id` | no |
 | Environment variables | `NEON_API_KEY` (never in a file), `ARM_SUBSCRIPTION_ID`, `TF_CLOUD_ORGANIZATION`, `TF_WORKSPACE` | no |
@@ -429,8 +428,8 @@ back past drops columns the older image still writes, roll the schema back first
 # One migration history per context: run it for each context whose schema changed.
 # Module contexts (Catalog, Organization, Judging, Publication):
 dotnet ef database update <last migration of the target release> --project src/Modules/BirraPoint.<Module> --startup-project src/BirraPoint.Host --context <Module>DbContext --connection "<Neon direct connection string>"
-# Jobs and Audit contexts (shared kernel):
-dotnet ef database update <last migration of the target release> --project src/BirraPoint.Common --startup-project src/BirraPoint.Host --context <Jobs|Audit>DbContext --connection "<Neon direct connection string>"
+# Messaging and Audit contexts (shared kernel):
+dotnet ef database update <last migration of the target release> --project src/BirraPoint.Common --startup-project src/BirraPoint.Host --context <Messaging|Audit>DbContext --connection "<Neon direct connection string>"
 ```
 
 Known case: `DropAuditLogTimestamps` (ADR-0035) drops `AuditLogs.CreatedAt`/`UpdatedAt`. To go back to a release
@@ -539,7 +538,6 @@ Wake sources, and what this deployment does about each:
 
 | Source | Effect | Mitigation |
 |---|---|---|
-| DispatchWorker safety-net poll | one wake per interval; every 30 s would keep compute on 24/7 (about 182 CU-h/month at 0.25 CU) | `dispatch_poll_interval`, default `01:00:00` |
 | Messaging transport poll, outbox delivery query and transport maintenance | the PostgreSQL transport and outbox poll the database; short intervals keep compute on 24/7. Delivery latency does not depend on them (LISTEN/NOTIFY on the direct endpoint wakes the consumer) | `messaging_poll_interval`, `messaging_outbox_query_delay`, `messaging_maintenance_interval`, default `00:10:00` each |
 | Keycloak cluster discovery (default `ispn` cache, JDBC_PING) | measured on Keycloak 26.2: a `SELECT ... FROM JGROUPS_PING` every 30-40 s; the longest quiet gap in 37 min was 65 s, so compute never suspends (24/7: about 182 CU-h/month, above the Free cap) | the image sets `KC_CACHE=local` (build and run time; `infra/keycloak/Dockerfile`). Single replica only: more than one needs `ispn` again |
 | Keycloak pool validation (Quarkus Agroal default: idle connections validated every 2 min) | measured: `state_change` of every pooled connection moves every 2 min even with no queries logged, which alone keeps a 5 min suspend timer from firing | `infra/keycloak/quarkus.properties` (copied to `conf/quarkus.properties`): background validation off, validation on borrow for connections idle over 5 s, so the connection Neon closed on suspend is replaced instead of failing the first request (measured: without it, HTTP 500 after a server-side disconnect) |
@@ -548,19 +546,15 @@ Wake sources, and what this deployment does about each:
 | Real traffic (organizers, judges, offline sync) | active time during use | none; this is the point of the database |
 
 Estimate with the defaults and an idle system, assuming each wake costs about 5.5 min of compute (the 5 min suspend
-delay plus the work): 4 Keycloak housekeeping wakes a day is about 3 CU-h/month, the hourly poll up to about 16
-CU-h, so roughly 20 CU-h of the 100 free. Without the Keycloak settings above (image defaults) compute never
+delay plus the work): 4 Keycloak housekeeping wakes a day is about 3 CU-h/month, the messaging polls (default 10 min) add
+to it, so roughly 20 CU-h of the 100 free. Without the Keycloak settings above (image defaults) compute never
 suspends: about 182 CU-h/month. Method: Keycloak 26.2 on Postgres 16 in Docker, idle, `pg_stat_activity` sampled
 every 30 s plus `log_statement=all`; the Neon billing side (what counts as activity, per-wake cost) is not measured
 here - confirm in the console, Monitoring, CU-hours. A busy event week uses more.
 
-**Recommendation.** Free plan works for low traffic and idle periods with the 1 h poll. A paid plan (Launch) is a
+**Recommendation.** Free plan works for low traffic and idle periods with the default intervals. A paid plan (Launch) is a
 **prerequisite for a live competition period** or any guaranteed availability: a suspended compute means no logins
 and no evaluations until the next period. Check the Neon console, Monitoring, CU-hours, before an event.
-
-Change the poll with the `dispatch_poll_interval` variable (TimeSpan `hh:mm:ss`, `00:00:01` to `23:59:59`, passed to
-the API as `Dispatch__SafetyNetPollInterval`), e.g. in `prod.tfvars`: `dispatch_poll_interval = "00:05:00"` for
-faster recovery of missed dispatch wake-ups on a paid plan, then apply as usual.
 
 ### Legacy outbox drain before the release that drops it
 
@@ -580,31 +574,31 @@ and `publication."InboxMessages"`.
    draining. Wait for the drain and redeploy.
 4. Then run the check below.
 
-### Background jobs drain before the results-pipeline release
+### Legacy job queue drain before the release that drops it
 
-Human step, once (#151, ADR-0047). The release that moves the results pipeline to MassTransit consumers backfills
-`publication."ResultEmailDelivery"` and `publication."ResultsPipelines"` from `jobs."DispatchJobs"` at startup.
-Azure revisions overlap while the new one starts, so the old revision can still finish a legacy chain after the backfill snapshot.
+Human step, once (#151, ADR-0047). The release that removes the legacy job queue runs migration `DropLegacyJobs`
+(Messaging context), which runs `DROP SCHEMA jobs CASCADE`. It refuses while `jobs."DispatchJobs"` has `Pending` or
+`Running` rows, and a startup guard (`LegacyJobsDrainGuard`) stops the API before any context migrates, so nothing
+is dropped and the previous revision keeps serving.
 
-1. Deploy outside a live competition: no competition is being finalized and no correction is being made.
-2. With the previous release live, check the legacy queue is empty. Expect 0:
+1. Deploy outside a live competition.
+2. With the previous release live, check the queue is empty. Expect 0:
    `SELECT count(*) FROM jobs."DispatchJobs" WHERE "Status" IN ('Pending','Running');`
-3. Deploy. Residual: a legacy `SendResultEmail` job finished by the old revision after the backfill leaves its
-   `ResultEmailDelivery` row `Pending` (or missing) in `GET /dispatch`. The email itself was sent. Step 2 avoids it.
-4. The two Publication integration-event consumers keep their original receive-queue names
-   (`StageGeneratePdfsOnCompetitionFinalized`, `StageRefreshOnEvaluationCorrected`), so events left in those queues
-   are consumed by the new release. Do not delete those queues.
+3. Deploy. If the guard stops startup, wait for the previous release to drain the rows and redeploy.
+4. **Release order.** Deploy the results-pipeline release first and let it start once: its backfill migrations
+   (`publication."ResultEmailDelivery"`, `publication."ResultsPipelines"`) read `jobs."DispatchJobs"`, which
+   `DropLegacyJobs` removes (Messaging migrates before Organization and Publication). Skipping it loses that backfill.
+5. The two Publication integration-event consumers keep their receive-queue names
+   (`StageGeneratePdfsOnCompetitionFinalized`, `StageRefreshOnEvaluationCorrected`). Do not delete those queues.
 
 ### Neon branch check before enabling messaging
 
 Human step, once, before the first deploy that runs the messaging transport (the PostgreSQL transport keeps one
-`LISTEN` connection open). Run it after the legacy outboxes are drained and the legacy dispatcher is no longer running
-(the release that removes it): the legacy dispatcher's 30 s poll keeps the compute awake on its own and would mask the
-`LISTEN` effect. Variables (TimeSpan `hh:mm:ss`, `00:00:01` to `23:59:59`, default `00:10:00`):
+`LISTEN` connection open). Run it after the legacy outboxes are drained and the legacy job queue is gone,
+so no old poll masks the `LISTEN` effect. Variables (TimeSpan `hh:mm:ss`, `00:00:01` to `23:59:59`, default `00:10:00`):
 `messaging_poll_interval` (`Messaging__Transport__PollingInterval`), `messaging_outbox_query_delay`
 (`Messaging__Outbox__QueryDelay`) and `messaging_maintenance_interval`
-(`Messaging__Transport__MaintenanceInterval`). `dispatch_poll_interval` keeps feeding only the job queue
-(`Dispatch__SafetyNetPollInterval`).
+(`Messaging__Transport__MaintenanceInterval`).
 
 1. Idle `LISTEN` connection: with the API running and no traffic, check in the Neon console (Monitoring) that the
    compute still suspends after 5 minutes idle. If the single `LISTEN` connection keeps it awake, the Free budget no
@@ -613,9 +607,7 @@ Human step, once, before the first deploy that runs the messaging transport (the
    transport reads `ConnectionStrings--dbDirect` (host without `-pooler`); EF traffic keeps using
    `ConnectionStrings--db`. Confirm the secret host has no `-pooler` suffix and that the app log shows no
    notification errors.
-3. Jobs poll: confirm the job queue still wakes compute on its own `dispatch_poll_interval` schedule (a dispatch
-   enqueued while compute is suspended is delivered at the next poll).
-4. Transport objects: the transport creates schema `transport` and role `transport` at startup with the app's own
+3. Transport objects: the transport creates schema `transport` and role `transport` at startup with the app's own
    database credentials. Confirm that user could create them (the API log shows no transport-infrastructure error).
 
 ## Troubleshooting and known limitations
@@ -635,10 +627,8 @@ Human step, once, before the first deploy that runs the messaging transport (the
   Keycloak: update the client through the Admin REST API too ([`keycloak-admin.md`](keycloak-admin.md)), or judge
   provisioning / login redirects break.
 - **Revision rollout overlap.** Even in `Single` revision mode ACA briefly runs the old and the new API revision
-  together, and both may run the DispatchJob worker. Jobs are claimed atomically with a lease (ADR-0024), so a job in
-  flight is not run twice; if the old revision is stopped mid-job, the new one recovers it once the lease (default
-  2 min) expires. Exception: the first deploy of the lease change itself, whose old revision claims without a lease:
-  deploy it while no competition is being finalized.
+  together, and both consume messages. Consumers are idempotent and the bus redelivers unacknowledged messages, so a message in
+  flight is not lost; deploy outside a live competition.
 - **Keycloak hardening**: brute-force detection, password policy, `verifyEmail` (needs a working SMTP relay) and no
   admin console are baked into the image; details and the bootstrap-admin replacement in
   [`keycloak-admin.md`](keycloak-admin.md). The realm is imported once, so an existing environment keeps its old
@@ -647,7 +637,7 @@ Human step, once, before the first deploy that runs the messaging transport (the
   + a read-only `dockerhub_token` are mandatory and always wired into the Container Apps registry configuration,
   public repositories included.
 - **Neon compute.** With the defaults compute wakes about 30 times a day (see
-  [Neon compute budget](#neon-compute-budget)); a shorter `dispatch_poll_interval`, a second Keycloak replica or a
+  [Neon compute budget](#neon-compute-budget)); shorter messaging poll intervals, a second Keycloak replica or a
   changed Keycloak image setting can keep it awake around the clock, above the free plan's monthly allowance.
 - **API health probes.** The API container has explicit startup, readiness and liveness HTTP probes on `/alive`
   (port 8080), which has no dependencies. Never probe `/health`: it includes a Postgres check and would keep the Neon

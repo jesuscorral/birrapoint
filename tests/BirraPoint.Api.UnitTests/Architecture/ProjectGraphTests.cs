@@ -25,6 +25,19 @@ public class ProjectGraphTests
         Assert.Equal(ProjectGraphRules.Contracts, typeof(IStyleCatalog).Assembly.GetName().Name);
     }
 
+    [Fact]
+    public void NoProjectReferencesTheRemovedJobsBlock()
+    {
+        var assemblies = new[] { typeof(Entity).Assembly, typeof(IStyleCatalog).Assembly }
+            .Concat(ArchitectureScope.Modules.Select(m => Assembly.Load($"BirraPoint.{m}")));
+
+        var offenders = assemblies
+            .SelectMany(a => ReferencesOf(a).Where(r => r.StartsWith("BuildingBlocks.Jobs", StringComparison.Ordinal)).Select(r => $"{a.GetName().Name} -> {r}"))
+            .ToList();
+
+        Assert.Empty(offenders);
+    }
+
     private static readonly string[] ModuleSet = ["BirraPoint.Judging", "BirraPoint.Organization"];
 
     private static string[] ModuleAssemblyNames { get; } = ArchitectureScope.Modules.Select(m => $"BirraPoint.{m}").ToArray();
@@ -45,13 +58,13 @@ public class ProjectGraphTests
 
     [Fact]
     public void CommonRuleReportsAnyBirraPointReference() =>
-        Assert.Equal(["BirraPoint.Catalog"], ProjectGraphRules.CommonOffenders(["BuildingBlocks.Jobs", "BirraPoint.Catalog", "System.Runtime"]));
+        Assert.Equal(["BirraPoint.Catalog"], ProjectGraphRules.CommonOffenders(["BuildingBlocks.Audit", "BirraPoint.Catalog", "System.Runtime"]));
 
     [Fact]
     public void ContractsRuleAllowsCommonButReportsModulesAndHost() =>
         Assert.Equal(
             ["BirraPoint.Host", "BirraPoint.Judging"],
-            ProjectGraphRules.ContractsOffenders(["BirraPoint.Common", "BuildingBlocks.Jobs", "BirraPoint.Judging", "BirraPoint.Host"]));
+            ProjectGraphRules.ContractsOffenders(["BirraPoint.Common", "BuildingBlocks.Audit", "BirraPoint.Judging", "BirraPoint.Host"]));
 
     [Fact]
     public void ModuleRuleReportsAnotherModuleAndTheHostButNotItself() =>
@@ -84,5 +97,5 @@ public class ProjectGraphTests
 
     [Fact]
     public void ModuleRuleAcceptsCommonContractsAndBuildingBlocks() =>
-        Assert.Empty(ProjectGraphRules.ModuleOffenders("BirraPoint.Judging", ["BirraPoint.Common", "BirraPoint.Contracts", "BuildingBlocks.Jobs"], ModuleSet));
+        Assert.Empty(ProjectGraphRules.ModuleOffenders("BirraPoint.Judging", ["BirraPoint.Common", "BirraPoint.Contracts", "BuildingBlocks.Audit"], ModuleSet));
 }

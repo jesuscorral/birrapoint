@@ -76,18 +76,18 @@
 
 ### Tests first
 
-- [ ] T030 [P] [US35] `IT/Persistence/LegacyJobsDropMigrationTests.cs`: `DropLegacyJobs` fails with a `Pending` or `Running` row, succeeds when drained and removes the `jobs` schema; startup drain check stops before migrating anything (FR-142)
-- [ ] T031 [P] [US35] `UT/Architecture/ModuleBoundaryScannerTests.cs`/`DbContextModelTests.cs`: no project references `BuildingBlocks.Jobs`; no `JobsDbContext` (SC-051)
+- [X] T030 [P] [US35] `IT/Persistence/LegacyJobsDropMigrationTests.cs`: `DropLegacyJobs` fails with a `Pending` or `Running` row, succeeds when drained and removes the `jobs` schema; startup drain check stops before migrating anything (FR-142)
+- [X] T031 [P] [US35] `UT/Architecture/ModuleBoundaryScannerTests.cs`/`DbContextModelTests.cs`: no project references `BuildingBlocks.Jobs`; no `JobsDbContext` (SC-051)
 
 ### Implementation
 
-- [ ] T032 [US35] Delete `src/BuildingBlocks/BuildingBlocks.Jobs/`, `tests/BuildingBlocks/BuildingBlocks.Jobs.Tests/`, solution entries, `Common/Persistence/Jobs/`, `Common/Domain/DispatchJobType.cs`, `Common/Persistence/DispatchJobQueries.cs` (+ `UT` tests), `IT/.../Publication/Dispatch/DispatchConcurrencyTests.cs` (tests the old worker), `Host/Realtime/DispatchProgressObserver.cs`, forwarders, `Dispatch` settings in `appsettings*.json` and Aspire; `StartupMigrations` drops Jobs and adds the drain check
-- [ ] T033 [US35] `MessagingDbContext` migration `DropLegacyJobs` (guard + drop), migration-safety review
-- [ ] T034 [P] [US35] Infra: remove `dispatch_poll_interval` and `Dispatch__SafetyNetPollInterval` from `infra/azure/environments/prod/` and `infra/aws/environments/prod/` (+ `tests/`), `terraform test` both roots (FR-143)
+- [X] T032 [US35] Delete `src/BuildingBlocks/BuildingBlocks.Jobs/`, `tests/BuildingBlocks/BuildingBlocks.Jobs.Tests/`, solution entries, `Common/Persistence/Jobs/`, `Common/Domain/DispatchJobType.cs`, `Common/Persistence/DispatchJobQueries.cs` (+ `UT` tests), `IT/.../Publication/Dispatch/DispatchConcurrencyTests.cs` (tests the old worker), `Host/Realtime/DispatchProgressObserver.cs`, forwarders, `Dispatch` settings in `appsettings*.json` and Aspire; `StartupMigrations` drops Jobs and adds the drain check
+- [X] T033 [US35] `MessagingDbContext` migration `DropLegacyJobs` (guard + drop), migration-safety review
+- [X] T034 [P] [US35] Infra: remove `dispatch_poll_interval` and `Dispatch__SafetyNetPollInterval` from `infra/azure/environments/prod/` and `infra/aws/environments/prod/` (+ `tests/`), `terraform test` both roots (FR-143)
 
 ## Phase 6: Docs (PR 3, docs-keeper)
 
-- [ ] T035 `Docs/arquitectura_viva.md` (background work section, modules, debt: remove the job-worker items), `Docs/modules.md`, `CLAUDE.md` (layout `<Area>/Jobs/` = background messages + consumers; Backend conventions §Background), `quickstart.md` of this feature verified, `Docs/deployment/{azure,aws}.md` drain step before PR 3's release, ADR-0047 final, `data-model.md` §DispatchJob removed (FR-145)
+- [X] T035 `Docs/arquitectura_viva.md` (background work section, modules, debt: remove the job-worker items), `Docs/modules.md`, `CLAUDE.md` (layout `<Area>/Jobs/` = background messages + consumers; Backend conventions §Background), `quickstart.md` of this feature verified, `Docs/deployment/{azure,aws}.md` drain step before PR 3's release, ADR-0047 final, `data-model.md` §DispatchJob removed (FR-145)
 
 ## Dependencies
 

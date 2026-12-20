@@ -6,7 +6,6 @@ using BirraPoint.Contracts.Organization.IntegrationEvents;
 using BirraPoint.Publication.Dispatch.Jobs;
 using BirraPoint.Publication.Dispatch.Shared;
 using BirraPoint.Publication.Persistence;
-using BuildingBlocks.Jobs;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,12 +32,6 @@ public sealed class PublicationModule : IModule
         services.AddBirraPointConsumer<BundleZipConsumer>();
         services.AddBirraPointConsumer<SendResultEmailConsumer>();
         services.AddBirraPointConsumer<RefreshResultsConsumer>();
-
-        // Jobs left in the legacy queue at deployment drain into the consumers above (FR-142).
-        services.AddScoped<IJobHandler, GeneratePdfsForwarder>();
-        services.AddScoped<IJobHandler, BundleZipForwarder>();
-        services.AddScoped<IJobHandler, SendResultEmailForwarder>();
-        services.AddScoped<IJobHandler, RefreshResultsForwarder>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

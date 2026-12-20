@@ -105,7 +105,7 @@ public sealed class SharedHistoryDatabaseApiFactory : StartupMigrationApiFactory
 public sealed class StartupMigrationTests(EmptyDatabaseApiFactory empty, SharedHistoryDatabaseApiFactory shared)
     : IClassFixture<EmptyDatabaseApiFactory>, IClassFixture<SharedHistoryDatabaseApiFactory>
 {
-    private static readonly string[] Schemas = ["jobs", "audit", "catalog", "organization", "judging", "publication"];
+    private static readonly string[] Schemas = ["audit", "catalog", "organization", "judging", "publication"];
 
     private static readonly string[] SchemasWithLegacyOutboxDrop = ["organization", "judging", "publication"];
 
@@ -179,7 +179,7 @@ public sealed class StartupMigrationTests(EmptyDatabaseApiFactory empty, SharedH
         var created = await QueryAsync(
             shared.ConnectionString,
             "SELECT table_schema || '.' || table_name FROM information_schema.tables " +
-            "WHERE table_schema IN ('catalog', 'organization', 'judging', 'publication', 'jobs', 'audit')");
+            "WHERE table_schema IN ('catalog', 'organization', 'judging', 'publication', 'audit')");
         Assert.Empty(created);
     }
 

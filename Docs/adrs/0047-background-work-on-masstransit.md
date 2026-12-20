@@ -1,6 +1,6 @@
 # 0047 - Background work on MassTransit consumers
 
-**Status:** Accepted (follow-up of [ADR-0045](0045-masstransit-for-integration-events.md); supersedes the job queue of [ADR-0037](0037-building-blocks-phase-2.md) once #151 PR 3 lands; constitution v1.7.1)
+**Status:** Accepted, fully implemented (follow-up of [ADR-0045](0045-masstransit-for-integration-events.md); supersedes the job queue of [ADR-0037](0037-building-blocks-phase-2.md) and [ADR-0024](0024-lease-based-dispatchjob-claim.md); constitution v1.7.1)
 **Date:** 2026-12-19
 
 ## Context
@@ -43,8 +43,9 @@ Constraints: no new dependency; `rest-api.md` and `signalr-hub.md` unchanged; sl
    `SendQueuedAt`, so a resend turns older in-flight messages into no-ops.
 6. **Cutover**: enqueue sites stop writing `DispatchJobs`; the old job handlers become forwarders that publish the new
    messages, so jobs pending at deployment drain into the consumers. Backfill migrations copy dispatch history and
-   in-flight invitation markers. A final guarded migration drops `DispatchJobs` and the `jobs` schema; it fails while
-   any row is `Pending` or `Running`. Three PRs (#151).
+   in-flight invitation markers. Migration `DropLegacyJobs` (Messaging context, runs `DROP SCHEMA jobs CASCADE`, `Down` no-op) fails while
+   any `DispatchJobs` row is `Pending` or `Running`; `LegacyJobsDrainGuard` checks the same at startup before any
+   context migrates. Delivered in three PRs (#151).
 
 7. **Receive-queue names are part of the contract**: the Publication integration-event consumers
    (`StartPipelineOnCompetitionFinalized`, `RequestRefreshOnEvaluationCorrected`) pin their original queue names
@@ -52,14 +53,14 @@ Constraints: no new dependency; `rest-api.md` and `signalr-hub.md` unchanged; sl
    `EndpointName`. Messages left in those queues at deploy are still consumed, and an overlapping old/new revision
    competes on one queue instead of both handling each event. Renaming an integration-event consumer must pin its
    endpoint name.
-8. **Deploy rule for the PR 2 release**: deploy only when no `jobs."DispatchJobs"` row is `Pending`/`Running` and no
+8. **Deploy rules**: releases deploy in order (results pipeline first, then the one that drops the queue), because the backfill migrations read `jobs."DispatchJobs"`, which `DropLegacyJobs` removes (Messaging migrates before Organization and Publication). For the results-pipeline release: deploy only when no `jobs."DispatchJobs"` row is `Pending`/`Running` and no
    competition is being finalized. `RefreshResultsConsumer` treats an existing `ResultsArchives` row as archive
    complete (it creates or reconciles the pipeline row under the lock), so a legacy chain finished by an overlapping old
    revision still refreshes correctly.
 ## Consequences
 
 - One messaging mechanism; `BuildingBlocks.Jobs`, its tests, `JobsDbContext`, the `Dispatch:*` settings and the
-  Terraform `dispatch_poll_interval` variables go away. No second polling loop.
+  Terraform `dispatch_poll_interval` variables are removed. No second polling loop. Rollback past `DropLegacyJobs` cannot restore the queue (`Down` is a no-op); the old rows were drained by design.
 - Background work gains inbox idempotency and atomic next-step publishing; the "already queued" checks on job rows
   disappear.
 - Status is explicit domain data in Publication instead of a side effect of queue rows; two new tables and one column.
