@@ -4,29 +4,28 @@ using BirraPoint.Judging.Domain;
 using BirraPoint.Organization.Domain;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace BirraPoint.Api.IntegrationTests.Persistence;
 
 /// <summary>
-/// One PostgreSQL 16 container per test class; the InitialCreate migration is applied once.
+/// One database per test class on the run's shared PostgreSQL 16 server; every migration is applied once, by the fixture.
 /// Tests isolate their data with fresh Guids/codes instead of per-test databases.
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1515:Consider making public types internal",
     Justification = "xUnit requires fixtures used in public test-class constructors (IClassFixture<T>) to be public.")]
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16").Build();
+    private readonly TestDatabase _database = new();
 
-    public string ConnectionString => _container.GetConnectionString();
+    public string ConnectionString => _database.GetConnectionString();
 
     public async ValueTask InitializeAsync()
     {
-        await _container.StartAsync();
-        await TestDb.MigrateAsync(_container.GetConnectionString());
+        await _database.StartAsync();
+        await TestDb.MigrateAsync(_database.GetConnectionString());
     }
 
-    ValueTask IAsyncDisposable.DisposeAsync() => _container.DisposeAsync();
+    ValueTask IAsyncDisposable.DisposeAsync() => _database.DisposeAsync();
 }
 
 /// <summary>

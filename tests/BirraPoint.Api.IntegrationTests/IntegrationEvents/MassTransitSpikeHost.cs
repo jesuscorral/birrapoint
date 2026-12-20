@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Runtime.CompilerServices;
+using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Common.Persistence;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
@@ -499,38 +500,56 @@ internal sealed class SpikeHost : IAsyncDisposable
     }
 }
 
-/// <summary>One PostgreSQL container for a test class (statistics extension preloaded for the measurement).</summary>
+/// <summary>The run's shared PostgreSQL server for a test class; each spike host creates its own database on it.</summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1515:Consider making public types internal",
     Justification = "xUnit requires fixtures used in public test-class constructors (IClassFixture<T>) to be public.")]
 public class SpikePostgresFixture : IAsyncLifetime
+{
+    private string? _adminConnectionString;
+
+    public virtual string AdminConnectionString => _adminConnectionString ?? throw new InvalidOperationException("The fixture is not initialized.");
+
+    public virtual async ValueTask InitializeAsync() => _adminConnectionString = await SharedPostgres.AdminConnectionStringAsync();
+
+    public virtual ValueTask DisposeAsync()
+    {
+        GC.SuppressFinalize(this);
+        return ValueTask.CompletedTask;
+    }
+}
+
+/// <summary>Fixture of the opt-in measurement: starts no container unless the measurement is enabled, so the
+/// always-skipped test costs nothing in CI. It keeps a container of its own because the measurement needs the statistics
+/// extension preloaded, a server setting the shared server does not carry.</summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1515:Consider making public types internal",
+    Justification = "xUnit requires fixtures used in public test-class constructors (IClassFixture<T>) to be public.")]
+public sealed class MeasurementPostgresFixture : SpikePostgresFixture
 {
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16")
         .WithCommand("-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=all", "-c", "max_connections=200")
         .Build();
 
-    public string AdminConnectionString => _container.GetConnectionString();
+    private bool _started;
 
-    public virtual async ValueTask InitializeAsync() => await _container.StartAsync();
+    public override string AdminConnectionString => _container.GetConnectionString();
 
-    public async ValueTask DisposeAsync()
-    {
-        await _container.DisposeAsync();
-        GC.SuppressFinalize(this);
-    }
-}
-
-/// <summary>Fixture of the opt-in measurement: starts no container unless the measurement is enabled, so the
-/// always-skipped test costs nothing in CI.</summary>
-[System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1515:Consider making public types internal",
-    Justification = "xUnit requires fixtures used in public test-class constructors (IClassFixture<T>) to be public.")]
-public sealed class MeasurementPostgresFixture : SpikePostgresFixture
-{
     public override async ValueTask InitializeAsync()
     {
         if (MeasurementGate.Enabled)
         {
-            await base.InitializeAsync();
+            await _container.StartAsync();
+            _started = true;
         }
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        if (_started)
+        {
+            await _container.DisposeAsync();
+        }
+
+        await base.DisposeAsync();
     }
 }
 

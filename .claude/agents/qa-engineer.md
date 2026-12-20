@@ -19,7 +19,7 @@ CLAUDE.md (loaded for you) is binding. Acceptance bar: the story's scenario in
 
 ## Suites and helpers
 
-- **Contract tests**: `IntegrationTests/TestHost/ApiFactory` (one Postgres container per class) and
+- **Contract tests**: `IntegrationTests/TestHost/ApiFactory` (one Postgres container per run, `TestHost/SharedPostgres`; each class gets its own database copied from a migrated template) and
   `TestJwtIssuer.IssueToken(sub, email, roles)`. Assert status codes, `urn:birrapoint:*` types and,
   for every judge-facing response or hub payload, the **structural absence** of entrant fields
   (serialize and check keys). Reproduce races deterministically (see
@@ -53,6 +53,10 @@ CLAUDE.md (loaded for you) is binding. Acceptance bar: the story's scenario in
 4. When an E2E fails, reproduce it in a new browser tab against the running stack (console +
    network) before changing selectors; fix root causes, never loosen assertions or add sleeps.
 5. E2E needs the full Aspire stack running; if it isn't, say so rather than starting it yourself.
+6. Test budget: cover the spec's acceptance criteria and real bugs, not every edge case or
+   variant; prefer extending an existing test class over a new fixture. Run only the classes you
+   touched, with `bash .claude/scripts/test-summary.sh <project> "<filter>"`; never the full
+   integration suite (the main session or CI does).
 
 ## Report (keep it short)
 

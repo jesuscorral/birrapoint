@@ -9,21 +9,20 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Testcontainers.PostgreSql;
 
 namespace BirraPoint.Api.IntegrationTests.TestHost;
 
 /// <summary>
-/// Hosts the real API in-process against a dedicated PostgreSQL Testcontainer (one per
-/// test class, mirrors Persistence/PostgresFixture — InitialCreate + BJCP seed applied once) and
-/// swaps JWT validation to trust <see cref="TestJwtIssuer"/> instead of a live Keycloak discovery
+/// Hosts the real API in-process against its own database on the run's shared PostgreSQL server
+/// (<see cref="SharedPostgres"/>; one database per test class, copied from a template with every migration and the
+/// BJCP seed applied once) and swaps JWT validation to trust <see cref="TestJwtIssuer"/> instead of a live Keycloak discovery
 /// round-trip.
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1515:Consider making public types internal",
     Justification = "xUnit requires fixtures used in public test-class constructors (IClassFixture<T>) to be public.")]
 public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16").Build();
+    private readonly TestDatabase _database = new(migrated: true);
 
     /// <summary>Inert unless a test arms it — see its own doc comment. Registered once, on every
     /// <c>JudgingDbContext</c> this factory creates, regardless of which test class file needs it, so no
@@ -32,24 +31,22 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// database, which is unnecessary here.</summary>
     internal SubmitEvaluationRaceInterceptor EvaluationRaceInterceptor { get; } = new();
 
-    /// <summary>Connection string of this factory's Testcontainer, for tests that seed or inspect
+    /// <summary>Connection string of this factory's database, for tests that seed or inspect
     /// rows directly without starting the API host (and thus its the job worker).</summary>
-    public string ConnectionString => _container.GetConnectionString();
+    public string ConnectionString => _database.GetConnectionString();
 
     public async ValueTask InitializeAsync()
     {
-        await _container.StartAsync();
-
-        await TestDb.MigrateAsync(_container.GetConnectionString());
+        await _database.StartAsync();
     }
 
 
     async ValueTask IAsyncDisposable.DisposeAsync()
     {
         // Stop hosted services (the job worker) and drain the Npgsql pool against a live DB
-        // before the container goes away, not after.
+        // before the database is dropped, not after.
         await base.DisposeAsync();
-        await _container.DisposeAsync();
+        await _database.DisposeAsync();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -61,7 +58,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         {
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:db"] = _container.GetConnectionString(),
+                ["ConnectionStrings:db"] = _database.GetConnectionString(),
                 // SendInvitationHandler requires this to build the invitation email body;
                 // only real AppHost env injection sets it outside this test host.
                 ["Frontend:BaseUrl"] = "http://localhost:4200",
