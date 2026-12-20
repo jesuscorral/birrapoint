@@ -6,8 +6,9 @@ argument-hint: [backend|frontend|all]
 Scope: $ARGUMENTS (empty means all).
 
 Suites:
-- backend: `dotnet test tests/BirraPoint.Api.UnitTests` and
-  `dotnet test tests/BirraPoint.Api.IntegrationTests` (needs Docker running)
+- backend: `bash .claude/scripts/test-summary.sh tests/BirraPoint.Api.UnitTests` and
+  `bash .claude/scripts/test-summary.sh tests/BirraPoint.Api.IntegrationTests` (needs Docker
+  running; prints only failures and totals, full log path on the last line)
 - frontend: `cd src/Birrapoint.Web && npx jest`
 
 Loop: run the suite, and for each failure read the test and the code under test (use

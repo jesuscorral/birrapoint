@@ -35,7 +35,11 @@ first, never silently into code. New `FR-`/`SC-`/`US` ids continue the global se
      PowerShell only (`.specify/scripts/powershell/`); `.specify/feature.json` = active feature.
   4. Tollgate: files to create/modify, approach, test strategy, owning agents. **Stop 2** until the
      user replies "Approved, proceed".
-  5. TDD: tests first, verified failing, then code; build + test both stacks locally.
+  5. TDD: tests first, verified failing, then code; build + test both stacks locally. Test budget
+     (speed over exhaustive coverage): tests cover the spec's acceptance criteria and real bugs,
+     not every edge case. Locally run only the affected test classes (`--filter`); the full
+     integration suite runs once before the PR or is left to CI (`quality-gates.yml` runs it on
+     every PR). Read results with `.claude/scripts/test-summary.sh`, never by re-running.
   6. Semantic commit, push, PR to `main` via `gh`: title `<type>(<scope>): <subject> (#<issue>)`,
      body from `.github/pull_request_template.md` with `Closes #<issue>` (`pr.yml` checks title +
      "What and why" and labels the PR; ADR-0036).
@@ -75,6 +79,7 @@ dotnet build BirraPoint.sln
 dotnet test tests/BirraPoint.Api.UnitTests
 dotnet test tests/BirraPoint.Api.IntegrationTests   # Testcontainers, needs Docker
 dotnet test <project> --filter "FullyQualifiedName~Name"
+bash .claude/scripts/test-summary.sh <project> ["<filter>"]   # failed tests + totals only, log kept on disk
 dotnet format BirraPoint.sln --verify-no-changes
 dotnet ef migrations add <Name> --project src/Modules/BirraPoint.<M> --startup-project src/BirraPoint.Host --context <X>DbContext --output-dir Persistence/Migrations   # one history per context
   # Jobs/Audit contexts live in BirraPoint.Common: --project src/BirraPoint.Common --startup-project src/BirraPoint.Host --context <Jobs|Audit>DbContext --output-dir Persistence/<Jobs|Audit>/Migrations
@@ -190,7 +195,8 @@ tests/perf/      k6 API budgets (api-budgets.js)
 
 ## Definition of Done
 
-Tests first and green (unit, integration/contract, story E2E from `quickstart.md`); lint/format/
+Tests first and green (unit, integration/contract for the acceptance criteria, story E2E from
+`quickstart.md`; full integration suite green in CI); lint/format/
 build green both stacks; a11y + perf budgets respected; docs updated in the same change
 (contracts, `quickstart.md`, this file if commands/structure change, ADR, living doc). If a check
 can't run, say why and what was verified instead.

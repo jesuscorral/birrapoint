@@ -62,11 +62,13 @@ you; otherwise they belong to `qa-engineer`. Never touch `src/Birrapoint.Web/**`
 ```
 dotnet build BirraPoint.sln
 dotnet test tests/BirraPoint.Api.UnitTests
-dotnet test tests/BirraPoint.Api.IntegrationTests   # when touched or affected; needs Docker
+bash .claude/scripts/test-summary.sh tests/BirraPoint.Api.IntegrationTests "<filter>"   # affected classes only; needs Docker
 dotnet format BirraPoint.sln --verify-no-changes
 ```
 
-If one cannot run (e.g. Docker down), say which and what you verified instead.
+Never run the full integration suite (the main session or CI does). Tests cover the task's
+acceptance criteria and real bugs, not every edge case. If one cannot run (e.g. Docker down), say
+which and what you verified instead.
 
 ## Report (keep it short)
 
