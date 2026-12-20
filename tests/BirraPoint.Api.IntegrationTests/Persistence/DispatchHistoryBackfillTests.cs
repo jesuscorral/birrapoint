@@ -17,7 +17,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace BirraPoint.Api.IntegrationTests.Persistence;
 
@@ -33,11 +32,11 @@ public sealed class DispatchHistoryBackfillTests : IAsyncLifetime
 {
     private const string MigrationSuffix = "_ResultsPipelineAndDeliveries";
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16").Build();
+    private readonly TestDatabase _database = new();
 
-    public async ValueTask InitializeAsync() => await _container.StartAsync();
+    public async ValueTask InitializeAsync() => await _database.StartAsync();
 
-    ValueTask IAsyncDisposable.DisposeAsync() => _container.DisposeAsync();
+    ValueTask IAsyncDisposable.DisposeAsync() => _database.DisposeAsync();
 
     [Fact]
     public async Task JobRowsBecomeDeliveriesAndPipelineRowsWithTheirStatusesAttemptsAndErrors()
@@ -147,11 +146,11 @@ public sealed class DispatchHistoryBackfillTests : IAsyncLifetime
 
     private async Task<string> CreateDatabaseAsync()
     {
-        var builder = new NpgsqlConnectionStringBuilder(_container.GetConnectionString())
+        var builder = new NpgsqlConnectionStringBuilder(_database.GetConnectionString())
         {
             Database = $"backfill_{Guid.NewGuid():N}",
         };
-        await using var admin = new NpgsqlConnection(_container.GetConnectionString());
+        await using var admin = new NpgsqlConnection(_database.GetConnectionString());
         await admin.OpenAsync(TestContext.Current.CancellationToken);
 #pragma warning disable CA2100 // Test-generated database name (a Guid), no user input.
         await using var create = new NpgsqlCommand($"CREATE DATABASE \"{builder.Database}\"", admin);
@@ -232,9 +231,9 @@ public sealed class LegacyDispatchForwarderApiFactory : WebApplicationFactory<Pr
 {
     internal static readonly byte[] SheetBytes = "%PDF-1.4 legacy score sheet"u8.ToArray();
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16").Build();
+    private readonly TestDatabase _database = new();
 
-    public string ConnectionString => _container.GetConnectionString();
+    public string ConnectionString => _database.GetConnectionString();
 
     public Guid CompetitionId { get; private set; }
 
@@ -246,7 +245,7 @@ public sealed class LegacyDispatchForwarderApiFactory : WebApplicationFactory<Pr
 
     public async ValueTask InitializeAsync()
     {
-        await _container.StartAsync();
+        await _database.StartAsync();
 
         await using var db = TestDb.Connect(ConnectionString);
         foreach (var context in new DbContext[] { db.Jobs, db.Audit, db.Messaging, db.Catalog, db.Judging, db.Organization })
@@ -291,7 +290,7 @@ public sealed class LegacyDispatchForwarderApiFactory : WebApplicationFactory<Pr
     async ValueTask IAsyncDisposable.DisposeAsync()
     {
         await base.DisposeAsync();
-        await _container.DisposeAsync();
+        await _database.DisposeAsync();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -303,7 +302,7 @@ public sealed class LegacyDispatchForwarderApiFactory : WebApplicationFactory<Pr
         {
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:db"] = _container.GetConnectionString(),
+                ["ConnectionStrings:db"] = _database.GetConnectionString(),
                 ["Database:MigrateOnStartup"] = "true",
                 ["Frontend:BaseUrl"] = "http://localhost:4200",
                 // Production env enforces a non-placeholder admin secret at startup.

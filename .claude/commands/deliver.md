@@ -25,13 +25,16 @@ written by the owning agents. `NNN` = the issue number zero-padded to 3 digits.
    part (backend-, frontend-, qa-, infra-engineer). **Stop** until the user replies "Approved,
    proceed".
 6. **Implement**: `bash .claude/scripts/board-status.sh $ARGUMENTS "In progress"`, then brief each agent with its tasks from `specs/NNN-<slug>/tasks.md`, the files, the
-   contract/quickstart refs and "tests first, verified failing". Task ids (T001…) and the issue
+   contract/quickstart refs and "tests first, verified failing; tests for the acceptance criteria and
+   real bugs only, no exhaustive edge cases". Task ids (T001…) and the issue
    number go in commits/PR only — never in code, comments or test names (cite FR-/SC-/US/ADR or the
    reason). Run independent agents in parallel; qa-engineer writes the contract/E2E tests before
    feature code lands. Read each report; re-brief on gaps instead of patching their code. Mark
    finished tasks `[X]`.
 7. **Gates**: every stack touched (CLAUDE.md §Commands; infra gates in the infra-engineer agent).
-   If one can't run, record why.
+   Agents run only the affected test classes; the main session runs the full integration suite at
+   most once, with `.claude/scripts/test-summary.sh` (CI runs it again on the PR). If a run fails,
+   re-run only the failing classes. If one can't run, record why.
 8. **Docs**: `docs-keeper` with the issue number and branch.
 9. **PR**: semantic commit(s), push, `gh pr create --base main --title "<type>(<scope>): <subject>
    (#$ARGUMENTS)" --body-file <file>`. Body from `.github/pull_request_template.md` with

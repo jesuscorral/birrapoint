@@ -13,7 +13,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace BirraPoint.Api.IntegrationTests.Persistence;
 
@@ -28,11 +27,11 @@ public sealed class InvitationSendQueuedBackfillTests : IAsyncLifetime
 {
     private const string MigrationSuffix = "_InvitationSendQueuedAt";
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16").Build();
+    private readonly TestDatabase _database = new();
 
-    public async ValueTask InitializeAsync() => await _container.StartAsync();
+    public async ValueTask InitializeAsync() => await _database.StartAsync();
 
-    ValueTask IAsyncDisposable.DisposeAsync() => _container.DisposeAsync();
+    ValueTask IAsyncDisposable.DisposeAsync() => _database.DisposeAsync();
 
     [Fact]
     public async Task OnlyInvitationsWithAPendingOrRunningSendInvitationJobAreMarkedAsQueued()
@@ -90,11 +89,11 @@ public sealed class InvitationSendQueuedBackfillTests : IAsyncLifetime
 
     private async Task<string> CreateDatabaseAsync()
     {
-        var builder = new NpgsqlConnectionStringBuilder(_container.GetConnectionString())
+        var builder = new NpgsqlConnectionStringBuilder(_database.GetConnectionString())
         {
             Database = $"backfill_{Guid.NewGuid():N}",
         };
-        await using var admin = new NpgsqlConnection(_container.GetConnectionString());
+        await using var admin = new NpgsqlConnection(_database.GetConnectionString());
         await admin.OpenAsync(TestContext.Current.CancellationToken);
 #pragma warning disable CA2100 // Test-generated database name (a Guid), no user input.
         await using var create = new NpgsqlCommand($"CREATE DATABASE \"{builder.Database}\"", admin);
@@ -234,9 +233,9 @@ public sealed class LegacyJobForwarderTests(LegacyJobForwarderApiFactory factory
     Justification = "xUnit requires fixtures used in public test-class constructors (IClassFixture<T>) to be public.")]
 public sealed class LegacyJobForwarderApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16").Build();
+    private readonly TestDatabase _database = new();
 
-    public string ConnectionString => _container.GetConnectionString();
+    public string ConnectionString => _database.GetConnectionString();
 
     public Guid JudgeId { get; private set; }
 
@@ -256,7 +255,7 @@ public sealed class LegacyJobForwarderApiFactory : WebApplicationFactory<Program
 
     public async ValueTask InitializeAsync()
     {
-        await _container.StartAsync();
+        await _database.StartAsync();
 
         await using (var db = TestDb.Connect(ConnectionString))
         {
@@ -285,7 +284,7 @@ public sealed class LegacyJobForwarderApiFactory : WebApplicationFactory<Program
     async ValueTask IAsyncDisposable.DisposeAsync()
     {
         await base.DisposeAsync();
-        await _container.DisposeAsync();
+        await _database.DisposeAsync();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -297,7 +296,7 @@ public sealed class LegacyJobForwarderApiFactory : WebApplicationFactory<Program
         {
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:db"] = _container.GetConnectionString(),
+                ["ConnectionStrings:db"] = _database.GetConnectionString(),
                 ["Database:MigrateOnStartup"] = "true",
                 ["Frontend:BaseUrl"] = "http://localhost:4200",
                 // Production env enforces a non-placeholder admin secret at startup.

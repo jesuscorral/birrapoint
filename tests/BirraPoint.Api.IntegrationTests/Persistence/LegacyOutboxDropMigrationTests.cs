@@ -1,3 +1,4 @@
+using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Catalog.Persistence;
 using BirraPoint.Common.Messaging;
 using BirraPoint.Common.Persistence;
@@ -13,7 +14,6 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace BirraPoint.Api.IntegrationTests.Persistence;
 
@@ -26,11 +26,11 @@ public sealed class LegacyOutboxDropMigrationTests : IAsyncLifetime
 {
     private const string DropMigrationSuffix = "_DropLegacyOutbox";
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16").Build();
+    private readonly TestDatabase _database = new();
 
-    public async ValueTask InitializeAsync() => await _container.StartAsync();
+    public async ValueTask InitializeAsync() => await _database.StartAsync();
 
-    ValueTask IAsyncDisposable.DisposeAsync() => _container.DisposeAsync();
+    ValueTask IAsyncDisposable.DisposeAsync() => _database.DisposeAsync();
 
     public static TheoryData<string> OutboxSchemas => ["organization", "judging"];
 
@@ -156,11 +156,11 @@ public sealed class LegacyOutboxDropMigrationTests : IAsyncLifetime
 
     private async Task<string> CreateDatabaseAsync()
     {
-        var builder = new NpgsqlConnectionStringBuilder(_container.GetConnectionString())
+        var builder = new NpgsqlConnectionStringBuilder(_database.GetConnectionString())
         {
             Database = $"drop_{Guid.NewGuid():N}",
         };
-        await using var admin = new NpgsqlConnection(_container.GetConnectionString());
+        await using var admin = new NpgsqlConnection(_database.GetConnectionString());
         await admin.OpenAsync(TestContext.Current.CancellationToken);
 #pragma warning disable CA2100 // Test-generated database name (a Guid), no user input.
         await using var create = new NpgsqlCommand($"CREATE DATABASE \"{builder.Database}\"", admin);

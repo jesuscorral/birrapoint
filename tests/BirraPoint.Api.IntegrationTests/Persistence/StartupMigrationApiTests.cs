@@ -12,7 +12,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Testcontainers.PostgreSql;
 
 namespace BirraPoint.Api.IntegrationTests.Persistence;
 
@@ -29,14 +28,14 @@ namespace BirraPoint.Api.IntegrationTests.Persistence;
     Justification = "xUnit requires fixtures used in public test-class constructors (IClassFixture<T>) to be public.")]
 public sealed class MigrateOnStartupApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16").Build();
+    private readonly TestDatabase _database = new();
 
-    public async ValueTask InitializeAsync() => await _container.StartAsync();
+    public async ValueTask InitializeAsync() => await _database.StartAsync();
 
     async ValueTask IAsyncDisposable.DisposeAsync()
     {
         await base.DisposeAsync();
-        await _container.DisposeAsync();
+        await _database.DisposeAsync();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -50,7 +49,7 @@ public sealed class MigrateOnStartupApiFactory : WebApplicationFactory<Program>,
         {
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:db"] = _container.GetConnectionString(),
+                ["ConnectionStrings:db"] = _database.GetConnectionString(),
                 ["Database:MigrateOnStartup"] = "true",
                 ["Frontend:BaseUrl"] = "http://localhost:4200",
                 // Production env enforces a non-placeholder admin secret at startup.
@@ -152,19 +151,19 @@ public sealed class StartupMigrationApiTests(MigrateOnStartupApiFactory factory)
     Justification = "xUnit requires fixtures used in public test-class constructors (IClassFixture<T>) to be public.")]
 public sealed class MigrateOnStartupViaDbDirectApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16").Build();
+    private readonly TestDatabase _database = new();
 
-    public async ValueTask InitializeAsync() => await _container.StartAsync();
+    public async ValueTask InitializeAsync() => await _database.StartAsync();
 
     async ValueTask IAsyncDisposable.DisposeAsync()
     {
         await base.DisposeAsync();
-        await _container.DisposeAsync();
+        await _database.DisposeAsync();
     }
 
     /// <summary>The real, reachable connection string — for the test to verify the outcome of the
     /// migration directly, bypassing the API's own runtime "db" string (which stays unreachable).</summary>
-    public string DirectConnectionString => _container.GetConnectionString();
+    public string DirectConnectionString => _database.GetConnectionString();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -180,7 +179,7 @@ public sealed class MigrateOnStartupViaDbDirectApiFactory : WebApplicationFactor
                 // touch this one — only ConnectionStrings:dbDirect below.
                 ["ConnectionStrings:db"] =
                     "Host=127.0.0.1;Port=1;Database=unreachable;Username=unreachable;Password=unreachable;Timeout=1",
-                ["ConnectionStrings:dbDirect"] = _container.GetConnectionString(),
+                ["ConnectionStrings:dbDirect"] = _database.GetConnectionString(),
                 ["Database:MigrateOnStartup"] = "true",
                 ["Frontend:BaseUrl"] = "http://localhost:4200",
                 // Production env enforces a non-placeholder admin secret at startup.

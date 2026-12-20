@@ -12,7 +12,11 @@ Address the review on PR $ARGUMENTS.
    if asked.
 3. Verify each finding against the code before fixing; if one is wrong or needs a spec decision,
    say so instead of changing code.
-4. Delegate the fixes (test first when the finding is a bug: a test that fails without the fix).
-5. Run the gates of the stacks touched; if behavior or a decision changed, run `docs-keeper`.
+4. Delegate the fixes. A Blocker/Major that is a bug gets a test first (fails without the fix);
+   Minors are fixed without a dedicated test unless they are a user-visible bug. One agent per
+   finding: the owner of the code writes the test and the fix together, no separate qa round.
+5. Run the gates of the stacks touched, tests limited to the affected classes
+   (`.claude/scripts/test-summary.sh <project> "<filter>"`); CI runs the full suite on push. If
+   behavior or a decision changed, run `docs-keeper`.
 6. Commit `fix(<scope>): address PR #<n> review`, push, and reply with a short
    finding → fix (or "not changed, because …") list. Don't re-request review or merge.

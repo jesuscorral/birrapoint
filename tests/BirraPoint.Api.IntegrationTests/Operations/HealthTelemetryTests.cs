@@ -9,7 +9,6 @@ using OpenTelemetry;
 using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
-using Testcontainers.PostgreSql;
 
 namespace BirraPoint.Api.IntegrationTests.Operations;
 
@@ -21,14 +20,14 @@ namespace BirraPoint.Api.IntegrationTests.Operations;
     Justification = "xUnit requires fixtures used in public test-class constructors (IClassFixture<T>) to be public.")]
 public sealed class ProductionHealthyApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16").Build();
+    private readonly TestDatabase _database = new();
 
-    public async ValueTask InitializeAsync() => await _container.StartAsync();
+    public async ValueTask InitializeAsync() => await _database.StartAsync();
 
     async ValueTask IAsyncDisposable.DisposeAsync()
     {
         await base.DisposeAsync();
-        await _container.DisposeAsync();
+        await _database.DisposeAsync();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -38,7 +37,7 @@ public sealed class ProductionHealthyApiFactory : WebApplicationFactory<Program>
         builder.ConfigureAppConfiguration((_, config) =>
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:db"] = _container.GetConnectionString(),
+                ["ConnectionStrings:db"] = _database.GetConnectionString(),
                 ["Frontend:BaseUrl"] = "http://localhost:4200",
                 ["Keycloak:AdminClientSecret"] = "integration-test-secret",
             }));
