@@ -93,7 +93,7 @@ Judge-facing DTOs (`TastingOrder/Shared/Dtos/`) carry no entrant fields (blind a
 
 | Project | Owns |
 |---|---|
-| `src/BirraPoint.Host` | `Program.cs` and the module list; auth and policy registration (`Extensions/`); error handling and rate limiting; `Realtime/` (`CompetitionHub` at `/hubs/competition`, `EventPublisher`, `DispatchProgressObserver`); audit writer registration (`Composition/CurrentUserAuditActor`); `StartupMigrations` and `LegacyDatabaseGuard` (`Common/Persistence/`) |
+| `src/BirraPoint.Host` | `Program.cs` and the module list; auth and policy registration (`Extensions/`); error handling and rate limiting; `Realtime/` (`CompetitionHub` at `/hubs/competition`, `EventPublisher`); audit writer registration (`Composition/CurrentUserAuditActor`); `StartupMigrations`, `LegacyDatabaseGuard`, `LegacyOutboxDrainGuard` and `LegacyJobsDrainGuard` (`Common/Persistence/`) |
 | `src/BirraPoint.Common` | `Entity` (`Raise`), `IDomainEvent`, `ITimestamped`; `DomainEventsInterceptor`, `IAfterCommit`; `BirraPointDbContext`, `SharedTransaction` and interceptors, `AuditDbContext` with its migrations; `IEventPublisher` and Realtime names; `Policies`; `IModule`, `ICommand<T>`, `IQuery<T>` |
 | `src/BirraPoint.Contracts` | `Catalog/`, `Organization/`, `Judging/`: cross-module interfaces, DTOs, `IntegrationEvents/` |
 

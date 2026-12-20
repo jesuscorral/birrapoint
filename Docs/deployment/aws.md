@@ -614,9 +614,16 @@ is dropped and the previous revision keeps serving.
 3. Deploy. If the guard stops startup, wait for the previous release to drain the rows and redeploy.
 4. **Release order.** Deploy the results-pipeline release first and let it start once: its backfill migrations
    (`publication."ResultEmailDelivery"`, `publication."ResultsPipelines"`) read `jobs."DispatchJobs"`, which
-   `DropLegacyJobs` removes (Messaging migrates before Organization and Publication). Skipping it loses that backfill.
+   `DropLegacyJobs` removes (Messaging migrates before Organization and Publication). `LegacyJobsDrainGuard` refuses
+   to start while the table exists and either backfill migration is missing from its context's history.
 5. The two Publication integration-event consumers keep their receive-queue names
    (`StageGeneratePdfsOnCompetitionFinalized`, `StageRefreshOnEvaluationCorrected`). Do not delete those queues.
+
+**Rolling back past this release.** The previous image starts: its Jobs context finds no history, so it
+recreates an empty `jobs` schema, and its job worker polls every 30 s (`dispatch_poll_interval` is gone from
+Terraform, so the code default applies), which keeps Neon compute awake while rolled back. Rolling forward again
+does not re-run `DropLegacyJobs`; once the check above returns 0, drop the leftover schema by hand:
+`DROP SCHEMA jobs CASCADE;`
 
 ### Neon branch check before enabling messaging
 

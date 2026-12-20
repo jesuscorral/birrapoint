@@ -81,15 +81,49 @@ public sealed class LegacyJobsDropMigrationTests : IAsyncLifetime
         {
             await CreateLegacyQueueAsync(seed);
             await InsertJobAsync(seed, "Pending");
+            await SeedBackfillHistoryAsync(seed);
         }
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             StartupMigrations.MigrateAllAsync(StartupServices(), StartupConfiguration(connectionString), TestContext.Current.CancellationToken));
 
-        Assert.Contains("jobs", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("undelivered", ex.Message, StringComparison.OrdinalIgnoreCase);
         await using var probe = new MessagingDbContext(Options<MessagingDbContext>(connectionString));
+        Assert.Equal(2, await CountHistoryTablesAsync(probe)); // only the seeded backfill histories
+    }
+
+    [Fact]
+    public async Task StartupRefusesWhenTheLegacyQueueExistsButTheBackfillMigrationsNeverRan()
+    {
+        var connectionString = _database.GetConnectionString();
+        await using (var seed = new MessagingDbContext(Options<MessagingDbContext>(connectionString)))
+        {
+            await CreateLegacyQueueAsync(seed);
+            await InsertJobAsync(seed, "Completed");
+        }
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            StartupMigrations.MigrateAllAsync(StartupServices(), StartupConfiguration(connectionString), TestContext.Current.CancellationToken));
+
+        Assert.Contains("20261219215608_InvitationSendQueuedAt", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("20261220112439_ResultsPipelineAndDeliveries", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("previous release", ex.Message, StringComparison.OrdinalIgnoreCase);
+        await using var probe = new MessagingDbContext(Options<MessagingDbContext>(connectionString));
+        Assert.True(await TableExistsAsync(probe, "jobs", "DispatchJobs"));
         Assert.Equal(0, await CountHistoryTablesAsync(probe));
     }
+
+    private static async Task SeedBackfillHistoryAsync(DbContext context) =>
+        await context.Database.ExecuteSqlRawAsync(
+            """
+            CREATE SCHEMA IF NOT EXISTS organization;
+            CREATE SCHEMA IF NOT EXISTS publication;
+            CREATE TABLE organization."__EFMigrationsHistory" ("MigrationId" character varying(150) NOT NULL PRIMARY KEY, "ProductVersion" character varying(32) NOT NULL);
+            CREATE TABLE publication."__EFMigrationsHistory" ("MigrationId" character varying(150) NOT NULL PRIMARY KEY, "ProductVersion" character varying(32) NOT NULL);
+            INSERT INTO organization."__EFMigrationsHistory" VALUES ('20261219215608_InvitationSendQueuedAt', '10.0.0');
+            INSERT INTO publication."__EFMigrationsHistory" VALUES ('20261220112439_ResultsPipelineAndDeliveries', '10.0.0');
+            """,
+            TestContext.Current.CancellationToken);
 
     /// <summary>A messaging context migrated up to the migration just before the legacy jobs drop. Fails with a clear
     /// message while that migration does not exist.</summary>

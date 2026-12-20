@@ -235,6 +235,46 @@ public sealed class SharedTransactionTests(ApiFactory factory) : IClassFixture<A
     }
 
     [Fact]
+    public async Task ATransactionBegunOnAnotherContextCommitsTheModuleWritesWithIt()
+    {
+        await using var host = NewHost();
+        await using var scope = host.Services.CreateAsyncScope();
+        var audit = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
+        var organization = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
+        var staged = new Staged($"worker-{Guid.NewGuid():N}@brew.example", Guid.NewGuid().ToString("N"), Guid.Empty);
+
+        await using (var transaction = await audit.Database.BeginTransactionAsync(TestContext.Current.CancellationToken))
+        {
+            // What the inbox runner does: write through a module context inside a transaction begun on another one.
+            organization.Organizers.Add(NewOrganizer(staged.OrganizerEmail));
+            await organization.SaveChangesAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(0, (await CountAsync(staged)).Organizers);
+            await transaction.CommitAsync(TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(1, (await CountAsync(staged)).Organizers);
+    }
+
+    [Fact]
+    public async Task ARollbackOfATransactionBegunOnAnotherContextDiscardsTheModuleWritesToo()
+    {
+        await using var host = NewHost();
+        await using var scope = host.Services.CreateAsyncScope();
+        var audit = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
+        var organization = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
+        var staged = new Staged($"worker-{Guid.NewGuid():N}@brew.example", Guid.NewGuid().ToString("N"), Guid.Empty);
+
+        await using (var transaction = await audit.Database.BeginTransactionAsync(TestContext.Current.CancellationToken))
+        {
+            organization.Organizers.Add(NewOrganizer(staged.OrganizerEmail));
+            await organization.SaveChangesAsync(TestContext.Current.CancellationToken);
+            await transaction.RollbackAsync(TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(0, (await CountAsync(staged)).Organizers);
+    }
+
+    [Fact]
     public async Task EveryContextInAScopeUsesTheSameNpgsqlConnectionInstanceAndEachScopeHasItsOwn()
     {
         await using var host = NewHost();

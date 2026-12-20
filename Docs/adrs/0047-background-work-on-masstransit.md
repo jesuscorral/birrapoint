@@ -60,7 +60,10 @@ Constraints: no new dependency; `rest-api.md` and `signalr-hub.md` unchanged; sl
 ## Consequences
 
 - One messaging mechanism; `BuildingBlocks.Jobs`, its tests, `JobsDbContext`, the `Dispatch:*` settings and the
-  Terraform `dispatch_poll_interval` variables are removed. No second polling loop. Rollback past `DropLegacyJobs` cannot restore the queue (`Down` is a no-op); the old rows were drained by design.
+  Terraform `dispatch_poll_interval` variables are removed. No second polling loop. Rollback past `DropLegacyJobs` does not restore the old rows (`Down` is a no-op; they were drained by design): the
+  previous image recreates an empty `jobs` schema and polls it every 30 s (no Terraform override any more), and a
+  later roll-forward leaves that schema behind, to drop by hand (runbook). A startup guard refuses a database that
+  still has the queue but skipped the backfill migrations, enforcing the release order.
 - Background work gains inbox idempotency and atomic next-step publishing; the "already queued" checks on job rows
   disappear.
 - Status is explicit domain data in Publication instead of a side effect of queue rows; two new tables and one column.
