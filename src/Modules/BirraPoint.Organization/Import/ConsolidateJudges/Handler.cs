@@ -1,17 +1,15 @@
-using BirraPoint.Common.Domain;
 using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Errors;
 using BirraPoint.Organization.Judges.Shared.Dtos;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
-using BuildingBlocks.Jobs;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Organization.Import.ConsolidateJudges;
 
 internal sealed class Handler(
-    OrganizationDbContext dbContext, ICurrentUser currentUser, IJobQueue dispatchJobQueue)
+    OrganizationDbContext dbContext, ICurrentUser currentUser)
     : IRequestHandler<Request, Response?>
 {
     public async Task<Response?> Handle(Request request, CancellationToken cancellationToken)
@@ -135,16 +133,14 @@ internal sealed class Handler(
         var excludedCount = batch.Rows.Count(r => r.Status == JudgeImportRowStatus.Excluded);
         batch.Status = JudgeImportBatchStatus.Consolidated;
 
-        await dbContext.SaveChangesAsync(cancellationToken);
-
-        // Enqueued only after the SaveChangesAsync above commits (same convention as
-        // Judges/Register and IJobQueue elsewhere) — ProvisionJudgeAccount only, never
-        // SendInvitation (R-20/FR-057).
+        // One ProvisionJudgeAccount message per judge, staged by the domain events in this transaction (Keycloak account,
+        // never an email: R-20, FR-057, FR-140).
         foreach (var judge in judgesToProvision)
         {
-            await dispatchJobQueue.EnqueueAsync(
-                competition.Id, DispatchJobType.ProvisionJudgeAccount, new { JudgeId = judge.Id }, cancellationToken);
+            judge.RequestAccount();
         }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
 
         return new Response(createdJudges, updatedJudges, excludedCount, skippedJudges);
     }

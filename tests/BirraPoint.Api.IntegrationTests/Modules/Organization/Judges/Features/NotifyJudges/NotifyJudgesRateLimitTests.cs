@@ -2,9 +2,9 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BirraPoint.Api.IntegrationTests.IntegrationEvents;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Common.Domain;
-using Microsoft.EntityFrameworkCore;
+using BuildingBlocks.EmailSender;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BirraPoint.Api.IntegrationTests.Modules.Organization.Judges.Features.NotifyJudges;
@@ -112,31 +112,25 @@ public sealed class NotifyJudgesRateLimitTests(ApiFactory factory) : IClassFixtu
         await ExhaustNotifyBudgetAsync(organizer, competitionId);
     }
 
-    private static async Task<List<Guid>> RegisterJudgesAsync(HttpClient client, Guid competitionId, int count)
+    private static async Task<List<string>> RegisterJudgesAsync(HttpClient client, Guid competitionId, int count)
     {
         var emails = Enumerable.Range(0, count).Select(_ => $"rl-{Guid.NewGuid():N}@brew.example").ToArray();
         using var register = await client.PostAsJsonAsync(
             $"/api/v1/competitions/{competitionId}/judges", new { emails }, TestContext.Current.CancellationToken);
         register.EnsureSuccessStatusCode();
-        using var list = await client.GetAsync(
-            Urls.Rel($"/api/v1/competitions/{competitionId}/judges"), TestContext.Current.CancellationToken);
-        var json = await list.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
-        return json.EnumerateArray().Select(j => j.GetProperty("id").GetGuid()).ToList();
+        return [.. emails];
     }
 
-    /// <summary>SendInvitation jobs for the competition regardless of status (the in-host worker may
-    /// already have completed them), grouped by the judge id found in PayloadJson.</summary>
-    private async Task<Dictionary<Guid, int>> SendInvitationJobCountsAsync(Guid competitionId, IReadOnlyCollection<Guid> judgeIds)
+    private FakeEmailSender EmailSender => (FakeEmailSender)factory.Services.GetRequiredService<IEmailSender>();
+
+    /// <summary>Waits until every judge got an email, then until nothing is left in flight, so a duplicate send would
+    /// have shown up; returns the emails each judge received (FR-140).</summary>
+    private async Task<Dictionary<string, int>> EmailCountsWhenSettledAsync(IReadOnlyCollection<string> emails)
     {
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetTestDb();
-        var payloads = await db.DispatchJobs
-            .Where(j => j.GroupKey == competitionId && j.Type == DispatchJobType.SendInvitation)
-            .Select(j => j.PayloadJson)
-            .ToListAsync(TestContext.Current.CancellationToken);
-        return judgeIds.ToDictionary(
-            id => id,
-            id => payloads.Count(p => p.Contains(id.ToString(), StringComparison.OrdinalIgnoreCase)));
+        await EventualAssert.TrueAsync(
+            () => Task.FromResult(emails.All(e => EmailSender.SentCount(e) >= 1)), "every judge was emailed", EventualAssert.PipelineTimeout);
+        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString, EventualAssert.PipelineTimeout);
+        return emails.ToDictionary(e => e, EmailSender.SentCount);
     }
 
     private static async Task<int> QueuedCountAsync(HttpResponseMessage response)
@@ -147,27 +141,27 @@ public sealed class NotifyJudgesRateLimitTests(ApiFactory factory) : IClassFixtu
     }
 
     [Fact]
-    public async Task BackToBackNotifiesEnqueueExactlyOneSendInvitationPerJudge()
+    public async Task BackToBackNotifiesSendExactlyOneEmailPerJudge()
     {
         using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
         var competitionId = await CreateCompetitionAsync(organizer);
-        var judgeIds = await RegisterJudgesAsync(organizer, competitionId, 2);
+        var judgeEmails = await RegisterJudgesAsync(organizer, competitionId, 2);
 
         using var first = await NotifyJudgesAsync(organizer, competitionId);
         using var second = await NotifyJudgesAsync(organizer, competitionId);
 
         Assert.Equal(2, await QueuedCountAsync(first));
         Assert.Equal(0, await QueuedCountAsync(second));
-        var counts = await SendInvitationJobCountsAsync(competitionId, judgeIds);
+        var counts = await EmailCountsWhenSettledAsync(judgeEmails);
         Assert.All(counts, kv => Assert.Equal(1, kv.Value));
     }
 
     [Fact]
-    public async Task ConcurrentNotifiesEnqueueExactlyOneSendInvitationPerJudge()
+    public async Task ConcurrentNotifiesSendExactlyOneEmailPerJudge()
     {
         using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
         var competitionId = await CreateCompetitionAsync(organizer);
-        var judgeIds = await RegisterJudgesAsync(organizer, competitionId, 3);
+        var judgeEmails = await RegisterJudgesAsync(organizer, competitionId, 3);
 
         var responses = await Task.WhenAll(
             NotifyJudgesAsync(organizer, competitionId),
@@ -185,12 +179,12 @@ public sealed class NotifyJudgesRateLimitTests(ApiFactory factory) : IClassFixtu
         }
 
         Assert.Equal(3, totalQueued);
-        var counts = await SendInvitationJobCountsAsync(competitionId, judgeIds);
+        var counts = await EmailCountsWhenSettledAsync(judgeEmails);
         Assert.All(counts, kv => Assert.Equal(1, kv.Value));
     }
 
     [Fact]
-    public async Task RejectedNotifyReturnsRateLimitedProblemWithRetryAfterAndEnqueuesNothing()
+    public async Task RejectedNotifyReturnsRateLimitedProblemWithRetryAfterAndSendsNothing()
     {
         using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
         var competitionId = await CreateCompetitionAsync(organizer);
@@ -203,7 +197,6 @@ public sealed class NotifyJudgesRateLimitTests(ApiFactory factory) : IClassFixtu
 
         // A judge registered after the budget is spent would be queued if the call were not rejected.
         var late = await RegisterJudgesAsync(organizer, competitionId, 1);
-        var before = await SendInvitationJobCountsAsync(competitionId, late);
         using var rejected = await NotifyJudgesAsync(organizer, competitionId);
 
         Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
@@ -214,7 +207,7 @@ public sealed class NotifyJudgesRateLimitTests(ApiFactory factory) : IClassFixtu
         Assert.True(rejected.Headers.TryGetValues("Retry-After", out var values));
         Assert.True(int.TryParse(values.Single(), out var seconds) && seconds > 0);
 
-        var after = await SendInvitationJobCountsAsync(competitionId, late);
-        Assert.Equal(before, after);
+        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString, EventualAssert.PipelineTimeout);
+        Assert.All(late, email => Assert.Equal(0, EmailSender.SentCount(email)));
     }
 }

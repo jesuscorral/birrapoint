@@ -1,18 +1,18 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BirraPoint.Api.IntegrationTests.IntegrationEvents;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Common.Domain;
 using BirraPoint.Organization.Domain;
-using BuildingBlocks.Jobs;
-using BuildingBlocks.Keycloak.Admin;
+using BirraPoint.Organization.Judges.Jobs;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BirraPoint.Api.IntegrationTests.Modules.Organization.Import.Features.ConsolidateJudgeImport;
 
 /// <summary>
-/// HTTP-level contract tests for POST /competitions/{id}/imports/judges/{importId}/consolidate (contracts/rest-api.md §Judge Roster Import) — 409 unresolved-import-rows gating, judge create/update, ProvisionJudgeAccount (never SendInvitation, R-20) enqueueing.
+/// HTTP-level contract tests for POST /competitions/{id}/imports/judges/{importId}/consolidate (contracts/rest-api.md §Judge Roster Import) — 409 unresolved-import-rows gating, judge create/update, account provisioning by the background consumer (never an invitation email, R-20).
 /// </summary>
 public sealed class ConsolidateJudgeImportApiTests(ApiFactory factory) : ImportApiTestBase(factory), IClassFixture<ApiFactory>
 {
@@ -105,7 +105,7 @@ public sealed class ConsolidateJudgeImportApiTests(ApiFactory factory) : ImportA
     }
 
     [Fact]
-    public async Task ConsolidateSuccessEnqueuesProvisionJudgeAccountAndNeverSendInvitation()
+    public async Task ConsolidateSuccessProvisionsTheAccountOnceAndNeverSendsAnInvitationEmail()
     {
         using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
         var competitionId = await CreateCompetitionAsync(organizer);
@@ -117,9 +117,11 @@ public sealed class ConsolidateJudgeImportApiTests(ApiFactory factory) : ImportA
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var judgeId = document.RootElement.GetProperty("created")[0].GetProperty("id").GetGuid();
 
-        await WaitForDispatchJobCompletionAsync(competitionId, DispatchJobType.ProvisionJudgeAccount);
+        await WaitForProvisioningAsync(email);
+        await EventualAssert.OutboxDrainedAsync(Factory.ConnectionString);
 
-        Assert.False(await HasDispatchJobAsync(competitionId, DispatchJobType.SendInvitation));
+        Assert.Equal(1, Keycloak.EnsureCallCount(email));
+        Assert.Equal(0, EmailSender.SentCount(email));
 
         await using var scope = Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
@@ -174,16 +176,12 @@ public sealed class ConsolidateJudgeImportApiTests(ApiFactory factory) : ImportA
         var (importId, _) = await UploadJudgeRowsAsync(organizer, competitionId, JudgeRow(name: "Original Name", email: email));
         var consolidate = await ConsolidateJudgeAsync(organizer, competitionId, importId);
         Assert.Equal(HttpStatusCode.OK, consolidate.StatusCode);
-        await WaitForDispatchJobCompletionAsync(competitionId, DispatchJobType.ProvisionJudgeAccount);
+        await WaitForProvisioningAsync(email);
 
         var notifyResponse = await organizer.PostAsync(Urls.Rel($"/api/v1/competitions/{competitionId}/judges/notify"), null, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, notifyResponse.StatusCode);
-        await WaitForDispatchJobCompletionAsync(competitionId, DispatchJobType.SendInvitation);
 
-        var fakeKeycloak = (FakeKeycloakAdminClient)Factory.Services.GetRequiredService<IKeycloakAdminClient>();
-        var callCountAfterNotify = fakeKeycloak.PasswordResetCallCount(email);
-        Assert.True(callCountAfterNotify >= 1);
-
+        var fakeKeycloak = Keycloak;
         Guid judgeId;
         await using (var seedScope = Factory.Services.CreateAsyncScope())
         {
@@ -192,19 +190,26 @@ public sealed class ConsolidateJudgeImportApiTests(ApiFactory factory) : ImportA
                 .Where(j => j.CompetitionId == competitionId && j.Email == email)
                 .Select(j => j.Id)
                 .SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
-            Assert.Equal(InvitationStatus.Sent, (await db.Invitations.SingleAsync(i => i.JudgeId == judgeId, cancellationToken: TestContext.Current.CancellationToken)).Status);
         }
 
-        // Simulates a stale re-enqueue of ProvisionJudgeAccount for a judge who has already been
-        // notified — e.g. a re-import consolidation, or a backed-off retry racing a
-        // since-completed "Notify judges" send (research.md R-20).
-        await using (var enqueueScope = Factory.Services.CreateAsyncScope())
+        await WaitForInvitationSentAsync(judgeId);
+        var callCountAfterNotify = fakeKeycloak.PasswordResetCallCount(email);
+        Assert.True(callCountAfterNotify >= 1);
+
+        // Simulates a stale ProvisionJudgeAccount message for a judge who has already been notified, for example a
+        // re-import consolidation or a redelivery racing the "Notify judges" send (research.md R-20): the consumer's own
+        // Invitation.Status guard must leave the live password alone, so the message is published directly.
+        var staleMessageId = Guid.NewGuid();
+        await using (var publishScope = Factory.Services.CreateAsyncScope())
         {
-            var dispatchJobQueue = enqueueScope.ServiceProvider.GetRequiredService<IJobQueue>();
-            await dispatchJobQueue.EnqueueAsync(competitionId, DispatchJobType.ProvisionJudgeAccount, new { JudgeId = judgeId }, TestContext.Current.CancellationToken);
+            await publishScope.ServiceProvider.GetRequiredService<IBus>().Publish(
+                new ProvisionJudgeAccount(judgeId), context => context.MessageId = staleMessageId, TestContext.Current.CancellationToken);
         }
 
-        await WaitForDispatchJobCompletionAsync(competitionId, DispatchJobType.ProvisionJudgeAccount, expectedCount: 2);
+        await EventualAssert.TrueAsync(
+            async () => await MassTransitDb.PendingDeliveriesAsync(Factory.ConnectionString, staleMessageId) == 0,
+            "the stale provisioning message was consumed", EventualAssert.PipelineTimeout);
+        await EventualAssert.OutboxDrainedAsync(Factory.ConnectionString);
 
         Assert.Equal(callCountAfterNotify, fakeKeycloak.PasswordResetCallCount(email));
     }

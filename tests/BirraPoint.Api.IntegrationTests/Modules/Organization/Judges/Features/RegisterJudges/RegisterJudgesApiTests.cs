@@ -1,13 +1,12 @@
 using System.Net;
 using System.Text.Json;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Common.Domain;
 using BuildingBlocks.Keycloak.Admin;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BirraPoint.Api.IntegrationTests.Modules.Organization.Judges.Features.RegisterJudges;
 
-/// <summary>POST /competitions/{id}/judges: auth/ownership, created vs skipped split, ProvisionJudgeAccount enqueue.</summary>
+/// <summary>POST /competitions/{id}/judges: auth/ownership, created vs skipped split, account provisioning by the background consumer.</summary>
 public sealed class RegisterJudgesApiTests(ApiFactory factory) : JudgesApiTestBase(factory), IClassFixture<ApiFactory>
 {
     [Fact]
@@ -82,7 +81,7 @@ public sealed class RegisterJudgesApiTests(ApiFactory factory) : JudgesApiTestBa
     }
 
     [Fact]
-    public async Task RegisterANewJudgeEnqueuesProvisionJudgeAccountAndTheInvitationStaysPending()
+    public async Task RegisterANewJudgeProvisionsTheAccountOnceAndTheInvitationStaysPending()
     {
         // R-20/Session 2026-08-02: RegisterJudges (FR-014) no longer auto-sends an invitation —
         // it only provisions the Keycloak account in the background. Status only leaves Pending
@@ -94,7 +93,7 @@ public sealed class RegisterJudgesApiTests(ApiFactory factory) : JudgesApiTestBa
         var response = await RegisterJudgesAsync(organizer, competitionId, email);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
 
-        await WaitForDispatchJobCompletionAsync(competitionId, DispatchJobType.ProvisionJudgeAccount);
+        await WaitForProvisioningAsync(email);
 
         var listResponse = await GetJudgesAsync(organizer, competitionId);
         using var document = JsonDocument.Parse(await listResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));

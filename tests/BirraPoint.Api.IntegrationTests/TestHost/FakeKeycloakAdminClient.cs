@@ -12,8 +12,14 @@ internal sealed class FakeKeycloakAdminClient : IKeycloakAdminClient
     private readonly ConcurrentDictionary<string, string> _requestedRoles = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, byte> _activeAccounts = new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly ConcurrentDictionary<string, int> _ensureCallCounts = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Registered singleton — used by regression tests to assert a judge's password was (not) reset again.</summary>
     public int PasswordResetCallCount(string email) => _passwordResetCallCounts.GetValueOrDefault(email);
+
+    /// <summary>Every <c>EnsureUserWithTemporaryPasswordAsync</c> call for <paramref name="email"/>, whether or not it reset
+    /// a password: the number of times the host asked Keycloak to provision that judge (FR-140).</summary>
+    public int EnsureCallCount(string email) => _ensureCallCounts.GetValueOrDefault(email);
 
     /// <summary>The realm role last requested for <paramref name="email"/>, or <see langword="null"/> if never provisioned.</summary>
     public string? RequestedRole(string email) => _requestedRoles.GetValueOrDefault(email);
@@ -29,6 +35,7 @@ internal sealed class FakeKeycloakAdminClient : IKeycloakAdminClient
     public Task<string?> EnsureUserWithTemporaryPasswordAsync(string email, string realmRole, CancellationToken cancellationToken)
     {
         _requestedRoles[email] = realmRole;
+        _ensureCallCounts.AddOrUpdate(email, 1, (_, count) => count + 1);
         if (_activeAccounts.ContainsKey(email))
         {
             return Task.FromResult<string?>(null);

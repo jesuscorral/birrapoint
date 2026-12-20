@@ -38,10 +38,14 @@ public sealed class OrganizationModule : IModule
         services.AddScoped<BosFlagsOnTableJudgesChanged>();
         services.AddBirraPointConsumer<UpdateBosFlagsOnTableJudgesChanged>();
 
-        // SendInvitation is enqueued only by the explicit "Notify judges" action; account provisioning
-        // is enqueued eagerly by RegisterJudges and ConsolidateJudgeImport (R-20/US14).
-        services.AddScoped<IJobHandler, SendInvitationHandler>();
-        services.AddScoped<IJobHandler, ProvisionJudgeAccountHandler>();
+        // SendInvitation is queued only by the explicit "Notify judges" action and a resend; account provisioning is
+        // requested eagerly by RegisterJudges and ConsolidateJudgeImport (R-20/US14, FR-140).
+        services.AddBirraPointConsumer<SendInvitationConsumer>();
+        services.AddBirraPointConsumer<ProvisionJudgeAccountConsumer>();
+
+        // Jobs left in the legacy queue at deployment drain into the consumers above (FR-142).
+        services.AddScoped<IJobHandler, SendInvitationForwarder>();
+        services.AddScoped<IJobHandler, ProvisionJudgeAccountForwarder>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

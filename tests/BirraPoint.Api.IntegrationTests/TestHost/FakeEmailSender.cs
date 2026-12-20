@@ -14,10 +14,19 @@ internal sealed class FakeEmailSender : IEmailSender
 {
     private readonly ConcurrentQueue<(string ToEmail, string Subject, string HtmlBody, IReadOnlyList<EmailAttachment> Attachments)> _sent = new();
 
+    private readonly ConcurrentDictionary<string, byte> _failingRecipients = new(StringComparer.OrdinalIgnoreCase);
+
     public IReadOnlyCollection<(string ToEmail, string Subject, string HtmlBody, IReadOnlyList<EmailAttachment> Attachments)> Sent => _sent.ToArray();
+
+    /// <summary>Emails delivered to <paramref name="email"/> so far.</summary>
+    public int SentCount(string email) => _sent.Count(s => string.Equals(s.ToEmail, email, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Test seam: every later send to <paramref name="email"/> throws, as an unreachable SMTP server would.</summary>
+    public void FailFor(string email) => _failingRecipients[email] = 0;
 
     public Task SendAsync(string toEmail, string subject, string htmlBody, CancellationToken cancellationToken)
     {
+        ThrowWhenFailing(toEmail);
         _sent.Enqueue((toEmail, subject, htmlBody, []));
         return Task.CompletedTask;
     }
@@ -26,7 +35,16 @@ internal sealed class FakeEmailSender : IEmailSender
         string toEmail, string subject, string htmlBody,
         IReadOnlyList<EmailAttachment> attachments, CancellationToken cancellationToken)
     {
+        ThrowWhenFailing(toEmail);
         _sent.Enqueue((toEmail, subject, htmlBody, attachments));
         return Task.CompletedTask;
+    }
+
+    private void ThrowWhenFailing(string toEmail)
+    {
+        if (_failingRecipients.ContainsKey(toEmail))
+        {
+            throw new InvalidOperationException("SMTP server unavailable.");
+        }
     }
 }

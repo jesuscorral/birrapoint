@@ -34,6 +34,7 @@ public static class DbContextRegistration
         services.TryAddScoped<DomainEventsInterceptor>();
         services.TryAddScoped<SharedTransactionInterceptor>();
         services.TryAddScoped<UnitOfWorkSaveChangesInterceptor>();
+        services.TryAddSingleton<IIsolatedWriter, IsolatedWriter>();
         return services;
     }
 

@@ -1,9 +1,7 @@
-using BirraPoint.Common.Domain;
 using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Judges.Shared;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
-using BuildingBlocks.Jobs;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BirraPoint.Organization.Judges.Register;
 
 internal sealed class Handler(
-    OrganizationDbContext dbContext, ICurrentUser currentUser, IJobQueue dispatchJobQueue)
+    OrganizationDbContext dbContext, ICurrentUser currentUser)
     : IRequestHandler<Request, Response?>
 {
     public async Task<Response?> Handle(Request request, CancellationToken cancellationToken)
@@ -44,19 +42,13 @@ internal sealed class Handler(
             };
             dbContext.Judges.Add(judge);
             dbContext.Invitations.Add(new Invitation { JudgeId = judge.Id });
+            judge.RequestAccount();
             createdJudges.Add(judge);
         }
 
+        // The domain events stage one ProvisionJudgeAccount message per judge (Keycloak account, no email) in the same
+        // transaction; SendInvitation is queued only by the explicit "Notify judges" action (R-20, FR-059, FR-140).
         await dbContext.SaveChangesAsync(cancellationToken);
-
-        // Enqueued only after the SaveChangesAsync above commits. ProvisionJudgeAccount only
-        // (Keycloak account creation, no email) — SendInvitation is now enqueued exclusively by
-        // the explicit "Notify judges" action (R-20/Session 2026-08-02, FR-059).
-        foreach (var judge in createdJudges)
-        {
-            await dispatchJobQueue.EnqueueAsync(
-                competition.Id, DispatchJobType.ProvisionJudgeAccount, new { JudgeId = judge.Id }, cancellationToken);
-        }
 
         return new Response(
             createdJudges.Select(j => new CreatedJudgeDto(j.Id, j.Email)).ToList(),

@@ -9,9 +9,8 @@ namespace BirraPoint.Api.UnitTests.Architecture;
 /// A slice decides and persists; its side effects (realtime pushes, integration events) belong to the domain-event
 /// handlers that run in the same unit of work (FR-131, SC-044). Neither a slice <c>Handler</c> nor any helper of a slice
 /// area may take <see cref="IEventPublisher"/> or <see cref="IOutboxPublisher"/>; only the domain-event handlers
-/// (<c>*.DomainEvents</c>) and the reactions to integration events (<c>*.Integration</c>) may. The
-/// <c>DispatchProgress</c> push is emitted by the host's job observer, outside the module assemblies, and is out of
-/// scope of FR-131 (jobs are not aggregate changes).
+/// (<c>*.DomainEvents</c>), the reactions to integration events (<c>*.Integration</c>) and the background consumers
+/// (<c>*.Jobs</c>, which are not slices: they publish the next step of the work they run, ADR-0047) may.
 /// </summary>
 public sealed class SliceSideEffectTests
 {
@@ -26,24 +25,47 @@ public sealed class SliceSideEffectTests
     [Fact]
     public void NoSliceCodeDependsOnAPublisher()
     {
-        var offenders = ModuleAssemblyNames
-            .Select(Assembly.Load)
-            .SelectMany(a => a.GetTypes())
-            .Where(t => !t.IsDefined(typeof(CompilerGeneratedAttribute)) && !IsAllowedNamespace(t))
-            .SelectMany(t => Parameters(t)
-                .Where(p => SideEffectServices.Contains(p.ParameterType))
-                .Select(p => $"{t.FullName} -> {p.ParameterType.Name}"))
-            .Distinct()
-            .Order(StringComparer.Ordinal)
-            .ToList();
+        var offenders = Offenders(ModuleAssemblyNames.Select(Assembly.Load).SelectMany(a => a.GetTypes()).Select(t => (t, t.Namespace)));
 
         Assert.True(offenders.Count == 0, $"Slice code publishes side effects directly (FR-131):{Environment.NewLine}{string.Join(Environment.NewLine, offenders)}");
     }
 
-    private static bool IsAllowedNamespace(Type type)
+#pragma warning disable CA1812 // Only its constructor parameters are inspected, through reflection.
+    private sealed class PublishingType(IOutboxPublisher publisher)
     {
-        var segments = (type.Namespace ?? string.Empty).Split('.');
-        return segments.Contains("DomainEvents", StringComparer.Ordinal) || segments.Contains("Integration", StringComparer.Ordinal);
+        public IOutboxPublisher Publisher { get; } = publisher;
+    }
+#pragma warning restore CA1812
+
+    [Theory]
+    [InlineData("BirraPoint.Organization.Judges.Jobs")]
+    [InlineData("BirraPoint.Publication.Dispatch.Jobs")]
+    [InlineData("BirraPoint.Organization.Judges.DomainEvents")]
+    [InlineData("BirraPoint.Organization.Integration")]
+    public void BackgroundConsumerDomainEventAndIntegrationNamespacesMayTakeAPublisher(string ns) =>
+        Assert.Empty(Offenders([(typeof(PublishingType), ns)]));
+
+    [Theory]
+    [InlineData("BirraPoint.Organization.Judges.Notify")]
+    [InlineData("BirraPoint.Organization.Judges.Shared")]
+    [InlineData("BirraPoint.Organization.Judges")]
+    public void ASliceOrItsHelpersMayStillNotTakeAPublisher(string ns) =>
+        Assert.Equal([$"{typeof(PublishingType).FullName} -> {nameof(IOutboxPublisher)}"], Offenders([(typeof(PublishingType), ns)]));
+
+    private static List<string> Offenders(IEnumerable<(Type Type, string? Namespace)> types) =>
+        [.. types
+            .Where(t => !t.Type.IsDefined(typeof(CompilerGeneratedAttribute)) && !IsAllowedNamespace(t.Namespace))
+            .SelectMany(t => Parameters(t.Type)
+                .Where(p => SideEffectServices.Contains(p.ParameterType))
+                .Select(p => $"{t.Type.FullName} -> {p.ParameterType.Name}"))
+            .Distinct()
+            .Order(StringComparer.Ordinal)];
+
+    private static bool IsAllowedNamespace(string? ns)
+    {
+        var segments = (ns ?? string.Empty).Split('.');
+        return segments.Contains("DomainEvents", StringComparer.Ordinal) || segments.Contains("Integration", StringComparer.Ordinal)
+            || segments.Contains("Jobs", StringComparer.Ordinal);
     }
 
     private static IEnumerable<ParameterInfo> Parameters(Type type) =>

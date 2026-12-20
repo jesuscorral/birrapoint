@@ -3,10 +3,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BirraPoint.Api.IntegrationTests.IntegrationEvents;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Common.Domain;
 using BirraPoint.Organization.Domain;
-using BuildingBlocks.Jobs;
+using BuildingBlocks.Keycloak.Admin;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -20,7 +20,9 @@ public abstract class JudgesApiTestBase(ApiFactory factory)
 {
     private protected ApiFactory Factory => factory;
 
-    private protected static readonly TimeSpan PollTimeout = TimeSpan.FromSeconds(10);
+    // Provisioning and invitation effects are delivered through the bus outbox (ADR-0047), so they get the same budget
+    // as every other bus-delivered pipeline assertion instead of the old in-process job wake-up.
+    private protected static readonly TimeSpan PollTimeout = EventualAssert.PipelineTimeout;
     private protected static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(200);
 
     private protected HttpClient OrganizerClient(string sub)
@@ -90,11 +92,10 @@ public abstract class JudgesApiTestBase(ApiFactory factory)
         return judge.Id;
     }
 
-    /// <summary>Polls GET /judges until the named judge's invitationStatus leaves "Pending" —
-    /// the invitation is dispatched asynchronously via a DispatchJob picked up by the live
-    /// the job worker background service, so it must not be asserted on synchronously
-    /// right after POST /judges.</summary>
-    private protected static async Task<JsonElement> PollForInvitationStatusAsync(
+    /// <summary>Polls GET /judges until the named judge's invitationStatus reaches the expected value: the invitation
+    /// is sent asynchronously by a background consumer, so it must not be asserted on synchronously right after the
+    /// request that queued it.</summary>
+    private protected async Task<JsonElement> PollForInvitationStatusAsync(
         HttpClient client, Guid competitionId, string email, string expectedStatus = "Sent")
     {
         var deadline = DateTime.UtcNow + PollTimeout;
@@ -116,25 +117,20 @@ public abstract class JudgesApiTestBase(ApiFactory factory)
             await Task.Delay(PollInterval);
         }
 
-        Assert.Fail($"Timed out waiting for {email}'s invitationStatus to reach '{expectedStatus}'.");
+        Assert.Fail($"Timed out waiting for {email}'s invitationStatus to reach '{expectedStatus}'. {await DescribeBusStateAsync(email)}");
         throw new UnreachableException();
     }
 
-    /// <summary>Polls until a <see cref="DispatchJobType"/> DispatchJob for this competition
-    /// reaches <see cref="JobStatus.Completed"/> — used to synchronize with
-    /// ProvisionJudgeAccountHandler, which (unlike SendInvitationHandler) leaves no
-    /// judge/invitation-row side effect to poll for instead (R-20).</summary>
-    private protected async Task WaitForDispatchJobCompletionAsync(Guid competitionId, string type)
+    /// <summary>Polls until the fake Keycloak admin client has been asked to provision <paramref name="email"/> at least
+    /// <paramref name="expectedCalls"/> times. Provisioning leaves no judge or invitation row to poll for, so the
+    /// consumer's one external effect is the observable (FR-140).</summary>
+    private protected async Task WaitForProvisioningAsync(string email, int expectedCalls = 1)
     {
+        var keycloak = (FakeKeycloakAdminClient)factory.Services.GetRequiredService<IKeycloakAdminClient>();
         var deadline = DateTime.UtcNow + PollTimeout;
         while (DateTime.UtcNow < deadline)
         {
-            await using var scope = factory.Services.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetTestDb();
-            var completed = await db.DispatchJobs.AnyAsync(j =>
-                j.GroupKey == competitionId && j.Type == type && j.Status == JobStatus.Completed);
-
-            if (completed)
+            if (keycloak.EnsureCallCount(email) >= expectedCalls)
             {
                 return;
             }
@@ -142,7 +138,22 @@ public abstract class JudgesApiTestBase(ApiFactory factory)
             await Task.Delay(PollInterval);
         }
 
-        Assert.Fail($"Timed out waiting for a {type} DispatchJob to complete for competition {competitionId}.");
+        Assert.Fail($"Timed out waiting for {expectedCalls} provisioning call(s) for {email}. {await DescribeBusStateAsync(email)}");
+    }
+
+    /// <summary>Where a message that never reached its consumer is stuck: still in the outbox (delivery service), waiting
+    /// in or moved to a queue (transport), or already consumed (inbox). Only used to explain a timeout.</summary>
+    private async Task<string> DescribeBusStateAsync(string email)
+    {
+        var connection = Factory.ConnectionString;
+        var outbox = await IntegrationEvents.MessagingDb.CountAsync(connection, "SELECT count(*) FROM messaging.\"OutboxMessage\"");
+        var inbox = await IntegrationEvents.MessagingDb.CountAsync(connection, "SELECT count(*) FROM messaging.\"InboxState\"");
+        var queues = await IntegrationEvents.MessagingDb.CountAsync(
+            connection,
+            "SELECT count(*) FROM transport.message_delivery d JOIN transport.queue q ON q.id = d.queue_id WHERE q.type = 1");
+        var judge = await IntegrationEvents.MessagingDb.CountAsync(
+            connection, "SELECT count(*) FROM organization.\"Judges\" WHERE \"Email\" = @email", ("email", email));
+        return $"Bus state: outbox rows={outbox}, inbox rows={inbox}, deliveries waiting in consumer queues={queues}, judge rows for the email={judge}.";
     }
 
     // ---- POST /judges: auth & ownership -----------------------------------------------------
