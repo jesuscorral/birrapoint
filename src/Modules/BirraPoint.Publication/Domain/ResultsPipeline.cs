@@ -48,6 +48,17 @@ internal class ResultsPipeline : ITimestamped
         return taken;
     }
 
+    /// <summary>Brings the stages in line with an archive that is stored (so the sheets exist too), whatever they said; returns,
+    /// clearing them, the entries corrected meanwhile like <see cref="CompleteArchive"/>.</summary>
+    public IReadOnlyList<Guid> ReconcileArchiveCompleted()
+    {
+        SheetsStatus = DispatchStatus.Completed;
+        ArchiveStatus = DispatchStatus.Completed;
+        var taken = PendingRefreshEntryIds;
+        PendingRefreshEntryIds = [];
+        return taken;
+    }
+
     /// <summary>Keeps a correction for later while the archive is not complete and returns <c>true</c>; once it is, returns
     /// <c>false</c> and the caller refreshes the entry itself.</summary>
     public bool RequestRefresh(Guid beerEntryId)

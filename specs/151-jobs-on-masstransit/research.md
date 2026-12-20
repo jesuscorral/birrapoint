@@ -103,6 +103,13 @@ restored package); behaviours marked *verify* are pinned by tests in PR 1 before
   and the schema. Startup checks the drain before migrating anything (same pattern as #108 `DropLegacyOutbox`).
   Runbook: deploy PR 2's release, check `SELECT count(*) FROM jobs."DispatchJobs" WHERE "Status" IN ('Pending','Running')`
   returns 0, then deploy PR 3's release.
+- PR 2 cutover residuals: Azure revisions overlap and AWS stops then starts, so an old revision can still finish the
+  legacy chain after the backfill snapshot. `RefreshResultsConsumer` treats an existing `ResultsArchives` row as archive
+  complete (creates or reconciles the pipeline row under the lock). Legacy `SendResultEmail` jobs completed by the old
+  revision after the backfill leave their `ResultEmailDelivery` rows `Pending` (or missing) in `GET …/dispatch`; not
+  engineered away. Rule: deploy PR 2's release only when no `DispatchJobs` row is `Pending`/`Running` and no competition
+  is being finalized (same SQL check). The two integration-event consumers pin their original receive-queue names
+  (`ConsumerDefinition` `EndpointName`) so queued events survive the deploy; renaming one must pin its name.
 
 ## R-151-7 DispatchProgress
 

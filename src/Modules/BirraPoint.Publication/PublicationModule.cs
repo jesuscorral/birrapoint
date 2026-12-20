@@ -27,8 +27,8 @@ public sealed class PublicationModule : IModule
         services.AddScoped<ResultsArchiveBuilder>();
         services.AddScoped<DispatchProgressNotifier>();
         services.AddScoped<DispatchStepRecorder>();
-        services.AddBirraPointConsumer<StartPipelineOnCompetitionFinalized>();
-        services.AddBirraPointConsumer<RequestRefreshOnEvaluationCorrected>();
+        services.AddBirraPointConsumer<StartPipelineOnCompetitionFinalized, StartPipelineOnCompetitionFinalizedDefinition>();
+        services.AddBirraPointConsumer<RequestRefreshOnEvaluationCorrected, RequestRefreshOnEvaluationCorrectedDefinition>();
         services.AddBirraPointConsumer<GeneratePdfsConsumer>();
         services.AddBirraPointConsumer<BundleZipConsumer>();
         services.AddBirraPointConsumer<SendResultEmailConsumer>();

@@ -135,6 +135,47 @@ public sealed class ResultEmailFailureTests(ApiFactory factory) : IntegrationEve
         Assert.Equal("Completed", (await DispatchDb.DeliveryAsync(ConnectionString, closed.CompetitionId, entry.ParticipantId))!.Status);
     }
 
+    private const int ConcurrentRetries = 5;
+
+    // FR-041: several retries for the same Failed delivery arriving together start one new round. With the outbox held the
+    // staged messages stay visible, so the duplicate send shows whatever the consumer timing is.
+    [Fact]
+    public async Task ConcurrentRetriesOfAFailedDeliveryStageASingleSendMessage()
+    {
+        await using var host = NewMessagingHost(holdOutbox: true);
+        using var organizer = OrganizerClient(host.Factory, NewOrganizerSub());
+        var competitionId = await CreateCompetitionAsync(organizer, "RetryRaceStaged");
+        var participantId = await SeedParticipantAsync(host.Services, competitionId, "Racing Brewer", NewEmail("race"));
+        await DispatchDb.SeedDeliveryAsync(ConnectionString, competitionId, participantId, "Failed", attempts: ConfiguredAttempts, lastError: "boom");
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, ConcurrentRetries)
+            .Select(_ => RetryAsync(organizer, competitionId, participantId)));
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        Assert.Equal(1, await MassTransitDb.OutboxRowCountAsync(ConnectionString, DispatchDb.SendResultEmailEntity, competitionId));
+    }
+
+    // FR-041, FR-137: the same race end to end: one result email, the delivery ends Completed.
+    [Fact]
+    public async Task ConcurrentRetriesOfAFailedDeliverySendOneEmailAndEndCompleted()
+    {
+        await using var host = NewHost();
+        using var organizer = OrganizerClient(host.Factory, NewOrganizerSub());
+        var (closed, entry, _, _, _) = await FailingRunAsync(host, organizer, "EmailRetryRace");
+        EmailOf(host).Recover(entry.ParticipantEmail);
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, ConcurrentRetries)
+            .Select(_ => RetryAsync(organizer, closed.CompetitionId, entry.ParticipantId)));
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        await EventualAssert.EqualAsync(
+            "Completed",
+            async () => (await DispatchDb.DeliveryAsync(ConnectionString, closed.CompetitionId, entry.ParticipantId))!.Status,
+            "retried delivery Completed", Slow);
+        await EventualAssert.OutboxDrainedAsync(ConnectionString, Slow);
+        Assert.Equal(1, EmailOf(host).SentCount(entry.ParticipantEmail));
+    }
+
     // FR-041: only Failed deliveries are retried; a Pending one (a message is already on its way) is left alone and no
     // second message is published for it.
     [Fact]

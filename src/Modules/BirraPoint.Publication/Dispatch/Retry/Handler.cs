@@ -21,11 +21,15 @@ internal sealed class Handler(PublicationDbContext dbContext, ICurrentUser curre
             return false;
         }
 
-        var participantIds = request.ParticipantIds.ToList();
+        var participantIds = request.ParticipantIds.ToArray();
+
+        // Concurrent retries of the same delivery would each see it Failed and stage a send message. The row lock makes
+        // the later ones wait; PostgreSQL then re-checks the Failed filter on the updated row and they get no rows.
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         var failed = await dbContext.ResultEmailDeliveries
-            .Where(d => d.CompetitionId == request.CompetitionId
-                && d.Status == DispatchStatus.Failed
-                && participantIds.Contains(d.ParticipantId))
+            .FromSqlInterpolated($@"SELECT * FROM publication.""ResultEmailDeliveries""
+                WHERE ""CompetitionId"" = {request.CompetitionId} AND ""Status"" = {nameof(DispatchStatus.Failed)}
+                AND ""ParticipantId"" = ANY({participantIds}) FOR UPDATE")
             .ToListAsync(cancellationToken);
 
         foreach (var delivery in failed)
@@ -34,6 +38,7 @@ internal sealed class Handler(PublicationDbContext dbContext, ICurrentUser curre
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return true;
     }
 }

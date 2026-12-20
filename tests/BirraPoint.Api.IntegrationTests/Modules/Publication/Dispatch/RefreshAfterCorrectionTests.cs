@@ -126,6 +126,71 @@ public sealed class RefreshAfterCorrectionTests(ApiFactory factory) : Integratio
         Assert.Empty(pipeline.PendingRefreshEntryIds);
     }
 
+    private async Task AssertSheetAndZipRefreshedAsync(Guid competitionId, Guid entryId, StoredFile sheetBefore, StoredFile archiveBefore)
+    {
+        await EventualAssert.TrueAsync(async () =>
+        {
+            var sheet = await DispatchDb.SheetAsync(ConnectionString, entryId);
+            var archive = await DispatchDb.ArchiveAsync(ConnectionString, competitionId);
+            return sheet is not null && archive is not null
+                && sheet.GeneratedAt > sheetBefore.GeneratedAt && archive.GeneratedAt > archiveBefore.GeneratedAt;
+        }, "sheet and ZIP refreshed", Slow);
+        await EventualAssert.OutboxDrainedAsync(ConnectionString, Slow);
+
+        var sheetAfter = Expect.NotNull(await DispatchDb.SheetAsync(ConnectionString, entryId));
+        Assert.NotEqual(sheetBefore.Bytes, sheetAfter.Bytes);
+        var files = await DispatchDb.ZipEntriesAsync(Expect.NotNull(await DispatchDb.ArchiveAsync(ConnectionString, competitionId)).Bytes);
+        Assert.Contains(files.Values, f => f.AsSpan().SequenceEqual(sheetAfter.Bytes));
+    }
+
+    // FR-139, rolling deploy: a previous application version finished the legacy chain after the backfill, so the archive exists
+    // while the pipeline row still says the archive is Pending. The archive that exists decides: the refresh is applied now and
+    // nothing is left waiting in the pending list.
+    [Fact]
+    public async Task ARefreshIsAppliedWhenTheArchiveExistsEvenThoughThePipelineStillSaysPending()
+    {
+        await using var host = NewMessagingHost();
+        using var organizer = OrganizerClient(host.Factory, NewOrganizerSub());
+        var closed = await SeedClosedCompetitionAsync(host.Factory, organizer, "RefreshStaleStatus");
+        var competitionId = closed.CompetitionId;
+        var entry = closed.Entries[0];
+        await SeedCompetitionStateAsync(host.Services, competitionId, CompetitionState.Finalized);
+        await DispatchDb.SeedPipelineAsync(ConnectionString, competitionId, "Completed", "Pending");
+        await DispatchDb.SeedSheetAsync(ConnectionString, entry.EntryId, "%PDF-1.4 sheet generated before the correction"u8.ToArray());
+        await DispatchDb.SeedArchiveAsync(ConnectionString, competitionId, "PK stale archive"u8.ToArray());
+        var sheetBefore = Expect.NotNull(await DispatchDb.SheetAsync(ConnectionString, entry.EntryId));
+        var archiveBefore = Expect.NotNull(await DispatchDb.ArchiveAsync(ConnectionString, competitionId));
+
+        Assert.Equal(HttpStatusCode.OK, (await CorrectEvaluationAsync(organizer, competitionId, entry.EvaluationId)).StatusCode);
+
+        await AssertSheetAndZipRefreshedAsync(competitionId, entry.EntryId, sheetBefore, archiveBefore);
+        var pipeline = Expect.NotNull(await DispatchDb.PipelineAsync(ConnectionString, competitionId));
+        Assert.Empty(pipeline.PendingRefreshEntryIds);
+        Assert.Equal(0, EmailOf(host).SentCount(entry.ParticipantEmail));
+    }
+
+    // FR-139, rolling deploy: the archive exists but no pipeline row was ever written for the competition; the stored results are
+    // still stale, so the refresh is applied.
+    [Fact]
+    public async Task ARefreshIsAppliedWhenTheArchiveExistsEvenThoughThereIsNoPipelineRow()
+    {
+        await using var host = NewMessagingHost();
+        using var organizer = OrganizerClient(host.Factory, NewOrganizerSub());
+        var closed = await SeedClosedCompetitionAsync(host.Factory, organizer, "RefreshNoPipelineRow");
+        var competitionId = closed.CompetitionId;
+        var entry = closed.Entries[0];
+        await SeedCompetitionStateAsync(host.Services, competitionId, CompetitionState.Finalized);
+        await DispatchDb.SeedSheetAsync(ConnectionString, entry.EntryId, "%PDF-1.4 sheet generated before the correction"u8.ToArray());
+        await DispatchDb.SeedArchiveAsync(ConnectionString, competitionId, "PK stale archive"u8.ToArray());
+        var sheetBefore = Expect.NotNull(await DispatchDb.SheetAsync(ConnectionString, entry.EntryId));
+        var archiveBefore = Expect.NotNull(await DispatchDb.ArchiveAsync(ConnectionString, competitionId));
+
+        Assert.Equal(HttpStatusCode.OK, (await CorrectEvaluationAsync(organizer, competitionId, entry.EvaluationId)).StatusCode);
+
+        await AssertSheetAndZipRefreshedAsync(competitionId, entry.EntryId, sheetBefore, archiveBefore);
+        Assert.Equal(0, EmailOf(host).SentCount(entry.ParticipantEmail));
+    }
+
     // FR-139: a competition that is not finalized has nothing to refresh, even when a stray pipeline row exists.
     [Fact]
     public async Task ARefreshForACompetitionThatIsNotFinalizedChangesNothing()

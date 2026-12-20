@@ -100,6 +100,14 @@ internal static class DispatchDb
             "VALUES (@id, @entry, @bytes, now() - interval '1 hour', now() - interval '1 hour', now() - interval '1 hour')",
             ("id", Guid.NewGuid()), ("entry", beerEntryId), ("bytes", pdfBytes));
 
+    /// <summary>A stored results ZIP as an earlier run (or a previous application version) left it.</summary>
+    public static async Task SeedArchiveAsync(string connectionString, Guid competitionId, byte[] zipBytes) =>
+        await MessagingDb.ExecuteAsync(
+            connectionString,
+            "INSERT INTO publication.\"ResultsArchives\" (\"Id\", \"CompetitionId\", \"ZipBytes\", \"GeneratedAt\", \"CreatedAt\", \"UpdatedAt\") " +
+            "VALUES (@id, @competition, @bytes, now() - interval '1 hour', now() - interval '1 hour', now() - interval '1 hour')",
+            ("id", Guid.NewGuid()), ("competition", competitionId), ("bytes", zipBytes));
+
     /// <summary>A delivery row as the archive step leaves it, without the message that would normally accompany it.</summary>
     public static async Task SeedDeliveryAsync(
         string connectionString, Guid competitionId, Guid participantId, string status, int attempts = 0, string? lastError = null) =>

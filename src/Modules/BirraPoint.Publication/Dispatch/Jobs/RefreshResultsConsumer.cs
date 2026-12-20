@@ -1,3 +1,4 @@
+using BirraPoint.Common.Messaging;
 using BirraPoint.Contracts.Catalog;
 using BirraPoint.Contracts.Judging;
 using BirraPoint.Contracts.Organization;
@@ -18,6 +19,10 @@ namespace BirraPoint.Publication.Dispatch.Jobs;
 /// same lock, which also keeps two refreshes from storing a stale archive over a newer one. A competition that is not
 /// finalized, or has no pipeline yet (the pipeline then reads the corrected data itself), completes without effect.
 /// No status is kept for a refresh, so a failure only propagates to the bus retry.
+/// A stored archive proves the archive stage completed (the pipeline only stores it once complete): an application version that
+/// still ran the earlier job chain during a rolling deployment can leave an archive next to a pipeline row that says otherwise,
+/// or none. The row is then created or reconciled as completed under the lock, and the entries recorded as waiting are
+/// republished like <see cref="BundleZipConsumer"/> does.
 /// </summary>
 internal sealed class RefreshResultsConsumer(
     PublicationDbContext dbContext,
@@ -25,7 +30,8 @@ internal sealed class RefreshResultsConsumer(
     IResultRecipients resultRecipients,
     IStyleCatalog styleCatalog,
     IStoredEvaluations storedEvaluations,
-    ResultsArchiveBuilder archiveBuilder) : IConsumer<RefreshResults>
+    ResultsArchiveBuilder archiveBuilder,
+    IOutboxPublisher background) : IConsumer<RefreshResults>
 {
     public async Task Consume(ConsumeContext<RefreshResults> context)
     {
@@ -40,10 +46,29 @@ internal sealed class RefreshResultsConsumer(
             return;
         }
 
+        var archiveExists = await dbContext.ResultsArchives.AnyAsync(a => a.CompetitionId == competitionId, cancellationToken);
+        if (archiveExists)
+        {
+            // Insert-if-missing: a concurrent insert of the same row is not an error.
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $@"INSERT INTO publication.""ResultsPipelines"" (""CompetitionId"", ""SheetsStatus"", ""ArchiveStatus"", ""CreatedAt"", ""UpdatedAt"")
+                   VALUES ({competitionId}, {nameof(DispatchStatus.Completed)}, {nameof(DispatchStatus.Completed)}, now(), now())
+                   ON CONFLICT (""CompetitionId"") DO NOTHING",
+                cancellationToken);
+        }
+
         var pipeline = await dbContext.LockPipelineAsync(competitionId, cancellationToken);
         if (pipeline is null)
         {
             return;
+        }
+
+        if (archiveExists && pipeline.ArchiveStatus != DispatchStatus.Completed)
+        {
+            foreach (var waiting in pipeline.ReconcileArchiveCompleted().Where(id => id != beerEntryId))
+            {
+                await background.PublishAsync(new RefreshResults(competitionId, waiting), cancellationToken);
+            }
         }
 
         if (pipeline.RequestRefresh(beerEntryId))
@@ -59,7 +84,7 @@ internal sealed class RefreshResultsConsumer(
             await dbContext.SaveChangesAsync(cancellationToken);
         }
 
-        if (await dbContext.ResultsArchives.AnyAsync(a => a.CompetitionId == competitionId, cancellationToken))
+        if (archiveExists)
         {
             await archiveBuilder.BuildAsync(competitionId, cancellationToken);
         }
