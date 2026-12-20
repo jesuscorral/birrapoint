@@ -12,7 +12,7 @@ using Npgsql;
 namespace BirraPoint.Common.Messaging;
 
 /// <summary>A consumer a module asked the one bus to host (see <see cref="MessagingServiceCollectionExtensions.AddBirraPointConsumer{TConsumer}"/>).</summary>
-internal sealed record ConsumerRegistration(Type ConsumerType);
+internal sealed record ConsumerRegistration(Type ConsumerType, Type? DefinitionType = null);
 
 public static class MessagingServiceCollectionExtensions
 {
@@ -24,14 +24,28 @@ public static class MessagingServiceCollectionExtensions
     public static IServiceCollection AddBirraPointConsumer<TConsumer>(this IServiceCollection services)
         where TConsumer : class, IConsumer
     {
+        return Register(services, typeof(TConsumer), null);
+    }
+
+    /// <summary>Like <see cref="AddBirraPointConsumer{TConsumer}"/>, with a <see cref="ConsumerDefinition{TConsumer}"/> that
+    /// configures the consumer's receive endpoint, for example to pin its queue name.</summary>
+    public static IServiceCollection AddBirraPointConsumer<TConsumer, TDefinition>(this IServiceCollection services)
+        where TConsumer : class, IConsumer
+        where TDefinition : class, IConsumerDefinition<TConsumer>
+    {
+        return Register(services, typeof(TConsumer), typeof(TDefinition));
+    }
+
+    private static IServiceCollection Register(IServiceCollection services, Type consumer, Type? definition)
+    {
         ArgumentNullException.ThrowIfNull(services);
         if (services.Any(d => d.ServiceType == typeof(IOutboxPublisher)))
         {
             throw new InvalidOperationException(
-                $"{typeof(TConsumer).Name} was added after {nameof(AddBirraPointMessaging)}; declare consumers before it.");
+                $"{consumer.Name} was added after {nameof(AddBirraPointMessaging)}; declare consumers before it.");
         }
 
-        services.AddSingleton(new ConsumerRegistration(typeof(TConsumer)));
+        services.AddSingleton(new ConsumerRegistration(consumer, definition));
         return services;
     }
 
@@ -60,7 +74,8 @@ public static class MessagingServiceCollectionExtensions
 
         var consumers = services
             .Where(d => d.ServiceType == typeof(ConsumerRegistration))
-            .Select(d => ((ConsumerRegistration)d.ImplementationInstance!).ConsumerType)
+            .Select(d => (ConsumerRegistration)d.ImplementationInstance!)
+            .Select(r => (r.ConsumerType, r.DefinitionType))
             .ToList();
 
         services.AddMassTransit(x =>
@@ -77,9 +92,9 @@ public static class MessagingServiceCollectionExtensions
                 o.IsolationLevel = System.Data.IsolationLevel.ReadCommitted;
             });
 
-            foreach (var consumer in consumers)
+            foreach (var (consumer, definition) in consumers)
             {
-                x.AddConsumer(consumer);
+                x.AddConsumer(consumer, definition);
             }
 
             x.AddConfigureEndpointsCallback((ctx, _, cfg) =>

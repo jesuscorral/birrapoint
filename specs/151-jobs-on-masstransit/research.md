@@ -8,8 +8,8 @@ restored package); behaviours marked *verify* are pinned by tests in PR 1 before
 - **Decision**: Each job type becomes a module-internal message record in `<Area>/Jobs/` with a stable name
   (`[MessageUrn]`/`[EntityName]`, `<module>.<kebab-name>`, same convention as integration events) and exactly one
   consumer. Messages are published, not sent: from a slice through a domain-event handler and `IOutboxPublisher`
-  (FR-131 stays), from a consumer through `ConsumeContext.Publish` (captured by the consumer outbox, so the next step
-  commits with the current step's writes and inbox row). Names keep the job type names so `DispatchProgress.jobType`
+  (FR-131 stays), from a consumer also through the scoped `IOutboxPublisher` (inside a consumer it is captured by the consumer outbox, so the next step
+  commits with the current step's writes and inbox row). Deviation from the first draft, which named `ConsumeContext.Publish`: one publisher for both call sites. Names keep the job type names so `DispatchProgress.jobType`
   is unchanged: `organization.provision-judge-account`, `organization.send-invitation`,
   `publication.generate-pdfs`, `publication.bundle-zip`, `publication.send-result-email`,
   `publication.refresh-results`. Payloads: ids only (`CompetitionId`, `JudgeId`, `ParticipantId`, `BeerEntryId`).
@@ -103,6 +103,13 @@ restored package); behaviours marked *verify* are pinned by tests in PR 1 before
   and the schema. Startup checks the drain before migrating anything (same pattern as #108 `DropLegacyOutbox`).
   Runbook: deploy PR 2's release, check `SELECT count(*) FROM jobs."DispatchJobs" WHERE "Status" IN ('Pending','Running')`
   returns 0, then deploy PR 3's release.
+- PR 2 cutover residuals: Azure revisions overlap and AWS stops then starts, so an old revision can still finish the
+  legacy chain after the backfill snapshot. `RefreshResultsConsumer` treats an existing `ResultsArchives` row as archive
+  complete (creates or reconciles the pipeline row under the lock). Legacy `SendResultEmail` jobs completed by the old
+  revision after the backfill leave their `ResultEmailDelivery` rows `Pending` (or missing) in `GET …/dispatch`; not
+  engineered away. Rule: deploy PR 2's release only when no `DispatchJobs` row is `Pending`/`Running` and no competition
+  is being finalized (same SQL check). The two integration-event consumers pin their original receive-queue names
+  (`ConsumerDefinition` `EndpointName`) so queued events survive the deploy; renaming one must pin its name.
 
 ## R-151-7 DispatchProgress
 

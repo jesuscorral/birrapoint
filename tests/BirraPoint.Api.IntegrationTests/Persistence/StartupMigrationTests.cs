@@ -124,12 +124,18 @@ public sealed class StartupMigrationTests(EmptyDatabaseApiFactory empty, SharedH
             // The modules that owned a legacy outbox or inbox carry the migration that drops it (FR-128) after the baseline.
             if (SchemasWithLegacyOutboxDrop.Contains(schema))
             {
-                // Organization also carries the invitation send marker migration after the drop.
-                Assert.Equal(schema == "organization" ? 3 : 2, applied.Count);
-                Assert.EndsWith("_DropLegacyOutbox", applied[1], StringComparison.Ordinal);
-                if (schema == "organization")
+                // Organization and Publication each carry their background-work migration after the drop (ADR-0047).
+                var backgroundWorkMigration = schema switch
                 {
-                    Assert.EndsWith("_InvitationSendQueuedAt", applied[2], StringComparison.Ordinal);
+                    "organization" => "_InvitationSendQueuedAt",
+                    "publication" => "_ResultsPipelineAndDeliveries",
+                    _ => null,
+                };
+                Assert.Equal(backgroundWorkMigration is null ? 2 : 3, applied.Count);
+                Assert.EndsWith("_DropLegacyOutbox", applied[1], StringComparison.Ordinal);
+                if (backgroundWorkMigration is not null)
+                {
+                    Assert.EndsWith(backgroundWorkMigration, applied[2], StringComparison.Ordinal);
                 }
             }
             else

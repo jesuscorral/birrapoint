@@ -14,6 +14,6 @@ Validation scenarios for US33–US35. The baseline scenarios of US7/US10 (dispat
    email in Mailpit.
 4. **US35 — error queue**: `dotnet test tests/BirraPoint.Api.IntegrationTests --filter "FullyQualifiedName~BackgroundWork"`;
    the failing-consumer tests show the message in the consumer's `_error` queue and the status `Failed` with attempts.
-5. **US35 — cutover** (before deploying PR 3):
+5. **US35 — cutover** (before deploying PR 2 and again before PR 3; no competition being finalized):
    `SELECT count(*) FROM jobs."DispatchJobs" WHERE "Status" IN ('Pending','Running')` returns 0; PR 3's startup refuses
    to migrate otherwise.

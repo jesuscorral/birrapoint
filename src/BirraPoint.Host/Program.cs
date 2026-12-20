@@ -98,9 +98,9 @@ builder.Services.AddSingleton<IEventPublisher, EventPublisher>();
 
 // Job queue + hosted worker (R-06, BuildingBlocks.Jobs, ADR-0037): enqueues and retries wake the worker
 // immediately; its periodic safety-net poll (Dispatch:SafetyNetPollInterval) covers any missed signal.
-// DispatchProgressObserver relays each persisted state change to the organizers' SignalR group.
+// No IJobObserver is registered: every remaining job type is a forwarder to a consumer, which pushes its own
+// DispatchProgress (a legacy job's state change must not announce work that has not happened yet).
 builder.Services.AddJobs<JobsDbContext>(builder.Configuration.GetSection("Dispatch"));
-builder.Services.AddScoped<IJobObserver, DispatchProgressObserver>();
 
 // Judge provisioning (R-10): Keycloak Admin REST API via a typed HttpClient (client-credentials
 // grant against Keycloak:AdminClientId/AdminClientSecret).

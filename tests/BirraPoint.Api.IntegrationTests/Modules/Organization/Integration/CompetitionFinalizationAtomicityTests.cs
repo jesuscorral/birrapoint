@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Net;
 using BirraPoint.Api.IntegrationTests.IntegrationEvents;
+using BirraPoint.Api.IntegrationTests.Modules.Publication.Dispatch;
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Common.Domain;
 using BirraPoint.Contracts.Organization;
@@ -14,7 +15,7 @@ namespace BirraPoint.Api.IntegrationTests.Modules.Organization.Integration;
 /// <summary>
 /// The <c>competition-finalized</c> event is stored in the same transaction as the state change (FR-077): when
 /// that transaction cannot commit, the competition stays <c>InEvaluation</c> and there is no outbox row and no
-/// staged job. Publication no longer takes part in the transaction, so a failing subscriber is a delivery matter
+/// results pipeline. Publication no longer takes part in the transaction, so a failing subscriber is a delivery matter
 /// (retry and the error queue, covered by the error-queue host tests), not an atomicity one.
 /// </summary>
 public sealed class CompetitionFinalizationAtomicityTests(ApiFactory factory) : IntegrationEventsTestBase(factory), IClassFixture<ApiFactory>
@@ -35,7 +36,7 @@ public sealed class CompetitionFinalizationAtomicityTests(ApiFactory factory) : 
             ConnectionString, "SELECT \"State\" FROM organization.\"Competitions\" WHERE \"Id\" = @id", ("id", closed.CompetitionId)))!);
         Assert.Equal(0, await MassTransitDb.OutboxRowCountAsync(ConnectionString, MessagingDb.CompetitionFinalized, closed.CompetitionId));
         await EventualAssert.OutboxDrainedAsync(ConnectionString);
-        Assert.Equal(0, await MessagingDb.JobCountAsync(ConnectionString, closed.CompetitionId, DispatchJobType.GeneratePdfs));
+        Assert.Equal(0, await DispatchDb.PipelineCountAsync(ConnectionString, closed.CompetitionId));
     }
 
     /// <summary>Fails the commit of the transaction that carries a <c>Finalized</c> competition, after every

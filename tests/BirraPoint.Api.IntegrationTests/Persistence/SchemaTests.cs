@@ -73,7 +73,7 @@ public sealed class SchemaTests(PostgresFixture fixture) : IClassFixture<Postgre
             [
                 "TastingTables", "TableJudges", "TableSamples", "Evaluations", "DiscrepancyAlerts",
             ],
-            ["publication"] = ["GeneratedScoreSheets", "ResultsArchives"],
+            ["publication"] = ["GeneratedScoreSheets", "ResultsArchives", "ResultsPipelines", "ResultEmailDeliveries"],
             ["jobs"] = ["DispatchJobs"],
             ["audit"] = ["AuditLogs"],
             ["messaging"] = ["InboxState", "OutboxMessage", "OutboxState"],

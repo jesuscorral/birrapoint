@@ -607,6 +607,21 @@ and `publication."InboxMessages"`.
    draining. Wait for the drain and redeploy.
 4. Then run the check below.
 
+### Background jobs drain before the results-pipeline release
+
+Human step, once (#151, ADR-0047). The release that moves the results pipeline to MassTransit consumers backfills
+`publication."ResultEmailDelivery"` and `publication."ResultsPipelines"` from `jobs."DispatchJobs"` at startup.
+ECS stops the old task before starting the new one, so a legacy chain in flight is cut off and drains through the forwarders.
+
+1. Deploy outside a live competition: no competition is being finalized and no correction is being made.
+2. With the previous release live, check the legacy queue is empty. Expect 0:
+   `SELECT count(*) FROM jobs."DispatchJobs" WHERE "Status" IN ('Pending','Running');`
+3. Deploy. Residual: a legacy `SendResultEmail` job finished by the old revision after the backfill leaves its
+   `ResultEmailDelivery` row `Pending` (or missing) in `GET /dispatch`. The email itself was sent. Step 2 avoids it.
+4. The two Publication integration-event consumers keep their original receive-queue names
+   (`StageGeneratePdfsOnCompetitionFinalized`, `StageRefreshOnEvaluationCorrected`), so events left in those queues
+   are consumed by the new release. Do not delete those queues.
+
 ### Neon branch check before enabling messaging
 
 Human step, once, before the first deploy that runs the messaging transport (the PostgreSQL transport keeps one

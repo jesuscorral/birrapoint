@@ -82,12 +82,13 @@ Judge-facing DTOs (`TastingOrder/Shared/Dtos/`) carry no entrant fields (blind a
 
 | Aspect | Detail |
 |---|---|
-| Tables | `publication.`: `GeneratedScoreSheets`, `ResultsArchives` |
+| Tables | `publication.`: `GeneratedScoreSheets`, `ResultsArchives`, `ResultsPipelines`, `ResultEmailDeliveries` |
 | Contracts exposed | none |
 | Contracts consumed | `ICompetitionAccess`, `IResultRecipients` (Organization); `IStoredEvaluations` (Judging); `IStyleCatalog` (Catalog) |
 | Events published | none |
-| Events handled | `CompetitionFinalized` by `StageGeneratePdfsOnCompetitionFinalized`; `EvaluationCorrected` by `StageRefreshOnEvaluationCorrected` |
-| Jobs | `GeneratePdfs`, `BundleZip`, `SendResultEmail`, `RefreshResults` (`Dispatch/Jobs/`) |
+| Domain events (`DomainEvents/` handlers) | `ResultEmailRetryRequested` (publishes `SendResultEmail`) |
+| Events handled | `CompetitionFinalized` by `StartPipelineOnCompetitionFinalized`; `EvaluationCorrected` by `RequestRefreshOnEvaluationCorrected` |
+| Background messages (internal, ADR-0047) | `GeneratePdfs` (`publication.generate-pdfs`), `BundleZip`, `SendResultEmail`, `RefreshResults`; consumers in `Dispatch/Jobs/`. Status in `ResultsPipeline` and `ResultEmailDelivery`. Legacy `IJobHandler` forwarders drain old `DispatchJobs` rows |
 
 ## Host and shared projects
 

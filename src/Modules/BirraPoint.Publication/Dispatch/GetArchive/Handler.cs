@@ -1,16 +1,13 @@
-using BirraPoint.Common.Domain;
-using BirraPoint.Common.Persistence;
-using BirraPoint.Common.Persistence.Jobs;
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Publication.Domain;
 using BirraPoint.Publication.Persistence;
 using BuildingBlocks.Identity;
-using BuildingBlocks.Jobs;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Publication.Dispatch.GetArchive;
 
-internal sealed class Handler(PublicationDbContext dbContext, JobsDbContext jobsDb, ICurrentUser currentUser, ICompetitionAccess competitionAccess)
+internal sealed class Handler(PublicationDbContext dbContext, ICurrentUser currentUser, ICompetitionAccess competitionAccess)
     : IRequestHandler<Request, Response?>
 {
     public async Task<Response?> Handle(Request request, CancellationToken cancellationToken)
@@ -30,16 +27,14 @@ internal sealed class Handler(PublicationDbContext dbContext, JobsDbContext jobs
             return new Response(archive.ZipBytes, null);
         }
 
-        // No BundleZip job yet implies the pipeline hasn't reached that stage — report Pending
-        // rather than leaking "no job found" as a distinct state the client would need to handle.
-        var bundleStatus = await jobsDb.DispatchJobs
+        // No pipeline row yet means the pipeline has not started (or the competition is not finalized): report Pending
+        // rather than leaking "no row found" as a distinct state the client would need to handle.
+        var archiveStatus = await dbContext.ResultsPipelines
             .AsNoTracking()
-            .OfDispatchType(DispatchJobType.BundleZip)
-            .Where(j => j.GroupKey == request.CompetitionId)
-            .OrderByDescending(j => j.CreatedAt)
-            .Select(j => (JobStatus?)j.Status)
+            .Where(p => p.CompetitionId == request.CompetitionId)
+            .Select(p => (DispatchStatus?)p.ArchiveStatus)
             .FirstOrDefaultAsync(cancellationToken);
 
-        return new Response(null, (bundleStatus ?? JobStatus.Pending).ToString());
+        return new Response(null, (archiveStatus ?? DispatchStatus.Pending).ToString());
     }
 }

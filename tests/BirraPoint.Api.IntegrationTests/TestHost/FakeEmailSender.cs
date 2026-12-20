@@ -24,6 +24,9 @@ internal sealed class FakeEmailSender : IEmailSender
     /// <summary>Test seam: every later send to <paramref name="email"/> throws, as an unreachable SMTP server would.</summary>
     public void FailFor(string email) => _failingRecipients[email] = 0;
 
+    /// <summary>Test seam: later sends to <paramref name="email"/> succeed again, as when the SMTP server comes back.</summary>
+    public void Recover(string email) => _failingRecipients.TryRemove(email, out _);
+
     public Task SendAsync(string toEmail, string subject, string htmlBody, CancellationToken cancellationToken)
     {
         ThrowWhenFailing(toEmail);
