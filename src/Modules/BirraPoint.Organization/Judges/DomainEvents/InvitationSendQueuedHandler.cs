@@ -11,6 +11,6 @@ internal sealed class InvitationSendQueuedHandler(IOutboxPublisher background)
     public Task Handle(Domain.InvitationSendQueued notification, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(notification);
-        return background.PublishAsync(new SendInvitation(notification.CompetitionId, notification.JudgeId), cancellationToken);
+        return background.PublishAsync(new SendInvitation(notification.CompetitionId, notification.JudgeId, notification.QueuedAt), cancellationToken);
     }
 }

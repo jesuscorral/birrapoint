@@ -6,4 +6,4 @@ namespace BirraPoint.Organization.Domain;
 internal sealed record JudgeAccountRequested(Guid CompetitionId, Guid JudgeId) : IDomainEvent;
 
 /// <summary>An invitation email was queued for sending, by Notify or a resend (FR-140).</summary>
-internal sealed record InvitationSendQueued(Guid CompetitionId, Guid JudgeId) : IDomainEvent;
+internal sealed record InvitationSendQueued(Guid CompetitionId, Guid JudgeId, DateTimeOffset QueuedAt) : IDomainEvent;

@@ -45,7 +45,7 @@
 
 - [X] T014 [US34] `Organization/Domain/`: `Invitation.SendQueuedAt`, `QueueSend()`, `Resend()`, `MarkSent()`, `RecordFailedAttempt(error, final)`; `Judge.RequestAccount()`; domain events `JudgeAccountRequested`, `InvitationSendQueued`; `Persistence/InvitationConfiguration.cs`
 - [X] T015 [US34] Migration `InvitationSendQueuedAt` (column + `to_regclass`-guarded backfill from `jobs."DispatchJobs"`), migration-safety review
-- [X] T016 [US34] `Organization/Judges/Jobs/`: `ProvisionJudgeAccount` + consumer (guard: invitation `Pending`), `SendInvitation` + consumer (skip unless queued; success in consumer transaction; failed attempt through `IIsolatedWriter`); `Judges/DomainEvents/` handlers publish them; `OrganizationModule` registers consumers
+- [X] T016 [US34] `Organization/Judges/Jobs/`: `ProvisionJudgeAccount` + consumer (guard: invitation `Pending` and `SendQueuedAt` null), `SendInvitation` + consumer (skip unless the message's `QueuedAt` equals the invitation's `SendQueuedAt`; success in consumer transaction; failed attempt through `IIsolatedWriter`); `Judges/DomainEvents/` handlers publish them; `OrganizationModule` registers consumers
 - [X] T017 [US34] Slices `Judges/Register`, `Import/ConsolidateJudges`, `Judges/Notify` (select `Pending` with `SendQueuedAt IS NULL` under the competition lock), `Judges/ResendInvitation` use the aggregate methods; drop `IJobQueue`/`JobsDbContext`/`IJobWakeUp` and `NotifyJudgesRules.JudgeIdsWithInFlightInvitation` (+ its unit tests)
 - [X] T018 [US35] Old `ProvisionJudgeAccountHandler`/`SendInvitationHandler` become forwarders (publish the new message, commit the messaging context)
 

@@ -140,7 +140,7 @@ public sealed class InvitationSendQueuedBackfillTests : IAsyncLifetime
 /// <c>InvitationSendQueuedAt</c> migration, one judge with a <c>Pending</c> invitation and one <c>Pending</c> <c>SendInvitation</c>
 /// job; the host's own startup migration then applies the backfill.
 /// </summary>
-public sealed class LegacySendInvitationJobForwarderTests(LegacyJobForwarderApiFactory factory) : IClassFixture<LegacyJobForwarderApiFactory>
+public sealed class LegacyJobForwarderTests(LegacyJobForwarderApiFactory factory) : IClassFixture<LegacyJobForwarderApiFactory>
 {
     [Fact]
     public async Task APendingSendInvitationJobIsSentOnceByTheNewConsumerAndTheJobCompletes()
@@ -167,10 +167,69 @@ public sealed class LegacySendInvitationJobForwarderTests(LegacyJobForwarderApiF
         Assert.Equal("Sent", rows.GetString(0));
         Assert.True(rows.GetBoolean(1), "the queued marker is cleared once the invitation is sent");
     }
+
+    // FR-142: a legacy provisioning job still Pending at upgrade is drained into one Keycloak call and ends Completed.
+    [Fact]
+    public async Task APendingProvisionJobCallsKeycloakOnceAndCompletes()
+    {
+        _ = factory.Server;
+        var keycloak = (FakeKeycloakAdminClient)factory.Services.GetRequiredService<IKeycloakAdminClient>();
+
+        await EventualAssert.EqualAsync(
+            "Completed", () => JobStatusAsync(factory.ProvisionJobId), "the legacy provisioning job completed", EventualAssert.PipelineTimeout);
+        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString, EventualAssert.PipelineTimeout);
+
+        Assert.Equal(1, keycloak.EnsureCallCount(factory.ProvisionJudgeEmail));
+        var email = (FakeEmailSender)factory.Services.GetRequiredService<IEmailSender>();
+        Assert.Equal(0, email.SentCount(factory.ProvisionJudgeEmail));
+    }
+
+    // FR-142: during a rolling deploy an old instance can still enqueue a SendInvitation job after this host migrated; the
+    // invitation then has no queued marker, so the forwarder queues it (Resend) and exactly one email goes out.
+    [Fact]
+    public async Task ASendInvitationJobInsertedAfterTheStartupMigrationIsQueuedAndSentOnce()
+    {
+        _ = factory.Server;
+        var competitionId = await LegacySeed.CompetitionAsync(factory.ConnectionString);
+        var email = $"rolling-{Guid.NewGuid():N}@brew.example";
+        var judgeId = await LegacySeed.JudgeAsync(factory.ConnectionString, competitionId, email);
+        Assert.False((bool)(await MessagingDb.ScalarAsync(
+            factory.ConnectionString,
+            "SELECT \"SendQueuedAt\" IS NOT NULL FROM organization.\"Invitations\" WHERE \"JudgeId\" = @id", ("id", judgeId)))!);
+        var jobId = await LegacySeed.JobAsync(factory.ConnectionString, competitionId, "SendInvitation", judgeId, "Pending");
+        var sender = (FakeEmailSender)factory.Services.GetRequiredService<IEmailSender>();
+
+        await EventualAssert.EqualAsync(
+            1, () => Task.FromResult(sender.SentCount(email)), "the late job's invitation was sent", EventualAssert.PipelineTimeout);
+        await EventualAssert.EqualAsync("Completed", () => JobStatusAsync(jobId), "the late job completed", EventualAssert.PipelineTimeout);
+        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString, EventualAssert.PipelineTimeout);
+
+        Assert.Equal(1, sender.SentCount(email));
+        Assert.Equal("Sent", await LegacySeed.InvitationStatusAsync(factory.ConnectionString, judgeId));
+    }
+
+    // FR-142: a job whose invitation was already sent sends nothing and still completes.
+    [Fact]
+    public async Task ASendInvitationJobForAnAlreadySentInvitationSendsNothingAndCompletes()
+    {
+        _ = factory.Server;
+        var sender = (FakeEmailSender)factory.Services.GetRequiredService<IEmailSender>();
+
+        await EventualAssert.EqualAsync(
+            "Completed", () => JobStatusAsync(factory.SentJobId), "the job for the sent invitation completed", EventualAssert.PipelineTimeout);
+        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString, EventualAssert.PipelineTimeout);
+
+        Assert.Equal(0, sender.SentCount(factory.SentJudgeEmail));
+        Assert.Equal("Sent", await LegacySeed.InvitationStatusAsync(factory.ConnectionString, factory.SentJudgeId));
+    }
+
+    private async Task<string> JobStatusAsync(Guid jobId) =>
+        (string)(await MessagingDb.ScalarAsync(
+            factory.ConnectionString, "SELECT \"Status\" FROM jobs.\"DispatchJobs\" WHERE \"Id\" = @id", ("id", jobId)))!;
 }
 
 /// <summary>Hosts the API in the production topology (startup migrations on) over a database prepared as described on
-/// <see cref="LegacySendInvitationJobForwarderTests"/>.</summary>
+/// <see cref="LegacyJobForwarderTests"/>.</summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1515:Consider making public types internal",
     Justification = "xUnit requires fixtures used in public test-class constructors (IClassFixture<T>) to be public.")]
 public sealed class LegacyJobForwarderApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
@@ -182,6 +241,16 @@ public sealed class LegacyJobForwarderApiFactory : WebApplicationFactory<Program
     public Guid JudgeId { get; private set; }
 
     public Guid JobId { get; private set; }
+
+    public Guid ProvisionJobId { get; private set; }
+
+    public string ProvisionJudgeEmail { get; } = $"provision-{Guid.NewGuid():N}@brew.example";
+
+    public Guid SentJudgeId { get; private set; }
+
+    public Guid SentJobId { get; private set; }
+
+    public string SentJudgeEmail { get; } = $"already-sent-{Guid.NewGuid():N}@brew.example";
 
     public string JudgeEmail { get; } = $"forwarded-{Guid.NewGuid():N}@brew.example";
 
@@ -202,6 +271,15 @@ public sealed class LegacyJobForwarderApiFactory : WebApplicationFactory<Program
         var competitionId = await LegacySeed.CompetitionAsync(ConnectionString);
         JudgeId = await LegacySeed.JudgeAsync(ConnectionString, competitionId, JudgeEmail);
         JobId = await LegacySeed.JobAsync(ConnectionString, competitionId, "SendInvitation", JudgeId, "Pending");
+
+        var provisionJudgeId = await LegacySeed.JudgeAsync(ConnectionString, competitionId, ProvisionJudgeEmail);
+        ProvisionJobId = await LegacySeed.JobAsync(ConnectionString, competitionId, "ProvisionJudgeAccount", provisionJudgeId, "Pending");
+
+        SentJudgeId = await LegacySeed.JudgeAsync(ConnectionString, competitionId, SentJudgeEmail);
+        await MessagingDb.ExecuteAsync(
+            ConnectionString,
+            "UPDATE organization.\"Invitations\" SET \"Status\" = 'Sent', \"SentAt\" = now() WHERE \"JudgeId\" = @id", ("id", SentJudgeId));
+        SentJobId = await LegacySeed.JobAsync(ConnectionString, competitionId, "SendInvitation", SentJudgeId, "Pending");
     }
 
     async ValueTask IAsyncDisposable.DisposeAsync()

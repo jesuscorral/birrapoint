@@ -28,7 +28,7 @@ public sealed class InvitationTests
 
         Assert.True(queued);
         Assert.NotNull(invitation.SendQueuedAt);
-        Assert.Equal([new InvitationSendQueued(CompetitionId, invitation.JudgeId)], invitation.DomainEvents);
+        Assert.Equal([new InvitationSendQueued(CompetitionId, invitation.JudgeId, invitation.SendQueuedAt.Value)], invitation.DomainEvents);
     }
 
     [Fact]
@@ -72,7 +72,45 @@ public sealed class InvitationTests
 
         Assert.Equal(InvitationStatus.Pending, invitation.Status);
         Assert.NotNull(invitation.SendQueuedAt);
-        Assert.Equal([new InvitationSendQueued(CompetitionId, invitation.JudgeId)], invitation.DomainEvents);
+        Assert.Equal([new InvitationSendQueued(CompetitionId, invitation.JudgeId, invitation.SendQueuedAt.Value)], invitation.DomainEvents);
+    }
+
+    [Fact]
+    public void TheQueuedStampIsTruncatedToWholeMicroseconds()
+    {
+        var invitation = NewInvitation();
+
+        invitation.QueueSend(CompetitionId);
+        var queueStamp = invitation.SendQueuedAt!.Value;
+        invitation.Resend(CompetitionId);
+
+        Assert.Equal(0, queueStamp.Ticks % 10);
+        Assert.Equal(0, invitation.SendQueuedAt.Value.Ticks % 10);
+    }
+
+    [Fact]
+    public void TheDomainEventCarriesTheStoredStamp()
+    {
+        var invitation = NewInvitation();
+
+        invitation.QueueSend(CompetitionId);
+
+        var raised = Assert.IsType<InvitationSendQueued>(Assert.Single(invitation.DomainEvents));
+        Assert.Equal(invitation.SendQueuedAt, raised.QueuedAt);
+    }
+
+    [Fact]
+    public async Task ResendProducesANewStamp()
+    {
+        var invitation = NewInvitation();
+        invitation.QueueSend(CompetitionId);
+        var first = invitation.SendQueuedAt!.Value;
+
+        await Task.Delay(5, TestContext.Current.CancellationToken);
+        invitation.Resend(CompetitionId);
+
+        Assert.True(invitation.SendQueuedAt.Value > first);
+        Assert.Equal(invitation.SendQueuedAt, ((InvitationSendQueued)invitation.DomainEvents[^1]).QueuedAt);
     }
 
     [Fact]

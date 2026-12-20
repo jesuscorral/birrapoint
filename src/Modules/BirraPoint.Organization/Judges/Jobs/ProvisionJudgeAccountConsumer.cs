@@ -14,9 +14,12 @@ namespace BirraPoint.Organization.Judges.Jobs;
 /// idempotent <c>EnsureUserWithTemporaryPasswordAsync</c> call. No status is kept; a thrown exception goes to the bus retry.
 /// </summary>
 /// <remarks>
-/// Skips provisioning once the judge's invitation has left <see cref="InvitationStatus.Pending"/>: a password has already been
-/// issued (or attempted) by the send, so calling the Keycloak admin call again would reset it out from under the judge with no
-/// recovery path (re-import consolidation and stale redeliveries both publish this message for already-known judges).
+/// Skips provisioning unless the judge's invitation is <see cref="InvitationStatus.Pending"/> with no send queued: a queued send
+/// provisions the account itself, and the two messages are consumed in parallel on separate endpoints, so a late provisioning
+/// would reset the temporary password the invitation email just delivered. Once the invitation has left Pending the password
+/// was already issued (re-import consolidation and stale redeliveries publish this message for already-known judges).
+/// Residual window: provisioning reads the invitation before Notify commits and calls Keycloak after the send's reset; the
+/// recovery is an organizer resend.
 /// </remarks>
 internal sealed class ProvisionJudgeAccountConsumer(OrganizationDbContext dbContext, IKeycloakAdminClient keycloakAdminClient)
     : IConsumer<ProvisionJudgeAccount>
@@ -38,7 +41,7 @@ internal sealed class ProvisionJudgeAccountConsumer(OrganizationDbContext dbCont
         }
 
         var invitationPending = await dbContext.Invitations.AnyAsync(
-            i => i.JudgeId == judgeId && i.Status == InvitationStatus.Pending, cancellationToken);
+            i => i.JudgeId == judgeId && i.Status == InvitationStatus.Pending && i.SendQueuedAt == null, cancellationToken);
         if (!invitationPending)
         {
             return;

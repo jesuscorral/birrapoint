@@ -62,7 +62,7 @@ internal sealed class SendInvitationForwarder(OrganizationDbContext dbContext, I
             return;
         }
 
-        await background.PublishAsync(new SendInvitation(job.GroupKey, payload.JudgeId), cancellationToken);
+        await background.PublishAsync(new SendInvitation(job.GroupKey, payload.JudgeId, invitation.SendQueuedAt.Value), cancellationToken);
         await messaging.SaveChangesAsync(cancellationToken);
     }
 }

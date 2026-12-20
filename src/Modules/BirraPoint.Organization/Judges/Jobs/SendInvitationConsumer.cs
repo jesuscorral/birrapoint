@@ -13,8 +13,8 @@ using Microsoft.Extensions.Options;
 namespace BirraPoint.Organization.Judges.Jobs;
 
 /// <summary>
-/// Sends one judge's invitation email (FR-141). Runs only while the invitation's send is queued, so a stale or duplicate
-/// message sends nothing. Success is recorded in the consumer's own transaction, with its inbox row; a failed attempt is
+/// Sends one judge's invitation email (FR-141). Runs only while the invitation's send is queued with the message's stamp, so a stale,
+/// duplicate or superseded (resent) message sends nothing. Success is recorded in the consumer's own transaction, with its inbox row; a failed attempt is
 /// recorded through <see cref="IIsolatedWriter"/> so it survives the rollback, then rethrown for the bus retry (ADR-0047).
 /// </summary>
 internal sealed class SendInvitationConsumer(
@@ -31,9 +31,10 @@ internal sealed class SendInvitationConsumer(
         ArgumentNullException.ThrowIfNull(context);
         var cancellationToken = context.CancellationToken;
         var judgeId = context.Message.JudgeId;
+        var queuedAt = context.Message.QueuedAt;
 
         var invitation = await dbContext.Invitations.FirstOrDefaultAsync(i => i.JudgeId == judgeId, cancellationToken);
-        if (invitation?.SendQueuedAt is null)
+        if (invitation?.SendQueuedAt != context.Message.QueuedAt)
         {
             return;
         }
@@ -59,6 +60,11 @@ internal sealed class SendInvitationConsumer(
                 {
                     var isolated = services.GetRequiredService<OrganizationDbContext>();
                     var failed = await isolated.Invitations.FirstAsync(i => i.JudgeId == judgeId, ct);
+                    if (failed.SendQueuedAt != queuedAt)
+                    {
+                        return; // superseded by a resend while this attempt ran
+                    }
+
                     failed.RecordFailedAttempt(ex.Message, attempt.IsFinal);
                     await isolated.SaveChangesAsync(ct);
                 },

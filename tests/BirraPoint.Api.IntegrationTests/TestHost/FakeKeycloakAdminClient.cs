@@ -3,7 +3,7 @@ using BuildingBlocks.Keycloak.Admin;
 
 namespace BirraPoint.Api.IntegrationTests.TestHost;
 
-/// <summary>Test double — returns a canned temporary password instantly instead of calling a real Keycloak Admin REST API.</summary>
+/// <summary>Test double — returns a temporary password (numbered per reset, so a test can tell which one was emailed) instantly instead of calling a real Keycloak Admin REST API.</summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1812:Avoid uninstantiated internal classes",
     Justification = "Instantiated by the DI container / host, not by direct construction.")]
 internal sealed class FakeKeycloakAdminClient : IKeycloakAdminClient
@@ -41,8 +41,8 @@ internal sealed class FakeKeycloakAdminClient : IKeycloakAdminClient
             return Task.FromResult<string?>(null);
         }
 
-        _passwordResetCallCounts.AddOrUpdate(email, 1, (_, count) => count + 1);
-        return Task.FromResult<string?>("Fake-Temp-Password-1!");
+        var resets = _passwordResetCallCounts.AddOrUpdate(email, 1, (_, count) => count + 1);
+        return Task.FromResult<string?>($"Fake-Temp-Password-{resets}!");
     }
 
     public Task UpdateUserEmailAsync(string oldEmail, string newEmail, CancellationToken cancellationToken) =>

@@ -88,6 +88,10 @@ public sealed class JudgeBackgroundWorkTests(ApiFactory factory) : IntegrationEv
             ConnectionString,
             "UPDATE organization.\"Invitations\" SET \"SendQueuedAt\" = now() WHERE \"JudgeId\" = @id", ("id", judgeId));
 
+    /// <summary>The stamp the queued send carries: the invitation's current <c>SendQueuedAt</c>, as stored.</summary>
+    private async Task<DateTimeOffset> QueuedAtOfAsync(Guid judgeId) =>
+        (await InvitationOfAsync(judgeId)).SendQueuedAt ?? throw new InvalidOperationException($"The send of judge {judgeId} is not queued.");
+
     private Task<long> ErroredAsync(string queue) =>
         MessagingDb.CountAsync(
             ConnectionString, "SELECT coalesce(sum(errored), 0)::bigint FROM transport.queues WHERE queue_name = @queue", ("queue", queue));
@@ -173,7 +177,7 @@ public sealed class JudgeBackgroundWorkTests(ApiFactory factory) : IntegrationEv
         var judgeId = await SeedJudgeAsync(host.Services, competitionId, email);
         await MarkSendQueuedAsync(judgeId);
         var sent = Guid.NewGuid();
-        await PublishWithIdAsync(host.Services, new SendInvitation(competitionId, judgeId), sent);
+        await PublishWithIdAsync(host.Services, new SendInvitation(competitionId, judgeId, await QueuedAtOfAsync(judgeId)), sent);
         await EventualAssert.EqualAsync("Sent", async () => (await InvitationOfAsync(judgeId)).Status, "invitation sent", Slow);
         await AwaitConsumedAsync(sent);
         var callsAfterSend = KeycloakOf(host).EnsureCallCount(email);
@@ -184,6 +188,40 @@ public sealed class JudgeBackgroundWorkTests(ApiFactory factory) : IntegrationEv
         await EventualAssert.OutboxDrainedAsync(ConnectionString);
 
         Assert.Equal(callsAfterSend, KeycloakOf(host).EnsureCallCount(email));
+    }
+
+    // FR-140, R-151-5: once the send is queued the send's own Keycloak call issues the password that is emailed; a
+    // provisioning message arriving before or after the send must not reset it.
+    [Fact]
+    public async Task ProvisioningAfterTheSendWasQueuedNeverResetsThePasswordTheEmailCarries()
+    {
+        await using var host = NewHost();
+        using var organizer = OrganizerClient(host.Factory, NewOrganizerSub());
+        var competitionId = await CreateCompetitionAsync(organizer);
+        var email = NewEmail("queued");
+        var judgeId = await SeedJudgeAsync(host.Services, competitionId, email);
+        await MarkSendQueuedAsync(judgeId);
+
+        var before = Guid.NewGuid();
+        await PublishWithIdAsync(host.Services, new ProvisionJudgeAccount(judgeId), before);
+        await AwaitConsumedAsync(before);
+        await EventualAssert.OutboxDrainedAsync(ConnectionString);
+        Assert.Equal(0, KeycloakOf(host).EnsureCallCount(email));
+
+        var sent = Guid.NewGuid();
+        await PublishWithIdAsync(host.Services, new SendInvitation(competitionId, judgeId, await QueuedAtOfAsync(judgeId)), sent);
+        await EventualAssert.EqualAsync("Sent", async () => (await InvitationOfAsync(judgeId)).Status, "invitation sent", Slow);
+        await AwaitConsumedAsync(sent);
+
+        var after = Guid.NewGuid();
+        await PublishWithIdAsync(host.Services, new ProvisionJudgeAccount(judgeId), after);
+        await AwaitConsumedAsync(after);
+        await EventualAssert.OutboxDrainedAsync(ConnectionString);
+
+        Assert.Equal(1, KeycloakOf(host).EnsureCallCount(email));
+        Assert.Equal(1, KeycloakOf(host).PasswordResetCallCount(email));
+        var mail = Assert.Single(EmailOf(host).Sent, m => string.Equals(m.ToEmail, email, StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("Fake-Temp-Password-1!", mail.HtmlBody, StringComparison.Ordinal);
     }
 
     // FR-140: a resend sends exactly one more email and leaves the invitation Sent with no queued marker.
@@ -226,11 +264,12 @@ public sealed class JudgeBackgroundWorkTests(ApiFactory factory) : IntegrationEv
         var email = NewEmail("dup-send");
         var judgeId = await SeedJudgeAsync(host.Services, competitionId, email);
         await MarkSendQueuedAsync(judgeId);
+        var queuedAt = await QueuedAtOfAsync(judgeId);
         var messageId = Guid.NewGuid();
 
         for (var i = 0; i < 3; i++)
         {
-            await PublishWithIdAsync(host.Services, new SendInvitation(competitionId, judgeId), messageId);
+            await PublishWithIdAsync(host.Services, new SendInvitation(competitionId, judgeId, queuedAt), messageId);
         }
 
         await EventualAssert.EqualAsync(1, () => Task.FromResult(EmailOf(host).SentCount(email)), "email sent", Slow);
@@ -254,12 +293,51 @@ public sealed class JudgeBackgroundWorkTests(ApiFactory factory) : IntegrationEv
         var judgeId = await SeedJudgeAsync(host.Services, competitionId, email);
         var messageId = Guid.NewGuid();
 
-        await PublishWithIdAsync(host.Services, new SendInvitation(competitionId, judgeId), messageId);
+        await PublishWithIdAsync(host.Services, new SendInvitation(competitionId, judgeId, DateTimeOffset.UtcNow), messageId);
 
         await AwaitConsumedAsync(messageId);
         await EventualAssert.OutboxDrainedAsync(ConnectionString);
         Assert.Equal(0, EmailOf(host).SentCount(email));
         Assert.Equal("Pending", (await InvitationOfAsync(judgeId)).Status);
+    }
+
+    // FR-141, R-151-5: a message carries the stamp of the send it was queued for. After a resend re-stamped the invitation,
+    // a message with the old stamp sends nothing and leaves the queued send alone; the one with the current stamp sends once.
+    [Fact]
+    public async Task AMessageCarryingASupersededQueuedStampSendsNothingAndTheCurrentOneSendsOnce()
+    {
+        await using var host = NewHost();
+        using var organizer = OrganizerClient(host.Factory, NewOrganizerSub());
+        var competitionId = await CreateCompetitionAsync(organizer);
+        var email = NewEmail("restamp");
+        var judgeId = await SeedJudgeAsync(host.Services, competitionId, email);
+        await MarkSendQueuedAsync(judgeId);
+        var oldStamp = await QueuedAtOfAsync(judgeId);
+        // A resend re-stamps the queued send; set directly so the test controls when its message is delivered.
+        await MessagingDb.ExecuteAsync(
+            ConnectionString,
+            "UPDATE organization.\"Invitations\" SET \"SendQueuedAt\" = \"SendQueuedAt\" + interval '1 second' WHERE \"JudgeId\" = @id",
+            ("id", judgeId));
+        var currentStamp = await QueuedAtOfAsync(judgeId);
+        Assert.NotEqual(oldStamp, currentStamp);
+
+        var stale = Guid.NewGuid();
+        await PublishWithIdAsync(host.Services, new SendInvitation(competitionId, judgeId, oldStamp), stale);
+        await AwaitConsumedAsync(stale);
+        await EventualAssert.OutboxDrainedAsync(ConnectionString);
+
+        Assert.Equal(0, EmailOf(host).SentCount(email));
+        var afterStale = await InvitationOfAsync(judgeId);
+        Assert.Equal("Pending", afterStale.Status);
+        Assert.Equal(currentStamp, afterStale.SendQueuedAt);
+
+        var current = Guid.NewGuid();
+        await PublishWithIdAsync(host.Services, new SendInvitation(competitionId, judgeId, currentStamp), current);
+        await EventualAssert.EqualAsync(1, () => Task.FromResult(EmailOf(host).SentCount(email)), "email sent", Slow);
+        await AwaitConsumedAsync(current);
+        await EventualAssert.OutboxDrainedAsync(ConnectionString);
+        Assert.Equal(1, EmailOf(host).SentCount(email));
+        Assert.Equal("Sent", (await InvitationOfAsync(judgeId)).Status);
     }
 
     // FR-141, SC-048: with SMTP always failing, each attempt leaves the invitation Failed and counts, the final attempt

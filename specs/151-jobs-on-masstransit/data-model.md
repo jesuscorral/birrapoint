@@ -21,7 +21,9 @@ The living model is amended in place: [data-model.md](../001-birrapoint-mvp/data
 raises `ResultEmailRetryRequested`). `Completed` is terminal.
 
 **Invitation.SendQueuedAt**: set by `QueueSend()`/`Resend()` (raise `InvitationSendQueued`), cleared on `Sent` and on
-the final failed attempt. Notify selects `Status = Pending AND SendQueuedAt IS NULL`. Not exposed by the API.
+the final failed attempt. The `send-invitation` message carries the stamp (`queuedAt`, whole microseconds); the
+consumer sends only while it equals the current value, and the failure write only touches the invitation while it
+still matches. Notify selects `Status = Pending AND SendQueuedAt IS NULL`. Not exposed by the API.
 
 Domain events (in-process, no table): `JudgeAccountRequested`, `InvitationSendQueued` (Organization),
 `ResultEmailRetryRequested` (Publication).

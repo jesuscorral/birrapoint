@@ -67,16 +67,22 @@ restored package); behaviours marked *verify* are pinned by tests in PR 1 before
 ## R-151-5 Organization: provisioning and invitations
 
 - `ProvisionJudgeAccount`: `Judge.RequestAccount()` raises `JudgeAccountRequested` from Register and
-  ConsolidateJudges (same judges as today); the domain-event handler publishes the message. Consumer keeps today's
-  guard (only while the invitation is `Pending`) and the idempotent `EnsureUserWithTemporaryPasswordAsync`. No status.
+  ConsolidateJudges (same judges as today); the domain-event handler publishes the message. Consumer uses the
+  idempotent `EnsureUserWithTemporaryPasswordAsync`. Guard: skips unless the invitation is `Pending` AND
+  `SendQueuedAt` is null. Separate endpoints consume in parallel (the old FIFO worker ran provisioning before the
+  send), and a late provisioning would reset the temporary password the invitation email just delivered; the send
+  consumer provisions the account itself. No status.
 - `SendInvitation`: `Invitation` gains `SendQueuedAt` (nullable, not exposed). `Invitation.QueueSend()` (Notify) and
   `Invitation.Resend()` (ResendInvitation: back to `Pending`) set it and raise `InvitationSendQueued`; the handler
-  publishes the message. Notify (competition row still locked `FOR UPDATE`) selects `Pending` invitations with
+  publishes the message `{competitionId, judgeId, queuedAt}`, where `queuedAt` is the `SendQueuedAt` stamp (stored
+  truncated to whole microseconds). Notify (competition row still locked `FOR UPDATE`) selects `Pending` invitations with
   `SendQueuedAt IS NULL`, so overlapping notifies never double-queue (FR-140) without reading `DispatchJobs`.
-  Consumer: skips unless `SendQueuedAt` is set (stale or duplicate publish); success → `Sent`, `SentAt`,
+  Consumer: sends only when the message `queuedAt` equals the invitation's current `SendQueuedAt`, so a resend during
+  an earlier message's retries makes the older message a no-op (FR-140: one send per queue); success → `Sent`, `SentAt`,
   `SendQueuedAt = null` in the consumer transaction; failed attempt → `Attempts++`, `LastError`, `Failed` through
   `IIsolatedWriter` (as today, every failed attempt shows `Failed`), and the final attempt also clears
-  `SendQueuedAt` so Notify/resend can queue it again.
+  `SendQueuedAt` so Notify/resend can queue it again. The failure write only touches the invitation while the stamp
+  still matches.
 
 ## R-151-6 Cutover: forwarders drain, a guarded drop removes the table
 
@@ -110,3 +116,5 @@ restored package); behaviours marked *verify* are pinned by tests in PR 1 before
 - A crash between the SMTP send and the consumer commit redelivers the message and sends again; identical to today's
   window between the send and the job's `Completed` write. Documented, not engineered away (would need an SMTP
   idempotency key, which SMTP lacks).
+- Provisioning that reads the invitation before Notify commits but calls Keycloak after the send consumer's password
+  reset can still reset the emailed temporary password. Recovery: the organizer resends the invitation.

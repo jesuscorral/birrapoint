@@ -141,17 +141,23 @@ public sealed class NotifyJudgesRateLimitTests(ApiFactory factory) : IClassFixtu
     }
 
     [Fact]
-    public async Task BackToBackNotifiesSendExactlyOneEmailPerJudge()
+    public async Task SimultaneousNotifiesSendExactlyOneEmailPerJudgeAndQueueEachJudgeOnce()
     {
         using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
         var competitionId = await CreateCompetitionAsync(organizer);
         var judgeEmails = await RegisterJudgesAsync(organizer, competitionId, 2);
 
-        using var first = await NotifyJudgesAsync(organizer, competitionId);
-        using var second = await NotifyJudgesAsync(organizer, competitionId);
+        var responses = await Task.WhenAll(
+            NotifyJudgesAsync(organizer, competitionId),
+            NotifyJudgesAsync(organizer, competitionId));
+        var queued = 0;
+        foreach (var r in responses)
+        {
+            queued += await QueuedCountAsync(r);
+            r.Dispose();
+        }
 
-        Assert.Equal(2, await QueuedCountAsync(first));
-        Assert.Equal(0, await QueuedCountAsync(second));
+        Assert.Equal(2, queued);
         var counts = await EmailCountsWhenSettledAsync(judgeEmails);
         Assert.All(counts, kv => Assert.Equal(1, kv.Value));
     }

@@ -38,7 +38,9 @@ Constraints: no new dependency; `rest-api.md` and `signalr-hub.md` unchanged; sl
    completes the archive. A correction is therefore never overwritten by an older generation (closes the ADR-0042
    open race).
 5. **Invitations**: `Invitation.SendQueuedAt` marks a queued send; Notify picks `Pending` invitations without one
-   (under the existing competition lock), so overlapping notifies never double-send without reading job rows.
+   (under the existing competition lock), so overlapping notifies never double-send without reading job rows. The
+   message carries the stamp (`{competitionId, judgeId, queuedAt}`); the consumer sends only when it equals the current
+   `SendQueuedAt`, so a resend turns older in-flight messages into no-ops.
 6. **Cutover**: enqueue sites stop writing `DispatchJobs`; the old job handlers become forwarders that publish the new
    messages, so jobs pending at deployment drain into the consumers. Backfill migrations copy dispatch history and
    in-flight invitation markers. A final guarded migration drops `DispatchJobs` and the `jobs` schema; it fails while
@@ -55,4 +57,6 @@ Constraints: no new dependency; `rest-api.md` and `signalr-hub.md` unchanged; sl
 - PDF rendering and ZIP building run inside the consume transaction; fine at competition sizes, revisit if sheets
   grow to thousands (transport lock duration).
 - A crash between an SMTP send and the consumer commit can still send twice (same window as before).
+- Provisioning that reads the invitation before Notify commits but calls Keycloak after the send's password reset can
+  reset the emailed temporary password; recovery is an organizer resend.
 - Background messages are visible as queues in the `transport` schema; no operator UI (as for integration events).

@@ -319,7 +319,7 @@ null for judges created via the simpler email-list flow, which doesn't collect t
 | Attempts | int | default 0 |
 | LastError | string? | last SMTP failure |
 | SentAt | DateTimeOffset? | |
-| SendQueuedAt | DateTimeOffset? | *(added FR-140, #151)* set when an invitation email is queued (`Notify`, per-judge resend); cleared on `Sent` and on the final failed attempt. Notify queues only `Pending` invitations with `SendQueuedAt` null, under the competition row lock, so overlapping notifies never double-send. Not exposed by the API. |
+| SendQueuedAt | DateTimeOffset? | *(added FR-140, #151)* set when an invitation email is queued (`Notify`, per-judge resend); cleared on `Sent` and on the final failed attempt. Notify queues only `Pending` invitations with `SendQueuedAt` null, under the competition row lock, so overlapping notifies never double-send. The `organization.send-invitation` message carries this stamp (`queuedAt`, truncated to whole microseconds); the consumer sends only while the stamp equals the current value, so a resend makes older in-flight messages no-ops. Not exposed by the API. |
 
 Background work (FR-134, ADR-0047): the provisioning and invitation steps below run as the module-internal messages
 `organization.provision-judge-account` and `organization.send-invitation` ([integration-events.md §Background

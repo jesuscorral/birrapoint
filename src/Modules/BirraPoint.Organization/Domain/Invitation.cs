@@ -32,8 +32,8 @@ internal class Invitation : Entity
             return false;
         }
 
-        SendQueuedAt = DateTimeOffset.UtcNow;
-        Raise(new InvitationSendQueued(competitionId, JudgeId));
+        SendQueuedAt = NowToMicroseconds();
+        Raise(new InvitationSendQueued(competitionId, JudgeId, SendQueuedAt.Value));
         return true;
     }
 
@@ -42,8 +42,16 @@ internal class Invitation : Entity
     public void Resend(Guid competitionId)
     {
         Status = InvitationStatus.Pending;
-        SendQueuedAt = DateTimeOffset.UtcNow;
-        Raise(new InvitationSendQueued(competitionId, JudgeId));
+        SendQueuedAt = NowToMicroseconds();
+        Raise(new InvitationSendQueued(competitionId, JudgeId, SendQueuedAt.Value));
+    }
+
+    /// <summary>Postgres <c>timestamptz</c> keeps microseconds, so the stamp is cut to that precision: the value read back
+    /// equals the one published in the message, which the send consumer compares to ignore superseded messages (FR-140).</summary>
+    private static DateTimeOffset NowToMicroseconds()
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new DateTimeOffset(now.Ticks - (now.Ticks % 10), now.Offset);
     }
 
     public void MarkSent(DateTimeOffset now)
