@@ -50,4 +50,8 @@ internal class Judge : Entity
         _email = email;
         Raise(new JudgeEmailChangedEvent(CompetitionId, Id));
     }
+
+    /// <summary>Asks for the judge's Keycloak account to be created (R-20). The account is provisioned in the background, after
+    /// the registration commits (FR-140).</summary>
+    public void RequestAccount() => Raise(new JudgeAccountRequested(CompetitionId, Id));
 }

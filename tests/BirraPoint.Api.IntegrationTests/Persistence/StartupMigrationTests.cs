@@ -124,8 +124,13 @@ public sealed class StartupMigrationTests(EmptyDatabaseApiFactory empty, SharedH
             // The modules that owned a legacy outbox or inbox carry the migration that drops it (FR-128) after the baseline.
             if (SchemasWithLegacyOutboxDrop.Contains(schema))
             {
-                Assert.Equal(2, applied.Count);
+                // Organization also carries the invitation send marker migration after the drop.
+                Assert.Equal(schema == "organization" ? 3 : 2, applied.Count);
                 Assert.EndsWith("_DropLegacyOutbox", applied[1], StringComparison.Ordinal);
+                if (schema == "organization")
+                {
+                    Assert.EndsWith("_InvitationSendQueuedAt", applied[2], StringComparison.Ordinal);
+                }
             }
             else
             {

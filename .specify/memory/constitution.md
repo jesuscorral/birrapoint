@@ -1,6 +1,14 @@
 <!--
 Sync Impact Report
 ==================
+Version change: 1.7.0 → 1.7.1 (PATCH — MassTransit also carries in-module background work; no new dependency)
+Modified principles: none
+Modified sections: Technology & Architecture Constraints (Backend: the MassTransit line covers integration events
+  between modules and background work inside a module, which replaces the custom DB job queue; ADR-0047).
+Templates: none affected. CLAUDE.md version reference ✅ updated.
+Follow-up TODOs: `BuildingBlocks.Jobs` removed and CLAUDE.md background conventions updated with #151 PR 3.
+
+Previous report (v1.7.0):
 Version change: 1.6.1 → 1.7.0 (MINOR — backend stack gains MassTransit for integration events between modules)
 Modified principles: none
 Modified sections: Technology & Architecture Constraints (Backend: MassTransit 8.x pinned to 8.5.12 (Apache 2.0, same
@@ -275,9 +283,9 @@ The approved stack is binding:
   `@angular/pwa`, Dexie.js (IndexedDB) for offline-first storage, Tailwind CSS (mobile-first).
 - **Backend**: .NET 10 (LTS) ASP.NET Core Minimal APIs, Vertical Slice Architecture with MediatR,
   FluentValidation in the MediatR pipeline, SignalR (`CompetitionHub`) for real-time updates.
-  Integration events between modules use MassTransit 8.x (Apache 2.0, pinned to 8.5.12 like MediatR 12.x for
-  licensing) with the PostgreSQL SQL transport (`MassTransit.SqlTransport.PostgreSql`) and the EF Core
-  transactional outbox/inbox in one shared `messaging` context joined to each module's transaction (ADR-0045). Dapr stays for secrets only; Dapr pub/sub is not adopted.
+  Integration events between modules and background work inside a module use MassTransit 8.x (Apache 2.0,
+  pinned to 8.5.12 like MediatR 12.x for licensing) with the PostgreSQL SQL transport (`MassTransit.SqlTransport.PostgreSql`) and the EF Core
+  transactional outbox/inbox in one shared `messaging` context joined to each module's transaction (ADR-0045, ADR-0047). Dapr stays for secrets only; Dapr pub/sub is not adopted.
 - **Identity**: Keycloak — OIDC Authorization Code + PKCE; backend verifies JWTs and authorizes
   via claims. Roles: `ORGANIZER`, `JUDGE`.
 - **Persistence**: PostgreSQL via EF Core (Npgsql), code-first migrations. Local development uses
@@ -343,4 +351,4 @@ be updated.
   Definition of Done above. Runtime development guidance for agents lives in `CLAUDE.md` and must
   stay consistent with this document.
 
-**Version**: 1.7.0 | **Ratified**: 2026-07-06 | **Last Amended**: 2026-12-03
+**Version**: 1.7.1 | **Ratified**: 2026-07-06 | **Last Amended**: 2026-12-19

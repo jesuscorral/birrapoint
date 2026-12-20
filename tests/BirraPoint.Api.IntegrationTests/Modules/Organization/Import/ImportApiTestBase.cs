@@ -2,9 +2,11 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BirraPoint.Api.IntegrationTests.IntegrationEvents;
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Organization.Domain;
-using BuildingBlocks.Jobs;
+using BuildingBlocks.EmailSender;
+using BuildingBlocks.Keycloak.Admin;
 using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -219,7 +221,9 @@ public abstract class ImportApiTestBase(ApiFactory factory)
 
     // ---- Judge roster import ---------------------------------------------------------------
 
-    private protected static readonly TimeSpan PollTimeout = TimeSpan.FromSeconds(10);
+    // Provisioning and invitation effects are delivered through the bus outbox (ADR-0047), so they get the same budget
+    // as every other bus-delivered pipeline assertion instead of the old in-process job wake-up.
+    private protected static readonly TimeSpan PollTimeout = EventualAssert.PipelineTimeout;
     private protected static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(200);
 
     private protected static readonly string[] JudgeStandardHeaders =
@@ -306,24 +310,18 @@ public abstract class ImportApiTestBase(ApiFactory factory)
             preferences,
         };
 
-    private protected async Task<bool> HasDispatchJobAsync(Guid competitionId, string type)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetTestDb();
-        return await db.DispatchJobs.AnyAsync(j => j.GroupKey == competitionId && j.Type == type);
-    }
+    private protected FakeKeycloakAdminClient Keycloak => (FakeKeycloakAdminClient)factory.Services.GetRequiredService<IKeycloakAdminClient>();
 
-    private protected async Task WaitForDispatchJobCompletionAsync(Guid competitionId, string type, int expectedCount = 1)
+    private protected FakeEmailSender EmailSender => (FakeEmailSender)factory.Services.GetRequiredService<IEmailSender>();
+
+    /// <summary>Polls until the fake Keycloak admin client has been asked to provision <paramref name="email"/> at least
+    /// <paramref name="expectedCalls"/> times: the provisioning consumer's one external effect (FR-140).</summary>
+    private protected async Task WaitForProvisioningAsync(string email, int expectedCalls = 1)
     {
         var deadline = DateTime.UtcNow + PollTimeout;
         while (DateTime.UtcNow < deadline)
         {
-            await using var scope = factory.Services.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetTestDb();
-            var completedCount = await db.DispatchJobs.CountAsync(j =>
-                j.GroupKey == competitionId && j.Type == type && j.Status == JobStatus.Completed);
-
-            if (completedCount >= expectedCount)
+            if (Keycloak.EnsureCallCount(email) >= expectedCalls)
             {
                 return;
             }
@@ -331,7 +329,27 @@ public abstract class ImportApiTestBase(ApiFactory factory)
             await Task.Delay(PollInterval);
         }
 
-        Assert.Fail($"Timed out waiting for {expectedCount} {type} DispatchJob(s) to complete for competition {competitionId}.");
+        Assert.Fail($"Timed out waiting for {expectedCalls} provisioning call(s) for {email}.");
+    }
+
+    /// <summary>Polls until the judge's invitation reaches <c>Sent</c> (the invitation consumer finished).</summary>
+    private protected async Task WaitForInvitationSentAsync(Guid judgeId)
+    {
+        var deadline = DateTime.UtcNow + PollTimeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetTestDb();
+            var status = await db.Invitations.Where(i => i.JudgeId == judgeId).Select(i => i.Status).SingleAsync();
+            if (status == InvitationStatus.Sent)
+            {
+                return;
+            }
+
+            await Task.Delay(PollInterval);
+        }
+
+        Assert.Fail($"Timed out waiting for judge {judgeId}'s invitation to reach Sent.");
     }
 
     private protected static Task<HttpResponseMessage> TransitionToActiveAsync(HttpClient client, Guid competitionId) =>

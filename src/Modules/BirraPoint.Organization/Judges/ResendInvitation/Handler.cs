@@ -1,15 +1,12 @@
-using BirraPoint.Common.Domain;
-using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
-using BuildingBlocks.Jobs;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Organization.Judges.ResendInvitation;
 
 internal sealed class Handler(
-    OrganizationDbContext dbContext, ICurrentUser currentUser, IJobQueue dispatchJobQueue)
+    OrganizationDbContext dbContext, ICurrentUser currentUser)
     : IRequestHandler<Request, Response?>
 {
     public async Task<Response?> Handle(Request request, CancellationToken cancellationToken)
@@ -32,14 +29,11 @@ internal sealed class Handler(
 
         var invitation = await dbContext.Invitations.FirstAsync(i => i.JudgeId == judge.Id, cancellationToken);
 
-        // Attempts is a running total across every send/resend cycle (mirrors DispatchJob.Attempts'
-        // own convention) — only the delivery status resets here.
-        invitation.Status = InvitationStatus.Pending;
+        // Back to Pending and queued again; the attempt total keeps running across send/resend cycles. The domain event
+        // stages the send message in this transaction (FR-140).
+        invitation.Resend(competition.Id);
 
         await dbContext.SaveChangesAsync(cancellationToken);
-
-        await dispatchJobQueue.EnqueueAsync(
-            competition.Id, DispatchJobType.SendInvitation, new { JudgeId = judge.Id }, cancellationToken);
 
         return new Response(invitation.Status);
     }

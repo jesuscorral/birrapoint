@@ -87,7 +87,8 @@ public class ModuleBoundaryTests
     /// <summary>
     /// Modules talk to each other with integration events (FR-081): an event class lives in its publisher's
     /// <c>Contracts.IntegrationEvents</c> namespace, and its stable type name starts with the module name, so the
-    /// publisher is clear from the name alone.
+    /// publisher is clear from the name alone. A module's background messages (<c>&lt;Area&gt;/Jobs/</c>) carry a stable name
+    /// too but never leave the module (ADR-0047), so they are not integration events.
     /// </summary>
     [Fact]
     public void IntegrationEventsLiveOnlyInTheirPublishersContractsFolder()
@@ -99,6 +100,11 @@ public class ModuleBoundaryTests
             .Where(x =>
             {
                 var ns = x.Type.Namespace ?? string.Empty;
+                if (IsModuleBackgroundMessage(x.Type))
+                {
+                    return false;
+                }
+
                 if (!ns.StartsWith(prefix, StringComparison.Ordinal))
                 {
                     return true;
@@ -118,6 +124,11 @@ public class ModuleBoundaryTests
             offenders.Count == 0,
             "Integration events must be in BirraPoint.Contracts/<M>/IntegrationEvents and named '<module>.<name>':" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
     }
+
+    private static bool IsModuleBackgroundMessage(Type type) =>
+        !type.IsPublic
+        && (type.Assembly.GetName().Name ?? string.Empty).StartsWith("BirraPoint.", StringComparison.Ordinal)
+        && (type.Namespace ?? string.Empty).Split('.').Contains("Jobs", StringComparer.Ordinal);
 
     /// <summary>The message entity name a contract type declares with <c>EntityName</c> (the stable name of the event on
     /// the bus), or null for a type that is not an integration event. Read by attribute name so the test project does

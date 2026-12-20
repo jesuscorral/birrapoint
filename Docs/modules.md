@@ -47,10 +47,10 @@ Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/
 | Tables | `organization.`: `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `Invitations`, `JudgeImportBatches`, `JudgeImportRows` |
 | Contracts exposed | `ICompetitionAccess`, `IConflictOfInterestChecker`, `IEntryDirectory`, `IJudgeDirectory`, `IResultRecipients` (`Integration/`) |
 | Contracts consumed | `IStyleCatalog` (Catalog); `ICompetitionFinalizationGuard`, `IEntryTableAssignments`, `IJudgeEngagement` (defined in `Contracts/Organization`, implemented by Judging) |
-| Domain events (`DomainEvents/` handlers) | `CompetitionStateChanged` (push to organizers), `CompetitionFinalizedEvent` (publishes `CompetitionFinalized`), `JudgeEmailChangedEvent` (publishes `JudgeEmailChanged`) |
+| Domain events (`DomainEvents/` handlers) | `CompetitionStateChanged` (push to organizers), `CompetitionFinalizedEvent` (publishes `CompetitionFinalized`), `JudgeEmailChangedEvent` (publishes `JudgeEmailChanged`), `JudgeAccountRequested` (publishes `ProvisionJudgeAccount`), `InvitationSendQueued` (publishes `SendInvitation`) |
 | Events published | `CompetitionFinalized`, `JudgeEmailChanged` |
 | Events handled | `TableJudgesChanged` by `UpdateBosFlagsOnTableJudgesChanged` |
-| Jobs | `SendInvitation` (`SendInvitationHandler`), `ProvisionJudgeAccount` (`ProvisionJudgeAccountHandler`), both in `Judges/Jobs/` |
+| Background messages (internal, ADR-0047) | `ProvisionJudgeAccount` (`organization.provision-judge-account`), `SendInvitation` (`organization.send-invitation`); consumers in `Judges/Jobs/`. `Invitation.SendQueuedAt` marks a queued send. Legacy `IJobHandler` forwarders drain old `DispatchJobs` rows |
 
 ## Judging
 

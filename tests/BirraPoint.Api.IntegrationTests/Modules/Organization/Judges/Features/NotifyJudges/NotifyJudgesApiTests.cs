@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using BirraPoint.Api.IntegrationTests.IntegrationEvents;
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BuildingBlocks.EmailSender;
 using BuildingBlocks.Keycloak.Admin;
@@ -7,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BirraPoint.Api.IntegrationTests.Modules.Organization.Judges.Features.NotifyJudges;
 
-/// <summary>POST /competitions/{id}/judges/notify (FR-059): enqueues SendInvitation for pending judges only.</summary>
+/// <summary>POST /competitions/{id}/judges/notify (FR-059): queues the invitation send for pending judges only.</summary>
 public sealed class NotifyJudgesApiTests(ApiFactory factory) : JudgesApiTestBase(factory), IClassFixture<ApiFactory>
 {
     [Fact]
@@ -58,7 +59,7 @@ public sealed class NotifyJudgesApiTests(ApiFactory factory) : JudgesApiTestBase
     }
 
     [Fact]
-    public async Task NotifyEnqueuesSendInvitationForEveryPendingJudgeAndTheyReachSent()
+    public async Task NotifyQueuesTheInvitationForEveryPendingJudgeAndTheyReachSentWithOneEmailEach()
     {
         using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
         var competitionId = await CreateCompetitionAsync(organizer);
@@ -78,6 +79,15 @@ public sealed class NotifyJudgesApiTests(ApiFactory factory) : JudgesApiTestBase
         // Literal on purpose: a changed role constant must fail this test (R-10).
         var fakeKeycloak = (FakeKeycloakAdminClient)Factory.Services.GetRequiredService<IKeycloakAdminClient>();
         Assert.Equal("JUDGE", fakeKeycloak.RequestedRole(email));
+
+        // FR-140: one email for the one invitation, and the queued marker is gone once it is sent.
+        await EventualAssert.OutboxDrainedAsync(Factory.ConnectionString);
+        var fakeEmailSender = (FakeEmailSender)Factory.Services.GetRequiredService<IEmailSender>();
+        Assert.Equal(1, fakeEmailSender.SentCount(email));
+        Assert.Equal(0, await MessagingDb.CountAsync(
+            Factory.ConnectionString,
+            "SELECT count(*) FROM organization.\"Invitations\" i JOIN organization.\"Judges\" j ON j.\"Id\" = i.\"JudgeId\" " +
+            "WHERE j.\"Email\" = @email AND i.\"SendQueuedAt\" IS NOT NULL", ("email", email)));
     }
 
     [Fact]

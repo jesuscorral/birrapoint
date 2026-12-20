@@ -319,6 +319,13 @@ null for judges created via the simpler email-list flow, which doesn't collect t
 | Attempts | int | default 0 |
 | LastError | string? | last SMTP failure |
 | SentAt | DateTimeOffset? | |
+| SendQueuedAt | DateTimeOffset? | *(added FR-140, #151)* set when an invitation email is queued (`Notify`, per-judge resend); cleared on `Sent` and on the final failed attempt. Notify queues only `Pending` invitations with `SendQueuedAt` null, under the competition row lock, so overlapping notifies never double-send. The `organization.send-invitation` message carries this stamp (`queuedAt`, truncated to whole microseconds); the consumer sends only while the stamp equals the current value, so a resend makes older in-flight messages no-ops. Not exposed by the API. |
+
+Background work (FR-134, ADR-0047): the provisioning and invitation steps below run as the module-internal messages
+`organization.provision-judge-account` and `organization.send-invitation` ([integration-events.md §Background
+messages](./contracts/integration-events.md#background-messages)); "enqueue a job" means "publish that message
+through the shared outbox". Every failed send attempt sets `Failed`, increments `Attempts` and stores `LastError`
+(written outside the rolled-back attempt), as before.
 
 **Behavior change (Session 2026-08-02, R-20)**: `Pending` no longer auto-progresses to `Sent`
 shortly after `Judge` creation. Both provisioning paths (FR-014, FR-057) create the `Judge` +
@@ -437,7 +444,11 @@ contract. Submission with no >7 divergence goes directly to `Confirmed`. Judge m
 Involved judges are derived at read time: every judge whose total for the entry differs by > 7
 points from any other submitted total (spec edge case: ≥3 judges).
 
-### DispatchJob *(R-06 background queue)*
+### DispatchJob *(R-06 background queue — removed by #151)*
+
+*Being replaced (FR-134, FR-142, ADR-0047)*: no code writes new rows after #151 PR 1–2; rows left at deployment are
+drained by forwarders into the background messages; #151 PR 3 drops the table (guarded: fails while a row is
+`Pending` or `Running`) and the `jobs` schema. Dispatch status lives in §ResultsPipeline and §ResultEmailDelivery.
 
 *Implemented (ADR-0037, research R-22)* by `BuildingBlocks.Jobs` as `Job` (string
 `Type`, generic group key). BirraPoint maps it onto this same table, columns and indexes, so the
@@ -456,6 +467,37 @@ schema below stays exactly as is; `CompetitionId` is the group key, a plain id w
 | NextAttemptAt | DateTimeOffset? | null until a failed attempt schedules a backoff-delayed retry (ADR-0008); a `Pending` job is dispatch-eligible only once this has passed or is null; indexed together with `Status` |
 | LeaseOwner | string? | worker-process id holding the job (ADR-0024); set atomically on claim (`FOR UPDATE SKIP LOCKED`), cleared on completion/failure; outcome writes require `LeaseOwner = me` |
 | LeaseExpiresAt | DateTimeOffset? | claim validity, renewed while the handler runs (`Dispatch:LeaseDuration`, default 2 min); a `Running` job with an expired lease, or a null lease and `UpdatedAt` older than `LeaseDuration` (legacy pre-lease claim, ADR-0024), is recovered through the retry path by any worker; indexed together with `Status` |
+
+### ResultsPipeline *(Publication, added FR-137/FR-139, #151)*
+
+One row per finalized competition; where the results pipeline stands. Created by the `organization.competition-finalized`
+consumer, advanced by the `publication.generate-pdfs` and `publication.bundle-zip` consumers. `GET .../results/archive`
+answers `202 { status }` with `ArchiveStatus` (`Pending` when no row exists).
+
+| Field | Type | Constraints |
+|-------|------|-------------|
+| CompetitionId | Guid | PK; ref → Competition (id only, no FK) |
+| SheetsStatus | enum (text) | `Pending` \| `Running` \| `Completed` \| `Failed` |
+| ArchiveStatus | enum (text) | same values; the archive starts only after `SheetsStatus = Completed` |
+| PendingRefreshEntryIds | uuid[] | default empty; entries corrected (FR-083) before the archive was built. The refresh consumer appends under a row lock (`FOR UPDATE`) while `ArchiveStatus != Completed`; the archive consumer, under the same lock, publishes one refresh per entry and clears the list when it completes |
+| CreatedAt / UpdatedAt | DateTimeOffset | |
+
+### ResultEmailDelivery *(Publication, added FR-137, #151)*
+
+One row per competition and participant; the per-participant status of `GET .../dispatch` (replaces the
+`SendResultEmail` job row). Rows are created `Pending` by the archive consumer, which publishes one
+`publication.send-result-email` per new row.
+
+| Field | Type | Constraints |
+|-------|------|-------------|
+| Id | Guid | PK |
+| CompetitionId | Guid | ref → Competition (id only); unique together with `ParticipantId` |
+| ParticipantId | Guid | ref → Participant (id only) |
+| Status | enum (text) | `Pending` → `Running` → `Completed` (terminal); a failed attempt returns to `Pending`, the final one sets `Failed`; `Failed` → `Pending` only via `POST .../dispatch/retries` (attempts reset, new message) |
+| Attempts | int | failed attempts of the current round (written outside the rolled-back attempt, ADR-0047) |
+| LastError | string? | truncated to 2000 chars |
+| SentAt | DateTimeOffset? | |
+| CreatedAt / UpdatedAt | DateTimeOffset | |
 
 ### GeneratedScoreSheet / ResultsArchive *(US10 — added during implementation)*
 
