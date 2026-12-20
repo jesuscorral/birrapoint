@@ -1,23 +1,17 @@
-using System.Text.Json;
-using BirraPoint.Common.Domain;
-using BirraPoint.Common.Persistence;
-using BirraPoint.Common.Persistence.Jobs;
 using BirraPoint.Contracts.Organization;
-using BirraPoint.Publication.Dispatch.Jobs;
+using BirraPoint.Publication.Domain;
+using BirraPoint.Publication.Persistence;
 using BuildingBlocks.Identity;
-using BuildingBlocks.Jobs;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Publication.Dispatch.Retry;
 
-/// <summary>Re-queues failed result emails (FR-041) by resetting the SendResultEmail job back to a
-/// fresh attempt. Only Failed jobs: a Completed one would resend the email, a Running one may still
-/// be executing under another worker's lease. After the commit the worker is woken
-/// through IJobWakeUp (same as DispatchJobQueue), because the production safety-net poll
-/// (Dispatch:SafetyNetPollInterval) can be hours long.</summary>
-internal sealed class Handler(
-    JobsDbContext dbContext, ICurrentUser currentUser, ICompetitionAccess competitionAccess, IJobWakeUp wakeUp)
+/// <summary>Re-queues failed result emails (FR-041, FR-137): each selected delivery that is <c>Failed</c> starts a new round and
+/// raises <see cref="ResultEmailRetryRequested"/>, whose handler stages a fresh send message in the outbox with this commit.
+/// Only <c>Failed</c> deliveries: a <c>Completed</c> one would send the email twice, a <c>Pending</c> or <c>Running</c> one is
+/// still being delivered.</summary>
+internal sealed class Handler(PublicationDbContext dbContext, ICurrentUser currentUser, ICompetitionAccess competitionAccess)
     : IRequestHandler<Request, bool>
 {
     public async Task<bool> Handle(Request request, CancellationToken cancellationToken)
@@ -27,41 +21,19 @@ internal sealed class Handler(
             return false;
         }
 
-        var jobs = await dbContext.DispatchJobs
-            .OfDispatchType(DispatchJobType.SendResultEmail)
-            .Where(j => j.GroupKey == request.CompetitionId
-                && j.Status == JobStatus.Failed)
+        var participantIds = request.ParticipantIds.ToList();
+        var failed = await dbContext.ResultEmailDeliveries
+            .Where(d => d.CompetitionId == request.CompetitionId
+                && d.Status == DispatchStatus.Failed
+                && participantIds.Contains(d.ParticipantId))
             .ToListAsync(cancellationToken);
 
-        var participantIds = new HashSet<Guid>(request.ParticipantIds);
-        var resetJobIds = new List<Guid>();
-
-        foreach (var job in jobs)
+        foreach (var delivery in failed)
         {
-            var participantId = JsonSerializer.Deserialize<SendResultEmailPayload>(job.PayloadJson)!.ParticipantId;
-            if (!participantIds.Contains(participantId))
-            {
-                continue;
-            }
-
-            job.Status = JobStatus.Pending;
-            job.Attempts = 0;
-            job.NextAttemptAt = null;
-            job.LastError = null;
-            job.LeaseOwner = null;
-            job.LeaseExpiresAt = null;
-            resetJobIds.Add(job.Id);
+            delivery.Retry();
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
-
-        // Best-effort wake-up after commit (never fails the request). One signal is enough: the
-        // worker drains the channel and sweeps everything pending.
-        if (resetJobIds.Count > 0)
-        {
-            wakeUp.Signal();
-        }
-
         return true;
     }
 }

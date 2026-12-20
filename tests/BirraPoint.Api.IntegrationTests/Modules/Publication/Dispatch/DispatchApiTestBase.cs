@@ -3,24 +3,24 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BirraPoint.Api.IntegrationTests.IntegrationEvents;
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Judging.Domain;
 using BirraPoint.Organization.Domain;
 using BuildingBlocks.EmailSender;
-using BuildingBlocks.Jobs;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BirraPoint.Api.IntegrationTests.Modules.Publication.Dispatch;
 
 /// <summary>Shared clients, seeding and polling helpers for the Dispatch slice contract tests
-/// (contracts/rest-api.md §Results &amp; dispatch).</summary>
+/// (contracts/rest-api.md Â§Results &amp; dispatch).</summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1515:Consider making public types internal",
     Justification = "Base class of public xUnit test classes; C# requires a base class to be at least as accessible as its derived classes.")]
 public abstract class DispatchApiTestBase(ApiFactory factory)
 {
     private protected const string StyleCodeApa = "21A";
 
-    private protected static readonly TimeSpan PollTimeout = TimeSpan.FromSeconds(10);
+    private protected static readonly TimeSpan PollTimeout = EventualAssert.PipelineTimeout;
     private protected static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(200);
 
     private protected ApiFactory Factory => factory;
@@ -149,25 +149,14 @@ public abstract class DispatchApiTestBase(ApiFactory factory)
         await db.SaveChangesAsync();
     }
 
-    private protected async Task<Guid> SeedDispatchJobAsync(
-        Guid competitionId, string type, JobStatus status, object payload,
-        int attempts = 0, string? lastError = null)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetTestDb();
-        var job = new Job
-        {
-            GroupKey = competitionId,
-            Type = type,
-            PayloadJson = JsonSerializer.Serialize(payload),
-            Status = status,
-            Attempts = attempts,
-            LastError = lastError,
-        };
-        db.DispatchJobs.Add(job);
-        await db.SaveChangesAsync();
-        return job.Id;
-    }
+    /// <summary>A delivery row as the archive step leaves it (data-model §ResultEmailDelivery), without its message.</summary>
+    private protected Task SeedDeliveryAsync(
+        Guid competitionId, Guid participantId, string status, int attempts = 0, string? lastError = null) =>
+        DispatchDb.SeedDeliveryAsync(factory.ConnectionString, competitionId, participantId, status, attempts, lastError);
+
+    /// <summary>A pipeline row in the given stage statuses (data-model §ResultsPipeline), without its messages.</summary>
+    private protected Task SeedPipelineAsync(Guid competitionId, string sheetsStatus, string archiveStatus) =>
+        DispatchDb.SeedPipelineAsync(factory.ConnectionString, competitionId, sheetsStatus, archiveStatus);
 
     private protected static Task<HttpResponseMessage> GetResultsArchiveAsync(HttpClient client, Guid competitionId) =>
         client.GetAsync(Urls.Rel($"/api/v1/competitions/{competitionId}/results/archive"));
@@ -216,7 +205,7 @@ public abstract class DispatchApiTestBase(ApiFactory factory)
             await Task.Delay(PollInterval);
         }
 
-        Assert.Fail("Timed out waiting for every dispatch job to reach Completed.");
+        Assert.Fail("Timed out waiting for every delivery to reach Completed.");
         throw new UnreachableException();
     }
 }

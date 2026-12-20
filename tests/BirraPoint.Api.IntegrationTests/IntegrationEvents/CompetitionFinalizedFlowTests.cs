@@ -1,6 +1,6 @@
 using System.Net;
+using BirraPoint.Api.IntegrationTests.Modules.Publication.Dispatch;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Common.Domain;
 using BirraPoint.Contracts.Organization.IntegrationEvents;
 
 namespace BirraPoint.Api.IntegrationTests.IntegrationEvents;
@@ -15,8 +15,8 @@ public sealed class CompetitionFinalizedFlowTests(ApiFactory factory) : Integrat
     private const string Entity = "organization.competition-finalized";
     private static readonly TimeSpan Reaction = TimeSpan.FromSeconds(15);
 
-    private Task<long> GeneratePdfJobsAsync(Guid competitionId) =>
-        MessagingDb.JobCountAsync(ConnectionString, competitionId, DispatchJobType.GeneratePdfs);
+    /// <summary>1 once Publication reacted to the message: the competition's results pipeline row exists (FR-136).</summary>
+    private Task<long> PipelinesAsync(Guid competitionId) => DispatchDb.PipelineCountAsync(ConnectionString, competitionId);
 
     [Fact]
     public async Task CommitStoresOneMessageAndTheReactionRunsOnceAfterARestartBetweenCommitAndDelivery()
@@ -35,7 +35,7 @@ public sealed class CompetitionFinalizedFlowTests(ApiFactory factory) : Integrat
 
             Assert.Equal(1, await MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, competitionId));
             messageId = await MassTransitDb.OutboxMessageIdAsync(ConnectionString, Entity, competitionId);
-            Assert.Equal(0, await GeneratePdfJobsAsync(competitionId));
+            Assert.Equal(0, await PipelinesAsync(competitionId));
             Assert.Equal(0, await MassTransitDb.ConsumedCountAsync(ConnectionString, messageId));
         }
 
@@ -43,7 +43,7 @@ public sealed class CompetitionFinalizedFlowTests(ApiFactory factory) : Integrat
         await using var running = NewMessagingHost();
         _ = running.Services;
 
-        await EventualAssert.EqualAsync(1L, () => GeneratePdfJobsAsync(competitionId), "one GeneratePdfs job staged by Publication", Reaction);
+        await EventualAssert.EqualAsync(1L, () => PipelinesAsync(competitionId), "one results pipeline started by Publication", Reaction);
         await EventualAssert.EqualAsync(
             1L, () => MassTransitDb.ConsumedCountAsync(ConnectionString, messageId), "message consumed by exactly one endpoint", Reaction);
         await EventualAssert.EqualAsync(
@@ -63,7 +63,7 @@ public sealed class CompetitionFinalizedFlowTests(ApiFactory factory) : Integrat
 
         Assert.False(failed.IsSuccessStatusCode);
         Assert.Equal(0, await MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, closed.CompetitionId));
-        Assert.Equal(0, await GeneratePdfJobsAsync(closed.CompetitionId));
+        Assert.Equal(0, await PipelinesAsync(closed.CompetitionId));
 
         Assert.Equal(HttpStatusCode.OK, (await TransitionAsync(organizer, closed.CompetitionId, "Finalized")).StatusCode);
         Assert.Equal(1, await MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, closed.CompetitionId));
@@ -82,8 +82,8 @@ public sealed class CompetitionFinalizedFlowTests(ApiFactory factory) : Integrat
         host.Failure.Disarm();
         Assert.Equal(HttpStatusCode.OK, (await TransitionAsync(organizer, delivered.CompetitionId, "Finalized")).StatusCode);
 
-        await EventualAssert.EqualAsync(1L, () => GeneratePdfJobsAsync(delivered.CompetitionId), "the committed finalize reacted", Reaction);
-        Assert.Equal(0, await GeneratePdfJobsAsync(rolledBack.CompetitionId));
+        await EventualAssert.EqualAsync(1L, () => PipelinesAsync(delivered.CompetitionId), "the committed finalize reacted", Reaction);
+        Assert.Equal(0, await PipelinesAsync(rolledBack.CompetitionId));
         Assert.Equal(0, await MassTransitDb.OutboxRowCountAsync(ConnectionString, Entity, rolledBack.CompetitionId));
     }
 
@@ -100,11 +100,11 @@ public sealed class CompetitionFinalizedFlowTests(ApiFactory factory) : Integrat
             await PublishWithIdAsync(host.Services, new CompetitionFinalized(competitionId), messageId);
         }
 
-        await EventualAssert.EqualAsync(1L, () => GeneratePdfJobsAsync(competitionId), "one GeneratePdfs job", Reaction);
+        await EventualAssert.EqualAsync(1L, () => PipelinesAsync(competitionId), "one results pipeline", Reaction);
         await AwaitConsumedAsync(messageId);
         await EventualAssert.EqualAsync(
             1L, () => MassTransitDb.ConsumedCountAsync(ConnectionString, messageId), "one consumer inbox row for the message id", Reaction);
-        Assert.Equal(1, await GeneratePdfJobsAsync(competitionId));
+        Assert.Equal(1, await PipelinesAsync(competitionId));
     }
 
     [Fact]

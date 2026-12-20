@@ -1,9 +1,5 @@
-using System.Text.Json;
-using BirraPoint.Common.Domain;
-using BirraPoint.Common.Persistence;
-using BirraPoint.Common.Persistence.Jobs;
 using BirraPoint.Contracts.Organization;
-using BirraPoint.Publication.Dispatch.Jobs;
+using BirraPoint.Publication.Persistence;
 using BuildingBlocks.Identity;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BirraPoint.Publication.Dispatch.GetStatus;
 
 internal sealed class Handler(
-    JobsDbContext dbContext, ICurrentUser currentUser, ICompetitionAccess competitionAccess, IResultRecipients resultRecipients)
+    PublicationDbContext dbContext, ICurrentUser currentUser, ICompetitionAccess competitionAccess, IResultRecipients resultRecipients)
     : IRequestHandler<Request, IReadOnlyList<Response>?>
 {
     public async Task<IReadOnlyList<Response>?> Handle(Request request, CancellationToken cancellationToken)
@@ -21,27 +17,23 @@ internal sealed class Handler(
             return null;
         }
 
-        var jobs = await dbContext.DispatchJobs
+        var deliveries = await dbContext.ResultEmailDeliveries
             .AsNoTracking()
-            .OfDispatchType(DispatchJobType.SendResultEmail)
-            .Where(j => j.GroupKey == request.CompetitionId)
-            .Select(j => new { j.PayloadJson, j.Status, j.Attempts, j.LastError })
+            .Where(d => d.CompetitionId == request.CompetitionId)
+            .OrderBy(d => d.CreatedAt)
+            .Select(d => new { d.ParticipantId, d.Status, d.Attempts, d.LastError })
             .ToListAsync(cancellationToken);
 
         var participantEmails = (await resultRecipients.GetRecipientsAsync(request.CompetitionId, cancellationToken))
             .ToDictionary(r => r.ParticipantId, r => r.Email);
 
-        return jobs
-            .Select(job =>
-            {
-                var participantId = JsonSerializer.Deserialize<SendResultEmailPayload>(job.PayloadJson)!.ParticipantId;
-                return new Response(
-                    participantId,
-                    participantEmails.GetValueOrDefault(participantId, string.Empty),
-                    job.Status.ToString(),
-                    job.Attempts,
-                    job.LastError);
-            })
+        return deliveries
+            .Select(d => new Response(
+                d.ParticipantId,
+                participantEmails.GetValueOrDefault(d.ParticipantId, string.Empty),
+                d.Status.ToString(),
+                d.Attempts,
+                d.LastError))
             .ToList();
     }
 }

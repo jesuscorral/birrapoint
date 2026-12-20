@@ -22,7 +22,7 @@ Constraints: no new dependency; `rest-api.md` and `signalr-hub.md` unchanged; sl
 1. **Message + consumer per job type**, module-internal records in `<Area>/Jobs/` with stable names
    (`organization.provision-judge-account`, `organization.send-invitation`, `publication.generate-pdfs`,
    `publication.bundle-zip`, `publication.send-result-email`, `publication.refresh-results`), ids only. Published
-   through the shared outbox: from slices via domain-event handlers, from consumers via `ConsumeContext.Publish`, so
+   through the shared outbox: from slices via domain-event handlers, from consumers via the scoped `IOutboxPublisher` (the consumer outbox), so
    each step commits with the state change and the inbox row. Retries, `_error` queues and the fault log are the
    ADR-0045 ones (`Messaging:Retry`).
 2. **Results pipeline = consumer chain** (no saga, no routing slip): `CompetitionFinalized` → `GeneratePdfs` →

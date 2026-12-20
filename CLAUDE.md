@@ -140,7 +140,7 @@ tests/perf/      k6 API budgets (api-budgets.js)
   (namespace = folder) is a build error; `dotnet build` stays the final check.
 - SignalR: one `CompetitionHub`, server→client only; groups `competition:{id}:organizers`,
   `table:{tableId}`; emit after commit; clients re-fetch on reconnect.
-- Background: Organization work (`ProvisionJudgeAccount`, `SendInvitation`) = module-internal MassTransit messages, consumers in `<Area>/Jobs/`, published by domain-event handlers via the outbox; failed attempts via `IIsolatedWriter` (ADR-0047). Publication still uses the DB job queue (`BuildingBlocks.Jobs`, `DispatchJobs` table) + `BackgroundService`, idempotent, atomic lease-based claim (`SKIP LOCKED`), recovers expired leases.
+- Background: Organization work (`ProvisionJudgeAccount`, `SendInvitation`) = module-internal MassTransit messages, consumers in `<Area>/Jobs/`, published by domain-event handlers via the outbox; failed attempts via `IIsolatedWriter` (ADR-0047). Publication follows the same pattern (`GeneratePdfs`, `BundleZip`, `SendResultEmail`, `RefreshResults`; consumers publish the next step through `IOutboxPublisher`, status in `ResultsPipeline`/`ResultEmailDelivery`). The DB job queue (`BuildingBlocks.Jobs`, `DispatchJobs`, `JobWorker`) stays only to drain old rows through forwarders until its removal (ADR-0047).
 - Judges provisioned via Keycloak Admin API (temp password + `UPDATE_PASSWORD`); emails via MailKit.
 
 ## Frontend conventions

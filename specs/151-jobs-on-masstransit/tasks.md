@@ -55,20 +55,20 @@
 
 ### Tests first
 
-- [ ] T019 [P] [US33] `IT/Modules/Publication/Dispatch/ResultsPipelineFlowTests.cs`: finalize ⇒ one sheet per entry (incl. unassigned entries), archive, N deliveries `Completed`, N emails; every step's message delivered twice ⇒ same counts (SC-047); restart between steps ⇒ continues without repeating completed emails
-- [ ] T020 [P] [US33] Same folder `DispatchProgressFlowTests.cs` (`HubTestClient`): `GeneratePdfs Running/Completed`, `BundleZip Running/Completed`, `SendResultEmail` per participant, payload shape unchanged (FR-138)
-- [ ] T021 [P] [US33] Same folder `ResultEmailFailureTests.cs`: failing SMTP ⇒ `Pending` between attempts, then `Failed` with attempts and last error, `_error` row; `POST …/dispatch/retries` ⇒ `Completed`; retry of a `Completed`/`Pending` participant ignored (FR-137)
-- [ ] T022 [P] [US33] Same folder `RefreshAfterCorrectionTests.cs`: correction while the archive is not built ⇒ entry in the pending list, applied after the archive, stored sheet and ZIP show the corrected total; correction after ⇒ sheet + ZIP refreshed, no email; non-finalized competition ⇒ no effect (FR-139)
-- [ ] T023 [P] [US33] Retarget `DispatchApiTestBase`, `DispatchPipelineApiTests`, `DispatchConcurrencyTests`, `DispatchWakeUpTests` (delete if only the old wake-up), `GetResultsArchiveApiTests`, `RetryDispatchApiTests`, `IntegrationEvents/CompetitionFinalizedFlowTests`, `EvaluationCorrectedFlowTests`, `CompetitionFinalizationAtomicityTests` to the new entities; contracts unchanged (SC-050)
-- [ ] T024 [P] [US33] `UT/Modules/Publication/Domain/ResultsPipelineTests.cs`, `ResultEmailDeliveryTests.cs` (transitions, pending refresh list, `Retry` only from `Failed`)
-- [ ] T025 [P] [US35] `IT/Persistence/DispatchHistoryBackfillTests.cs`: seeded job rows ⇒ deliveries and pipeline rows as R-151-6; seeded pending `BundleZip` job drained by the old worker runs on the new consumer
+- [X] T019 [P] [US33] `IT/Modules/Publication/Dispatch/ResultsPipelineFlowTests.cs`: finalize ⇒ one sheet per entry (incl. unassigned entries), archive, N deliveries `Completed`, N emails; every step's message delivered twice ⇒ same counts (SC-047); restart between steps ⇒ continues without repeating completed emails
+- [X] T020 [P] [US33] Same folder `DispatchProgressFlowTests.cs` (`HubTestClient`): `GeneratePdfs Running/Completed`, `BundleZip Running/Completed`, `SendResultEmail` per participant, payload shape unchanged (FR-138)
+- [X] T021 [P] [US33] Same folder `ResultEmailFailureTests.cs`: failing SMTP ⇒ `Pending` between attempts, then `Failed` with attempts and last error, `_error` row; `POST …/dispatch/retries` ⇒ `Completed`; retry of a `Completed`/`Pending` participant ignored (FR-137)
+- [X] T022 [P] [US33] Same folder `RefreshAfterCorrectionTests.cs`: correction while the archive is not built ⇒ entry in the pending list, applied after the archive, stored sheet and ZIP show the corrected total; correction after ⇒ sheet + ZIP refreshed, no email; non-finalized competition ⇒ no effect (FR-139)
+- [X] T023 [P] [US33] Retarget `DispatchApiTestBase`, `DispatchPipelineApiTests`, `DispatchWakeUpTests` (deleted, it only tested the old wake-up; `DispatchConcurrencyTests` stays on the old worker until PR 3), `GetResultsArchiveApiTests`, `RetryDispatchApiTests`, `IntegrationEvents/CompetitionFinalizedFlowTests`, `EvaluationCorrectedFlowTests`, `CompetitionFinalizationAtomicityTests` to the new entities; contracts unchanged (SC-050)
+- [X] T024 [P] [US33] `UT/Modules/Publication/Domain/ResultsPipelineTests.cs`, `ResultEmailDeliveryTests.cs` (transitions, pending refresh list, `Retry` only from `Failed`)
+- [X] T025 [P] [US35] `IT/Persistence/DispatchHistoryBackfillTests.cs`: seeded job rows ⇒ deliveries and pipeline rows as R-151-6; seeded pending `BundleZip` job drained by the old worker runs on the new consumer
 
 ### Implementation
 
-- [ ] T026 [US33] `Publication/Domain/ResultsPipeline.cs`, `ResultEmailDelivery.cs`, domain event `ResultEmailRetryRequested`; configurations; migration `ResultsPipelineAndDeliveries` (tables, unique `(CompetitionId, ParticipantId)`, guarded backfill), migration-safety review
-- [ ] T027 [US33] `Publication/Dispatch/Jobs/`: records + `GeneratePdfsConsumer`, `BundleZipConsumer` (row lock, deliveries, pending refreshes), `SendResultEmailConsumer`, `RefreshResultsConsumer`; `StartPipelineOnCompetitionFinalized`, `RequestRefreshOnEvaluationCorrected` replace the staging consumers and `ResultsPipelineStaging`; `DispatchProgressNotifier`; `PublicationModule` registrations
-- [ ] T028 [US33] Slices `Dispatch/GetStatus`, `Dispatch/GetArchive`, `Dispatch/Retry` on the new entities; `Dispatch/DomainEvents/` handler publishes `SendResultEmail` on `ResultEmailRetryRequested`
-- [ ] T029 [US35] Old Publication job handlers become forwarders
+- [X] T026 [US33] `Publication/Domain/ResultsPipeline.cs`, `ResultEmailDelivery.cs`, domain event `ResultEmailRetryRequested`; configurations; migration `ResultsPipelineAndDeliveries` (tables, unique `(CompetitionId, ParticipantId)`, guarded backfill), migration-safety review
+- [X] T027 [US33] `Publication/Dispatch/Jobs/`: records + `GeneratePdfsConsumer`, `BundleZipConsumer` (row lock, deliveries, pending refreshes), `SendResultEmailConsumer`, `RefreshResultsConsumer`; `StartPipelineOnCompetitionFinalized`, `RequestRefreshOnEvaluationCorrected` replace the staging consumers and `ResultsPipelineStaging`; `DispatchProgressNotifier`; `PublicationModule` registrations
+- [X] T028 [US33] Slices `Dispatch/GetStatus`, `Dispatch/GetArchive`, `Dispatch/Retry` on the new entities; `Dispatch/DomainEvents/` handler publishes `SendResultEmail` on `ResultEmailRetryRequested`
+- [X] T029 [US35] Old Publication job handlers become forwarders
 
 **Checkpoint PR 2**: backend suites green; user runs the dispatch and judges E2E specs at PR time; PR opened (refs #151).
 
@@ -81,7 +81,7 @@
 
 ### Implementation
 
-- [ ] T032 [US35] Delete `src/BuildingBlocks/BuildingBlocks.Jobs/`, `tests/BuildingBlocks/BuildingBlocks.Jobs.Tests/`, solution entries, `Common/Persistence/Jobs/`, `Common/Domain/DispatchJobType.cs`, `Common/Persistence/DispatchJobQueries.cs` (+ `UT` tests), `Host/Realtime/DispatchProgressObserver.cs`, forwarders, `Dispatch` settings in `appsettings*.json` and Aspire; `StartupMigrations` drops Jobs and adds the drain check
+- [ ] T032 [US35] Delete `src/BuildingBlocks/BuildingBlocks.Jobs/`, `tests/BuildingBlocks/BuildingBlocks.Jobs.Tests/`, solution entries, `Common/Persistence/Jobs/`, `Common/Domain/DispatchJobType.cs`, `Common/Persistence/DispatchJobQueries.cs` (+ `UT` tests), `IT/.../Publication/Dispatch/DispatchConcurrencyTests.cs` (tests the old worker), `Host/Realtime/DispatchProgressObserver.cs`, forwarders, `Dispatch` settings in `appsettings*.json` and Aspire; `StartupMigrations` drops Jobs and adds the drain check
 - [ ] T033 [US35] `MessagingDbContext` migration `DropLegacyJobs` (guard + drop), migration-safety review
 - [ ] T034 [P] [US35] Infra: remove `dispatch_poll_interval` and `Dispatch__SafetyNetPollInterval` from `infra/azure/environments/prod/` and `infra/aws/environments/prod/` (+ `tests/`), `terraform test` both roots (FR-143)
 

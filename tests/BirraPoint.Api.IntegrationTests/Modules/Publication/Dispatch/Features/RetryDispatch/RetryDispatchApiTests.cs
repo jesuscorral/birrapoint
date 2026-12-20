@@ -1,11 +1,7 @@
 using System.Net;
 using System.Text.Json;
+using BirraPoint.Api.IntegrationTests.IntegrationEvents;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Common.Domain;
-using BirraPoint.Publication.Dispatch.Jobs;
-using BuildingBlocks.Jobs;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace BirraPoint.Api.IntegrationTests.Modules.Publication.Dispatch.Features.RetryDispatch;
 
@@ -13,43 +9,39 @@ public sealed class RetryDispatchApiTests(ApiFactory factory) : DispatchApiTestB
 {
     private static readonly string[] InFlightOrCompletedStatuses = ["Pending", "Running", "Completed"];
 
-    // The wake-up guarantee (no safety-net poll needed) is covered deterministically by
-    // DispatchWakeUpTests.Retry_dispatch_wakes_the_worker_without_the_safety_net_poll.
+    // FR-041, FR-137: the reset is synchronous within the request and the delivery is then processed by the consumer; the
+    // failure path with a real SMTP error is covered by ResultEmailFailureTests.
     [Fact]
-    public async Task RetryDispatchResetsAFailedJobAndItGetsReprocessed()
+    public async Task RetryDispatchResetsAFailedDeliveryAndItGetsReprocessed()
     {
         using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
         var competitionId = await CreateCompetitionAsync(organizer, "Retry");
         var email = $"brewer-{Guid.NewGuid():N}@brew.example";
         var participantId = await SeedParticipantAsync(competitionId, "Brewer", email);
 
-        await SeedDispatchJobAsync(
-            competitionId, DispatchJobType.SendResultEmail, JobStatus.Failed,
-            new SendResultEmailPayload(participantId), attempts: 5, lastError: "simulated SMTP failure");
+        await SeedDeliveryAsync(competitionId, participantId, "Failed", attempts: 5, lastError: "simulated SMTP failure");
 
         var retryResponse = await RetryDispatchAsync(organizer, competitionId, participantId);
         Assert.Equal(HttpStatusCode.OK, retryResponse.StatusCode);
 
-        // Reset itself is synchronous within the retry request — no polling needed for this part.
-        // The job is no longer Failed and its error is cleared; the job worker (woken by the retry or the poll)
-        // may already have picked it up, so Running (mid-handler) is as valid as Pending or
-        // Completed here (asserting only Pending/Completed made this test flaky).
+        // The consumer may already have picked the delivery up, so Running is as valid as Pending or Completed here.
         var statusResponse = await GetDispatchStatusAsync(organizer, competitionId);
         using var document = JsonDocument.Parse(await statusResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var row = document.RootElement.EnumerateArray().Single();
         Assert.Contains(row.GetProperty("status").GetString(), InFlightOrCompletedStatuses);
-        Assert.Null(row.GetProperty("lastError").GetString());
 
         await PollForAllDispatchRowsCompletedAsync(organizer, competitionId, expectedCount: 1, PollTimeout);
         Assert.Contains(FakeEmailSender.Sent, s => s.ToEmail == email);
+        var delivery = Expect.NotNull(await DispatchDb.DeliveryAsync(Factory.ConnectionString, competitionId, participantId));
+        Assert.Equal(0, delivery.Attempts);
+        Assert.Null(delivery.LastError);
     }
 
     [Fact]
-    public async Task RetryDispatchLeavesCompletedAndRunningJobsUntouched()
+    public async Task RetryDispatchLeavesCompletedAndRunningDeliveriesUntouched()
     {
-        // FR-041 retries failures only: resetting a Completed job would resend the email, and
-        // resetting a Running job (live lease, possibly another revision's worker) would run
-        // it twice.
+        // FR-041 retries failures only: resetting a Completed delivery would resend the email, and resetting a Running one
+        // (a consumer is mid-send) would send it twice.
         using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
         var competitionId = await CreateCompetitionAsync(organizer, "RetryUntouched");
         var completedParticipant = await SeedParticipantAsync(
@@ -57,37 +49,20 @@ public sealed class RetryDispatchApiTests(ApiFactory factory) : DispatchApiTestB
         var runningParticipant = await SeedParticipantAsync(
             competitionId, "Busy", $"busy-{Guid.NewGuid():N}@brew.example");
 
-        var completedJobId = await SeedDispatchJobAsync(
-            competitionId, DispatchJobType.SendResultEmail, JobStatus.Completed,
-            new SendResultEmailPayload(completedParticipant), attempts: 1);
-        var runningJobId = await SeedDispatchJobAsync(
-            competitionId, DispatchJobType.SendResultEmail, JobStatus.Running,
-            new SendResultEmailPayload(runningParticipant), attempts: 1);
-        var leaseExpiresAt = DateTimeOffset.UtcNow.AddHours(1);
-        await using (var scope = Factory.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetTestDb();
-            await db.DispatchJobs.Where(j => j.Id == runningJobId).ExecuteUpdateAsync(
-                set => set
-                    .SetProperty(j => j.LeaseOwner, "other-revision-worker")
-                    .SetProperty(j => j.LeaseExpiresAt, leaseExpiresAt),
-                TestContext.Current.CancellationToken);
-        }
+        await SeedDeliveryAsync(competitionId, completedParticipant, "Completed", attempts: 1);
+        await SeedDeliveryAsync(competitionId, runningParticipant, "Running", attempts: 1);
 
         var retryResponse = await RetryDispatchAsync(organizer, competitionId, completedParticipant, runningParticipant);
         Assert.Equal(HttpStatusCode.OK, retryResponse.StatusCode);
+        await EventualAssert.OutboxDrainedAsync(Factory.ConnectionString, EventualAssert.PipelineTimeout);
 
-        await using var verifyScope = Factory.Services.CreateAsyncScope();
-        var verify = verifyScope.ServiceProvider.GetTestDb();
-        var completed = await verify.DispatchJobs.AsNoTracking()
-            .SingleAsync(j => j.Id == completedJobId, TestContext.Current.CancellationToken);
-        Assert.Equal(JobStatus.Completed, completed.Status);
+        var completed = Expect.NotNull(await DispatchDb.DeliveryAsync(Factory.ConnectionString, competitionId, completedParticipant));
+        Assert.Equal("Completed", completed.Status);
         Assert.Equal(1, completed.Attempts);
 
-        var running = await verify.DispatchJobs.AsNoTracking()
-            .SingleAsync(j => j.Id == runningJobId, TestContext.Current.CancellationToken);
-        Assert.Equal(JobStatus.Running, running.Status);
+        var running = Expect.NotNull(await DispatchDb.DeliveryAsync(Factory.ConnectionString, competitionId, runningParticipant));
+        Assert.Equal("Running", running.Status);
         Assert.Equal(1, running.Attempts);
-        Assert.Equal("other-revision-worker", running.LeaseOwner);
+        Assert.Empty(FakeEmailSender.Sent);
     }
 }

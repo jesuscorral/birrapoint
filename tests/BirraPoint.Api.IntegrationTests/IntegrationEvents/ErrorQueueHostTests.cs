@@ -1,10 +1,12 @@
 using System.Collections.Concurrent;
 using System.Net;
+using BirraPoint.Api.IntegrationTests.Modules.Publication.Dispatch;
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Common.Domain;
+using BirraPoint.Common.Messaging;
 using BirraPoint.Contracts.Judging.IntegrationEvents;
 using BirraPoint.Contracts.Organization;
-using BuildingBlocks.Jobs;
+using BirraPoint.Publication.Dispatch.Jobs;
 using MassTransit;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,28 +52,26 @@ public sealed class ErrorQueueHostTests(ApiFactory factory) : IntegrationEventsT
         }
     }
 
-    /// <summary>The competition whose refresh job cannot be staged, set once the test created it.</summary>
+    /// <summary>The competition whose refresh message cannot be published, set once the test created it.</summary>
     private sealed class Poison
     {
         public Guid CompetitionId;
         public int Failures;
     }
 
-    /// <summary>Fails every attempt to stage a refresh job for the poison competition and counts the attempts.</summary>
-    private sealed class PoisonJobQueue(IJobQueue inner, Poison poison) : IJobQueue
+    /// <summary>Fails every attempt to publish a refresh message for the poison competition and counts the attempts.</summary>
+    private sealed class PoisonOutboxPublisher(IOutboxPublisher inner, Poison poison) : IOutboxPublisher
     {
-        public Task EnqueueAsync(Guid groupKey, string type, object payload, CancellationToken cancellationToken = default) =>
-            inner.EnqueueAsync(groupKey, type, payload, cancellationToken);
-
-        public void Stage(Guid groupKey, string type, object payload)
+        public Task PublishAsync<T>(T message, CancellationToken cancellationToken = default)
+            where T : class
         {
-            if (groupKey == poison.CompetitionId && type == DispatchJobType.RefreshResults)
+            if (message is RefreshResults refresh && refresh.CompetitionId == poison.CompetitionId)
             {
                 Interlocked.Increment(ref poison.Failures);
-                throw new InvalidOperationException("job queue unavailable");
+                throw new InvalidOperationException("outbox unavailable");
             }
 
-            inner.Stage(groupKey, type, payload);
+            return inner.PublishAsync(message, cancellationToken);
         }
     }
 
@@ -86,18 +86,19 @@ public sealed class ErrorQueueHostTests(ApiFactory factory) : IntegrationEventsT
             },
             configureServices: services =>
             {
-                var original = services.Single(d => d.ServiceType == typeof(IJobQueue));
+                var original = services.Single(d => d.ServiceType == typeof(IOutboxPublisher));
                 services.Remove(original);
-                services.AddScoped<IJobQueue>(sp => new PoisonJobQueue(
-                    (IJobQueue)ActivatorUtilities.CreateInstance(sp, original.ImplementationType!), poison));
+                services.AddScoped<IOutboxPublisher>(sp => new PoisonOutboxPublisher(
+                    (IOutboxPublisher)ActivatorUtilities.CreateInstance(sp, original.ImplementationType!), poison));
                 services.AddLogging(logging => logging.AddProvider(logs));
             });
 
-    /// <summary>A finalized competition, so the refresh reaction has something to refresh.</summary>
-    private static async Task<Guid> SeedFinalizedCompetitionAsync(MessagingHost host, HttpClient organizer)
+    /// <summary>A finalized competition with a pipeline whose archive is not built, so the refresh reaction has work to do.</summary>
+    private async Task<Guid> SeedFinalizedCompetitionAsync(MessagingHost host, HttpClient organizer)
     {
         var competitionId = await CreateCompetitionAsync(organizer, "ErrorQueue");
         await SeedCompetitionStateAsync(host.Services, competitionId, CompetitionState.Finalized);
+        await DispatchDb.SeedPipelineAsync(ConnectionString, competitionId, "Completed", "Pending");
         return competitionId;
     }
 
@@ -130,7 +131,7 @@ public sealed class ErrorQueueHostTests(ApiFactory factory) : IntegrationEventsT
         Assert.DoesNotContain(logs.Entries, e =>
             e.Message.Contains(secretEntryId.ToString(), StringComparison.OrdinalIgnoreCase)
             || e.Message.Contains(secretEvaluationId.ToString(), StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(0, await MessagingDb.JobCountAsync(ConnectionString, competitionId, DispatchJobType.RefreshResults));
+        Assert.Equal(0, await MassTransitDb.OutboxRowCountAsync(ConnectionString, DispatchDb.RefreshResultsEntity, competitionId));
     }
 
     [Fact]
@@ -149,7 +150,7 @@ public sealed class ErrorQueueHostTests(ApiFactory factory) : IntegrationEventsT
         Assert.Equal(HttpStatusCode.OK, (await TransitionAsync(organizer, closed.CompetitionId, "Finalized")).StatusCode);
 
         await EventualAssert.EqualAsync(
-            1L, () => MessagingDb.JobCountAsync(ConnectionString, closed.CompetitionId, DispatchJobType.GeneratePdfs),
+            1L, () => DispatchDb.PipelineCountAsync(ConnectionString, closed.CompetitionId),
             "the finalize message was delivered", Slow);
         await EventualAssert.TrueAsync(
             async () => (await MassTransitDb.QueuesHoldingAsync(ConnectionString, poisonMessageId, "_error")).Count == 1,

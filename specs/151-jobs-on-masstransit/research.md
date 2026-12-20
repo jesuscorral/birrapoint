@@ -8,8 +8,8 @@ restored package); behaviours marked *verify* are pinned by tests in PR 1 before
 - **Decision**: Each job type becomes a module-internal message record in `<Area>/Jobs/` with a stable name
   (`[MessageUrn]`/`[EntityName]`, `<module>.<kebab-name>`, same convention as integration events) and exactly one
   consumer. Messages are published, not sent: from a slice through a domain-event handler and `IOutboxPublisher`
-  (FR-131 stays), from a consumer through `ConsumeContext.Publish` (captured by the consumer outbox, so the next step
-  commits with the current step's writes and inbox row). Names keep the job type names so `DispatchProgress.jobType`
+  (FR-131 stays), from a consumer also through the scoped `IOutboxPublisher` (inside a consumer it is captured by the consumer outbox, so the next step
+  commits with the current step's writes and inbox row). Deviation from the first draft, which named `ConsumeContext.Publish`: one publisher for both call sites. Names keep the job type names so `DispatchProgress.jobType`
   is unchanged: `organization.provision-judge-account`, `organization.send-invitation`,
   `publication.generate-pdfs`, `publication.bundle-zip`, `publication.send-result-email`,
   `publication.refresh-results`. Payloads: ids only (`CompetitionId`, `JudgeId`, `ParticipantId`, `BeerEntryId`).

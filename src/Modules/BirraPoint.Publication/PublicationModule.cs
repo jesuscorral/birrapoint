@@ -17,21 +17,28 @@ namespace BirraPoint.Publication;
 /// retry endpoints, and the integration events that start and refresh it.</summary>
 public sealed class PublicationModule : IModule
 {
-    /// <summary>Registers the results dispatch pipeline handlers (GeneratePdfs, BundleZip, SendResultEmail),
-    /// each enqueuing the next on success, the results refresh after a correction, and the module's
-    /// integration event subscriptions.</summary>
+    /// <summary>Registers the results pipeline consumers (generate sheets, bundle the archive, send each result email, refresh
+    /// after a correction), each publishing the next step through the outbox, and the module's integration event
+    /// subscriptions that start and refresh it.</summary>
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddBirraPointDbContext<PublicationDbContext>();
         services.AddScoped<ResultsArchiveBuilder>();
-        services.AddScoped<IJobHandler, GeneratePdfsHandler>();
-        services.AddScoped<IJobHandler, BundleZipHandler>();
-        services.AddScoped<IJobHandler, SendResultEmailHandler>();
-        services.AddScoped<IJobHandler, RefreshResultsHandler>();
-        services.AddScoped<ResultsPipelineStaging>();
-        services.AddBirraPointConsumer<StageGeneratePdfsOnCompetitionFinalized>();
-        services.AddBirraPointConsumer<StageRefreshOnEvaluationCorrected>();
+        services.AddScoped<DispatchProgressNotifier>();
+        services.AddScoped<DispatchStepRecorder>();
+        services.AddBirraPointConsumer<StartPipelineOnCompetitionFinalized>();
+        services.AddBirraPointConsumer<RequestRefreshOnEvaluationCorrected>();
+        services.AddBirraPointConsumer<GeneratePdfsConsumer>();
+        services.AddBirraPointConsumer<BundleZipConsumer>();
+        services.AddBirraPointConsumer<SendResultEmailConsumer>();
+        services.AddBirraPointConsumer<RefreshResultsConsumer>();
+
+        // Jobs left in the legacy queue at deployment drain into the consumers above (FR-142).
+        services.AddScoped<IJobHandler, GeneratePdfsForwarder>();
+        services.AddScoped<IJobHandler, BundleZipForwarder>();
+        services.AddScoped<IJobHandler, SendResultEmailForwarder>();
+        services.AddScoped<IJobHandler, RefreshResultsForwarder>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
