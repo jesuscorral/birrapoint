@@ -12,7 +12,7 @@ HCP Terraform workspace and the environment's committed `.tfvars`. Nothing below
 
 | Workflow | Trigger | Does | Needs |
 |---|---|---|---|
-| `ci.yml` | PRs and pushes to `main` | Quality gates and E2E smoke in parallel; on `main`, pushes `<ns>/birrapoint-*:latest` + `:sha-<short>` | Docker Hub |
+| `ci.yml` | PRs and pushes to `main` | Quality gates and E2E smoke in parallel; on PRs, fails on High or Critical NuGet advisories; on `main`, pushes `<ns>/birrapoint-*:latest` + `:sha-<short>` | Docker Hub |
 | `e2e.yml` | Reusable (called by `ci.yml`, `release.yml`, `e2e-nightly.yml`) | Starts the stack on the runner (`npm run e2e:stack`) and runs Playwright | Docker Hub read token (optional) |
 | `e2e-nightly.yml` | Daily 03:00 UTC, manual | Full E2E suite plus the quarantined tests | Docker Hub read token (optional) |
 | `infra.yml` | Changes to `infra/**` | `terraform fmt`/`validate`/`test` (no backend) per environment root and module, secret-ordering check, Pester (teardown), Keycloak Dapr loader test | nothing |
