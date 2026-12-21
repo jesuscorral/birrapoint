@@ -18,7 +18,7 @@ HCP Terraform workspace and the environment's committed `.tfvars`. Nothing below
 | `infra.yml` | Changes to `infra/**` | `terraform fmt`/`validate`/`test` (no backend) per environment root and module, secret-ordering check, Pester (teardown), Keycloak Dapr loader test | nothing |
 | `layout.yml` | PRs and pushes to `main` (no path filter) | Infra layout guard: no Markdown under `infra/`, no retired infra path (ADR-0046) | nothing |
 | `workflows.yml` | Changes to `.github/**` | actionlint, script tests | nothing |
-| `pr.yml` | PRs to `main` (`pull_request_target`) | Title/description check, area and size labels (ADR-0036) | nothing |
+| `pr.yml` | PRs to `main` | Title/description check, area and size labels (ADR-0036) | nothing |
 | `release.yml` | Manual | Gates and E2E smoke on the release SHA, then publishes `<ns>/birrapoint-*-release:X.Y.Z`, tag, GitHub Release, bumps `version.txt` | Docker Hub |
 | `deploy-azure.yml` | Manual, approval | Applies the Azure Terraform root with a release version (ADR-0022), then waits for healthy revisions | Azure OIDC, HCP Terraform, Neon, SMTP, `azure-production` environment |
 | `deploy-aws.yml` | Manual, approval | Applies the AWS Terraform root with a release version (ADR-0022, ADR-0023), then waits for stable ECS services | AWS OIDC role, HCP Terraform, Neon, SMTP, `aws-production` environment |
