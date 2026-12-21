@@ -1,6 +1,6 @@
 # 0036 - Pull request template, PR checks and automated Claude review
 
-**Status:** Accepted (amended 2026-11-06: the CI review was removed, see below)
+**Status:** Accepted (amended 2026-11-06: the CI review was removed; amended 2026-12-21: `pr.yml` runs on `pull_request`; see below)
 **Date:** 2026-11-05
 **Note (ADR-0046):** The setup referenced here as `infra/ci-setup.md` is now `Docs/deployment/ci-setup.md`.
 
@@ -22,3 +22,9 @@ PR descriptions were free text written by `/deliver` or by hand, with uneven str
 
 ## Amendment (2026-11-06): CI review removed
 `claude-review.yml` is deleted at the user's request after its first runs failed on the Anthropic API call (credential side, not GitHub). Reviews stay local: `/review-pr` with the same reviewer rules, summary comment and line comments. The template, `pr.yml` checks and labels are unchanged. Re-adding a CI review means restoring the workflow from git history together with this ADR's security notes (fork refusal on manual runs, `.claude-pr/` on pull_request runs) and a working `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`.
+
+## Amendment (2026-12-21): `pr.yml` runs on `pull_request`
+Since 2026-12-02 GitHub blocks `pull_request_target` in public repositories unless an Actions policy allows it (https://github.blog/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2/), so `pr.yml` ended in `startup_failure`, without any job, on every PR. `gh pr checks` does not list such a run, so nobody noticed for weeks. The workflow now runs on `pull_request` and still checks out the base branch, so a PR cannot change the scripts that judge it, although it can change the workflow file itself.
+
+- Fork PRs get a read-only token on this event: they are checked but not labeled.
+- Rejected: an Actions policy that allows `pull_request_target`. It is a repository setting outside the code, and it reopens a risky trigger only to label fork PRs, which this repository does not get.

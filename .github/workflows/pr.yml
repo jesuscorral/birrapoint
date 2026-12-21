@@ -1,13 +1,14 @@
 # Pull request hygiene (ADR-0036): checks the title (Conventional Commits) and the description
 # (.github/pull_request_template.md), and labels the PR by area (.github/labeler.yml) and size.
 #
-# pull_request_target so fork PRs can be labeled too: it runs the BASE branch's workflow and
-# scripts with a write token. Never check out or run the PR's own code here; the title and body
-# reach the script only through environment variables.
+# `pull_request`, because GitHub blocks `pull_request_target` in public repositories by default. Fork
+# PRs get a read-only token there, so they are checked but not labeled. The jobs check out the BASE
+# branch and never run the PR's own scripts; the title and body reach the script only through
+# environment variables.
 name: PR
 
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
     types: [opened, edited, synchronize, reopened, ready_for_review]
 
@@ -23,9 +24,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # Base branch (the pull_request_target default), never the PR head.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.base.ref }}
           persist-credentials: false
       - name: Title and description
         env:
@@ -35,6 +36,7 @@ jobs:
         run: bash .github/scripts/check-pr.sh
 
   labels:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -45,6 +47,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.base.ref }}
           persist-credentials: false
       - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
         with:
