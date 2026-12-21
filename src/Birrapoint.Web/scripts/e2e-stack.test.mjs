@@ -18,9 +18,9 @@ test('parseArgs passes runner arguments through unchanged', () => {
   });
 });
 
-test('parseArgs --smoke adds the smoke grep and keeps the rest', () => {
+test('parseArgs --smoke adds the smoke grep, excludes quarantined tests and keeps the rest', () => {
   assert.deepEqual(parseArgs(['--smoke', '--list']), {
-    runnerArgs: ['--grep', '@smoke', '--list'],
+    runnerArgs: ['--grep', '@smoke', '--grep-invert', '@quarantine', '--list'],
   });
 });
 

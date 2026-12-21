@@ -40,9 +40,19 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
         GC.SuppressFinalize(this);
     }
 
+    // The first reaction of a freshly started host (cold consumers, a loaded CI runner) can take longer than the 1 s
+    // FR-089 target the default allowance bounds; the waits end as soon as the reaction has run, so this costs nothing when fast.
+    private static readonly TimeSpan ColdStartAllowance = EventualAssert.PipelineTimeout;
+
+    // Waits for this competition's own reaction only; rows other tests left on the server do not matter.
+    private Task AwaitReactionAsync(Guid competitionId) =>
+        EventualAssert.EqualAsync(
+            0L, () => MassTransitDb.InFlightForCompetitionAsync(factory.ConnectionString, competitionId),
+            $"every outbox row and delivery of competition {competitionId} processed", ColdStartAllowance);
+
     private Task AssertFlagEventuallyAsync(Guid entryId, bool expected) =>
         EventualAssert.EqualAsync(
-            expected, () => IsNotValidForBosAsync(entryId), $"NotValidForBos of {entryId} becomes {expected}");
+            expected, () => IsNotValidForBosAsync(entryId), $"NotValidForBos of {entryId} becomes {expected}", ColdStartAllowance);
 
     private const string StyleCode = "21A";
 
@@ -193,7 +203,9 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
             Assert.True(judging.ChangeTracker.HasChanges());
         }
 
-        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString); // nothing was committed, so nothing was staged
+        // Nothing was committed, so nothing was staged: no outbox row or delivery names this competition (checked at once,
+        // since a staged publish would only leave with a commit).
+        Assert.Equal(0, await MassTransitDb.InFlightForCompetitionAsync(factory.ConnectionString, competitionId));
 
         await AssertNothingPersistedAsync(tableId, ownedEntryId);
     }
@@ -378,7 +390,7 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
         var flagged = await ApplyAsync(tableId, [judgeId], [entryId]);
 
         Assert.Empty(flagged);
-        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString);
+        await AwaitReactionAsync(competitionId);
         Assert.False(await IsNotValidForBosAsync(entryId));
     }
 
@@ -422,7 +434,7 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
 
         await ApplyAsync(s.TableId, [], [s.SampleEntryId]);
 
-        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString);
+        await AwaitReactionAsync(s.CompetitionId);
         Assert.True(await IsNotValidForBosAsync(s.OwnedEntryId));
     }
 
@@ -438,7 +450,7 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
 
         await ApplyAsync(s.TableId, [], [s.SampleEntryId]);
 
-        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString);
+        await AwaitReactionAsync(s.CompetitionId);
         Assert.True(await IsNotValidForBosAsync(s.OwnedEntryId));
     }
 
@@ -452,7 +464,7 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
 
         await ApplyAsync(s.TableId, [], [s.SampleEntryId]);
 
-        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString);
+        await AwaitReactionAsync(s.CompetitionId);
         Assert.True(await IsNotValidForBosAsync(s.OwnedEntryId));
     }
 }

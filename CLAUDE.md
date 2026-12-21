@@ -98,6 +98,7 @@ k6 run tests/perf/api-budgets.js      # needs bearer token, see script header
 # apply/teardown only by a human — see Docs/deployment/<cloud>.md
 gh workflow run release.yml -f ref=main -f bump=patch   # ADR-0019
 gh workflow run deploy-azure.yml -f version=X.Y.Z       # or deploy-aws.yml
+gh workflow run e2e-nightly.yml                         # full E2E suite on main (also runs daily)
 # Infra/CI test gates (terraform test, Pester, .github/scripts/*.test.sh, Keycloak scripts):
 # listed in .claude/agents/infra-engineer.md. Harness: node .claude/hooks/guard.test.js
 ```
