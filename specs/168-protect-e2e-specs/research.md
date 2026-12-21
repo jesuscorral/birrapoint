@@ -23,10 +23,11 @@ Source for the hook behaviour: Claude Code hooks reference (https://code.claude.
 
 ## R-4 Is the target an existing tracked E2E file?
 
-- **Decision**: `git ls-files -z -- <target>`, run in the directory where the command would run, filtered to `src/Birrapoint.Web/e2e/`. Non-empty means protected.
-- **Why**: a git pathspec already resolves folders and globs, so `rm -rf e2e` and `rm e2e/us3*.spec.ts` need no code of their own. `ls-files` also lists a file that was deleted on disk but is still in the index; that is harmless for an ask.
-- **Case**: on Windows, `:(icase)` pathspecs, because the file system ignores case.
-- **Cost**: git runs only when the command text mentions a writing or deleting verb, or a redirection; a normal command pays nothing.
+- **Decision**: `git ls-files -z -- src/Birrapoint.Web/e2e`, once per repository, and the command's paths, folders and globs are matched against that list in the hook. The repository is the nearest folder with a `.git` entry, so a worktree uses its own.
+- **Why not one git call per path**: a PreToolUse hook that runs out of time does not block. The first version started git for each redirection or delete, and 120 redirections took more than the 10 s limit, which switched off every other guard rule.
+- **Limits**: everything about files runs after all the other rules, with a 3 s budget to read the command and 4 s to look files up; it caps brace expansion and skips network paths.
+- **Case**: ignored on Windows, like the file system does.
+- **Globs**: `*` stays inside one folder, as in a shell. Folder content counts only for recursive commands and moves.
 - **Fail-open**: git missing, a timeout or no repository means "not protected", as `guard.js` already does.
 
 ## R-5 Block or ask in the shell
@@ -35,10 +36,11 @@ Source for the hook behaviour: Claude Code hooks reference (https://code.claude.
 - **Delete, move and overwrite ask** (FR-175): there is no file-tool equivalent, and removing a retired story's specs is legitimate work. A block would leave the agent with no way to do it.
 - **Order**: the whole command is checked for blocks first; the ask is returned only when nothing blocks.
 
-## R-6 Working directory inside a command
+## R-6 Working directory and continued lines
 
-Agents often run `cd src/Birrapoint.Web && sed -i ... e2e/x.spec.ts`. The guard checks each segment on its own, so the new rules carry a directory across segments: `cd`, `pushd` and `Set-Location` with a literal path update it. A path with a variable is not resolved.
+- Agents often run `cd src/Birrapoint.Web && sed -i ... e2e/x.spec.ts`. The guard remembers every folder the command has been in (literal paths only) and a path counts when it matches from any of them. Subshells, `popd` and `cd -` need no bookkeeping; the price is a rare extra prompt.
+- A command split over lines (`\` in Bash, a backtick in PowerShell) is checked both as written and joined. Joining alone would hide the line after a comment that ends in a backslash.
 
 ## R-7 Known limits
 
-The guard reads command text; it is not a sandbox. These are not detected: a script file or an inline `node -e` / `python -c` that writes the file, paths built from variables, `git apply`, `git checkout <other ref> -- <file>`, `find -delete` and `xargs rm`. The review inventory (FR-173) is the second line for all of them.
+The guard reads command text; it is not a sandbox. These are not detected: a script file or an inline `node -e` / `python -c` that writes the file, paths built from variables, `git apply`, `git checkout <other ref> -- <file>`, `find -delete`, `xargs rm`, and a git pathspec glob that crosses folders (`git rm '*.spec.ts'`). The review inventory (FR-173) is the second line for all of them.

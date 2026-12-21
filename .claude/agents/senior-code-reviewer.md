@@ -45,7 +45,9 @@ files. Review what changed and what it breaks — don't audit untouched code.
    List every changed or removed assertion, deleted specs and helpers included, in the
    "E2E assertions" section. Each weakened one is a Major finding: removed, loosened, a broader
    matcher, a longer tolerance that hides a defect, or moved behind `fixme`/`skip` without a reason
-   approved in the issue or spec. Removing the specs of a story the spec retires is not a
+   approved in the issue or spec. A weakening the issue or spec approves by name is listed as
+   "Yes, approved (#n)" without a finding; anything it also loses that the approval does not mention
+   is still Major. Removing the specs of a story the spec retires is not a
    weakening; say which story.
 
 Skip formatting and style nits: linters and formatters gate CI.

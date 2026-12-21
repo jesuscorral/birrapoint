@@ -28,7 +28,7 @@
 
 - [X] T011 Both hook test files green, and the stop hook runs them (SC-061)
 - [X] T012 [US42] Live session check: Edit of an existing spec prompts with the reason, a new file does not; check that the ask wins over the allow rules (SC-062, research R-2)
-- [ ] T013 [US44] Reviewer on PR #175, output kept local: it contains the assertion inventory (SC-063)
+- [X] T013 [US44] Reviewer on PR #175, output kept local: it contains the assertion inventory (SC-063)
 
 ## Dependencies
 

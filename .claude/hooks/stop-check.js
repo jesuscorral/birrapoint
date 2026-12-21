@@ -91,7 +91,7 @@ process.stdin.on('end', () => {
     },
     {
       name: 'guard-tests',
-      files: changed.filter(f => /^\.claude\/hooks\/(guard(\.test)?|e2e-files)\.js$/.test(f)),
+      files: changed.filter(f => /^\.claude\/hooks\/(guard(\.test)?|shell-effects|e2e-files)\.js$/.test(f)),
       cmd: 'node .claude/hooks/guard.test.js',
       cwd: root,
       label: 'guard.js tests FAILED'
