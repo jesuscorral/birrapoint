@@ -497,6 +497,7 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
   // FR-178: the server decides with the rules of the close command, because it is the only one that
   // knows the other judges' progress. Null until loaded, or when it could not be.
   private readonly closeReadiness = signal<CloseReadiness | null>(null);
+  private readonly closeReadinessFailed = signal(false);
   private readonly closeReasonsRequested = signal(false);
 
   protected readonly canCloseTable = computed(() => this.closeReadiness()?.canClose ?? false);
@@ -511,6 +512,9 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
     }
     const readiness = this.closeReadiness();
     if (!readiness) {
+      if (!this.closeReadinessFailed()) {
+        return null;
+      }
       return {
         text: 'No se ha podido comprobar si la mesa se puede cerrar. Inténtalo de nuevo.',
         discrepancy: false,
@@ -675,11 +679,15 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
     this.api.getCloseReadiness(this.tableId).subscribe({
       next: (readiness) => {
         this.closeReadiness.set(readiness);
+        this.closeReadinessFailed.set(false);
         if (readiness.canClose) {
           this.closeReasonsRequested.set(false);
         }
       },
-      error: () => this.closeReadiness.set(null),
+      error: () => {
+        this.closeReadiness.set(null);
+        this.closeReadinessFailed.set(true);
+      },
     });
   }
 

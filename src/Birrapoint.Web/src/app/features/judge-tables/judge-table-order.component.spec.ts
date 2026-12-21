@@ -777,6 +777,17 @@ describe('JudgeTableOrderComponent', () => {
       expect(closeAlert(fixture.nativeElement)).toBeNull();
     });
 
+    it('does not claim a failure while readiness is still loading', async () => {
+      readyTable({ canClose: true, reasons: [] });
+      fakeApi.getCloseReadiness.mockReturnValue(new Subject<CloseReadiness>());
+      const fixture = await render();
+
+      closeButton(fixture.nativeElement).click();
+      fixture.detectChanges();
+
+      expect(closeAlert(fixture.nativeElement)).toBeNull();
+    });
+
     it('shows a 409 from the close call next to the button and refreshes readiness', async () => {
       readyTable({ canClose: true, reasons: [] });
       fakeApi.closeTable.mockReturnValue(
