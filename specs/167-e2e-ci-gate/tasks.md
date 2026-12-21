@@ -19,7 +19,7 @@
 ## Phase 3: Verification
 
 - [X] T009 Local: `npm run e2e:smoke` with `CI` unset, to show local behaviour is unchanged (the AppHost still installs). Record the time (FR-163)
-- [ ] T010 [US39] On the PR: the E2E smoke job is green and under 15 min, the stack stops cleanly on Linux (AppHost log, no leftover process), and `images` waits for both. Record the job time (SC-057, SC-059)
+- [X] T010 [US39] On the PR: the E2E smoke job is green and under 15 min, the stack stops cleanly on Linux (AppHost log, no leftover process), and `images` waits for both. Record the job time (SC-057, SC-059)
 - [ ] T011 [US39] Throwaway branch with a deliberately broken smoke journey and a draft PR, after asking the user first: the job fails and uploads the report, JUnit, traces and AppHost log. Then close the PR and delete the branch (SC-060)
 
 ## Phase 4: Docs
