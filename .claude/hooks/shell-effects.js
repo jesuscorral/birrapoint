@@ -5,11 +5,20 @@ const { absolute } = require('./e2e-files');
 
 const MAX_FOLDERS = 16;
 
-// Words of a segment without quotes; `>`, `>>` and `<` come out as { op }.
+// Words of a segment without quotes, and the files its `>` and `>>` write to. A `<` source is dropped.
 function tokenize(text, powershell) {
-  const tokens = [];
-  let word = null, quote = null, quoted = false;
-  const end = () => { if (word !== null) tokens.push(word); word = null; quoted = false; };
+  /** @type {string[]} */
+  const words = [];
+  /** @type {string[]} */
+  const redirected = [];
+  let word = null, quote = null, quoted = false, redirection = null;
+  const end = () => {
+    if (word === null) return;
+    if (redirection === null) words.push(word);
+    else if (redirection === '>') redirected.push(word);
+    word = redirection = null;
+    quoted = false;
+  };
   for (let i = 0; i < text.length; i++) {
     const c = text[i], next = text[i + 1];
     // Elsewhere a backslash is kept: it may be a Windows path separator.
@@ -22,13 +31,12 @@ function tokenize(text, powershell) {
     else if (c === '>' || c === '<') {
       if (!quoted && /^(\d+|\*)$/.test(word ?? '')) word = null; // file descriptor
       end();
-      let op = c;
-      while (text[i + 1] === c) { op += c; i++; }
-      tokens.push({ op });
+      while (text[i + 1] === c) i++;
+      redirection = c;
     } else word = (word ?? '') + c;
   }
   end();
-  return tokens;
+  return { words, redirected };
 }
 
 function isFolder(target, dir) {
@@ -132,15 +140,7 @@ function posixEffects(verb, words, dirs) {
 // `folders` holds every folder the command has been in. A path counts when it matches from any of
 // them, so subshells, `popd` and `cd -` need no bookkeeping; `cd` adds to it.
 function fileEffects(text, folders, powershell) {
-  const tokens = tokenize(text, powershell);
-  const words = [], redirected = [];
-  for (let i = 0; i < tokens.length; i++) {
-    if (typeof tokens[i] === 'string') { words.push(tokens[i]); continue; }
-    const target = tokens[i + 1];
-    if (typeof target !== 'string') continue;
-    if (tokens[i].op.startsWith('>')) redirected.push(target);
-    i++;
-  }
+  const { words, redirected } = tokenize(text, powershell);
   if (words[1] === '{') words.splice(0, 2); // f() { ...
   while (/^(if|while|until|do|then|else|!|\{|sudo|time|env|[A-Za-z_]\w*=.*)$/.test(words[0] ?? '')) words.shift();
   let verb = baseName(words.shift() ?? '').replace(/\.exe$/i, '').toLowerCase();

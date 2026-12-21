@@ -234,6 +234,7 @@ const asked = [
   { tool: 'PowerShell', command: `1 | ForEach-Object { Remove-Item ${e2e}/us[1-9]*.spec.ts }` },
   `rm ${e2e}/us[12]*.spec.ts`,
   `rm ${e2e}/us1-auth.spec.t[s]`,
+  `rm ${e2e}/us[[:digit:]]-auth.spec.ts`,
   `f() { rm ${e2e}/us1-auth.spec.ts; }`,
   `bash <<EOF\nrm \\\n  ${e2e}/us1-auth.spec.ts\nEOF`,
 ];

@@ -42,9 +42,22 @@ function absolute(target, cwd) {
   return path.resolve(cwd, file);
 }
 
-// `*`, `?` and `[...]` (taken as any character) inside one path segment, without backtracking over earlier stars.
+// `[...]` is taken as any character: it matches a little more than the shell does.
+function simplifyBrackets(glob) {
+  let out = '', from = 0;
+  for (;;) {
+    const open = glob.indexOf('[', from);
+    const posix = open >= 0 && glob.startsWith('[[:', open); // [[:digit:]]
+    const close = open < 0 ? -1 : glob.indexOf(posix ? ':]]' : ']', open + 2);
+    if (close < 0) return out + glob.slice(from);
+    out += `${glob.slice(from, open)}?`;
+    from = close + (posix ? 3 : 1);
+  }
+}
+
+// `*`, `?` and `[...]` inside one path segment, without backtracking over earlier stars.
 function segmentMatches(glob, text) {
-  const pattern = glob.replace(/\[[^\]]+\]/g, '?');
+  const pattern = simplifyBrackets(glob);
   let p = 0, t = 0, star = -1, mark = 0;
   while (t < text.length) {
     if (pattern[p] === '*') { star = p++; mark = t; }
@@ -84,7 +97,8 @@ function trackedE2eFiles(targets, dirs) {
     if (!listings.has(root)) {
       let files = [];
       try {
-        files = execFileSync('git', ['ls-files', '-z', '--', E2E], {
+        // git comes from the PATH of the developer who runs Claude Code, like in the other hooks.
+        files = execFileSync('git', ['ls-files', '-z', '--', E2E], { // NOSONAR
           cwd: root, stdio: ['ignore', 'pipe', 'ignore'], timeout: Math.max(1, deadline - Date.now()),
         }).toString().split('\0').filter(Boolean);
       } catch { /* fail open */ }
