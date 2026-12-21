@@ -1,5 +1,6 @@
 import { test, expect, Page, Locator } from '@playwright/test';
 import { goToLogin, submitKeycloakLogin } from './support/auth';
+import { createCompetition } from './support/organizer-wizard';
 
 // quickstart.md scenario 13 / spec.md US13 (FR-050/FR-051): an organizer with two competitions in
 // different lifecycle states logs in, confirms both are listed with the correct
@@ -24,24 +25,6 @@ const ORGANIZER_PASSWORD = 'organizer';
 
 function uniqueCompetitionName(label: string): string {
   return `E2E Dashboard Comp ${label} ${Date.now()}-${crypto.randomUUID()}`;
-}
-
-// Mirrors us5-tables.spec.ts / us6-order.spec.ts's createCompetition: creates via the wizard's
-// Basics step and returns the persisted competitionId, leaving `page` on the wizard's step 2
-// (Details) for that competition — never touches the rest of the wizard, so the competition stays
-// Draft unless the caller advances it further (see advanceCompetitionState below).
-async function createCompetition(page: Page, name: string): Promise<string> {
-  await page.goto('/organizer/competitions/new');
-
-  await page.getByLabel('Name').fill(name);
-  await page.getByLabel('Venue').fill('Salón de Actos, Madrid');
-  await page.getByLabel('Start date').fill('2026-09-01');
-  await page.getByLabel('End date').fill('2026-09-03');
-
-  await page.getByRole('button', { name: 'Next' }).click();
-  await page.waitForURL(/\/organizer\/competitions\/[0-9a-fA-F-]{36}(\?step=\d)?$/);
-
-  return new URL(page.url()).pathname.split('/').pop()!;
 }
 
 function dashboardItem(page: Page, name: string): Locator {
@@ -130,7 +113,7 @@ test.describe('US13 — organizer competition selection', () => {
     // --- Acceptance scenario 2 (Draft -> setup wizard) ---
     await dashboardItem(page, draftName).click();
     await page.waitForURL(new RegExp(`/organizer/competitions/${competitionIdA}(\\?step=\\d)?$`));
-    await expect(page.getByLabel('Name')).toHaveValue(draftName);
+    await expect(page.getByLabel('Nombre de la competición')).toHaveValue(draftName);
 
     // --- Acceptance scenario 2 (Active -> wizard's tables step, the relevant management view) ---
     await page.goto('/organizer/dashboard');
@@ -142,7 +125,7 @@ test.describe('US13 — organizer competition selection', () => {
     await page.goto('/organizer/dashboard');
     await page.getByRole('link', { name: 'New competition' }).click();
     await page.waitForURL('**/organizer/competitions/new');
-    await expect(page.getByLabel('Name')).toHaveValue('');
+    await expect(page.getByLabel('Nombre de la competición')).toHaveValue('');
   });
 
   test('confirming the advance-state action moves a Draft competition to Active in place and relabels the next action (Acceptance Scenario 5)', async ({

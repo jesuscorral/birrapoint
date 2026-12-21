@@ -20,6 +20,7 @@ npm-debug.log*
 # Playwright
 playwright-report/
 test-results/
+e2e-logs/
 blob-report/
 
 # Environment & secrets (Principle VII — secrets never enter the repo)

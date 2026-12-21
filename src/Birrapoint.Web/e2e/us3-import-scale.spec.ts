@@ -1,6 +1,7 @@
 import { test, expect, Page } from '@playwright/test';
 import AdmZip from 'adm-zip';
 import { goToLogin, submitKeycloakLogin } from './support/auth';
+import { blindCodesByStyle, createCompetition, defineCategory } from './support/organizer-wizard';
 
 // SC-006 scale check: a 500-row import with ~20% (100) BJCP-style-catalog errors
 // must all be resolvable and the whole batch consolidated within one continuous session — no
@@ -22,23 +23,6 @@ function uniqueCompetitionName(): string {
   return `E2E Import Scale Comp ${Date.now()}-${crypto.randomUUID()}`;
 }
 
-// Mirrors us3-import.spec.ts's createCompetition: creates via the wizard's Basics step and
-// returns the persisted competitionId, leaving the competition Draft (import is allowed in
-// Draft/Active per contracts/rest-api.md).
-async function createCompetition(page: Page): Promise<string> {
-  await page.goto('/organizer/competitions/new');
-
-  await page.getByLabel('Name').fill(uniqueCompetitionName());
-  await page.getByLabel('Venue').fill('Salón de Actos, Madrid');
-  await page.getByLabel('Start date').fill('2026-09-01');
-  await page.getByLabel('End date').fill('2026-09-03');
-
-  await page.getByRole('button', { name: 'Next' }).click();
-  await page.waitForURL(/\/organizer\/competitions\/[0-9a-fA-F-]{36}$/);
-
-  return page.url().split('/').pop()!;
-}
-
 function escapeXml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -48,13 +32,30 @@ function escapeXml(value: string): string {
     .replace(/'/g, '&apos;');
 }
 
-const COLUMN_LETTERS = ['A', 'B', 'C', 'D', 'E'];
-const HEADER = ['ParticipantName', 'ParticipantEmail', 'BeerName', 'Style', 'Collaborators'];
+// Minimal subset of contracts/import-file.md's columns: the required ones plus empty optionals so
+// the header names stay the real ones. `Grado alcohol: (%)` (index 8) is numeric.
+const COLUMN_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'];
+const HEADER = [
+  'Marca temporal',
+  'Dirección de correo electrónico',
+  'Numero socio ACCE',
+  'Nombre y apellidos',
+  'Fecha de nacimiento',
+  'Teléfono',
+  'Categoria',
+  'Estilo',
+  'Grado alcohol: (%)',
+];
+const ABV_COLUMN_INDEX = 8;
+const CATEGORY_NAME = 'Estilos clásicos';
 
 function buildRowXml(rowNumber: number, values: string[]): string {
   const cells = values
     .map((value, colIndex) => {
       const ref = `${COLUMN_LETTERS[colIndex]}${rowNumber}`;
+      if (colIndex === ABV_COLUMN_INDEX && rowNumber > 1) {
+        return `<c r="${ref}" t="n"><v>${escapeXml(value)}</v></c>`;
+      }
       return `<c r="${ref}" t="inlineStr"><is><t>${escapeXml(value)}</t></is></c>`;
     })
     .join('');
@@ -137,11 +138,15 @@ function buildFixture(): { buffer: Buffer; mismatchRowNumbers: number[] } {
       : VALID_STYLE_CODES[i % VALID_STYLE_CODES.length];
 
     rows.push([
-      `Scale Participant ${rowNumber}`,
+      '2026-07-01 10:00:00',
       `scale-${runSuffix}-${rowNumber}@brew.example`,
-      `Scale Beer ${rowNumber}`,
-      style,
       '',
+      `Scale Participant ${rowNumber}`,
+      '',
+      '',
+      CATEGORY_NAME,
+      style,
+      '5.5',
     ]);
     if (isMismatch) {
       mismatchRowNumbers.push(rowNumber);
@@ -155,9 +160,9 @@ test.describe('US3 scale check — 500-row import with 20% style errors (SC-006)
   test('every StyleMismatch row is resolvable and the full batch consolidates in one session', async ({
     page,
   }) => {
-    // 500-row upload + up to 100 sequential correction round-trips comfortably exceeds
-    // Playwright's 30s default.
-    test.setTimeout(180_000);
+    // 500-row upload + 100 sequential correction round-trips (about 2 s each) exceed the 30 s
+    // default by far.
+    test.setTimeout(420_000);
 
     const { buffer, mismatchRowNumbers } = buildFixture();
     expect(mismatchRowNumbers).toHaveLength(100);
@@ -166,59 +171,56 @@ test.describe('US3 scale check — 500-row import with 20% style errors (SC-006)
     await submitKeycloakLogin(page, ORGANIZER_USERNAME, ORGANIZER_PASSWORD);
     await page.waitForURL('**/organizer/dashboard');
 
-    const competitionId = await createCompetition(page);
+    const competitionId = await createCompetition(page, uniqueCompetitionName());
 
-    await page.goto(`/organizer/competitions/${competitionId}/import`);
-    await expect(page.getByRole('heading', { name: 'Import beer entries' })).toBeVisible();
+    // Beer import is wizard step 4; the category has to own the valid styles first (FR-052/FR-053).
+    await defineCategory(page, competitionId, CATEGORY_NAME, VALID_STYLE_CODES);
 
-    await page.getByLabel('Entries file (.xlsx)').setInputFiles({
+    await page.getByLabel('Archivo de inscripciones (.xlsx)').setInputFiles({
       name: 'entries-scale-500.xlsx',
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       buffer,
     });
-    await page.getByRole('button', { name: 'Upload' }).click();
+    await page.getByRole('button', { name: 'Subir archivo' }).click();
 
-    const resultsSection = page.getByRole('region', { name: 'Import results' });
-    await expect(resultsSection).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator('tr[data-row-number]')).toHaveCount(TOTAL_ROWS);
+    const rows = page.getByRole('region', { name: 'Filas importadas' });
+    await expect(rows).toBeVisible({ timeout: 30_000 });
+    await expect(rows.locator('.import-row')).toHaveCount(TOTAL_ROWS);
 
     await expect(
       page.getByText(
-        `${mismatchRowNumbers.length} row(s) need correction before you can consolidate.`,
+        `${mismatchRowNumbers.length} fila(s) necesitan corrección antes de poder consolidar.`,
       ),
     ).toBeVisible();
 
-    const consolidateButton = page.getByRole('button', { name: 'Consolidate' });
+    const consolidateButton = page.getByRole('button', { name: 'Consolidar' });
     await expect(consolidateButton).toBeDisabled();
 
-    // Resolve every StyleMismatch row via Exclude -- a real per-row round-trip through the actual
-    // Mapping & Correction UI (contracts/import-file.md), not a shortcut through the API -- proving
+    // Resolve every unrecognised-style row via Exclude -- a real per-row round-trip through the
+    // actual correction UI (contracts/import-file.md), not a shortcut through the API -- proving
     // all 100 errors are resolvable inside the same session as the rest of the 500-row batch
     // (SC-006). assign-style specifically is already covered at small scale by us3-import.spec.ts.
     for (const rowNumber of mismatchRowNumbers) {
-      const row = page.locator(`tr[data-row-number="${rowNumber}"]`);
-      await expect(row).toContainText('StyleMismatch');
-      await row.getByRole('button', { name: 'Exclude' }).click();
-      await expect(row).toContainText('Excluded');
+      const row = rows.locator('.import-row').nth(rowNumber - 1);
+      await expect(row).toContainText('Estilo no reconocido');
+      await page.getByRole('button', { name: `Excluir fila #${rowNumber}`, exact: true }).click();
+      await expect(row).toContainText('Excluida');
     }
 
     await expect(
-      page.getByText('0 row(s) need correction before you can consolidate.'),
+      page.getByText('0 fila(s) necesitan corrección antes de poder consolidar.'),
     ).toBeVisible();
     await expect(consolidateButton).toBeEnabled();
 
     await consolidateButton.click();
 
-    const summary = page.getByRole('region', { name: 'Consolidation summary' });
-    await expect(summary).toBeVisible({ timeout: 30_000 });
-
     const expectedImported = TOTAL_ROWS - mismatchRowNumbers.length;
-    await expect(summary.getByText(`Imported: ${expectedImported}`, { exact: true })).toBeVisible();
     await expect(
-      summary.getByText(`Excluded: ${mismatchRowNumbers.length}`, { exact: true }),
-    ).toBeVisible();
+      page.getByText(`Importadas: ${expectedImported}. Excluidas: ${mismatchRowNumbers.length}.`),
+    ).toBeVisible({ timeout: 30_000 });
 
-    const entryRows = summary.locator('tbody tr');
-    await expect(entryRows).toHaveCount(expectedImported);
+    // Every imported row became an entry: the step lists them once it reloads.
+    const byStyle = await blindCodesByStyle(page, competitionId);
+    expect([...byStyle.values()].flat()).toHaveLength(expectedImported);
   });
 });

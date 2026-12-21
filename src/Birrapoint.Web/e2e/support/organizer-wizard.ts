@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import { keycloakProvisioningFinished } from './keycloak-admin';
 
 // The organizer console's standalone `/organizer/competitions/:id/import` route was
 // folded into the competition wizard as step 4, and the whole wizard was translated. Eleven specs
@@ -126,7 +127,8 @@ export async function importEntries(
   await page.getByRole('button', { name: 'Subir archivo' }).click();
 
   const rows = page.getByRole('region', { name: 'Filas importadas' });
-  await expect(rows).toBeVisible();
+  // The upload is a network round trip, so it gets an explicit budget above the 5 s default.
+  await expect(rows).toBeVisible({ timeout: 60_000 });
   // Count rows carrying the Valid status label, not rows present: `#N` renders for every row
   // whatever its status, so asserting on it would wave through a batch full of
   // CategoryMismatch/Invalid rows and fail later somewhere unrelated.
@@ -197,4 +199,38 @@ export function beerToken(scope: Page | Locator, blindCode: string): Locator {
 /** The board's judge seat, addressed by the accessible name nine specs pin. */
 export function judgeSeat(scope: Page | Locator, displayName: string): Locator {
   return scope.getByRole('button', { name: `Judge ${displayName} — view details`, exact: true });
+}
+
+/**
+ * Clicks "Notificar N jueces" on the judge management page, accepting its confirmation, and waits
+ * for the notify call to succeed. Registering judges only creates them; the invitation emails (and
+ * the temporary passwords in them) exist only after this explicit action (FR-059).
+ */
+export async function notifyJudges(page: Page): Promise<void> {
+  // Account provisioning resets the temporary password; notify only after it finished for every
+  // judge of the competition, otherwise the emailed password can be overwritten (R-20/FR-141).
+  const rows = page.locator('tr[data-judge-email]');
+  await expect(rows.first()).toBeVisible();
+  const emails = await rows.evaluateAll((elements) =>
+    elements.map((element) => element.getAttribute('data-judge-email') ?? ''),
+  );
+  for (const email of emails) {
+    await expect
+      .poll(() => keycloakProvisioningFinished(email), {
+        message: `Account provisioning (R-20) has not reset the pre-created judge's password yet, or has not created the account: ${email}`,
+        timeout: 90_000,
+      })
+      .toBe(true);
+  }
+
+  page.once('dialog', (dialog) => void dialog.accept());
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (candidate) =>
+        candidate.request().method() === 'POST' &&
+        /\/api\/v1\/competitions\/.+\/judges\/notify$/.test(new URL(candidate.url()).pathname),
+    ),
+    page.getByRole('button', { name: /^Notificar \d+ jueces$/ }).click(),
+  ]);
+  expect(response.status()).toBe(200);
 }

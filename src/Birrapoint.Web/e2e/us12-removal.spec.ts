@@ -1,7 +1,17 @@
 import path from 'node:path';
 import { test, expect, Page, Locator } from '@playwright/test';
 import { createJudgeUser, deleteUser, ProvisionedJudge } from './support/keycloak-admin';
-import { goToLogin, submitKeycloakLogin } from './support/auth';
+import { goToLogin, submitKeycloakLogin, loginAsJudge } from './support/auth';
+import { waitForMailpitMessageTo, fetchMailpitMessageDetail } from './support/mailpit';
+import { waitForDraftWithComments } from './support/offline';
+import {
+  createCompetition,
+  blindCodeForStyle,
+  defineCategory,
+  importEntries,
+  notifyJudges,
+} from './support/organizer-wizard';
+import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 
 // quickstart.md scenario 12 / spec.md US12 (FR-039): the organizer removes a judge from a live
 // table via the dashboard -> that judge's own session ejects immediately (live `JudgeRemoved` hub
@@ -20,10 +30,6 @@ import { goToLogin, submitKeycloakLogin } from './support/auth';
 
 const ORGANIZER_USERNAME = 'organizer';
 const ORGANIZER_PASSWORD = 'organizer';
-
-const MAILPIT_ORIGIN = 'http://localhost:8025';
-const MAILPIT_POLL_TIMEOUT_MS = 10_000;
-const MAILPIT_POLL_INTERVAL_MS = 500;
 
 const FIXTURE_PATH = path.resolve(__dirname, 'fixtures/tables-assignment.xlsx');
 
@@ -111,36 +117,6 @@ function uniqueCompetitionName(): string {
   return `E2E Removal Comp ${Date.now()}-${crypto.randomUUID()}`;
 }
 
-// Mirrors us11's createCompetition: creates via the wizard's Basics step and returns the persisted
-// competitionId, leaving the competition Draft.
-async function createCompetition(page: Page, name: string): Promise<string> {
-  await page.goto('/organizer/competitions/new');
-
-  await page.getByLabel('Name').fill(name);
-  await page.getByLabel('Venue').fill('Salón de Actos, Madrid');
-  await page.getByLabel('Start date').fill('2026-09-01');
-  await page.getByLabel('End date').fill('2026-09-03');
-
-  await page.getByRole('button', { name: 'Next' }).click();
-  await page.waitForURL(/\/organizer\/competitions\/[0-9a-fA-F-]{36}(\?step=\d)?$/);
-
-  return new URL(page.url()).pathname.split('/').pop()!;
-}
-
-// Mirrors us6/us11's blindCodeForStyle: reads the Consolidation summary's "Created entries" table.
-async function blindCodeForStyle(summary: Locator, styleCode: string): Promise<string> {
-  const rows = summary.locator('tbody tr');
-  const count = await rows.count();
-  for (let i = 0; i < count; i++) {
-    const row = rows.nth(i);
-    const style = (await row.locator('td').nth(1).innerText()).trim();
-    if (style === styleCode) {
-      return (await row.locator('td').first().innerText()).trim();
-    }
-  }
-  throw new Error(`No consolidated entry found with style ${styleCode}`);
-}
-
 function beerToken(scope: Page | Locator, blindCode: string): Locator {
   return scope.getByRole('button', { name: `Beer ${blindCode} — view details`, exact: true });
 }
@@ -153,36 +129,6 @@ function mesaCard(page: Page, name: string): Locator {
   return page
     .locator('article.mesa-card')
     .filter({ has: page.getByRole('heading', { level: 3, name, exact: true }) });
-}
-
-// Mirrors us5/us6/us8/us11's pointerDrag: Angular CDK drag-drop is pointer-event-based, not native
-// HTML5 DnD, so a manual mouse-move sequence is required to trigger it reliably.
-async function pointerDrag(page: Page, source: Locator, target: Locator): Promise<void> {
-  await source.scrollIntoViewIfNeeded();
-  await target.scrollIntoViewIfNeeded();
-
-  const sourceBox = await source.boundingBox();
-  const targetBox = await target.boundingBox();
-  if (!sourceBox || !targetBox) {
-    throw new Error('Cannot compute a bounding box for the drag source/target.');
-  }
-
-  const startX = sourceBox.x + sourceBox.width / 2;
-  const startY = sourceBox.y + sourceBox.height / 2;
-  const endX = targetBox.x + targetBox.width / 2;
-  const endY = targetBox.y + targetBox.height / 2;
-
-  await page.mouse.move(startX, startY);
-  await page.mouse.down();
-  for (const fraction of [0.25, 0.5, 0.75, 1]) {
-    await page.mouse.move(
-      startX + (endX - startX) * fraction,
-      startY + (endY - startY) * fraction,
-      { steps: 8 },
-    );
-  }
-  await page.mouse.move(endX, endY, { steps: 5 }); // settle at the destination before releasing
-  await page.mouse.up();
 }
 
 // Mirrors us8/us11's advanceCompetitionState: drives the real dashboard advance-state control
@@ -205,48 +151,6 @@ async function advanceCompetitionState(
   await expect(dialog).not.toBeVisible();
 }
 
-interface MailpitMessageSummary {
-  ID: string;
-  To: { Address: string; Name: string }[];
-  Subject: string;
-}
-
-interface MailpitMessagesResponse {
-  messages: MailpitMessageSummary[];
-  total: number;
-}
-
-interface MailpitMessageDetail {
-  Text: string;
-}
-
-// Mirrors us6/us8/us11's waitForMailpitMessageTo: invitation delivery is async via a DispatchJob,
-// so it does not land synchronously after POST /judges.
-async function waitForMailpitMessageTo(
-  request: Page['request'],
-  email: string,
-): Promise<MailpitMessageSummary> {
-  const deadline = Date.now() + MAILPIT_POLL_TIMEOUT_MS;
-
-  while (Date.now() < deadline) {
-    const response = await request.get(
-      `${MAILPIT_ORIGIN}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
-    );
-    if (response.ok()) {
-      const body = (await response.json()) as MailpitMessagesResponse;
-      const match = body.messages.find((message) =>
-        message.To.some((to) => to.Address.toLowerCase() === email.toLowerCase()),
-      );
-      if (match) {
-        return match;
-      }
-    }
-    await new Promise((resolve) => setTimeout(resolve, MAILPIT_POLL_INTERVAL_MS));
-  }
-
-  throw new Error(`Timed out waiting for a Mailpit message addressed to ${email}`);
-}
-
 // Mirrors us6/us8/us11's readTemporaryPasswordFromInvitation: SendInvitationHandler resets the
 // invited judge's Keycloak password unconditionally on every call, including when the account was
 // pre-provisioned (createJudgeUser below, purely to get the JUDGE realm role assigned) -- so the
@@ -256,33 +160,12 @@ async function readTemporaryPasswordFromInvitation(
   email: string,
 ): Promise<string> {
   const message = await waitForMailpitMessageTo(request, email);
-  const detailResponse = await request.get(`${MAILPIT_ORIGIN}/api/v1/message/${message.ID}`);
-  if (!detailResponse.ok()) {
-    throw new Error(
-      `Failed to fetch Mailpit message ${message.ID} for ${email}: ${detailResponse.status()}`,
-    );
-  }
-  const detail = (await detailResponse.json()) as MailpitMessageDetail;
+  const detail = await fetchMailpitMessageDetail(request, message.ID);
   const match = /Your temporary password is: \*([^*]+)\*/.exec(detail.Text);
   if (!match) {
     throw new Error(`Could not find a temporary password in the invitation email to ${email}.`);
   }
   return match[1];
-}
-
-// Mirrors us1/us6/us8/us11's forced-temporary-password-change flow, ending on /judge/tables.
-async function loginAsJudge(page: Page, email: string, password: string): Promise<void> {
-  await goToLogin(page);
-
-  await submitKeycloakLogin(page, email, password);
-
-  await expect(page.locator('#password-new')).toBeVisible();
-  const newPassword = `Judge-${crypto.randomUUID()}`;
-  await page.locator('#password-new').fill(newPassword);
-  await page.locator('#password-confirm').fill(newPassword);
-  await page.locator('#kc-passwd-update-form input[type="submit"]').click();
-
-  await page.waitForURL('**/judge/tables');
 }
 
 // Mirrors us8/us11's sectionFieldset.
@@ -408,27 +291,15 @@ test.describe('US12 — live judge removal', () => {
     const competitionName = uniqueCompetitionName();
     const competitionId = await createCompetition(page, competitionName);
 
-    await page.goto(`/organizer/competitions/${competitionId}/import`);
-    await expect(page.getByRole('heading', { name: 'Import beer entries' })).toBeVisible();
+    // Beer import is wizard step 4; the fixture's rows all declare this category and use the
+    // three styles below, so it has to exist and own them before any row can be Valid
+    // (FR-052/FR-053).
+    await defineCategory(page, competitionId, 'Estilos clásicos', ['21A', '20C', '1A']);
+    await importEntries(page, competitionId, FIXTURE_PATH, 3);
+    await expect(page.getByText('Importadas: 3.')).toBeVisible();
 
-    await page.getByLabel('Entries file (.xlsx)').setInputFiles(FIXTURE_PATH);
-    await page.getByRole('button', { name: 'Upload' }).click();
-
-    const resultsSection = page.getByRole('region', { name: 'Import results' });
-    await expect(resultsSection).toBeVisible();
-    for (let row = 1; row <= 3; row++) {
-      await expect(page.locator(`tr[data-row-number="${row}"]`)).toContainText('Valid');
-    }
-
-    const consolidateButton = page.getByRole('button', { name: 'Consolidate' });
-    await expect(consolidateButton).toBeEnabled();
-    await consolidateButton.click();
-
-    const summary = page.getByRole('region', { name: 'Consolidation summary' });
-    await expect(summary.getByText('Imported: 3', { exact: true })).toBeVisible();
-
-    const firstBlindCode = await blindCodeForStyle(summary, FIRST_STYLE_CODE);
-    const secondBlindCode = await blindCodeForStyle(summary, SECOND_STYLE_CODE);
+    const firstBlindCode = await blindCodeForStyle(page, competitionId, FIRST_STYLE_CODE);
+    const secondBlindCode = await blindCodeForStyle(page, competitionId, SECOND_STYLE_CODE);
 
     await page.goto(`/organizer/competitions/${competitionId}/judges`);
     await expect(page.getByRole('heading', { name: 'Judge management' })).toBeVisible();
@@ -443,6 +314,9 @@ test.describe('US12 — live judge removal', () => {
     await expect(report.getByText(judgeA.email, { exact: true })).toBeVisible();
     await expect(report.getByText(judgeB.email, { exact: true })).toBeVisible();
 
+    // Invitations are sent by the explicit notify action, not by registering (FR-059).
+    await notifyJudges(page);
+
     const judgeATempPassword = await readTemporaryPasswordFromInvitation(
       page.request,
       judgeA.email,
@@ -451,8 +325,7 @@ test.describe('US12 — live judge removal', () => {
     await page.goto(`/organizer/competitions/${competitionId}/tables`);
     await expect(page.getByRole('heading', { name: 'Table management' })).toBeVisible();
 
-    await page.getByLabel('New table name').fill('Mesa 1');
-    await page.getByRole('button', { name: 'Add table' }).click();
+    await addTable(page, 'Mesa 1');
     const mesa1 = mesaCard(page, 'Mesa 1');
     await expect(mesa1).toBeVisible();
 
@@ -463,9 +336,9 @@ test.describe('US12 — live judge removal', () => {
     const mesa1Beers = page.locator(`#beers-${mesa1Id}`);
     const mesa1Judges = page.locator(`#judges-${mesa1Id}`);
 
-    await pointerDrag(page, beerToken(page, firstBlindCode), mesa1Beers);
+    await dropBeerOnTable(page, firstBlindCode, mesa1Beers);
     await expect(beerToken(mesa1Beers, firstBlindCode)).toBeVisible();
-    await pointerDrag(page, beerToken(page, secondBlindCode), mesa1Beers);
+    await dropBeerOnTable(page, secondBlindCode, mesa1Beers);
     await expect(beerToken(mesa1Beers, secondBlindCode)).toBeVisible();
 
     // Pre-login, each judge's displayName is the local part of their (unique) email --
@@ -555,11 +428,15 @@ test.describe('US12 — live judge removal', () => {
       expect(evaluatedSecondBlindCode).not.toBe(evaluatedFirstBlindCode);
       expect([firstBlindCode, secondBlindCode]).toContain(evaluatedSecondBlindCode);
 
-      await fillEvaluationForm(pageA, buildSections(JUDGE_A_SECOND_SCORES, 'Judge A second'));
+      const secondSections = buildSections(JUDGE_A_SECOND_SCORES, 'Judge A second');
+      await fillEvaluationForm(pageA, secondSections);
 
-      // Past the 300ms draft debounce (SC-003/FR-026, us7-offline.spec.ts's idiom) so the
-      // in-progress draft has actually reached Dexie before the removal below.
-      await pageA.waitForTimeout(500);
+      // The in-progress draft (debounced write, SC-003/FR-026) must have reached Dexie before the
+      // removal below.
+      await waitForDraftWithComments(
+        pageA,
+        secondSections.map((section) => section.comment),
+      );
 
       // --- Organizer: open the live monitoring dashboard, resolve judge A's real Judge.Id off its
       // own GET /tables response ---
@@ -601,7 +478,7 @@ test.describe('US12 — live judge removal', () => {
       await pageA.waitForURL('**/judge/tables', { timeout: 3_000 });
       const ejectionBanner = pageA.locator('p.ejection-banner');
       await expect(ejectionBanner).toBeVisible();
-      await expect(ejectionBanner).toContainText('You were removed from Mesa 1 by the organizer.');
+      await expect(ejectionBanner).toContainText('El organizador te ha eliminado de Mesa 1.');
 
       // --- Organizer's dashboard: judge A's row is gone, judge B's stays -- the removal only
       // affected the targeted judge, and required no refetch to reflect (the dashboard

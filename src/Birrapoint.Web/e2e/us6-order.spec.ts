@@ -1,7 +1,16 @@
 import path from 'node:path';
 import { test, expect, Page, Locator } from '@playwright/test';
 import { createJudgeUser, deleteUser, ProvisionedJudge } from './support/keycloak-admin';
-import { goToLogin, submitKeycloakLogin } from './support/auth';
+import { goToLogin, submitKeycloakLogin, loginAsJudge } from './support/auth';
+import { waitForMailpitMessageTo, fetchMailpitMessageDetail } from './support/mailpit';
+import {
+  createCompetition,
+  blindCodeForStyle,
+  defineCategory,
+  importEntries,
+  notifyJudges,
+} from './support/organizer-wizard';
+import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 
 // quickstart.md scenario 6 / spec.md US6 (FR-020/FR-021): two judge browser sessions on the same
 // table; fixing the order in one session must reorder + lock the other session within 1 s, with
@@ -13,10 +22,6 @@ import { goToLogin, submitKeycloakLogin } from './support/auth';
 
 const ORGANIZER_USERNAME = 'organizer';
 const ORGANIZER_PASSWORD = 'organizer';
-
-const MAILPIT_ORIGIN = 'http://localhost:8025';
-const MAILPIT_POLL_TIMEOUT_MS = 10_000;
-const MAILPIT_POLL_INTERVAL_MS = 500;
 
 const FIXTURE_PATH = path.resolve(__dirname, 'fixtures/tables-assignment.xlsx');
 
@@ -35,64 +40,6 @@ function uniqueCompetitionName(): string {
   return `E2E Order Comp ${Date.now()}-${crypto.randomUUID()}`;
 }
 
-// Mirrors us5-tables.spec.ts's createCompetition: creates via the wizard's Basics step and
-// returns the persisted competitionId.
-async function createCompetition(page: Page): Promise<string> {
-  await page.goto('/organizer/competitions/new');
-
-  await page.getByLabel('Name').fill(uniqueCompetitionName());
-  await page.getByLabel('Venue').fill('Salón de Actos, Madrid');
-  await page.getByLabel('Start date').fill('2026-09-01');
-  await page.getByLabel('End date').fill('2026-09-03');
-
-  await page.getByRole('button', { name: 'Next' }).click();
-  await page.waitForURL(/\/organizer\/competitions\/[0-9a-fA-F-]{36}(\?step=\d)?$/);
-
-  return new URL(page.url()).pathname.split('/').pop()!;
-}
-
-interface MailpitMessageSummary {
-  ID: string;
-  To: { Address: string; Name: string }[];
-  Subject: string;
-}
-
-interface MailpitMessagesResponse {
-  messages: MailpitMessageSummary[];
-  total: number;
-}
-
-interface MailpitMessageDetail {
-  Text: string;
-}
-
-// Mirrors us4-judges.spec.ts's waitForMailpitMessageTo: invitation delivery is async via a
-// DispatchJob (SendInvitationHandler), so it does not land synchronously after POST /judges.
-async function waitForMailpitMessageTo(
-  request: Page['request'],
-  email: string,
-): Promise<MailpitMessageSummary> {
-  const deadline = Date.now() + MAILPIT_POLL_TIMEOUT_MS;
-
-  while (Date.now() < deadline) {
-    const response = await request.get(
-      `${MAILPIT_ORIGIN}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
-    );
-    if (response.ok()) {
-      const body = (await response.json()) as MailpitMessagesResponse;
-      const match = body.messages.find((message) =>
-        message.To.some((to) => to.Address.toLowerCase() === email.toLowerCase()),
-      );
-      if (match) {
-        return match;
-      }
-    }
-    await new Promise((resolve) => setTimeout(resolve, MAILPIT_POLL_INTERVAL_MS));
-  }
-
-  throw new Error(`Timed out waiting for a Mailpit message addressed to ${email}`);
-}
-
 // SendInvitationHandler (BirraPoint.Organization Judges/Jobs) resets the invited judge's Keycloak password to a fresh
 // one on every call, unconditionally -- including when the Keycloak account already exists (e.g.
 // pre-provisioned by createJudgeUser below, purely to get the JUDGE realm role assigned; see the
@@ -105,32 +52,12 @@ async function readTemporaryPasswordFromInvitation(
   email: string,
 ): Promise<string> {
   const message = await waitForMailpitMessageTo(request, email);
-  const detailResponse = await request.get(`${MAILPIT_ORIGIN}/api/v1/message/${message.ID}`);
-  if (!detailResponse.ok()) {
-    throw new Error(
-      `Failed to fetch Mailpit message ${message.ID} for ${email}: ${detailResponse.status()}`,
-    );
-  }
-  const detail = (await detailResponse.json()) as MailpitMessageDetail;
+  const detail = await fetchMailpitMessageDetail(request, message.ID);
   const match = /Your temporary password is: \*([^*]+)\*/.exec(detail.Text);
   if (!match) {
     throw new Error(`Could not find a temporary password in the invitation email to ${email}.`);
   }
   return match[1];
-}
-
-// Mirrors us5-tables.spec.ts's blindCodeForStyle.
-async function blindCodeForStyle(summary: Locator, styleCode: string): Promise<string> {
-  const rows = summary.locator('tbody tr');
-  const count = await rows.count();
-  for (let i = 0; i < count; i++) {
-    const row = rows.nth(i);
-    const style = (await row.locator('td').nth(1).innerText()).trim();
-    if (style === styleCode) {
-      return (await row.locator('td').first().innerText()).trim();
-    }
-  }
-  throw new Error(`No consolidated entry found with style ${styleCode}`);
 }
 
 function beerToken(scope: Page | Locator, blindCode: string): Locator {
@@ -145,36 +72,6 @@ function mesaCard(page: Page, name: string): Locator {
   return page
     .locator('article.mesa-card')
     .filter({ has: page.getByRole('heading', { level: 3, name, exact: true }) });
-}
-
-// Mirrors us5-tables.spec.ts's pointerDrag: Angular CDK drag-drop is pointer-event-based, not
-// native HTML5 DnD, so a manual mouse-move sequence is required to trigger it reliably.
-async function pointerDrag(page: Page, source: Locator, target: Locator): Promise<void> {
-  await source.scrollIntoViewIfNeeded();
-  await target.scrollIntoViewIfNeeded();
-
-  const sourceBox = await source.boundingBox();
-  const targetBox = await target.boundingBox();
-  if (!sourceBox || !targetBox) {
-    throw new Error('Cannot compute a bounding box for the drag source/target.');
-  }
-
-  const startX = sourceBox.x + sourceBox.width / 2;
-  const startY = sourceBox.y + sourceBox.height / 2;
-  const endX = targetBox.x + targetBox.width / 2;
-  const endY = targetBox.y + targetBox.height / 2;
-
-  await page.mouse.move(startX, startY);
-  await page.mouse.down();
-  for (const fraction of [0.25, 0.5, 0.75, 1]) {
-    await page.mouse.move(
-      startX + (endX - startX) * fraction,
-      startY + (endY - startY) * fraction,
-      { steps: 8 },
-    );
-  }
-  await page.mouse.move(endX, endY, { steps: 5 }); // settle at the destination before releasing
-  await page.mouse.up();
 }
 
 // GET /me/tables hides Draft competitions (FR-020) and POST .../order requires Active/InEvaluation,
@@ -206,24 +103,6 @@ async function activateCompetition(page: Page, competitionId: string): Promise<v
 
   const badge = row.locator('.badge');
   await expect(badge).toHaveText('Active');
-}
-
-// Mirrors us1-auth.spec.ts's forced-temporary-password-change flow, ending on /judge/tables.
-// Takes an explicit password rather than a ProvisionedJudge -- see
-// readTemporaryPasswordFromInvitation for why the one captured at provisioning time can't be
-// trusted once the organizer's real "Register judges" flow has run for this email.
-async function loginAsJudge(page: Page, email: string, password: string): Promise<void> {
-  await goToLogin(page);
-
-  await submitKeycloakLogin(page, email, password);
-
-  await expect(page.locator('#password-new')).toBeVisible();
-  const newPassword = `Judge-${crypto.randomUUID()}`;
-  await page.locator('#password-new').fill(newPassword);
-  await page.locator('#password-confirm').fill(newPassword);
-  await page.locator('#kc-passwd-update-form input[type="submit"]').click();
-
-  await page.waitForURL('**/judge/tables');
 }
 
 test.describe('US6 — blind table dynamics: shared fixed order', () => {
@@ -270,31 +149,19 @@ test.describe('US6 — blind table dynamics: shared fixed order', () => {
     await submitKeycloakLogin(page, ORGANIZER_USERNAME, ORGANIZER_PASSWORD);
     await page.waitForURL('**/organizer/dashboard');
 
-    const competitionId = await createCompetition(page);
+    const competitionId = await createCompetition(page, uniqueCompetitionName());
 
-    await page.goto(`/organizer/competitions/${competitionId}/import`);
-    await expect(page.getByRole('heading', { name: 'Import beer entries' })).toBeVisible();
-
-    await page.getByLabel('Entries file (.xlsx)').setInputFiles(FIXTURE_PATH);
-    await page.getByRole('button', { name: 'Upload' }).click();
-
-    const resultsSection = page.getByRole('region', { name: 'Import results' });
-    await expect(resultsSection).toBeVisible();
-    for (let row = 1; row <= 3; row++) {
-      await expect(page.locator(`tr[data-row-number="${row}"]`)).toContainText('Valid');
-    }
-
-    const consolidateButton = page.getByRole('button', { name: 'Consolidate' });
-    await expect(consolidateButton).toBeEnabled();
-    await consolidateButton.click();
-
-    const summary = page.getByRole('region', { name: 'Consolidation summary' });
-    await expect(summary.getByText('Imported: 3', { exact: true })).toBeVisible();
+    // Beer import is wizard step 4; the fixture's rows all declare this category and use the
+    // three styles below, so it has to exist and own them before any row can be Valid
+    // (FR-052/FR-053).
+    await defineCategory(page, competitionId, 'Estilos clásicos', ['21A', '20C', '1A']);
+    await importEntries(page, competitionId, FIXTURE_PATH, 3);
+    await expect(page.getByText('Importadas: 3.')).toBeVisible();
 
     // Neither of these two entries' owning participant matches either provisioned judge's email,
     // so no COI/BOS interaction is expected while assigning them below.
-    const neutralBlindCode = await blindCodeForStyle(summary, '1A');
-    const bosBlindCode = await blindCodeForStyle(summary, '20C');
+    const neutralBlindCode = await blindCodeForStyle(page, competitionId, '1A');
+    const bosBlindCode = await blindCodeForStyle(page, competitionId, '20C');
 
     await page.goto(`/organizer/competitions/${competitionId}/judges`);
     await expect(page.getByRole('heading', { name: 'Judge management' })).toBeVisible();
@@ -308,6 +175,9 @@ test.describe('US6 — blind table dynamics: shared fixed order', () => {
     await expect(report).toBeVisible();
     await expect(report.getByText(judgeA.email, { exact: true })).toBeVisible();
     await expect(report.getByText(judgeB.email, { exact: true })).toBeVisible();
+
+    // Invitations are sent by the explicit notify action, not by registering (FR-059).
+    await notifyJudges(page);
 
     // Read back each judge's *current* temporary password from their delivered invitation (see
     // readTemporaryPasswordFromInvitation) rather than trusting judgeA/judgeB.tempPassword, which
@@ -325,8 +195,7 @@ test.describe('US6 — blind table dynamics: shared fixed order', () => {
     await page.goto(`/organizer/competitions/${competitionId}/tables`);
     await expect(page.getByRole('heading', { name: 'Table management' })).toBeVisible();
 
-    await page.getByLabel('New table name').fill('Mesa 1');
-    await page.getByRole('button', { name: 'Add table' }).click();
+    await addTable(page, 'Mesa 1');
     const mesa1 = mesaCard(page, 'Mesa 1');
     await expect(mesa1).toBeVisible();
 
@@ -337,10 +206,10 @@ test.describe('US6 — blind table dynamics: shared fixed order', () => {
     const mesa1Beers = page.locator(`#beers-${mesa1Id}`);
     const mesa1Judges = page.locator(`#judges-${mesa1Id}`);
 
-    await pointerDrag(page, beerToken(page, neutralBlindCode), mesa1Beers);
+    await dropBeerOnTable(page, neutralBlindCode, mesa1Beers);
     await expect(beerToken(mesa1Beers, neutralBlindCode)).toBeVisible();
 
-    await pointerDrag(page, beerToken(page, bosBlindCode), mesa1Beers);
+    await dropBeerOnTable(page, bosBlindCode, mesa1Beers);
     await expect(beerToken(mesa1Beers, bosBlindCode)).toBeVisible();
 
     const judgeADisplayName = judgeA.email.slice(0, judgeA.email.indexOf('@'));

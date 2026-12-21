@@ -7,7 +7,8 @@
 // client secret is the same committed LOCAL-DEV placeholder already used by Program.cs/AppHost.cs
 // (FR-046; production injects a real one and never runs this suite against it).
 
-const KEYCLOAK_URL = 'http://localhost:8081';
+import { KEYCLOAK_ORIGIN as KEYCLOAK_URL } from './env';
+
 const REALM = 'birrapoint';
 const ADMIN_CLIENT_ID = 'birrapoint-api-admin';
 const ADMIN_CLIENT_SECRET = 'dev-only-secret-change-me';
@@ -44,6 +45,30 @@ async function getAdminToken(): Promise<string> {
 
 // Mirrors the shape the app's KeycloakAdminClient will use in-app: temporary password + required
 // action UPDATE_PASSWORD, so the forced-change flow this spec asserts is the real one (FR-003).
+// Creation time of the password credential each pre-created judge started with. A password reset
+// (PUT reset-password) keeps the credential id but stamps a new `createdDate`, so a different value
+// proves the app's provisioning ran.
+const preCreatedCredentialDates = new Map<string, number>();
+
+async function getPasswordCredentialDate(
+  userId: string,
+  headers: HeadersInit,
+): Promise<number | null> {
+  const response = await fetch(
+    `${KEYCLOAK_URL}/admin/realms/${REALM}/users/${userId}/credentials`,
+    {
+      headers,
+    },
+  );
+  if (!response.ok) {
+    throw new Error(
+      `Keycloak credentials lookup failed: ${response.status} ${await response.text()}`,
+    );
+  }
+  const credentials = (await response.json()) as { type: string; createdDate: number }[];
+  return credentials.find((credential) => credential.type === 'password')?.createdDate ?? null;
+}
+
 export async function createJudgeUser(email: string): Promise<ProvisionedJudge> {
   const token = await getAdminToken();
   const tempPassword = `Temp-${crypto.randomUUID()}`;
@@ -110,7 +135,83 @@ export async function createJudgeUser(email: string): Promise<ProvisionedJudge> 
     );
   }
 
+  const initialCredentialDate = await getPasswordCredentialDate(id, authHeader);
+  if (initialCredentialDate !== null) {
+    preCreatedCredentialDates.set(email, initialCredentialDate);
+  }
+
   return { id, email, tempPassword };
+}
+
+export interface ProvisionedOrganizer {
+  id: string;
+  email: string;
+  password: string;
+}
+
+/**
+ * Creates a second organizer with a permanent password (no forced change), for specs that need two
+ * distinct organizers (ownership isolation, FR-050). The ORGANIZER realm role is explicitly
+ * assigned when it is still assignable; the realm default role already carries it.
+ */
+export async function createOrganizerUser(email: string): Promise<ProvisionedOrganizer> {
+  const token = await getAdminToken();
+  const password = `Org-${crypto.randomUUID()}`;
+  const authHeader = { Authorization: `Bearer ${token}` };
+
+  const createResponse = await fetch(`${KEYCLOAK_URL}/admin/realms/${REALM}/users`, {
+    method: 'POST',
+    headers: { ...authHeader, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      username: email,
+      email,
+      firstName: 'Test',
+      lastName: 'Organizer',
+      enabled: true,
+      emailVerified: true,
+      credentials: [{ type: 'password', value: password, temporary: false }],
+    }),
+  });
+  if (!createResponse.ok) {
+    throw new Error(
+      `Keycloak user creation failed: ${createResponse.status} ${await createResponse.text()}`,
+    );
+  }
+  const location = createResponse.headers.get('Location');
+  if (!location) {
+    throw new Error('Keycloak user creation response is missing the Location header');
+  }
+  const id = location.substring(location.lastIndexOf('/') + 1);
+
+  const availableRolesResponse = await fetch(
+    `${KEYCLOAK_URL}/admin/realms/${REALM}/users/${id}/role-mappings/realm/available`,
+    { headers: authHeader },
+  );
+  if (!availableRolesResponse.ok) {
+    throw new Error(
+      `Keycloak available-roles lookup failed: ${availableRolesResponse.status} ${await availableRolesResponse.text()}`,
+    );
+  }
+  const organizerRole = ((await availableRolesResponse.json()) as KeycloakRole[]).find(
+    (role) => role.name === 'ORGANIZER',
+  );
+  if (organizerRole) {
+    const assignResponse = await fetch(
+      `${KEYCLOAK_URL}/admin/realms/${REALM}/users/${id}/role-mappings/realm`,
+      {
+        method: 'POST',
+        headers: { ...authHeader, 'Content-Type': 'application/json' },
+        body: JSON.stringify([organizerRole]),
+      },
+    );
+    if (!assignResponse.ok) {
+      throw new Error(
+        `Keycloak ORGANIZER role assignment failed: ${assignResponse.status} ${await assignResponse.text()}`,
+      );
+    }
+  }
+
+  return { id, email, password };
 }
 
 // Read-only regression helper: confirms a judge provisioned through the real
@@ -154,6 +255,49 @@ export async function getUserRealmRoles(email: string): Promise<string[]> {
   }
   const roles = (await rolesResponse.json()) as KeycloakRole[];
   return roles.map((role) => role.name);
+}
+
+// Sync point for asserting an absence: judge accounts are created by a background consumer
+// (FR-014), so once the user exists the provisioning step has run and any unwanted follow-up
+// delivery would be queued behind it. Resolves true when the user is found, polling until timeout.
+export async function keycloakUserExists(email: string): Promise<boolean> {
+  const token = await getAdminToken();
+  const response = await fetch(
+    `${KEYCLOAK_URL}/admin/realms/${REALM}/users?email=${encodeURIComponent(email)}&exact=true`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  if (!response.ok) {
+    throw new Error(
+      `Keycloak user lookup by email failed: ${response.status} ${await response.text()}`,
+    );
+  }
+  return ((await response.json()) as unknown[]).length > 0;
+}
+
+// True once the app's provisioning of the judge account (R-20/FR-014) has finished. A judge the
+// spec pre-created already has a password credential, so provisioning shows up as that credential
+// being reset (new creation time); an account the app creates itself is ready once it holds a password.
+export async function keycloakProvisioningFinished(email: string): Promise<boolean> {
+  const token = await getAdminToken();
+  const headers = { Authorization: `Bearer ${token}` };
+  const lookup = await fetch(
+    `${KEYCLOAK_URL}/admin/realms/${REALM}/users?email=${encodeURIComponent(email)}&exact=true`,
+    { headers },
+  );
+  if (!lookup.ok) {
+    throw new Error(
+      `Keycloak user lookup by email failed: ${lookup.status} ${await lookup.text()}`,
+    );
+  }
+  const user = ((await lookup.json()) as { id: string }[])[0];
+  if (!user) {
+    return false;
+  }
+  const credentialDate = await getPasswordCredentialDate(user.id, headers);
+  const initialCredentialDate = preCreatedCredentialDates.get(email);
+  return initialCredentialDate !== undefined
+    ? credentialDate !== null && credentialDate !== initialCredentialDate
+    : credentialDate !== null;
 }
 
 export async function deleteUser(id: string): Promise<void> {

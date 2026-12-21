@@ -9,6 +9,9 @@
     "watch": "ng build --watch --configuration development",
     "test": "jest",
     "e2e": "playwright test -c e2e",
+    "e2e:stack": "node scripts/e2e-stack.mjs",
+    "e2e:smoke": "node scripts/e2e-stack.mjs --smoke",
+    "test:scripts": "node --test scripts/*.test.mjs",
     "lint": "ng lint",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
