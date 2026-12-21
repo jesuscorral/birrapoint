@@ -7,6 +7,13 @@ const path = require('node:path');
 const guard = path.join(__dirname, 'guard.js');
 
 const blocked = [
+  // continued lines
+  'git push \\\n  origin main',
+  '# a comment \\\ngit push origin main',
+  'bash <<EOF\ngit push \\\n  --force origin x\nEOF',
+  // an escaped `>` before a pipe is text, so the next command runs
+  'echo a \\>| git reset --hard',
+  'aws --region=eu-west-1 ec2 delete-vpc --vpc-id vpc-1',
   // AWS deletions, with and without prefixes / global flags / .exe
   'aws ec2 delete-vpc --vpc-id vpc-1',
   'AWS_PROFILE=prod aws ec2 delete-vpc --vpc-id vpc-1',
@@ -175,6 +182,18 @@ const blockedE2eEdits = [
   `'x' | Set-Content ${e2e.replaceAll('/', '\\')}\\us1-auth.spec.ts`,
   `Add-Content ${e2e}/us1-auth.spec.ts x`,
   `'x' | Out-File -FilePath ${e2e}/us1-auth.spec.ts`,
+  // continued lines
+  `sed -i \\\n  's/a/b/' \\\n  ${e2e}/us1-auth.spec.ts`,
+  `echo x | tee \\\n  ${e2e}/us1-auth.spec.ts`,
+  { tool: 'PowerShell', command: `Set-Content \`\n  -Path ${e2e}/us1-auth.spec.ts \`\n  -Value x` },
+  `sed -i 's/a/b/' ${e2e}/us[1-3]-*.spec.ts`,
+  { tool: 'PowerShell', command: `if ($x) { Set-Content ${e2e}/us1-auth.spec.ts hi }` },
+  // leaving a folder again
+  `(cd src/Birrapoint.Web && ls); sed -i 's/a/b/' ${e2e}/us1-auth.spec.ts`,
+  `pushd src/Birrapoint.Web; popd; sed -i 's/a/b/' ${e2e}/us1-auth.spec.ts`,
+  `cd src/Birrapoint.Web && cd - && sed -i 's/a/b/' ${e2e}/us1-auth.spec.ts`,
+  `echo x >| ${e2e}/us1-auth.spec.ts`,
+  { tool: 'PowerShell', command: `'x' | tee ${e2e}/us1-auth.spec.ts` },
   // a block wins over an ask
   `rm ${e2e}/us1-auth.spec.ts && git reset --hard`,
   `git reset --hard; rm ${e2e}/us1-auth.spec.ts`,
@@ -199,6 +218,24 @@ const asked = [
   `Remove-Item ${e2e}/new.spec.ts,${e2e}/us1-auth.spec.ts`,
   `Move-Item -Path ${e2e}/us1-auth.spec.ts -Destination C:/tmp`,
   `Copy-Item -Destination ${e2e}/us1-auth.spec.ts -Path C:/tmp/x.ts`,
+  `rm \\\n  ${e2e}/us1-auth.spec.ts`,
+  `git rm \\\n  ${e2e}/us1-auth.spec.ts`,
+  `cp /tmp/x.ts ${e2e}/us1-auth.spec.ts 2>/dev/null`,
+  `cp /tmp/x.ts ${e2e}/us1-auth.spec.ts 2>&1`,
+  `cp --target-directory=${e2e} /tmp/us1-auth.spec.ts`,
+  `cp -r /tmp/e2e src/Birrapoint.Web/`,
+  `mv -t /tmp ${e2e}/us1-auth.spec.ts`,
+  `mv ${e2e} /tmp/`,
+  `Copy-Item -Path C:/tmp/x.ts ${e2e}/us1-auth.spec.ts -ErrorAction SilentlyContinue`,
+  `Move-Item -Destination C:/tmp -Path ${e2e}/us1-auth.spec.ts`,
+  `Remove-Item ${e2e} -Recurse -Force`,
+  { tool: 'PowerShell', command: `rm ${e2e}/us1-auth.spec.ts` },
+  { tool: 'PowerShell', command: `if (Test-Path x) { Remove-Item ${e2e}/us1-auth.spec.ts }` },
+  { tool: 'PowerShell', command: `1 | ForEach-Object { Remove-Item ${e2e}/us[1-9]*.spec.ts }` },
+  `rm ${e2e}/us[12]*.spec.ts`,
+  `rm ${e2e}/us1-auth.spec.t[s]`,
+  `f() { rm ${e2e}/us1-auth.spec.ts; }`,
+  `bash <<EOF\nrm \\\n  ${e2e}/us1-auth.spec.ts\nEOF`,
 ];
 const silentOnE2e = [
   `cat ${e2e}/us1-auth.spec.ts`,
@@ -216,14 +253,32 @@ const silentOnE2e = [
   `rm -rf ${e2e}/test-results`,
   `sed -i 's/a/b/' src/Birrapoint.Web/package.json`,
   `echo "sed -i x ${e2e}/us1-auth.spec.ts"`,
+  // reading a spec, or only naming one, while writing another file
+  `Set-Content C:/tmp/o.txt (Get-Content ${e2e}/us1-auth.spec.ts -Raw)`,
+  `Set-Content notes.md '${e2e}/us1-auth.spec.ts'`,
+  `Out-File -FilePath notes.md -InputObject ${e2e}/us1-auth.spec.ts`,
+  `Add-Content .gitignore 'src'`,
+  `Add-Content .gitignore '*'`,
+  `grep "\\"a > ${e2e}/us1-auth.spec.ts\\"" notes.md`,
+  `ls # writes > ${e2e}/us1-auth.spec.ts`,
+  `perl -e'print 1' ${e2e}/us1-auth.spec.ts`,
+  // dry runs, and globs that do not go into folders
+  `git rm -n ${e2e}/us1-auth.spec.ts`,
+  `git rm --dry-run ${e2e}/us1-auth.spec.ts`,
+  `Remove-Item ${e2e}/us1-auth.spec.ts -WhatIf`,
+  `cp -n /tmp/x.ts ${e2e}/us1-auth.spec.ts`,
+  `rm *`,
+  `sed -i 's/a/b/' *`,
   `cd src/Birrapoint.Web && npm run e2e:smoke > /tmp/e2e.log 2>&1`,
 ];
 
-function run(command, branch = 'feature/test') {
+const text = sample => sample.command ?? sample;
+function run(sample, branch = 'feature/test') {
   return spawnSync(process.execPath, [guard], {
-    input: JSON.stringify({ cwd: path.resolve(__dirname, '..', '..'), tool_input: { command } }),
+    input: JSON.stringify({ cwd: path.resolve(__dirname, '..', '..'), tool_name: sample.tool ?? 'Bash', tool_input: { command: text(sample) } }),
     encoding: 'utf8',
     env: { ...process.env, GUARD_CURRENT_BRANCH: branch },
+    timeout: 15000,
   });
 }
 const exitCodeFor = (command, branch) => run(command, branch).status;
@@ -244,21 +299,45 @@ for (const command of allowed) {
 }
 for (const command of blockedE2eEdits) {
   const { status, stderr } = run(command);
-  const reset = command.includes('reset --hard');
-  if (status === 2 && (reset || /\bEdit\b/.test(stderr))) console.log(`ok   - blocked: ${command}`);
-  else { console.log(`FAIL - should be blocked (exit ${status}, ${stderr.trim()}): ${command}`); failures++; }
+  const reset = text(command).includes('reset --hard');
+  if (status === 2 && (reset || /\bEdit\b/.test(stderr))) console.log(`ok   - blocked: ${text(command)}`);
+  else { console.log(`FAIL - should be blocked (exit ${status}, ${stderr.trim()}): ${text(command)}`); failures++; }
 }
 for (const command of asked) {
   const { status, stdout } = run(command);
   let decision;
   try { decision = JSON.parse(stdout).hookSpecificOutput; } catch { /* no decision */ }
-  if (status === 0 && decision?.permissionDecision === 'ask' && decision.permissionDecisionReason.includes(e2e)) console.log(`ok   - asked: ${command}`);
-  else { console.log(`FAIL - should ask (exit ${status}, ${stdout.trim()}): ${command}`); failures++; }
+  if (status === 0 && decision?.permissionDecision === 'ask' && decision.permissionDecisionReason.includes(e2e)) console.log(`ok   - asked: ${text(command)}`);
+  else { console.log(`FAIL - should ask (exit ${status}, ${stdout.trim()}): ${text(command)}`); failures++; }
 }
+// A PreToolUse hook that runs out of time does not block, so a long command must not cost the other
+// rules: the file lookups run last, once, and with a limit.
+const root = path.resolve(__dirname, '..', '..').split(path.sep).join('/');
+const slow = [
+  ['many redirections', `${Array.from({ length: 300 }, (_, i) => `echo a >> notes${i}.txt`).join('\n')}\ngit push origin main`],
+  ['many brace groups', `rm ${'{a,b}'.repeat(24)}; git push origin main`],
+  ['unbalanced braces', `rm ${'{,'.repeat(20000)}; git push origin main`],
+  ['a long run of backslashes', `echo ${'\\'.repeat(200000)}x\ngit reset --hard`],
+  ['many continued lines', `echo ${'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \\\n'.repeat(20000)}x\ngit reset --hard`],
+  ['many copies from many folders', `${['src', 'tests', 'Docs', 'infra', 'specs', '.github', '.claude'].map(d => `cd ${root}/${d}; cd ${root};`).join(' ')} ${'cp a b; '.repeat(5000)}git reset --hard`],
+  ['many aws flags', `aws ${'--a '.repeat(40)}x; git reset --hard`],
+  ['network paths', 'echo a > //no-such-host.invalid/share/x; git push origin main'],
+];
+for (const [name, command] of slow) {
+  const started = Date.now();
+  const { status } = run(command);
+  const ms = Date.now() - started;
+  if (status === 2 && ms < 5000) console.log(`ok   - in time: ${name} (${ms} ms)`);
+  else { console.log(`FAIL - should be blocked in time (exit ${status}, ${ms} ms): ${name}`); failures++; }
+}
+const lookups = run(`${Array.from({ length: 300 }, (_, i) => `rm notes${i}.txt`).join('\n')}\nrm ${e2e}/us1-auth.spec.ts`);
+if (lookups.stdout.includes('"ask"')) console.log('ok   - asked after many lookups');
+else { console.log('FAIL - should ask after many lookups'); failures++; }
+
 for (const command of silentOnE2e) {
   const { status, stdout } = run(command);
-  if (status === 0 && stdout === '') console.log(`ok   - silent: ${command}`);
-  else { console.log(`FAIL - should be silent (exit ${status}, ${stdout.trim()}): ${command}`); failures++; }
+  if (status === 0 && stdout === '') console.log(`ok   - silent: ${text(command)}`);
+  else { console.log(`FAIL - should be silent (exit ${status}, ${stdout.trim()}): ${text(command)}`); failures++; }
 }
 console.log(failures === 0 ? '\nAll guard tests passed.' : `\n${failures} guard test(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

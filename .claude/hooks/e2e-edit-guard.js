@@ -12,7 +12,7 @@ process.stdin.on('end', () => {
   try { data = JSON.parse(input); } catch { return; }
   const file = (data.tool_input || {}).file_path;
   if (!file) return;
-  const files = trackedE2eFiles([file], data.cwd || process.cwd());
+  const files = trackedE2eFiles([{ path: file, recursive: false }], [data.cwd || process.cwd()]);
   if (files.length) {
     console.log(askDecision(`${describe(files)} is an existing E2E file, and the E2E suite is the contract: `
       + '"don\'t change the test, make it pass". Confirm only if this test really has to change.'));
