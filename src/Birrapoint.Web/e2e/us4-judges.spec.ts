@@ -1,5 +1,8 @@
 import { test, expect, Page } from '@playwright/test';
-import { KEYCLOAK_ORIGIN, submitKeycloakLogin } from './support/auth';
+import { submitKeycloakLogin } from './support/auth';
+import { keycloakUserExists } from './support/keycloak-admin';
+import { KEYCLOAK_ORIGIN } from './support/env';
+import { expectNoNewMailpitMessageTo, waitForMailpitMessageTo } from './support/mailpit';
 
 // quickstart.md scenario 4 / spec.md US4 (FR-014/FR-015/FR-059): bulk-add judge emails incl. one
 // duplicate -> profiles created (no invitation yet), duplicate reported; triggering the separate,
@@ -9,10 +12,6 @@ import { KEYCLOAK_ORIGIN, submitKeycloakLogin } from './support/auth';
 
 const ORGANIZER_USERNAME = 'organizer';
 const ORGANIZER_PASSWORD = 'organizer';
-
-const MAILPIT_ORIGIN = 'http://localhost:8025';
-const MAILPIT_POLL_TIMEOUT_MS = 10_000;
-const MAILPIT_POLL_INTERVAL_MS = 500;
 
 // The birrapoint custom Keycloak theme (infra/keycloak/themes/birrapoint/login/login.ftl) renders
 // the submit control as a bare `<input type="submit">` with no id — `#kc-login` (the default
@@ -60,66 +59,6 @@ async function createCompetition(page: Page): Promise<string> {
   await page.waitForURL(/\/organizer\/competitions\/[0-9a-fA-F-]{36}(\?step=\d)?$/);
 
   return new URL(page.url()).pathname.split('/').pop()!;
-}
-
-interface MailpitMessageSummary {
-  To: { Address: string; Name: string }[];
-  Subject: string;
-}
-
-interface MailpitMessagesResponse {
-  messages: MailpitMessageSummary[];
-  total: number;
-}
-
-// Polls Mailpit's REST API (v1) for a message addressed to `email` — invitation delivery is
-// async via a DispatchJob (SendInvitationHandler), so it does not land synchronously after
-// POST /judges.
-async function waitForMailpitMessageTo(
-  request: Page['request'],
-  email: string,
-): Promise<MailpitMessageSummary> {
-  const deadline = Date.now() + MAILPIT_POLL_TIMEOUT_MS;
-
-  while (Date.now() < deadline) {
-    const response = await request.get(
-      `${MAILPIT_ORIGIN}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
-    );
-    if (response.ok()) {
-      const body = (await response.json()) as MailpitMessagesResponse;
-      const match = body.messages.find((message) =>
-        message.To.some((to) => to.Address.toLowerCase() === email.toLowerCase()),
-      );
-      if (match) {
-        return match;
-      }
-    }
-    await new Promise((resolve) => setTimeout(resolve, MAILPIT_POLL_INTERVAL_MS));
-  }
-
-  throw new Error(`Timed out waiting for a Mailpit message addressed to ${email}`);
-}
-
-// Every email used in this spec is generated fresh per run (crypto.randomUUID()), so an absence
-// check is safe against a plain `messages.length === 0` rather than needing a before/after count
-// delta — Mailpit's own `total` field is the *whole mailbox's* message count, not this query's
-// match count, so it is deliberately not used here. RegisterJudges only ever enqueues
-// ProvisionJudgeAccount, never SendInvitation (R-20/FR-059), so this is a structural absence, not
-// a race — the short buffer only guards against a regression that fires the invitation
-// asynchronously via the DispatchJob queue.
-async function assertNoMailpitMessageTo(request: Page['request'], email: string): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 2000));
-  const response = await request.get(
-    `${MAILPIT_ORIGIN}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
-  );
-  if (!response.ok()) {
-    throw new Error(`Mailpit search failed for ${email}: ${response.status()}`);
-  }
-  const body = (await response.json()) as MailpitMessagesResponse;
-  expect(
-    body.messages.length,
-    `expected no Mailpit message to ${email} before "Notificar jueces"`,
-  ).toBe(0);
 }
 
 test.describe('US4 — judge registration with deferred, explicit invitation notification', () => {
@@ -170,8 +109,18 @@ test.describe('US4 — judge registration with deferred, explicit invitation not
       await expect(row).toContainText('Pending');
     }
 
-    // No invitation has been sent yet for any of them.
-    await assertNoMailpitMessageTo(page.request, emailA);
+    // No invitation has been sent yet for any of them. Wait until the account exists first: it is
+    // created by the background provisioning (FR-014), the step that would precede any send.
+    await expect
+      .poll(() => keycloakUserExists(emailA), {
+        message: `Keycloak user ${emailA} not provisioned`,
+      })
+      .toBe(true);
+    await expectNoNewMailpitMessageTo(
+      page.request,
+      emailA,
+      'expected no Mailpit message before "Notificar jueces" (RegisterJudges never sends an invitation, R-20/FR-059)',
+    );
 
     // Registering the same email again (a second call) now hits the already-registered path.
     await page.getByLabel('Judge emails (one per line, or comma-separated)').fill(emailA);
@@ -182,8 +131,10 @@ test.describe('US4 — judge registration with deferred, explicit invitation not
     // FR-059: the separate, explicit "Notify judges" action is what actually delivers the
     // invitation — covering judges from both provisioning paths (this plain email-list flow and
     // User Story 14's spreadsheet import).
-    await deliveryStatus.getByRole('button', { name: 'Notificar jueces' }).click();
-    await expect(deliveryStatus.getByText('Se han notificado 3 juez(es).')).toBeVisible();
+    // The action asks for confirmation through window.confirm; unhandled, Playwright dismisses it.
+    page.once('dialog', (dialog) => void dialog.accept());
+    await deliveryStatus.getByRole('button', { name: /^Notificar \d+ jueces$/ }).click();
+    await expect(deliveryStatus.getByText('Se enviarán 3 invitaciones en breve.')).toBeVisible();
 
     // Invitation delivery is asynchronous (DispatchJob) -- verify it actually landed in Mailpit.
     const message = await waitForMailpitMessageTo(page.request, emailA);

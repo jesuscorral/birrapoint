@@ -24,9 +24,10 @@ CLAUDE.md (loaded for you) is binding. Acceptance bar: the story's scenario in
   for every judge-facing response or hub payload, the **structural absence** of entrant fields
   (serialize and check keys). Reproduce races deterministically (see
   `SubmitEvaluationRaceInterceptor`), not with bare `Task.WhenAll`.
-- **E2E**: Playwright config in `src/Birrapoint.Web/e2e/` → run with `cd src/Birrapoint.Web && npm run e2e` (plain
-  `npx playwright test` from the repo root does not work). Reuse `e2e/support/auth.ts`,
-  `organizer-wizard.ts` (6-step wizard flow) and `keycloak-admin.ts` instead of duplicating
+- **E2E**: Playwright config in `src/Birrapoint.Web/e2e/` → run with `cd src/Birrapoint.Web && npm run e2e:stack -- <playwright args>`
+  (starts and stops the stack; `npm run e2e:smoke` for the `@smoke` subset; plain
+  `npx playwright test` from the repo root does not work). Reuse `e2e/support/` (`auth.ts`,
+  `organizer-wizard.ts` 6-step wizard flow, `keycloak-admin.ts`, `env`, `mailpit`, `board`, `api`, `offline`) instead of duplicating
   flows. Mailpit's search `total` is the whole mailbox count — assert on `messages.length`.
 - **Accessibility**: `e2e/a11y/routes.a11y.spec.ts` axe sweep (WCAG 2.1 AA) — new routes must be
   added there. Violations block; never exclude a rule to go green.

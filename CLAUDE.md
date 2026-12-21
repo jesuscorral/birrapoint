@@ -86,7 +86,11 @@ dotnet ef migrations add <Name> --project src/Modules/BirraPoint.<M> --startup-p
 
 cd src/Birrapoint.Web && npm ci && npm start    # ng serve :4200
 npx jest | npx ng lint | npm run format:check | npm run build:budget   # (from src/Birrapoint.Web/)
-npm run e2e                           # Playwright + axe; plain `npx playwright test` fails
+npm run e2e:stack -- <pw args>        # starts the AppHost if nothing answers on :4200, waits for PWA/API/Keycloak/Mailpit,
+  # runs Playwright + axe, stops only what it started; AppHost log in e2e-logs/apphost.log
+npm run e2e:smoke                     # the @smoke subset
+npm run e2e                           # needs a running stack; plain `npx playwright test` fails
+npm run test:scripts                  # node:test for scripts/e2e-stack.mjs
 k6 run tests/perf/api-budgets.js      # needs bearer token, see script header
 
 # Cloud (one per deployment, ADR-0023): Terraform environment roots infra/<cloud>/environments/<env>

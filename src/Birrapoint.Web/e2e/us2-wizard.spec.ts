@@ -33,46 +33,49 @@ test.describe('US2 — competition creation wizard with drafts', () => {
 
     await page.goto('/organizer/competitions/new');
 
-    const nextButton = page.getByRole('button', { name: 'Next' });
+    const nextButton = page.getByRole('button', { name: 'Siguiente' });
 
     // FR-007: required fields empty → Next disabled.
     await expect(nextButton).toBeDisabled();
 
-    await page.getByLabel('Name').fill(name);
+    await page.getByLabel('Nombre de la competición').fill(name);
     await expect(nextButton).toBeDisabled();
 
-    await page.getByLabel('Venue').fill(venue);
+    await page.getByLabel('Sede / ubicación').fill(venue);
     await expect(nextButton).toBeDisabled();
 
-    await page.getByLabel('Start date').fill(startDate);
+    await page.getByLabel('Fecha de inicio').fill(startDate);
     await expect(nextButton).toBeDisabled();
 
     // endDate before startDate → still invalid (endBeforeStart cross-field validator).
-    await page.getByLabel('End date').fill('2026-08-01');
+    await page.getByLabel('Fecha de fin').fill('2026-08-01');
     await expect(nextButton).toBeDisabled();
 
-    await page.getByLabel('End date').fill(endDate);
+    await page.getByLabel('Fecha de fin').fill(endDate);
     await expect(nextButton).toBeEnabled();
 
     await nextButton.click();
 
     // Basics step creates the competition and the wizard swaps the URL via Location.replaceState.
-    await page.waitForURL(/\/organizer\/competitions\/[0-9a-fA-F-]{36}$/);
-    const competitionUrl = page.url();
+    await page.waitForURL(/\/organizer\/competitions\/[0-9a-fA-F-]{36}(\?step=\d)?$/);
+    // Bare id URL: the wizard's own ?step= tracking would otherwise resume step 2 on reload.
+    const competitionUrl = new URL(page.url()).origin + new URL(page.url()).pathname;
 
     // Step 2 (Details) now renders.
-    const saveDraftButton = page.getByRole('button', { name: 'Save Draft' });
+    const saveDraftButton = page.getByRole('button', { name: 'Guardar borrador' });
     await expect(saveDraftButton).toBeVisible();
 
-    await page.getByLabel('Description').fill(description);
-    await page.getByLabel('Entry limit').fill(entryLimit);
-    await page.getByLabel('Registration start').fill(registrationStart);
-    await page.getByLabel('Registration end').fill(registrationEnd);
+    await page.getByLabel('Descripción').fill(description);
+    await page.getByLabel('Límite de inscripciones').fill(entryLimit);
+    await page.getByLabel('Inicio de inscripciones').fill(registrationStart);
+    await page.getByLabel('Fin de inscripciones').fill(registrationEnd);
 
     await saveDraftButton.click();
 
-    // FR-008: saved-as-Draft confirmation.
-    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    // FR-008: "Guardar borrador" saves and leaves the wizard for the dashboard, where the draft is
+    // listed.
+    await page.waitForURL('**/organizer/dashboard');
+    await expect(page.getByText(name)).toBeVisible();
 
     // "Reopen": full reload at the same competition URL, as quickstart scenario 2 describes.
     await page.goto(competitionUrl);
@@ -80,10 +83,10 @@ test.describe('US2 — competition creation wizard with drafts', () => {
 
     // A full reload always starts the wizard back on step 1 (Basics), repopulated from
     // GetCompetition via the route's :id param.
-    await expect(page.getByLabel('Name')).toHaveValue(name);
-    await expect(page.getByLabel('Venue')).toHaveValue(venue);
-    await expect(page.getByLabel('Start date')).toHaveValue(startDate);
-    await expect(page.getByLabel('End date')).toHaveValue(endDate);
+    await expect(page.getByLabel('Nombre de la competición')).toHaveValue(name);
+    await expect(page.getByLabel('Sede / ubicación')).toHaveValue(venue);
+    await expect(page.getByLabel('Fecha de inicio')).toHaveValue(startDate);
+    await expect(page.getByLabel('Fecha de fin')).toHaveValue(endDate);
 
     // Basics data was intact and valid, so Next is enabled again without re-entering anything.
     await expect(nextButton).toBeEnabled();
@@ -91,9 +94,9 @@ test.describe('US2 — competition creation wizard with drafts', () => {
 
     // Step 2's previously saved data is also intact after reopening (no navigation: clicking
     // Next again on an already-persisted competition just advances currentStep client-side).
-    await expect(page.getByLabel('Description')).toHaveValue(description);
-    await expect(page.getByLabel('Entry limit')).toHaveValue(entryLimit);
-    await expect(page.getByLabel('Registration start')).toHaveValue(registrationStart);
-    await expect(page.getByLabel('Registration end')).toHaveValue(registrationEnd);
+    await expect(page.getByLabel('Descripción')).toHaveValue(description);
+    await expect(page.getByLabel('Límite de inscripciones')).toHaveValue(entryLimit);
+    await expect(page.getByLabel('Inicio de inscripciones')).toHaveValue(registrationStart);
+    await expect(page.getByLabel('Fin de inscripciones')).toHaveValue(registrationEnd);
   });
 });

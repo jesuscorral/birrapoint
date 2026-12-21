@@ -107,7 +107,9 @@ dotnet test tests/BirraPoint.Api.UnitTests --filter "FullyQualifiedName~SubmitEv
 
 # Frontend unit / E2E (incl. offline + axe accessibility suites)
 cd src/Birrapoint.Web && npx jest
-cd src/Birrapoint.Web && npm run e2e   # = playwright test -c e2e (config lives in e2e/)
+cd src/Birrapoint.Web && npm run e2e:stack            # starts the AppHost if needed, runs playwright test -c e2e, stops what it started
+cd src/Birrapoint.Web && npm run e2e:smoke            # only the @smoke subset
+cd src/Birrapoint.Web && npm run e2e                  # same suite against an already running stack
 cd src/Birrapoint.Web && npx ng lint
 cd src/Birrapoint.Web && npm run format:check
 
@@ -167,7 +169,7 @@ Each scenario maps to a spec user story (US) and must pass before that story is 
 
 - All endpoints exercised by contract tests asserting status codes, ProblemDetails `type` URNs,
   and — for judge-facing payloads — the **absence** of entrant fields (BR-01 structural test).
-- `npm run e2e -- a11y` runs axe-core (`src/Birrapoint.Web/e2e/a11y/routes.a11y.spec.ts`) against every
+- `npm run e2e:stack -- a11y` runs axe-core (`src/Birrapoint.Web/e2e/a11y/routes.a11y.spec.ts`) against every
   organizer and judge route in `app.routes.ts` (WCAG 2.1 AA, SC-009) — a merge gate.
 - Performance: dashboard latency (scenario 9) and draft-save timing (Jest fake-timer coverage in
   `sync.service.spec.ts`, more precise than an E2E wall-clock assertion) both within budget; API

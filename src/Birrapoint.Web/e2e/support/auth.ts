@@ -1,4 +1,6 @@
+import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { KEYCLOAK_ORIGIN } from './env';
 
 // The app's entry point stopped auto-redirecting to Keycloak: `/` now renders the welcome screen
 // ("Entra en tu concurso") and the redirect happens on "Iniciar sesión". Every spec had its own
@@ -7,8 +9,6 @@ import type { Page } from '@playwright/test';
 //
 // This is long-standing — it came in with the FR-001 welcome redesign — but it blocks every
 // spec, so nothing else in e2e/ can be verified without it.
-
-export const KEYCLOAK_ORIGIN = 'http://localhost:8081';
 
 /**
  * Fills and submits the Keycloak-hosted login form. Assumes the page is already on Keycloak.
@@ -55,4 +55,37 @@ export async function loginAsOrganizer(
   password = 'organizer',
 ): Promise<void> {
   await login(page, username, password, '**/organizer/dashboard');
+}
+
+/**
+ * Judge login with a temporary credential: the forced password change, then the judge workspace.
+ *
+ * FR-002: an account holding both roles chooses its workspace on /select-role. App-provisioned
+ * judges currently also hold ORGANIZER (realm default role), so the picker appears after the
+ * password change and "Juez" is chosen here. Single-role accounts land on /judge/tables directly.
+ * Takes the password explicitly: the one captured at provisioning time is replaced by the one
+ * delivered in the invitation email. `onRolePicker` runs while the picker is shown (the a11y sweep
+ * scans it there).
+ */
+export async function loginAsJudge(
+  page: Page,
+  email: string,
+  password: string,
+  onRolePicker?: (page: Page) => Promise<void>,
+): Promise<void> {
+  await goToLogin(page);
+  await submitKeycloakLogin(page, email, password);
+
+  await expect(page.locator('#password-new')).toBeVisible();
+  const newPassword = `Judge-${crypto.randomUUID()}`;
+  await page.locator('#password-new').fill(newPassword);
+  await page.locator('#password-confirm').fill(newPassword);
+  await page.locator('#kc-passwd-update-form input[type="submit"]').click();
+
+  await page.waitForURL(/\/(judge\/tables|select-role)$/);
+  if (new URL(page.url()).pathname === '/select-role') {
+    await onRolePicker?.(page);
+    await page.getByRole('button', { name: 'Juez', exact: true }).click();
+  }
+  await page.waitForURL('**/judge/tables');
 }

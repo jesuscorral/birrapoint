@@ -43,7 +43,7 @@ This starts the whole stack. The PWA runs at <http://localhost:4200> (seeded log
 `organizer` / `organizer`), Keycloak at <http://localhost:8081> and Mailpit at
 <http://localhost:8025>. The Aspire dashboard URL is printed on startup.
 
-Tests: `dotnet test BirraPoint.sln` · `cd src/Birrapoint.Web && npx jest` · `cd src/Birrapoint.Web && npm run e2e`
+Tests: `dotnet test BirraPoint.sln` · `cd src/Birrapoint.Web && npx jest` · `cd src/Birrapoint.Web && npm run e2e:stack` (starts the Aspire stack if needed; `e2e:smoke` for the smoke subset)
 (E2E needs the running stack).
 
 ## Deploy to Azure or AWS

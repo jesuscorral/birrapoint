@@ -4,7 +4,7 @@
 > step 6). It describes what exists, not how it got there: history lives in git and PRs, decisions
 > with trade-offs in `Docs/adrs/`, the approved design in `specs/001-birrapoint-mvp/`.
 
-**Last updated:** 2026-12-20 (Legacy job queue removed, `DropLegacyJobs` migration and drain guard, ADR-0047; Publication pipeline on MassTransit consumers with `ResultsPipeline`/`ResultEmailDelivery`, ADR-0047; Organization background work (`ProvisionJudgeAccount`, `SendInvitation`) moved to module-internal MassTransit messages, `IIsolatedWriter`, ADR-0047; domain events dispatched before commit, side effects only in `DomainEvents/` handlers, FR-130/FR-131; legacy messaging block removed, integration events on MassTransit only, ADR-0045; infrastructure layout: environment roots, cloud modules and deployment docs under `Docs/deployment/`, ADR-0046; one project per module with flat slices, ADR-0044, `Docs/modules.md`; one data context per module, ADR-0043; integration events with transactional outbox/inbox, ADR-0042; schema per module, single baseline migration and DB reset command, ADR-0041; MVP closed; `tasks.md` retired; issue-driven workflow, ADR-0040; Identity block extracted, ADR-0037; Aspire 13.6.4 + Aspire MCP for agents, ADR-0039; Jobs block extracted, ADR-0037; Spreadsheet block extracted; ProblemDetails and Validation.MediatR extracted; per-module domain errors, ADR-0038)
+**Last updated:** 2026-12-21 (E2E one-command run, `@smoke` subset and green baseline; Legacy job queue removed, `DropLegacyJobs` migration and drain guard, ADR-0047; Publication pipeline on MassTransit consumers with `ResultsPipeline`/`ResultEmailDelivery`, ADR-0047; Organization background work (`ProvisionJudgeAccount`, `SendInvitation`) moved to module-internal MassTransit messages, `IIsolatedWriter`, ADR-0047; domain events dispatched before commit, side effects only in `DomainEvents/` handlers, FR-130/FR-131; legacy messaging block removed, integration events on MassTransit only, ADR-0045; infrastructure layout: environment roots, cloud modules and deployment docs under `Docs/deployment/`, ADR-0046; one project per module with flat slices, ADR-0044, `Docs/modules.md`; one data context per module, ADR-0043; integration events with transactional outbox/inbox, ADR-0042; schema per module, single baseline migration and DB reset command, ADR-0041; MVP closed; `tasks.md` retired; issue-driven workflow, ADR-0040; Identity block extracted, ADR-0037; Aspire 13.6.4 + Aspire MCP for agents, ADR-0039; Jobs block extracted, ADR-0037; Spreadsheet block extracted; ProblemDetails and Validation.MediatR extracted; per-module domain errors, ADR-0038)
 
 ## Status
 
@@ -368,7 +368,12 @@ Shared primitives live in `shared/components/` (`bp-button`, `bp-input`, `bp-ale
 | Backend unit | `dotnet test tests/BirraPoint.Api.UnitTests` | pure rules, validators, handlers, auth, consumers |
 | Backend integration | `dotnet test tests/BirraPoint.Api.IntegrationTests` | `WebApplicationFactory` + one Testcontainers PostgreSQL per run (`TestHost/SharedPostgres`), each test class on its own database cloned from a migrated template; `TestJwtIssuer` signs test tokens with real `realm_access` claims; contract tests assert blind DTO field absence |
 | Frontend unit | `cd src/Birrapoint.Web && npx jest` | jest-preset-angular, jsdom, `fake-indexeddb`; hand-rolled fakes, no mocking library |
-| E2E + a11y | `cd src/Birrapoint.Web && npm run e2e` | Playwright (Chromium) per story + `e2e/a11y/routes.a11y.spec.ts` axe sweep; needs the full Aspire stack |
+| E2E + a11y (full) | `cd src/Birrapoint.Web && npm run e2e:stack -- <playwright args>` | Playwright (Chromium) per story + `e2e/a11y/routes.a11y.spec.ts` axe sweep (organizer, judge and `/select-role` routes). `scripts/e2e-stack.mjs` starts the AppHost only if nothing answers on :4200, waits for PWA, API, Keycloak and Mailpit, runs Playwright and stops only what it started (log: `e2e-logs/apphost.log`). Cold stack start 61-154 s; full run with `--workers=2` 726-852 s wall. Config uses `workers: 2` locally |
+| E2E smoke | `npm run e2e:smoke` | Tests tagged `@smoke` (10): journeys J1-J5 (organizer and judge login, import, tables, offline, discrepancy, close, dispatch, organizer isolation) plus the judge-route a11y test. 356-388 s wall |
+| E2E on a running stack | `npm run e2e` | Same suite, no stack handling; fails fast if :4200 does not answer |
+| E2E script tests | `npm run test:scripts` | `node:test` for `scripts/e2e-stack.mjs` (args, stop command per platform, readiness summary, defaults) |
+
+E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`, `board`, `api`, `offline`, `keycloak-admin`, `organizer-wizard`, `auth`.
 | Performance | `k6 run tests/perf/api-budgets.js`, `npm run build:budget` | API p95 budgets (needs a bearer token); gzip initial-bundle gate |
 | Lint/format | `ng lint`, `npm run format:check`, `dotnet format --verify-no-changes` | CI gates |
 | Infra | `terraform test` in each environment root and module (Azure: `infra/azure/environments/prod`, `infra/azure/modules/*`, `infra/shared/modules/neon`; AWS: `infra/aws/environments/prod`, `infra/aws/modules/*`), `Invoke-Pester infra/azure/scripts/tests, infra/aws/scripts/tests`, `version.test.sh`, `DaprSecretsEnv.test.sh`, `RealmProd.test.sh`, `ApiAdminSecretGuard.test.sh` | Terraform image/naming rules, teardown logic, release versioning, Keycloak secret loader, production realm derivation, admin-secret guard |
@@ -376,8 +381,12 @@ Shared primitives live in `shared/components/` (`bp-button`, `bp-input`, `bp-ale
 ## Known gaps and debt
 
 - **SC-010 usability study** (judge scoring flow, human participants) was never run.
-- **E2E/axe suite not in CI** and fragile after the wizard/landing redesign; `/select-role` has
-  no E2E/axe coverage.
+- **E2E/axe suite not in CI** (local one-command run only).
+- **App defects the E2E suite works around or skips**: #171 judges also get the `ORGANIZER` role
+  (us1 judge-role test is `fixme`); #172 the Best-of-Show mark is not shown until reload (us5 BOS
+  test is `fixme`); #173 a table created before the board's initial load disappears (tests wait for
+  the board load); #174 late provisioning resets the emailed temporary password (tests wait for
+  provisioning before notifying).
 - **Hub authorization**: `CompetitionHub` join authorization is covered (ADR-0043).
 - **Health/telemetry**: `/alive` (no DB) and `/health` (incl. `db` check) are mapped anonymously in all environments (ADR-0028). ACA API probes use `/alive` (startup 250 s); AWS API has no probe. Cloud telemetry is platform-collected console logs; metrics/traces only if an OTLP endpoint is set (FR-048, spec clarification 2026-10-11); ACA/ECS visibility is unvalidated. Keycloak ACA startup probe threshold 30 exceeds the ACA maximum of 10.
 - **Probes no longer reflect DB reachability** (Keycloak ACA probe, AWS ALB check use `/health/live`; ADR-0025). Keycloak runs one replica (`KC_CACHE=local`): AWS deploys stop-then-start (short Keycloak outage); Azure revisions overlap during a deploy, so an in-progress login or Admin-API password reset can hit the other node. Deploy outside live events. Neon billing behaviour and the probes are unverified on real accounts.
