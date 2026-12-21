@@ -39,5 +39,6 @@ jobs:
       grep: '@quarantine'
       grep-invert: ''
       allow-failure: true
+      allow-empty: true
       label: e2e-quarantine
     secrets: inherit

@@ -40,6 +40,10 @@ on:
         description: Time budget of the "Run E2E" step (stack start plus the Playwright run).
         type: number
         default: 15
+      allow-empty:
+        description: When true a filter that matches no test skips the run instead of failing it.
+        type: boolean
+        default: false
     secrets:
       DOCKERHUB_USERNAME:
         description: Docker Hub user, to pull postgres and Mailpit without anonymous rate limits.
@@ -89,6 +93,7 @@ jobs:
       DOCKERHUB_READ_TOKEN: ${{ secrets.DOCKERHUB_READ_TOKEN }}
       GREP: ${{ inputs.grep }}
       GREP_INVERT: ${{ inputs.grep-invert }}
+      ALLOW_EMPTY: ${{ inputs.allow-empty }}
       SHARDS: ${{ inputs.shards }}
       SHARD: ${{ matrix.shard }}
       PLAYWRIGHT_BLOB_OUTPUT_DIR: ${{ github.workspace }}/blob-report
@@ -116,7 +121,9 @@ jobs:
           password: ${{ secrets.DOCKERHUB_READ_TOKEN }}
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
-      # Nothing to run (e.g. no test is tagged @quarantine): skip the stack, which takes minutes to start.
+      # A gate whose filter matches nothing (renamed tag, every test quarantined) must fail, not pass
+      # silently; only a caller that expects it (the nightly quarantine job) sets allow-empty, and then
+      # the stack, which takes minutes to start, is skipped.
       - name: Select tests
         id: select
         run: |
@@ -125,15 +132,19 @@ jobs:
           [ -n "$GREP_INVERT" ] && args+=(--grep-invert "$GREP_INVERT")
           status=0
           listing="$(npx playwright test -c e2e --list "${args[@]}" 2>&1)" || status=$?
-          echo "$listing" | tail -n 3
           if [ "$status" -ne 0 ]; then
+            echo "$listing"
             if echo "$listing" | grep -q 'No tests found'; then
-              echo "::notice::No test matches the filters; the stack is not started."
-              echo "run=false" >> "$GITHUB_OUTPUT"
-              exit 0
+              if [ "$ALLOW_EMPTY" = 'true' ]; then
+                echo "::notice::No test matches the filters; the stack is not started."
+                echo "run=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              echo "::error::No test matches the filters."
             fi
             exit "$status"
           fi
+          echo "$listing" | tail -n 3
           echo "run=true" >> "$GITHUB_OUTPUT"
       - name: Run E2E
         id: e2e
