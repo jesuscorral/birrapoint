@@ -30,7 +30,7 @@
 
 ## Phase 5: After merge
 
-- [ ] T015 [US40] Dispatch `e2e-nightly.yml` on main and record its time. If it takes 30 min or more, propose sharding to the user as a follow-up (SC-058, research R-5)
+- [X] T015 [US40] Dispatch `e2e-nightly.yml` on main and record its time. If it takes 30 min or more, propose sharding to the user as a follow-up (SC-058, research R-5)
 
 ## Dependencies
 

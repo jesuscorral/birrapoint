@@ -41,6 +41,12 @@ files. Review what changed and what it breaks — don't audit untouched code.
    scripts, Terraform `fmt`/`validate`-clean, Pester coverage for new `.psm1` logic; a shared
    behavior change applied to both cloud roots (`infra/azure`, `infra/aws`).
 6. **EF migrations** (when touched): the checks in `.claude/skills/migration-safety/SKILL.md`.
+7. **E2E assertions** (when the diff touches `src/Birrapoint.Web/e2e/`): the suite is the contract.
+   List every changed or removed assertion, deleted specs and helpers included, in the
+   "E2E assertions" section. Each weakened one is a Major finding: removed, loosened, a broader
+   matcher, a longer tolerance that hides a defect, or moved behind `fixme`/`skip` without a reason
+   approved in the issue or spec. Removing the specs of a story the spec retires is not a
+   weakening; say which story.
 
 Skip formatting and style nits: linters and formatters gate CI.
 
@@ -60,6 +66,12 @@ verify it with Microsoft Learn or Context7 before reporting it instead of relyin
 | B1 | Blocker | … | … | … |
 | M1 | Major | … | … | … |
 | m1 | Minor | … | … | … |
+
+### E2E assertions
+<only when the diff touches `src/Birrapoint.Web/e2e/`>
+| File:line | Before | After | Weaker? |
+|---|---|---|---|
+| … | … | … | No / Yes (M1) |
 
 <details>
 <summary>Verified OK</summary>

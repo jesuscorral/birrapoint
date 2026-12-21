@@ -100,7 +100,7 @@ No data is kept. Idempotent, with a direct sweep fallback when the destroy fails
 | Workflow | Trigger | Does |
 |---|---|---|
 | `ci.yml` | PR, push to `main` | backend/frontend gates (`quality-gates.yml`, reusable) and E2E smoke (`e2e.yml`, reusable) in parallel, image builds (need both); on PRs only, `vulnerable-packages` fails on High or Critical NuGet advisories (`check-vulnerable-packages.sh`; not in `release.yml`, so an advisory never blocks a release); on `main` pushes `sha-<short>` and `latest` |
-| `e2e-nightly.yml` | daily 03:00 UTC, manual | full E2E suite (`full`) plus `@quarantine` tests in the non-deciding `quarantine` job (ADR-0048) |
+| `e2e-nightly.yml` | daily 03:00 UTC, manual | full E2E suite (`full`) plus `@quarantine` tests in the non-deciding `quarantine` job (ADR-0048); measured 7.3 min for `full` (22 passed, 2 fixme skipped), unsharded |
 | `infra.yml` | `infra/**` changes | `terraform fmt`/`validate`/`test` (mocked providers), Pester (teardown, matrix azure/aws), Dapr loader test |
 | `layout.yml` | PR, push to `main` (no path filter) | `check-infra-layout.sh`: no Markdown under `infra/`, no retired infra path outside `specs/` and ADR-0001..0046 (ADR-0046) |
 | `workflows.yml` | `.github/**` changes | actionlint, `.github/scripts/*.test.sh` |

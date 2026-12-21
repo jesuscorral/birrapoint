@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Stop hook: quality gate. Blocks Claude from finishing while changed code doesn't build, lint or
 // type-check (backend: dotnet build; frontend: ESLint on changed files + tsc; infra: terraform fmt;
-// harness: guard.js tests; code: no tasks.md ids like T125 in comments or test names).
+// harness: guard.js and e2e-edit-guard.js tests; code: no tasks.md ids like T125 in comments or test names).
 // Only checks stacks with uncommitted changes, and skips a check whose inputs already passed, so
 // docs-only or repeated turns cost nothing.
 const { execSync } = require('child_process');
@@ -91,10 +91,17 @@ process.stdin.on('end', () => {
     },
     {
       name: 'guard-tests',
-      files: changed.filter(f => /^\.claude\/hooks\/guard(\.test)?\.js$/.test(f)),
+      files: changed.filter(f => /^\.claude\/hooks\/(guard(\.test)?|e2e-files)\.js$/.test(f)),
       cmd: 'node .claude/hooks/guard.test.js',
       cwd: root,
       label: 'guard.js tests FAILED'
+    },
+    {
+      name: 'e2e-edit-guard-tests',
+      files: changed.filter(f => /^\.claude\/hooks\/(e2e-edit-guard(\.test)?|e2e-files)\.js$/.test(f)),
+      cmd: 'node .claude/hooks/e2e-edit-guard.test.js',
+      cwd: root,
+      label: 'e2e-edit-guard.js tests FAILED'
     }
   ];
 

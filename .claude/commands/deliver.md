@@ -35,6 +35,8 @@ written by the owning agents. `NNN` = the issue number zero-padded to 3 digits.
    Agents run only the affected test classes; the main session runs the full integration suite at
    most once, with `.claude/scripts/test-summary.sh` (CI runs it again on the PR). If a run fails,
    re-run only the failing classes. If one can't run, record why.
+   When the diff changes `src/`, also run `npm run e2e:smoke` once (from `src/Birrapoint.Web/`)
+   before the PR.
 8. **Docs**: `docs-keeper` with the issue number and branch.
 9. **PR**: semantic commit(s), push, `gh pr create --base main --title "<type>(<scope>): <subject>
    (#$ARGUMENTS)" --body-file <file>`. Body from `.github/pull_request_template.md` with
