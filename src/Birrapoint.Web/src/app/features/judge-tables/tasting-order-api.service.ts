@@ -23,6 +23,18 @@ export interface CloseTableResponse {
   tableId: string;
 }
 
+// GET /me/tables/{tableId}/close-readiness (FR-176): whether a close would succeed now and, if not,
+// every reason. Blind codes only, like everything a judge receives.
+export interface CloseReadiness {
+  canClose: boolean;
+  reasons: CloseBlocker[];
+}
+
+export interface CloseBlocker {
+  code: 'evaluations-incomplete' | 'order-not-fixed' | 'discrepancy-open' | 'table-closed';
+  blindCodes: string[];
+}
+
 // GET /me/tables/{tableId}/samples and POST /me/tables/{tableId}/order response shape
 // (contracts/rest-api.md §Judge workspace). This is the BR-01/FR-019 anonymity boundary
 // (data-model.md §Anonymity boundary) on the frontend side of the wire: the backend's
@@ -71,6 +83,10 @@ export class TastingOrderApiService {
     return this.apiClient.post<JudgeSample[]>(`/me/tables/${tableId}/order`, {
       orderedBeerEntryIds,
     });
+  }
+
+  getCloseReadiness(tableId: string): Observable<CloseReadiness> {
+    return this.apiClient.get<CloseReadiness>(`/me/tables/${tableId}/close-readiness`);
   }
 
   // No request body (contracts/rest-api.md `POST /me/tables/{tableId}/close`); FR-033, one-shot

@@ -22,6 +22,11 @@ export interface DiscrepancyResolvedEvent {
   blindCode: string;
 }
 
+// Judge group only: another evaluation arrived at the table. Says neither who nor which sample.
+export interface TableProgressChangedEvent {
+  tableId: string;
+}
+
 export interface TableClosedEvent {
   tableId: string;
   consolidatedScores?: { blindCode: string; mean: number }[];
@@ -62,6 +67,7 @@ export interface CompetitionHubServerEvents {
   TableOrderFixed: TableOrderFixedEvent;
   DiscrepancyRaised: DiscrepancyRaisedEvent;
   DiscrepancyResolved: DiscrepancyResolvedEvent;
+  TableProgressChanged: TableProgressChangedEvent;
   TableClosed: TableClosedEvent;
   JudgeRemoved: JudgeRemovedEvent;
   EvaluationCompleted: EvaluationCompletedEvent;

@@ -494,4 +494,52 @@ public sealed class TastingTableTests
         Assert.Equal(JudgingError.TableClosed, exception.ErrorType);
         Assert.Equal(Now, table.ClosedAt);
     }
+
+    // ---- Close readiness: the same rule as Close, every reason at once (FR-176, SC-064) ------------------------
+
+    [Fact]
+    public void CloseBlockersListsEveryReasonAndCloseReportsTheFirst()
+    {
+        var judge = Guid.NewGuid();
+        var sample1 = Guid.NewGuid();
+        var sample2 = Guid.NewGuid();
+        var table = NewTable([judge], [sample1, sample2]);
+        var facts = Facts(
+            [judge], [sample1, sample2], [(judge, sample2)],
+            new Dictionary<Guid, string> { [sample1] = "B001", [sample2] = "B002" }, [sample2]);
+
+        var blockers = table.CloseBlockers(facts);
+
+        Assert.Equal(
+            [JudgingError.EvaluationsIncomplete, JudgingError.OrderNotFixed, JudgingError.DiscrepancyOpen],
+            blockers.Select(b => b.Error));
+        Assert.Equal(["B001"], blockers[0].BlindCodes);
+        Assert.Empty(blockers[1].BlindCodes);
+        Assert.Equal(["B002"], blockers[2].BlindCodes);
+        Assert.Equal(blockers[0].Error, Assert.Throws<JudgingException>(() => table.Close(facts, Now)).ErrorType);
+    }
+
+    [Fact]
+    public void CloseBlockersDoesNotMentionTheOrderOnceItIsFixed()
+    {
+        var judge = Guid.NewGuid();
+        var sample = Guid.NewGuid();
+        var table = NewTable([judge], [sample]);
+        table.FixOrder(judge, [sample], CompetitionState.InEvaluation, null, Now);
+
+        var blockers = table.CloseBlockers(Facts([judge], [sample], [], new Dictionary<Guid, string> { [sample] = "B001" }));
+
+        Assert.Equal([JudgingError.EvaluationsIncomplete], blockers.Select(b => b.Error));
+    }
+
+    [Fact]
+    public void CloseBlockersIsEmptyWheneverCloseSucceedsEvenWithoutAFixedOrder()
+    {
+        var table = NewTable();
+
+        Assert.Empty(table.CloseBlockers(EmptyFacts()));
+        table.Close(EmptyFacts(), Now);
+
+        Assert.Equal([JudgingError.TableClosed], table.CloseBlockers(EmptyFacts()).Select(b => b.Error));
+    }
 }

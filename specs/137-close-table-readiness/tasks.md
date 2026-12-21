@@ -1,0 +1,10 @@
+# Tasks: Close-table readiness for judges
+
+- [X] T001 Contracts: `rest-api.md`, `signalr-hub.md` (FR-176, FR-180)
+- [X] T002 Unit tests first: `CloseBlockers` (SC-064)
+- [X] T003 Integration tests first: endpoint and hub event (FR-176, FR-177, FR-180)
+- [X] T004 Domain, facts loader, slice, event. T002 and T003 green
+- [X] T005 Jest first: button, reasons, refresh, `409` (FR-178, FR-179, FR-181)
+- [X] T006 Component and API service. T005 green
+- [X] T007 Docs: `Docs/modules.md`, `Docs/arquitectura_viva.md`
+- [ ] T008 E2E: update `us8-close`, `us11-discrepancy` and the axe sweep, after the user approves the assertion changes (SC-065, SC-066)

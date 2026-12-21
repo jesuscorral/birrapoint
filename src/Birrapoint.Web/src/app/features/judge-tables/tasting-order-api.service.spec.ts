@@ -100,6 +100,20 @@ describe('TastingOrderApiService', () => {
     expect(await result).toEqual(samples);
   });
 
+  it('getCloseReadiness() gets the close readiness of the table', async () => {
+    const readiness = {
+      canClose: false,
+      reasons: [{ code: 'evaluations-incomplete', blindCodes: ['A03'] }],
+    };
+    const result = firstValueFrom(service.getCloseReadiness('t1'));
+
+    const request = httpMock.expectOne((r) => r.url.endsWith('/me/tables/t1/close-readiness'));
+    expect(request.request.method).toBe('GET');
+    request.flush(readiness);
+
+    await expect(result).resolves.toEqual(readiness);
+  });
+
   it('closeTable() posts with no body and returns the minimal confirmation', async () => {
     const response = { tableId: 't1' };
     const result = firstValueFrom(service.closeTable('t1'));

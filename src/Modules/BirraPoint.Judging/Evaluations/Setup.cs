@@ -24,6 +24,7 @@ internal static class Setup
             .WithTags("Evaluations");
 
         CloseTable.Endpoint.Map(closeGroup);
+        GetCloseReadiness.Endpoint.Map(closeGroup);
         GetMyDiscrepancies.Endpoint.Map(closeGroup);
 
         var correctionGroup = endpoints.MapGroup("/api/v1/competitions/{id:guid}/evaluations")

@@ -8,7 +8,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Judging.Evaluations.DomainEvents;
 
-/// <summary>Tells the organizers an evaluation was submitted, with the table's progress (FR-042). The progress is counted
+/// <summary>Tells the organizers an evaluation was submitted, with the table's progress (FR-042), and the table's judges that
+/// its progress changed (FR-180). The progress is counted
 /// while the save is still open, in its transaction, including the evaluation being inserted; the push queued for after the
 /// commit only sends, and never touches the context.</summary>
 internal sealed class EvaluationCompletedHandler(
@@ -28,6 +29,8 @@ internal sealed class EvaluationCompletedHandler(
 
         afterCommit.Enqueue(async () =>
         {
+            // The judges only learn that something changed, never who submitted or which sample (FR-177, FR-180).
+            await eventPublisher.PublishToTableAsync(tableId, CompetitionEvents.TableProgressChanged, new { tableId }, CancellationToken.None);
             await eventPublisher.PublishToOrganizersAsync(
                 competitionId, "EvaluationCompleted", new { tableId, blindCode, judgeDisplayName, tableProgress }, CancellationToken.None);
         });

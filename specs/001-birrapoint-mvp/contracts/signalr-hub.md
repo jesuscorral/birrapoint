@@ -26,6 +26,7 @@ re-fetching `GET /competitions/{id}/progress` (organizer) or `GET /me/tables/{ta
 | `TableOrderFixed` | `{ tableId, orderedSamples: [{ beerEntryId, blindCode, sequenceOrder }], fixedByDisplayName }` | order fixed (FR-021); UI reorders ≤1 s and locks ordering |
 | `DiscrepancyRaised` | `{ alertId, tableId, blindCode, involvedJudgeIds }` | FR-031; involved judges open the alert UI |
 | `DiscrepancyResolved` | `{ alertId, tableId, blindCode }` | totals converged within 7, or a judge removal via `PUT .../tables/{tableId}` re-reconciled the alert |
+| `TableProgressChanged` | `{ tableId }` | *(added FR-180)* a judge of the table submitted an evaluation; says neither who nor which sample. Clients re-fetch `GET /me/tables/{tableId}/close-readiness` |
 | `TableClosed` | `{ tableId }` | FR-033; judge UI switches to read-only |
 | `JudgeRemoved` | `{ tableId, judgeId }` | FR-039; emitted by `PUT /competitions/{id}/tables/{tableId}` during `InEvaluation` (one event per removed judge); the removed judge's client ejects immediately (server also revokes REST access; clients not receiving the event are still locked out server-side) |
 

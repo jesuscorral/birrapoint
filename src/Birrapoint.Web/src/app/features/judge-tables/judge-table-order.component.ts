@@ -2,8 +2,17 @@ import { CdkTrapFocus } from '@angular/cdk/a11y';
 import type { CdkDragDrop } from '@angular/cdk/drag-drop';
 import { CdkDrag, CdkDragHandle, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import type { OnDestroy, OnInit } from '@angular/core';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { HubConnectionState } from '@microsoft/signalr';
 import type { Subscription } from 'rxjs';
 import { catchError, filter, forkJoin, merge, of } from 'rxjs';
 
@@ -16,11 +25,18 @@ import type {
   JudgeRemovedEvent,
   TableClosedEvent,
   TableOrderFixedEvent,
+  TableProgressChangedEvent,
 } from '../../core/realtime/competition-hub.events';
 import { BpPageShellComponent } from '../../core/layout/bp-page-shell/bp-page-shell.component';
 import { DiscrepancyApiService } from '../discrepancy/discrepancy-api.service';
 import { TastingOrderApiService } from './tasting-order-api.service';
-import type { JudgeSample, JudgeTableMember, JudgeTableSummary } from './tasting-order-api.service';
+import type {
+  CloseBlocker,
+  CloseReadiness,
+  JudgeSample,
+  JudgeTableMember,
+  JudgeTableSummary,
+} from './tasting-order-api.service';
 
 function toGenericApiError(error: unknown): ApiError {
   return error instanceof ApiError
@@ -30,6 +46,19 @@ function toGenericApiError(error: unknown): ApiError {
 
 function errorMessage(error: ApiError): string {
   return error.detail ?? error.title;
+}
+
+function describeCloseBlocker({ code, blindCodes }: CloseBlocker): string {
+  switch (code) {
+    case 'evaluations-incomplete':
+      return `faltan evaluaciones de ${blindCodes.join(', ')}`;
+    case 'order-not-fixed':
+      return 'el orden de cata no está fijado';
+    case 'discrepancy-open':
+      return `discrepancias sin resolver en ${blindCodes.join(', ')}`;
+    case 'table-closed':
+      return 'ya está cerrada';
+  }
 }
 
 function swap<T>(items: T[], a: number, b: number): T[] {
@@ -114,17 +143,6 @@ function swap<T>(items: T[], a: number, b: number): T[] {
           <p role="alert">{{ message }}</p>
         }
 
-        @if (closeError(); as message) {
-          <p role="alert">
-            {{ message }}
-            @if (closeErrorDiscrepancy()) {
-              <a [routerLink]="['/judge', 'tables', tableId, 'discrepancies']">
-                Resolver discrepancias
-              </a>
-            }
-          </p>
-        }
-
         @if (loading()) {
           <p role="status">Cargando…</p>
         } @else if (samples().length === 0) {
@@ -206,10 +224,30 @@ function swap<T>(items: T[], a: number, b: number): T[] {
             <button type="button" [disabled]="fixing()" (click)="onRequestFix()">
               Fijar orden
             </button>
-          } @else if (canCloseTable()) {
-            <button type="button" [disabled]="closing()" (click)="onRequestClose()">
-              Cerrar mesa
-            </button>
+          }
+
+          @if (!tableClosed()) {
+            <div class="close-table">
+              <!-- aria-disabled, not disabled: the button must keep focus and clicks to explain itself. -->
+              <button
+                type="button"
+                [disabled]="closing()"
+                [attr.aria-disabled]="canCloseTable() ? null : 'true'"
+                (click)="onRequestClose()"
+              >
+                Cerrar mesa
+              </button>
+              @if (closeMessage(); as message) {
+                <p role="alert">
+                  {{ message.text }}
+                  @if (message.discrepancy) {
+                    <a [routerLink]="['/judge', 'tables', tableId, 'discrepancies']">
+                      Resolver discrepancias
+                    </a>
+                  }
+                </p>
+              }
+            </div>
           }
         }
       }
@@ -393,6 +431,12 @@ function swap<T>(items: T[], a: number, b: number): T[] {
       font-size: 0.8rem;
     }
 
+    .close-table button[aria-disabled='true'] {
+      background: #f3f4f6;
+      color: #4b5563;
+      cursor: not-allowed;
+    }
+
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -421,6 +465,7 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
   protected readonly tableId = this.route.snapshot.paramMap.get('tableId')!;
   private hubSubscription: Subscription | null = null;
   private tableClosedSubscription: Subscription | null = null;
+  private tableProgressSubscription: Subscription | null = null;
   private discrepancySubscription: Subscription | null = null;
   private judgeRemovedSubscription: Subscription | null = null;
 
@@ -449,16 +494,33 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
 
   protected readonly tableName = computed(() => this.tableSummary()?.name ?? 'Mesa');
 
-  // FR-033 close precondition, mirrored client-side purely to gate the button's visibility — the
-  // backend re-validates all of this authoritatively (409 evaluations-incomplete/discrepancy-open)
-  // on the actual close call.
-  protected readonly canCloseTable = computed(
-    () =>
-      this.orderFixed() &&
-      !this.tableClosed() &&
-      this.samples().length > 0 &&
-      this.samples().every((sample) => sample.evaluationStatus !== 'NotStarted'),
-  );
+  // FR-178: the server decides with the rules of the close command, because it is the only one that
+  // knows the other judges' progress. Null until loaded, or when it could not be.
+  private readonly closeReadiness = signal<CloseReadiness | null>(null);
+  private readonly closeReasonsRequested = signal(false);
+
+  protected readonly canCloseTable = computed(() => this.closeReadiness()?.canClose ?? false);
+
+  protected readonly closeMessage = computed(() => {
+    const error = this.closeError();
+    if (error) {
+      return { text: error, discrepancy: this.closeErrorDiscrepancy() };
+    }
+    if (!this.closeReasonsRequested() || this.canCloseTable()) {
+      return null;
+    }
+    const readiness = this.closeReadiness();
+    if (!readiness) {
+      return {
+        text: 'No se ha podido comprobar si la mesa se puede cerrar. Inténtalo de nuevo.',
+        discrepancy: false,
+      };
+    }
+    return {
+      text: `No se puede cerrar la mesa: ${readiness.reasons.map(describeCloseBlocker).join('; ')}.`,
+      discrepancy: readiness.reasons.some((reason) => reason.code === 'discrepancy-open'),
+    };
+  });
 
   // FR-022 strict sequencing, once the order is fixed: the only sample a judge may *start*
   // evaluating right now is the first one (in the fixed order) still NotStarted. `samples()`
@@ -473,6 +535,17 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
 
   constructor() {
     this.loadAll();
+    this.refreshCloseReadiness();
+
+    // Events sent while the connection was down are lost, so ask again once it is back.
+    let reconnecting = false;
+    effect(() => {
+      const state = this.hub.state();
+      if (reconnecting && state === HubConnectionState.Connected) {
+        untracked(() => this.onTableProgress());
+      }
+      reconnecting = state === HubConnectionState.Reconnecting;
+    });
   }
 
   ngOnInit(): void {
@@ -482,6 +555,7 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.hubSubscription?.unsubscribe();
     this.tableClosedSubscription?.unsubscribe();
+    this.tableProgressSubscription?.unsubscribe();
     this.discrepancySubscription?.unsubscribe();
     this.judgeRemovedSubscription?.unsubscribe();
     void this.hub.leaveTable(this.tableId).catch(() => {
@@ -546,6 +620,7 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
         this.samples.set(samples);
         this.orderFixed.set(true);
         this.refreshFixedBy();
+        this.refreshCloseReadiness();
       },
       error: (error: unknown) => {
         this.fixing.set(false);
@@ -557,6 +632,11 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
 
   protected onRequestClose(): void {
     this.closeError.set(null);
+    if (!this.canCloseTable()) {
+      this.closeReasonsRequested.set(true);
+      this.refreshCloseReadiness();
+      return;
+    }
     this.confirmingClose.set(true);
   }
 
@@ -585,6 +665,24 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
     });
   }
 
+  // The state behind the close reasons changed: a message about the previous state is stale.
+  private onTableProgress(): void {
+    this.closeError.set(null);
+    this.refreshCloseReadiness();
+  }
+
+  private refreshCloseReadiness(): void {
+    this.api.getCloseReadiness(this.tableId).subscribe({
+      next: (readiness) => {
+        this.closeReadiness.set(readiness);
+        if (readiness.canClose) {
+          this.closeReasonsRequested.set(false);
+        }
+      },
+      error: () => this.closeReadiness.set(null),
+    });
+  }
+
   private async connectToHub(): Promise<void> {
     try {
       await this.hub.start();
@@ -592,7 +690,14 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
       this.hubSubscription = this.hub
         .on('TableOrderFixed')
         .pipe(filter((event) => event.tableId === this.tableId))
-        .subscribe((event) => this.applyOrderFixedEvent(event));
+        .subscribe((event) => {
+          this.applyOrderFixedEvent(event);
+          this.onTableProgress();
+        });
+      this.tableProgressSubscription = this.hub
+        .on('TableProgressChanged')
+        .pipe(filter((event: TableProgressChangedEvent) => event.tableId === this.tableId))
+        .subscribe(() => this.onTableProgress());
       this.tableClosedSubscription = this.hub
         .on('TableClosed')
         .pipe(filter((event: TableClosedEvent) => event.tableId === this.tableId))
@@ -604,7 +709,10 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
         this.hub
           .on('DiscrepancyResolved')
           .pipe(filter((event: DiscrepancyResolvedEvent) => event.tableId === this.tableId)),
-      ).subscribe(() => this.refreshDiscrepancyCount());
+      ).subscribe(() => {
+        this.refreshDiscrepancyCount();
+        this.onTableProgress();
+      });
       this.judgeRemovedSubscription = this.hub
         .on('JudgeRemoved')
         .pipe(filter((event: JudgeRemovedEvent) => event.tableId === this.tableId))
@@ -730,6 +838,7 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
   private handleCloseError(error: unknown): void {
     const apiError = toGenericApiError(error);
     this.closeErrorDiscrepancy.set(false);
+    this.refreshCloseReadiness();
 
     if (apiError.urn === 'urn:birrapoint:table-closed') {
       // We lost the race: someone else at this table closed it first. That's the outcome this
@@ -766,6 +875,7 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
         // Still a member — the removed judge was someone else at this table. Refresh the
         // informational tablemates list so it drops the judge who just left.
         this.refreshOtherJudges();
+        this.onTableProgress();
       },
       error: (error: unknown) => {
         if (toGenericApiError(error).status === 404) {

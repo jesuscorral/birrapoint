@@ -40,6 +40,7 @@ public sealed class JudgingModule : IModule
         services.AddScoped<JudgeSampleProjector>();
         services.AddScoped<TableProjector>();
         services.AddScoped<DiscrepancyViewBuilder>();
+        services.AddScoped<TableCloseFactsLoader>();
         services.AddScoped<JudgeConflictAlerts>();
         services.AddBirraPointConsumer<AlertOrganizersOnJudgeConflict>();
     }
