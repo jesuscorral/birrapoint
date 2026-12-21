@@ -125,9 +125,16 @@ var api = builder.AddProject<Projects.BirraPoint_Host>("api")
 // Angular PWA via ng serve (fixed :4200, matching the SPA client redirect URIs). AddNodeApp's
 // 3rd arg is a *script path* run as `node <path>` — AddJavaScriptApp's is an npm script name
 // ("npm run start"), the actual AddNpmApp-equivalent semantics this resource needs.
-builder.AddJavaScriptApp("frontend", "../../Birrapoint.Web", "start")
+var frontend = builder.AddJavaScriptApp("frontend", "../../Birrapoint.Web", "start")
     .WithHttpEndpoint(port: 4200, isProxied: false)
     .WithExternalHttpEndpoints()
     .WaitFor(api);
+
+// FR-163: in CI the pipeline already ran `npm ci --ignore-scripts`; a second install would cost
+// time and run dependency install scripts, so skip Aspire's automatic installer resource.
+if (string.Equals(builder.Configuration["CI"], "true", StringComparison.OrdinalIgnoreCase))
+{
+    frontend.WithNpm(install: false);
+}
 
 await builder.Build().RunAsync();

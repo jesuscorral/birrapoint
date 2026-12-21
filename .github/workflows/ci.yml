@@ -1,5 +1,6 @@
-# Integration pipeline (FR-064a): quality gates on every PR; on main (push or manual run), the
-# same gates and then images of all three containers are published to Docker Hub as
+# Integration pipeline (FR-064a): quality gates and the E2E smoke subset (FR-160, e2e.yml, the
+# `@smoke` tests against the whole stack) on every PR, in parallel; on main (push or manual run),
+# the same checks and then images of all three containers are published to Docker Hub as
 # `sha-<short>`, plus `latest` when the commit is still the head of main. Releases (immutable,
 # semver-tagged images) are a separate pipeline: release.yml.
 #
@@ -34,8 +35,16 @@ jobs:
     with:
       ref: ${{ github.sha }}
 
+  # Smoke journeys against the real stack; the full suite runs nightly (e2e-nightly.yml).
+  e2e:
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ref: ${{ github.sha }}
+      grep: '@smoke'
+    secrets: inherit
+
   images:
-    needs: gates
+    needs: [gates, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:

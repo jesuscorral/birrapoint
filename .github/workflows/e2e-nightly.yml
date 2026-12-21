@@ -1,0 +1,42 @@
+# Nightly end-to-end run (FR-162): the full Playwright suite against the whole stack on main's
+# head, which the per-PR smoke subset (ci.yml) does not cover.
+#
+# Policy: a flaky test fails the run (retries are on, and a test that passes only on retry still
+# counts as failed), so it is fixed or quarantined, never ignored. A test is quarantined by
+# tagging it `@quarantine`: it is excluded from the `full` job and from the smoke gates, and runs
+# in the `quarantine` job, whose result never decides the run, so its history stays visible
+# without blocking anyone. The `quarantine` job skips starting the stack when nothing is tagged.
+name: E2E nightly
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Runs never overlap and are never cancelled halfway.
+concurrency:
+  group: e2e-nightly
+  cancel-in-progress: false
+
+jobs:
+  full:
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ref: ${{ github.sha }}
+      grep: ''
+      shards: 1
+      label: e2e-full
+    secrets: inherit
+
+  quarantine:
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ref: ${{ github.sha }}
+      grep: '@quarantine'
+      grep-invert: ''
+      allow-failure: true
+      label: e2e-quarantine
+    secrets: inherit

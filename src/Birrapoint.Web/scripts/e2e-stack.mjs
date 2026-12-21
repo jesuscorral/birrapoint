@@ -3,7 +3,8 @@
 // this run started. Node built-ins only; works on Windows and Linux.
 //
 //   npm run e2e:stack -- [playwright args]     full or filtered run
-//   npm run e2e:smoke -- [playwright args]     only tests tagged @smoke
+//   npm run e2e:smoke -- [playwright args]     only tests tagged @smoke, quarantined
+//                                                (@quarantine) tests excluded (FR-165)
 //
 // Environment: BASE_URL, API_BASE_URL, KEYCLOAK_ORIGIN, MAILPIT_ORIGIN (same as e2e/support/env.ts),
 // E2E_STACK_LOG (AppHost log, default e2e-logs/apphost.log, outside Playwright's output folder, which it empties on start), E2E_STACK_TIMEOUT_MS (default 10 min).
@@ -32,7 +33,11 @@ export function parseArgs(argv) {
     if (arg === '--smoke') smoke = true;
     else runnerArgs.push(arg);
   }
-  return { runnerArgs: smoke ? ['--grep', '@smoke', ...runnerArgs] : runnerArgs };
+  return {
+    runnerArgs: smoke
+      ? ['--grep', '@smoke', '--grep-invert', '@quarantine', ...runnerArgs]
+      : runnerArgs,
+  };
 }
 
 /** How to stop the AppHost process tree started by this script. */

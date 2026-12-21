@@ -1,0 +1,197 @@
+# Reusable end-to-end run (FR-158 to FR-165): starts the whole Aspire stack on the runner through
+# the one-command wrapper (`npm run e2e:stack`, which waits for the PWA, API, Keycloak and Mailpit,
+# runs Playwright and stops what it started) and runs the Playwright suite against it. Called by
+# ci.yml (smoke subset on every PR and main), release.yml (smoke subset on the release commit) and
+# e2e-nightly.yml (full suite, plus the quarantined tests that never decide the run).
+#
+# Inputs are passed to the steps through environment variables, never interpolated into scripts.
+# `allow-failure` exists because a calling job (`uses:`) cannot set `continue-on-error`.
+# With `shards` > 1 each shard writes a blob report and a final job merges them into one HTML report.
+name: E2E
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit SHA (or ref) to check out and test.
+        type: string
+        required: true
+      grep:
+        description: Playwright --grep filter; empty runs every test.
+        type: string
+        default: ''
+      grep-invert:
+        description: Playwright --grep-invert filter; empty excludes nothing.
+        type: string
+        default: '@quarantine'
+      shards:
+        description: Number of parallel shards (1 = no sharding).
+        type: number
+        default: 1
+      allow-failure:
+        description: When true a failing run is reported but does not fail the job.
+        type: boolean
+        default: false
+      label:
+        description: Artifact name prefix; must differ between calls within one workflow run.
+        type: string
+        default: e2e
+    secrets:
+      DOCKERHUB_USERNAME:
+        description: Docker Hub user, to pull postgres and Mailpit without anonymous rate limits.
+        required: false
+      DOCKERHUB_READ_TOKEN:
+        description: Docker Hub read-only token for the same login.
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  # The shard indexes as a JSON list, the simplest input a matrix accepts.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.shards.outputs.shards }}
+    steps:
+      - id: shards
+        env:
+          SHARDS: ${{ inputs.shards }}
+        run: |
+          case "$SHARDS" in
+            '' | *[!0-9]* | 0) echo "::error::shards must be a positive integer, got '$SHARDS'."; exit 1 ;;
+          esac
+          echo "shards=$(seq -s, 1 "$SHARDS" | sed 's/.*/[&]/')" >> "$GITHUB_OUTPUT"
+
+  e2e:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    env:
+      # Secrets cannot appear in a step `if:`; mapped here, forks get empty values and pull anonymously.
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_READ_TOKEN: ${{ secrets.DOCKERHUB_READ_TOKEN }}
+      GREP: ${{ inputs.grep }}
+      GREP_INVERT: ${{ inputs.grep-invert }}
+      SHARDS: ${{ inputs.shards }}
+      SHARD: ${{ matrix.shard }}
+      PLAYWRIGHT_BLOB_OUTPUT_DIR: ${{ github.workspace }}/blob-report
+    defaults:
+      run:
+        working-directory: src/Birrapoint.Web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/Birrapoint.Web/package-lock.json
+      - name: Log in to Docker Hub
+        if: env.DOCKERHUB_READ_TOKEN != ''
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_READ_TOKEN }}
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      # Nothing to run (e.g. no test is tagged @quarantine): skip the stack, which takes minutes to start.
+      - name: Select tests
+        id: select
+        run: |
+          args=()
+          [ -n "$GREP" ] && args+=(--grep "$GREP")
+          [ -n "$GREP_INVERT" ] && args+=(--grep-invert "$GREP_INVERT")
+          status=0
+          listing="$(npx playwright test -c e2e --list "${args[@]}" 2>&1)" || status=$?
+          echo "$listing" | tail -n 3
+          if [ "$status" -ne 0 ]; then
+            if echo "$listing" | grep -q 'No tests found'; then
+              echo "::notice::No test matches the filters; the stack is not started."
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            exit "$status"
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+      - name: Run E2E
+        id: e2e
+        if: steps.select.outputs.run == 'true'
+        continue-on-error: ${{ inputs.allow-failure }}
+        run: |
+          args=(--workers=2)
+          [ -n "$GREP" ] && args+=(--grep "$GREP")
+          [ -n "$GREP_INVERT" ] && args+=(--grep-invert "$GREP_INVERT")
+          if [ "$SHARDS" -gt 1 ]; then
+            args+=("--shard=$SHARD/$SHARDS" --reporter=blob)
+          fi
+          npm run e2e:stack -- "${args[@]}"
+      # steps.e2e.outcome stays `failure` under continue-on-error, where failure() would be false.
+      - name: Upload failure artifacts
+        if: ${{ !cancelled() && steps.e2e.outcome == 'failure' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ inputs.label }}-failure-${{ matrix.shard }}
+          path: |
+            src/Birrapoint.Web/e2e/playwright-report
+            src/Birrapoint.Web/e2e/test-results
+            src/Birrapoint.Web/e2e-logs/apphost.log
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload blob report
+        if: ${{ !cancelled() && inputs.shards > 1 && steps.e2e.outcome != 'skipped' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ inputs.label }}-blob-${{ matrix.shard }}
+          path: blob-report
+          if-no-files-found: ignore
+          retention-days: 1
+
+  merge-reports:
+    if: ${{ !cancelled() && inputs.shards > 1 }}
+    needs: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/Birrapoint.Web/package-lock.json
+      - run: npm ci --ignore-scripts
+        working-directory: src/Birrapoint.Web
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: ${{ inputs.label }}-blob-*
+          merge-multiple: true
+          path: all-blob-reports
+      - name: Merge into one HTML report
+        working-directory: src/Birrapoint.Web
+        env:
+          PLAYWRIGHT_HTML_OPEN: never
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/merged-report
+        run: npx playwright merge-reports --reporter html "$GITHUB_WORKSPACE/all-blob-reports"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ inputs.label }}-report
+          path: merged-report
+          if-no-files-found: ignore
+          retention-days: 14

@@ -7,7 +7,9 @@
 #   prepare   read + validate the version, resolve `ref` to a SHA, refuse an existing
 #             tag vX.Y.Z or any existing X.Y.Z image (a released version is never overwritten)
 #   gates     quality-gates.yml on that exact SHA
-#   images    build and push the three -release images; an image that already exists is reused
+#   e2e       e2e.yml (the `@smoke` subset against the whole stack) on that exact SHA, in
+#             parallel with gates (FR-161)
+#   images    needs gates and e2e; build and push the three -release images; an image that already exists is reused
 #             only if it was built from this same SHA (a re-run after a failure past the push)
 #   finalize  tag vX.Y.Z, GitHub Release with image digests, bump version.txt on main
 #
@@ -126,8 +128,16 @@ jobs:
     with:
       ref: ${{ needs.prepare.outputs.sha }}
 
+  e2e:
+    needs: prepare
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ref: ${{ needs.prepare.outputs.sha }}
+      grep: '@smoke'
+    secrets: inherit
+
   images:
-    needs: [prepare, gates]
+    needs: [prepare, gates, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
