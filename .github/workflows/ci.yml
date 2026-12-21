@@ -43,6 +43,26 @@ jobs:
       grep: '@smoke'
     secrets: inherit
 
+  # Known High or Critical advisories, direct or transitive. Pull requests only, and never part of
+  # release.yml: a newly published advisory must not block an urgent release.
+  vulnerable-packages:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+      - run: dotnet restore BirraPoint.sln
+      # The script reports a failed or partial listing itself, so its exit code decides.
+      - run: |
+          report="$RUNNER_TEMP/vulnerable-packages.json"
+          dotnet list BirraPoint.sln package --vulnerable --include-transitive --format json > "$report" || true
+          bash .github/scripts/check-vulnerable-packages.sh < "$report"
+
   images:
     needs: [gates, e2e]
     runs-on: ubuntu-latest

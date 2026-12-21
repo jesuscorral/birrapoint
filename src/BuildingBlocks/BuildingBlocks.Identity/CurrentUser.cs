@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 
@@ -21,6 +22,8 @@ internal sealed class CurrentUser(IHttpContextAccessor httpContextAccessor) : IC
 
     public string? FamilyName => Principal.FindFirst("family_name")?.Value;
 
+    [SuppressMessage("Major Code Smell", "S2365:Properties should not make collection or array copies",
+        Justification = "Public API of the block; projects the few role claims of one request.")]
     public IReadOnlyList<string> Roles =>
         [.. Principal.FindAll(ClaimTypes.Role).Select(claim => claim.Value)];
 }

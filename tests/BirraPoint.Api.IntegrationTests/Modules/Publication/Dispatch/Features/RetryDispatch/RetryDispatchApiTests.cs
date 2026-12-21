@@ -44,10 +44,10 @@ public sealed class RetryDispatchApiTests(ApiFactory factory) : DispatchApiTestB
         // (a consumer is mid-send) would send it twice.
         using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
         var competitionId = await CreateCompetitionAsync(organizer, "RetryUntouched");
-        var completedParticipant = await SeedParticipantAsync(
-            competitionId, "Done", $"done-{Guid.NewGuid():N}@brew.example");
-        var runningParticipant = await SeedParticipantAsync(
-            competitionId, "Busy", $"busy-{Guid.NewGuid():N}@brew.example");
+        var completedEmail = $"done-{Guid.NewGuid():N}@brew.example";
+        var runningEmail = $"busy-{Guid.NewGuid():N}@brew.example";
+        var completedParticipant = await SeedParticipantAsync(competitionId, "Done", completedEmail);
+        var runningParticipant = await SeedParticipantAsync(competitionId, "Busy", runningEmail);
 
         await SeedDeliveryAsync(competitionId, completedParticipant, "Completed", attempts: 1);
         await SeedDeliveryAsync(competitionId, runningParticipant, "Running", attempts: 1);
@@ -63,6 +63,7 @@ public sealed class RetryDispatchApiTests(ApiFactory factory) : DispatchApiTestB
         var running = Expect.NotNull(await DispatchDb.DeliveryAsync(Factory.ConnectionString, competitionId, runningParticipant));
         Assert.Equal("Running", running.Status);
         Assert.Equal(1, running.Attempts);
-        Assert.Empty(FakeEmailSender.Sent);
+        // The sender is shared by the class, so another test's email may already be in it.
+        Assert.DoesNotContain(FakeEmailSender.Sent, s => s.ToEmail == completedEmail || s.ToEmail == runningEmail);
     }
 }
