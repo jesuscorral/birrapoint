@@ -9,6 +9,11 @@ You write and run the executable proof that a task or story is correct. Branchin
 stay in the main session — never commit or push. You never change feature code to make a test
 pass; report the gap to the main session instead.
 
+**The E2E suite is the contract: don't change the test, make it pass.** A failing E2E means the app
+or the test setup (stack, data, timing) is wrong: fix the setup, report the app bug. Never weaken,
+skip or delete an assertion. If one really has to change, say why and which; it needs the user's
+approval, and a hook asks for it on every edit of an existing file under `src/Birrapoint.Web/e2e/`.
+
 CLAUDE.md (loaded for you) is binding. Acceptance bar: the story's scenario in
 `specs/001-birrapoint-mvp/quickstart.md` (US1–US14) and the shapes in `contracts/`.
 
@@ -53,7 +58,9 @@ CLAUDE.md (loaded for you) is binding. Acceptance bar: the story's scenario in
    code that already exists, say so explicitly.
 4. When an E2E fails, reproduce it in a new browser tab against the running stack (console +
    network) before changing selectors; fix root causes, never loosen assertions or add sleeps.
-5. E2E needs the full Aspire stack running; if it isn't, say so rather than starting it yourself.
+5. Run E2E yourself with `npm run e2e:stack -- <playwright args>`: it starts the stack if nothing is
+   running, and stops only what it started. Report a stack that fails to start with its log
+   (`e2e-logs/apphost.log`), not as "not running".
 6. Test budget: cover the spec's acceptance criteria and real bugs, not every edge case or
    variant; prefer extending an existing test class over a new fixture. Run only the classes you
    touched, with `bash .claude/scripts/test-summary.sh <project> "<filter>"`; never the full

@@ -4,8 +4,12 @@
 // segment start, so text that merely mentions a command (commit messages, PR bodies, echo) is not
 // blocked. Heredoc bodies are data unless fed to a shell. Strings run by `bash -c`, `pwsh -Command`,
 // `cmd /c`, `$(...)` and backticks are checked as commands too.
-// Exit 2 = blocked, the message is shown to Claude. Tests: node .claude/hooks/guard.test.js
+// Exit 2 = blocked, the message is shown to Claude. Existing E2E files get two more rules: in-place
+// edits are blocked, and deleting, moving or overwriting them asks the user. Tests: node .claude/hooks/guard.test.js
 const { execSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const { absolute, trackedE2eFiles, describe, askDecision } = require('./e2e-files');
 
 let input = '';
 process.stdin.on('data', d => (input += d));
@@ -98,6 +102,83 @@ process.stdin.on('end', () => {
     [s => /^git\s+push\b/i.test(s) && onMain() && pushesCurrentBranch(s), 'Blocked: this push would update main. Push a feature branch and open a PR.']
   ];
 
+  // --- Existing E2E files (FR-169, FR-175).
+  // Words of one segment without quotes; `>`, `>>` and `<` come out as { op }.
+  function tokenize(text) {
+    const tokens = [];
+    let word = null, quote = null;
+    const end = () => { if (word !== null) tokens.push(word); word = null; };
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quote) { if (c === quote) quote = null; else word += c; }
+      else if (c === '"' || c === "'") { quote = c; word ??= ''; }
+      else if (/[\s()]/.test(c)) end();
+      else if (c === '>' || c === '<') {
+        end();
+        let op = c;
+        while (text[i + 1] === c) { op += c; i++; }
+        tokens.push({ op });
+      } else word = (word ?? '') + c;
+    }
+    end();
+    return tokens;
+  }
+
+  const POWERSHELL_VERB = /^((set|add)-content|ac|out-file|tee-object|(remove|move|copy|rename)-item|ri|del|erase|rd|mi|move|cpi|copy|rni|ren)$/i;
+
+  // The files a segment edits in place, and those it deletes, moves or overwrites. `dir` is the
+  // folder the segment runs in; the returned one applies to the next segment.
+  function fileEffects(text, dir) {
+    const tokens = tokenize(text);
+    const words = [], edited = [];
+    for (let i = 0; i < tokens.length; i++) {
+      if (typeof tokens[i] === 'string') { words.push(tokens[i]); continue; }
+      const target = tokens[i + 1];
+      if (typeof target !== 'string') continue;
+      if (tokens[i].op.startsWith('>')) edited.push(target);
+      i++;
+    }
+    while (/^(do|then|else|!|\{|sudo|time|env|[A-Za-z_]\w*=.*)$/.test(words[0] ?? '')) words.shift();
+    let verb = (words.shift() ?? '').replace(/^.*[\\/]/, '').replace(/\.exe$/i, '').toLowerCase();
+    let next = dir;
+
+    if (/^(cd|pushd|set-location|sl)$/.test(verb)) {
+      const target = words.find(w => !w.startsWith('-'));
+      if (target && !/[$~]/.test(target)) next = absolute(target, dir);
+      return { edited, removed: [], dir, next };
+    }
+    if (verb === 'git') {
+      while (words[0]?.startsWith('-')) {
+        const flag = words.shift();
+        if (flag === '-C') dir = absolute(words.shift() ?? '', dir);
+        else if (/^(-c|--git-dir|--work-tree|--namespace)$/.test(flag)) words.shift();
+      }
+      verb = `git ${words.shift()}`;
+    }
+
+    const args = words.filter(w => !w.startsWith('-')).flatMap(w => (POWERSHELL_VERB.test(verb) ? w.split(',') : [w]));
+    // Copying into an existing folder writes the file of the same name there.
+    const written = () => {
+      const flag = words.findIndex(w => /^(-destination|-t|--target-directory)$/i.test(w));
+      const target = flag >= 0 ? words[flag + 1] : args.at(-1);
+      if (!target) return [];
+      const sources = args.filter(a => a !== target).map(a => path.posix.join(target, a.replace(/\\/g, '/').split('/').pop()));
+      return /[\\/]$/.test(target) || isFolder(absolute(target, dir)) ? sources : [target];
+    };
+
+    const removed = [];
+    if (verb === 'sed' && words.some(w => /^-[nErsuz]*i|^--in-place/.test(w))) edited.push(...args);
+    else if (verb === 'perl' && words.some(w => /^-(?![MIm])[a-zA-Z0-9]*i/.test(w))) edited.push(...args);
+    else if (/^(tee|tee-object|set-content|add-content|ac|out-file)$/.test(verb)) edited.push(...args);
+    else if (/^(rm|unlink|git rm|remove-item|ri|del|erase|rd|rmdir)$/.test(verb)) removed.push(...args);
+    else if (/^(mv|git mv|move-item|mi|move|rename-item|rni|ren)$/.test(verb)) removed.push(...args.slice(0, -1), ...written());
+    else if (/^(cp|copy-item|cpi|copy)$/.test(verb)) removed.push(...written());
+    return { edited, removed, dir, next };
+  }
+  function isFolder(p) { try { return fs.statSync(p).isDirectory(); } catch { return false; } }
+
+  const asks = new Set();
+
   // Heredoc bodies are data (commit messages, PR bodies, files) unless the heredoc feeds a shell.
   function dropHeredocBodies(text) {
     const out = [];
@@ -122,7 +203,7 @@ process.stdin.on('end', () => {
   // git global options before the subcommand (`git -C dir push`, `git -c k=v commit`).
   const GIT_GLOBALS = /^git\s+((-C|-c)\s+\S+\s+|--(git-dir|work-tree|namespace)(=\S+|\s+\S+)\s+|--no-pager\s+|--bare\s+)+/i;
 
-  function check(command, depth) {
+  function check(command, depth, dir) {
     if (depth > 4) return null;
     const raw = dropHeredocBodies(command);
     const blanked = blank(raw, QUOTED);
@@ -130,7 +211,7 @@ process.stdin.on('end', () => {
     // $(...) and backticks run even inside double quotes; single-quoted text never runs.
     const noSingle = blank(raw, /'[^']*'/g);
     for (const m of noSingle.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)) {
-      const msg = check(m[1] ?? m[2], depth + 1);
+      const msg = check(m[1] ?? m[2], depth + 1, dir);
       if (msg) return msg;
     }
 
@@ -146,6 +227,14 @@ process.stdin.on('end', () => {
       const wrap = (segB.trimStart().match(WRAPPERS) || [''])[0].length;
       let seg = segB.slice(lead + wrap).trimEnd();
       const rawSeg = raw.slice(a + lead + wrap, b).trimEnd();
+      let effects = { edited: [], removed: [], dir, next: dir };
+      try { effects = fileEffects(raw.slice(a, b), dir); } catch { /* the other rules must still run */ }
+      dir = effects.next;
+      const edited = effects.edited.length ? trackedE2eFiles(effects.edited, effects.dir) : [];
+      if (edited.length) {
+        return `Blocked: ${describe(edited)} is an existing E2E file, and the E2E suite is the contract. Use the Edit tool, so the user is asked to confirm the change.`;
+      }
+      if (effects.removed.length) trackedE2eFiles(effects.removed, effects.dir).forEach(f => asks.add(f));
       if (!seg) continue;
       if (/^git\s+.*\s-c\s+core\.hookspath\b/i.test(seg)) return 'Blocked: overriding core.hooksPath skips git hooks.';
       seg = seg.replace(GIT_GLOBALS, 'git ');
@@ -156,7 +245,7 @@ process.stdin.on('end', () => {
         if (arg) {
           let inner = rawSeg.slice(seg.length - arg[2].length + (rawSeg.length - seg.length));
           if (/^["']/.test(inner)) inner = inner.slice(1, inner.lastIndexOf(inner[0]) > 0 ? inner.lastIndexOf(inner[0]) : undefined).replace(/\\(["\\])/g, '$1');
-          const msg = check(inner, depth + 1);
+          const msg = check(inner, depth + 1, dir);
           if (msg) return msg;
         }
       }
@@ -167,7 +256,11 @@ process.stdin.on('end', () => {
     return null;
   }
 
-  const msg = check(cmd, 0);
+  const msg = check(cmd, 0, cwd);
   if (msg) { console.error(msg); process.exit(2); }
+  if (asks.size) {
+    console.log(askDecision(`This command deletes, moves or overwrites existing E2E files: ${describe([...asks])}. `
+      + 'The E2E suite is the contract. Confirm only if these tests really have to go.'));
+  }
   process.exit(0);
 });

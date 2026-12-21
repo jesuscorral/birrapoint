@@ -152,14 +152,81 @@ const allowed = [
 
 let failures = 0;
 // GUARD_CURRENT_BRANCH overrides the git lookup so branch rules are testable.
-function exitCodeFor(command, branch = 'feature/test') {
-  const result = spawnSync(process.execPath, [guard], {
-    input: JSON.stringify({ tool_input: { command } }),
+// Existing E2E files are the contract: in-place shell edits are blocked, so the change goes through
+// Edit and the user is asked (FR-169).
+const e2e = 'src/Birrapoint.Web/e2e';
+const blockedE2eEdits = [
+  `sed -i 's/toBe(1)/toBe(2)/' ${e2e}/us1-auth.spec.ts`,
+  `sed -i.bak -e 's/a/b/' ${e2e}/us1-auth.spec.ts`,
+  `sed -Ei 's/a/b/' "${e2e}/us1-auth.spec.ts"`,
+  `sed --in-place 's/a/b/' ${e2e}/support/*.ts`,
+  `perl -pi -e 's/a/b/' ${e2e}/us1-auth.spec.ts`,
+  `perl -i -pe 's/a/b/' ${e2e}/us1-auth.spec.ts`,
+  `echo x > ${e2e}/us1-auth.spec.ts`,
+  `echo x >>${e2e}/us1-auth.spec.ts`,
+  `cat <<'EOF' > ${e2e}/us1-auth.spec.ts\ntest.skip();\nEOF`,
+  `echo x | tee ${e2e}/us1-auth.spec.ts`,
+  `echo x | tee -a ${e2e}/us1-auth.spec.ts`,
+  `cd src/Birrapoint.Web && sed -i 's/a/b/' e2e/us1-auth.spec.ts`,
+  `cd src/Birrapoint.Web/e2e; echo x > us1-auth.spec.ts`,
+  `(cd src/Birrapoint.Web && sed -i 's/a/b/' e2e/us1-auth.spec.ts)`,
+  `bash -c "sed -i 's/a/b/' ${e2e}/us1-auth.spec.ts"`,
+  `Set-Content -Path ${e2e}/us1-auth.spec.ts -Value x`,
+  `'x' | Set-Content ${e2e.replaceAll('/', '\\')}\\us1-auth.spec.ts`,
+  `Add-Content ${e2e}/us1-auth.spec.ts x`,
+  `'x' | Out-File -FilePath ${e2e}/us1-auth.spec.ts`,
+  // a block wins over an ask
+  `rm ${e2e}/us1-auth.spec.ts && git reset --hard`,
+  `git reset --hard; rm ${e2e}/us1-auth.spec.ts`,
+];
+// Deleting, moving or overwriting them asks: retiring a story removes its specs (FR-175).
+const asked = [
+  `rm ${e2e}/us1-auth.spec.ts`,
+  `rm -rf ${e2e}`,
+  `rm -rf src/Birrapoint.Web/*`,
+  `rm ${e2e}/us3*.spec.ts`,
+  `rm ${e2e}/{us1-auth,us2-wizard}.spec.ts`,
+  `git rm ${e2e}/us1-auth.spec.ts`,
+  `git -C src/Birrapoint.Web rm e2e/us1-auth.spec.ts`,
+  `git mv ${e2e}/us1-auth.spec.ts ${e2e}/renamed.spec.ts`,
+  `mv ${e2e}/us1-auth.spec.ts /tmp/`,
+  `mv /tmp/x.ts ${e2e}/us1-auth.spec.ts`,
+  `cp /tmp/x.ts ${e2e}/us1-auth.spec.ts`,
+  `cp /tmp/us1-auth.spec.ts ${e2e}/`,
+  `cd src/Birrapoint.Web && rm e2e/us1-auth.spec.ts`,
+  `bash -c "rm ${e2e}/us1-auth.spec.ts"`,
+  `Remove-Item ${e2e}/us1-auth.spec.ts -Force`,
+  `Remove-Item ${e2e}/new.spec.ts,${e2e}/us1-auth.spec.ts`,
+  `Move-Item -Path ${e2e}/us1-auth.spec.ts -Destination C:/tmp`,
+  `Copy-Item -Destination ${e2e}/us1-auth.spec.ts -Path C:/tmp/x.ts`,
+];
+const silentOnE2e = [
+  `cat ${e2e}/us1-auth.spec.ts`,
+  `sed -n 1,20p ${e2e}/us1-auth.spec.ts`,
+  `grep -rn "rm -rf" ${e2e}`,
+  `cat ${e2e}/us1-auth.spec.ts > /tmp/copy.ts`,
+  `cp ${e2e}/us1-auth.spec.ts /tmp/copy.ts`,
+  `cp /tmp/x.ts ${e2e}/`,
+  `echo x > ${e2e}/new.spec.ts`,
+  `cat <<'EOF' > ${e2e}/new.spec.ts\nrm ${e2e}/us1-auth.spec.ts\nEOF`,
+  `git add ${e2e}/us1-auth.spec.ts`,
+  `git diff ${e2e}/us1-auth.spec.ts 2>&1 | tee /tmp/diff.txt`,
+  `git checkout -- ${e2e}/us1-auth.spec.ts`,
+  `rm src/Birrapoint.Web/*.log`,
+  `rm -rf ${e2e}/test-results`,
+  `sed -i 's/a/b/' src/Birrapoint.Web/package.json`,
+  `echo "sed -i x ${e2e}/us1-auth.spec.ts"`,
+  `cd src/Birrapoint.Web && npm run e2e:smoke > /tmp/e2e.log 2>&1`,
+];
+
+function run(command, branch = 'feature/test') {
+  return spawnSync(process.execPath, [guard], {
+    input: JSON.stringify({ cwd: path.resolve(__dirname, '..', '..'), tool_input: { command } }),
     encoding: 'utf8',
     env: { ...process.env, GUARD_CURRENT_BRANCH: branch },
   });
-  return result.status;
 }
+const exitCodeFor = (command, branch) => run(command, branch).status;
 for (const command of blocked) {
   const code = exitCodeFor(command);
   if (code === 2) console.log(`ok   - blocked: ${command}`);
@@ -174,6 +241,24 @@ for (const command of allowed) {
   const code = exitCodeFor(command);
   if (code === 0) console.log(`ok   - allowed: ${command}`);
   else { console.log(`FAIL - should be allowed (exit ${code}): ${command}`); failures++; }
+}
+for (const command of blockedE2eEdits) {
+  const { status, stderr } = run(command);
+  const reset = command.includes('reset --hard');
+  if (status === 2 && (reset || /\bEdit\b/.test(stderr))) console.log(`ok   - blocked: ${command}`);
+  else { console.log(`FAIL - should be blocked (exit ${status}, ${stderr.trim()}): ${command}`); failures++; }
+}
+for (const command of asked) {
+  const { status, stdout } = run(command);
+  let decision;
+  try { decision = JSON.parse(stdout).hookSpecificOutput; } catch { /* no decision */ }
+  if (status === 0 && decision?.permissionDecision === 'ask' && decision.permissionDecisionReason.includes(e2e)) console.log(`ok   - asked: ${command}`);
+  else { console.log(`FAIL - should ask (exit ${status}, ${stdout.trim()}): ${command}`); failures++; }
+}
+for (const command of silentOnE2e) {
+  const { status, stdout } = run(command);
+  if (status === 0 && stdout === '') console.log(`ok   - silent: ${command}`);
+  else { console.log(`FAIL - should be silent (exit ${status}, ${stdout.trim()}): ${command}`); failures++; }
 }
 console.log(failures === 0 ? '\nAll guard tests passed.' : `\n${failures} guard test(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

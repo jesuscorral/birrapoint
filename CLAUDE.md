@@ -61,7 +61,9 @@ first, never silently into code. New `FR-`/`SC-`/`US` ids continue the global se
   `/fix-tests [backend|frontend]`, `/offline-audit`, `/stack-status`; skill `migration-safety` for
   EF migrations. Hooks (`.claude/hooks/`): `session-start.js` prints branch, active spec folder + open issues,
   `guard.js` blocks destructive/cloud/secret-reading commands, PR merges/approvals and commits or
-  pushes on `main`; `post-edit.js` formats edited files; `stop-check.js` builds/lints/type-checks
+  pushes on `main`, and in-place shell edits of existing E2E files (deleting or moving them asks);
+  `e2e-edit-guard.js` asks the user before Edit/Write changes one (the E2E suite is the contract:
+  don't change the test, make it pass); `post-edit.js` formats edited files; `stop-check.js` builds/lints/type-checks
   changed stacks.
 - MCP: `postgres-local` (read-only, `.claude/mcp/postgres-local.js`) needs the Aspire stack running.
   `aspire` (`aspire agent mcp`, local backchannel only, ADR-0039): agents read resources/logs/traces; `execute_resource_command` prompts, main session only. Needs Aspire CLI ≥ 13.6.4.

@@ -7,6 +7,8 @@ Review PR #$ARGUMENTS (workflow step 5).
 
 1. Launch the `senior-code-reviewer` agent with: "Review PR #$ARGUMENTS in this repo." plus the linked
    issue number and a one-line summary of what the PR delivers (from `gh pr view $ARGUMENTS`).
+   If `gh pr diff $ARGUMENTS --name-only` lists a file under `src/Birrapoint.Web/e2e/`, also ask for
+   the "E2E assertions" section, and check that the output has it before posting.
 2. Post the agent's output (without its `### Inline` block) unchanged as a PR comment:
    `gh pr comment $ARGUMENTS --body-file <tmp file>` (write the body to a temp file in the
    scratchpad; never approve or request changes).
