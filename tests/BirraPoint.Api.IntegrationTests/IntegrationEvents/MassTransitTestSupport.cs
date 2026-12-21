@@ -101,6 +101,22 @@ internal static class MassTransitDb
         return (long)(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken))!;
     }
 
+    /// <summary>Outbox rows plus consumer-queue deliveries (error and skipped queues excluded) whose body names the
+    /// competition: the reactions still in flight for that competition only, whatever other tests left on the server.</summary>
+    public static async Task<long> InFlightForCompetitionAsync(string connectionString, Guid competitionId)
+    {
+        await using var connection = await MessagingDb.OpenAsync(connectionString);
+        await using var command = new NpgsqlCommand(
+            "SELECT (SELECT count(*) FROM messaging.\"OutboxMessage\" WHERE \"Body\" ILIKE @body) + " +
+            "(SELECT count(*) FROM transport.message_delivery d " +
+            "JOIN transport.queue q ON q.id = d.queue_id " +
+            "JOIN transport.message m ON m.transport_message_id = d.transport_message_id " +
+            "WHERE q.type = 1 AND m.body::text ILIKE @body)",
+            connection);
+        command.Parameters.AddWithValue("body", $"%{competitionId}%");
+        return (long)(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken))!;
+    }
+
     /// <summary>Deliveries of the message still waiting in a consumer queue: error and skipped queues are not counted.</summary>
     public static async Task<long> PendingDeliveriesAsync(string connectionString, Guid messageId)
     {
