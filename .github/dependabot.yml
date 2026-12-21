@@ -1,4 +1,5 @@
-# Keeps the SHA-pinned GitHub Actions in .github/workflows/ current (PR #48 review M4).
+# Keeps the SHA-pinned GitHub Actions, the NuGet packages (Directory.Packages.props) and the
+# .NET SDK (global.json) current. A dependency joins the first group it matches.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -8,3 +9,78 @@ updates:
     groups:
       github-actions:
         patterns: ['*']
+
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # Before `microsoft`, whose patterns would otherwise take some of these.
+      test-tooling:
+        patterns:
+          - 'coverlet.*'
+          - 'Microsoft.AspNetCore.Mvc.Testing'
+          - 'Microsoft.NET.Test.Sdk'
+          - 'Testcontainers*'
+          - 'xunit.runner.*'
+          - 'xunit.v3*'
+      analyzers:
+        patterns:
+          - 'Meziantou.Analyzer'
+          - 'Roslynator.*'
+          - 'SonarAnalyzer.*'
+          - 'xunit.analyzers'
+      aspire:
+        patterns:
+          - 'Aspire.*'
+          - 'CommunityToolkit.Aspire.*'
+      opentelemetry:
+        patterns: ['OpenTelemetry*']
+      masstransit:
+        patterns: ['MassTransit*']
+      microsoft:
+        patterns:
+          - 'Microsoft.*'
+          - 'Npgsql*'
+          - 'System.*'
+    # Majors held on purpose: each one is a stack change (constitution) or has its own evaluation.
+    ignore:
+      # .NET 10 LTS: 11.x packages target net11.0. Npgsql follows the EF Core major.
+      - dependency-name: 'Microsoft.AspNetCore.*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'Microsoft.Bcl.*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'Microsoft.EntityFrameworkCore*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'Microsoft.Extensions.*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'Npgsql*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'System.Security.Cryptography.*'
+        update-types: ['version-update:semver-major']
+      # Licensing: MassTransit 9 and MediatR 13 are commercial.
+      - dependency-name: 'MassTransit*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'MediatR'
+        update-types: ['version-update:semver-major']
+      # Breaking majors, evaluated separately.
+      - dependency-name: 'Aspire.*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'CommunityToolkit.Aspire.*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'MailKit'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'MessagePack'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'Microsoft.OpenApi'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'Swashbuckle.*'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
