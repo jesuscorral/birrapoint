@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 import { BASE_URL } from './support/env';
 
@@ -12,8 +13,13 @@ import { BASE_URL } from './support/env';
  */
 const isCi = !!process.env['CI'];
 
+// Every output sits under e2e/ whatever the working directory, where the CI failure artifact collects it (e2e.yml).
+// Playwright empties outputDir at the start of a run, so the artifacts get a folder of their own and junit.xml stays out of it.
+const resultsDir = path.join(__dirname, 'test-results');
+
 export default defineConfig({
   testDir: '.',
+  outputDir: path.join(resultsDir, 'artifacts'),
   fullyParallel: true,
   // One local stack serves every worker; more than two starve it and trip the expect timeouts. CI sets its own count.
   workers: isCi ? undefined : 2,
@@ -21,7 +27,11 @@ export default defineConfig({
   failOnFlakyTests: isCi,
   retries: isCi ? 1 : 0,
   reporter: isCi
-    ? [['list'], ['html', { open: 'never' }], ['junit', { outputFile: 'test-results/junit.xml' }]]
+    ? [
+        ['list'],
+        ['html', { open: 'never', outputFolder: path.join(__dirname, 'playwright-report') }],
+        ['junit', { outputFile: path.join(resultsDir, 'junit.xml') }],
+      ]
     : 'list',
   use: {
     baseURL: BASE_URL,
