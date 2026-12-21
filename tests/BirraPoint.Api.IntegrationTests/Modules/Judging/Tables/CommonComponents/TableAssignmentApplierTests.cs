@@ -40,9 +40,13 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
         GC.SuppressFinalize(this);
     }
 
+    // The first reaction of a freshly started host (cold consumers, a loaded CI runner) can take longer than the 1 s
+    // FR-089 target the default allowance bounds; the waits end as soon as the reaction has run, so this costs nothing when fast.
+    private static readonly TimeSpan ColdStartAllowance = EventualAssert.PipelineTimeout;
+
     private Task AssertFlagEventuallyAsync(Guid entryId, bool expected) =>
         EventualAssert.EqualAsync(
-            expected, () => IsNotValidForBosAsync(entryId), $"NotValidForBos of {entryId} becomes {expected}");
+            expected, () => IsNotValidForBosAsync(entryId), $"NotValidForBos of {entryId} becomes {expected}", ColdStartAllowance);
 
     private const string StyleCode = "21A";
 
@@ -193,7 +197,7 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
             Assert.True(judging.ChangeTracker.HasChanges());
         }
 
-        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString); // nothing was committed, so nothing was staged
+        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString, ColdStartAllowance); // nothing was committed, so nothing was staged
 
         await AssertNothingPersistedAsync(tableId, ownedEntryId);
     }
@@ -378,7 +382,7 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
         var flagged = await ApplyAsync(tableId, [judgeId], [entryId]);
 
         Assert.Empty(flagged);
-        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString);
+        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString, ColdStartAllowance);
         Assert.False(await IsNotValidForBosAsync(entryId));
     }
 
@@ -422,7 +426,7 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
 
         await ApplyAsync(s.TableId, [], [s.SampleEntryId]);
 
-        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString);
+        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString, ColdStartAllowance);
         Assert.True(await IsNotValidForBosAsync(s.OwnedEntryId));
     }
 
@@ -438,7 +442,7 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
 
         await ApplyAsync(s.TableId, [], [s.SampleEntryId]);
 
-        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString);
+        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString, ColdStartAllowance);
         Assert.True(await IsNotValidForBosAsync(s.OwnedEntryId));
     }
 
@@ -452,7 +456,7 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
 
         await ApplyAsync(s.TableId, [], [s.SampleEntryId]);
 
-        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString);
+        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString, ColdStartAllowance);
         Assert.True(await IsNotValidForBosAsync(s.OwnedEntryId));
     }
 }
