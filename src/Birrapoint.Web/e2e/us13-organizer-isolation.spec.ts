@@ -63,7 +63,7 @@ test.describe('US13 — organizer isolation (FR-050)', () => {
           ),
           pageB.goto(`/organizer/competitions/${competitionIdA}`),
         ]);
-        expect(openResponse.status()).toBe(404);
+        expect(openResponse.status()).toBe(403);
         await expect(pageB.getByText(competitionNameA)).toHaveCount(0);
         await expect(pageB.getByText('No hemos podido cargar esta competición.')).toBeVisible();
         await expect(pageB.getByLabel('Nombre de la competición')).toHaveCount(0);
