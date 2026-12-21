@@ -36,6 +36,10 @@ on:
         description: Artifact name prefix; must differ between calls within one workflow run.
         type: string
         default: e2e
+      test-timeout-minutes:
+        description: Time budget of the "Run E2E" step (stack start plus the Playwright run).
+        type: number
+        default: 15
     secrets:
       DOCKERHUB_USERNAME:
         description: Docker Hub user, to pull postgres and Mailpit without anonymous rate limits.
@@ -71,7 +75,10 @@ jobs:
   e2e:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Only a cap above setup plus any step budget. The real limit is the "Run E2E" step's own
+    # timeout, which sits below this one: a step that times out is marked failed, so the artifact
+    # upload still runs, whereas hitting the job timeout cancels the job and skips it.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -132,6 +139,7 @@ jobs:
         id: e2e
         if: steps.select.outputs.run == 'true'
         continue-on-error: ${{ inputs.allow-failure }}
+        timeout-minutes: ${{ inputs.test-timeout-minutes }}
         run: |
           args=(--workers=2)
           [ -n "$GREP" ] && args+=(--grep "$GREP")

@@ -29,6 +29,7 @@ jobs:
       grep: ''
       shards: 1
       label: e2e-full
+      test-timeout-minutes: 45
     secrets: inherit
 
   quarantine:
