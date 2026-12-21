@@ -1,6 +1,16 @@
 <!--
 Sync Impact Report
 ==================
+Version change: 1.7.1 → 1.8.0 (MINOR — self-service registration: BREWER role, anonymous public listing, Stripe)
+Modified principles: VII (Security by Default) — third role `BREWER`; roles granted only in Keycloak after an explicit
+  user action; the two approved anonymous exceptions are named; payment data never reaches BirraPoint.
+Modified sections: Technology & Architecture Constraints (Identity: roles; new Payments line: Stripe Connect and `Stripe.net`).
+Templates: none affected. CLAUDE.md version reference ✅ updated.
+Migration impact: none in this change. The code follows in the children of #178 (ADR-0049 to ADR-0052).
+Follow-up TODOs: `CLAUDE.md` and the living docs still describe temporary passwords and `.xlsx` imports until #179 and
+  #180 remove that code.
+
+Previous report (v1.7.1):
 Version change: 1.7.0 → 1.7.1 (PATCH — MassTransit also carries in-module background work; no new dependency)
 Modified principles: none
 Modified sections: Technology & Architecture Constraints (Backend: the MassTransit line covers integration events
@@ -229,8 +239,20 @@ ambiguity there multiplies into every layer, including queued offline payloads.
 
 Authentication and identity are delegated exclusively to Keycloak (OIDC, Authorization Code +
 PKCE) — no custom login, password storage, or token issuance. Every API endpoint requires
-authentication and role authorization (`ORGANIZER`, `JUDGE`) by default; anonymous access is an
-explicit, justified exception. All input is validated at the API boundary (FluentValidation)
+authentication and role authorization (`ORGANIZER`, `JUDGE`, `BREWER`) by default; anonymous access
+is an explicit, justified exception. The approved exceptions, besides the operational health
+endpoints, are:
+
+- the public listing and detail of **published** competitions: read-only, rate limited per client,
+  and without any judge, entrant or entry data;
+- the payment provider's webhook, which MUST verify the provider's signature before any effect.
+
+Roles exist only in Keycloak and are granted through its Admin API as the result of an explicit user
+action (the sign-up path, ADR-0049); the API never issues or alters tokens. A brewer never reaches an
+organizer or judge endpoint, and sees only their own entries. Card data never touches BirraPoint: it
+is entered on the payment provider's hosted page and is never received, stored or logged.
+
+All input is validated at the API boundary (FluentValidation)
 before touching business logic or the database; data access goes through EF Core with
 parameterized queries only. Secrets never enter the repository — configuration comes from
 environment variables or secret stores. Sensitive data is never logged. Blind-tasting anonymity is
@@ -287,7 +309,11 @@ The approved stack is binding:
   pinned to 8.5.12 like MediatR 12.x for licensing) with the PostgreSQL SQL transport (`MassTransit.SqlTransport.PostgreSql`) and the EF Core
   transactional outbox/inbox in one shared `messaging` context joined to each module's transaction (ADR-0045, ADR-0047). Dapr stays for secrets only; Dapr pub/sub is not adopted.
 - **Identity**: Keycloak — OIDC Authorization Code + PKCE; backend verifies JWTs and authorizes
-  via claims. Roles: `ORGANIZER`, `JUDGE`.
+  via claims. Roles: `ORGANIZER`, `JUDGE`, `BREWER`.
+- **Payments**: Stripe Connect with direct charges to the organizer's own account and hosted Checkout,
+  through the official `Stripe.net` SDK, isolated in one building block behind an interface.
+  Justification (Principle V): collecting money for third parties needs a licensed provider, and the SDK
+  covers webhook signature verification, idempotency and API versioning, which are risky to write by hand.
 - **Persistence**: PostgreSQL via EF Core (Npgsql), code-first migrations. Local development uses
   a containerized PostgreSQL orchestrated by Aspire; production uses Neon (managed
   Postgres-as-a-service) — see Deployment below.
@@ -351,4 +377,4 @@ be updated.
   Definition of Done above. Runtime development guidance for agents lives in `CLAUDE.md` and must
   stay consistent with this document.
 
-**Version**: 1.7.1 | **Ratified**: 2026-07-06 | **Last Amended**: 2026-12-19
+**Version**: 1.8.0 | **Ratified**: 2026-07-06 | **Last Amended**: 2026-12-22

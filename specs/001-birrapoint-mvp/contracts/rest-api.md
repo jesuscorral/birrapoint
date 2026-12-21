@@ -121,6 +121,37 @@ Anonymous, all environments, not routed publicly in the cloud (ADR-0028). Body i
 | `GET /alive` | anonymous | Liveness: `live`-tagged checks only, no DB. `200` / `503`. Used by cloud probes. |
 | `GET /health` | anonymous | All checks incl. `db` (connect, 4 s timeout). `200` / `503`. Not probed in the cloud (keeps Neon awake, ADR-0025). |
 
+## Planned: self-service registration (NOT IMPLEMENTED)
+
+Drafts for the children of issue #178 (ADR-0049 to ADR-0052). None of these endpoints exists yet. The spec of each child settles its
+final shape and moves its rows to the sections above. Paths marked *anonymous* are the constitution's approved exceptions.
+
+| Method & Path | Role | Issue | Draft |
+|---|---|---|---|
+| `POST /me/roles` | any authenticated | #171 | Body `{ role: "ORGANIZER" \| "JUDGE" \| "BREWER" }`. Grants it to the caller's own account → `204`, also when already held. Any other value → `400`. |
+| `GET /public/competitions` | *anonymous* | #119 | `[{ slug, name, venue, startDate, endDate, logoUrl?, registrationStart, registrationEnd, registrationState: "Upcoming" \| "Open" \| "Closed" \| "Full" }]`. Published competitions only. |
+| `GET /public/competitions/{slug}` | *anonymous* | #119 | The above plus `{ description?, categories: [{ name, styles: [{ code, name }] }], entryLimit?, pricePerBeerCents? }`. Unknown or unpublished → `404`. |
+| `GET` / `PUT /me/judge-profile` | JUDGE | #170 | `{ bjcpRank?, bjcpId?, preferredCategory?, preferences?, allergies? }` (`allergies` with #114). |
+| `POST /competitions/by-slug/{slug}/judge-applications` | JUDGE | #170 | Body: the profile fields → `201` `{ id, status: "Pending" }`. `409 registration-closed`, `409 already-applied`. |
+| `GET /me/judge-applications` | JUDGE | #170 | `[{ id, competitionName, status: "Pending" \| "Accepted" \| "Rejected" \| "Withdrawn", decidedAt? }]`. |
+| `POST /me/judge-applications/{id}/withdraw` | JUDGE | #170 | `409 invalid-state-transition` once accepted. |
+| `GET /competitions/{id}/judge-applications` | ORGANIZER | #170 | Applications with the judge's data. |
+| `POST /competitions/{id}/judge-applications/{applicationId}/decision` | ORGANIZER | #170 | Body `{ decision: "Accepted" \| "Rejected" }`. `409 selection-frozen` from `InEvaluation` on; `409 judge-seated` when rejecting a judge who sits at a table. |
+| `GET` / `PUT /me/brewer-profile` | BREWER | #120 | `{ fullName, acceMemberNumber?, dateOfBirth?, phone? }`. |
+| `POST /competitions/by-slug/{slug}/entries` | BREWER | #120, #124 | Body `{ brewer, beers: [1..10], consent }` → `201` `{ entries: [{ id, beerName, status }], checkoutUrl? }`. Never a blind code. `409 registration-closed`, `409 entry-limit-reached`. |
+| `GET /me/entries` | BREWER | #130 | The caller's entries by competition: `status: "PendingPayment" \| "Registered" \| "Expired" \| "Withdrawn"`, `editable`, `rowVersion`. |
+| `PUT /me/entries/{id}` · `POST /me/entries/{id}/withdraw` | BREWER | #130 | `409 entry-locked` (window closed, or seated at a table), `409 concurrent-edit`. |
+| `POST /me/organizer/stripe/onboarding` · `GET /me/organizer/stripe` | ORGANIZER | #123 | `{ url }` · `{ connected, detailsSubmitted, chargesEnabled }`. |
+| `POST /me/payments/{id}/checkout` · `GET /me/payments/{id}` | BREWER | #124, #125 | Retry → `{ checkoutUrl }`, `409 payment-expired` · `{ status: "Pending" \| "Paid" \| "Expired" }`. |
+| `POST /webhooks/stripe` | *anonymous*, signed | #123, #125 | Raw body and `Stripe-Signature`. Bad signature → `400 invalid-webhook-signature` without effects. Repeated or unknown event → `200` without effects. |
+
+`POST /competitions/{id}/state` to `Active` becomes "publish" (#119): `409 publication-incomplete` `{ missing: [] }` without a registration
+window or a category with styles, and `409 payment-account-required` when it has a price and no connected account (#124).
+
+Planned error types, all `409` unless noted: `registration-closed`, `already-applied`, `selection-frozen`, `judge-seated`,
+`entry-limit-reached`, `entry-locked`, `concurrent-edit`, `publication-incomplete`, `payment-account-required`, `payment-expired`,
+`invalid-webhook-signature` (`400`). The anonymous rate limit reuses `rate-limited` (`429`).
+
 ## Error catalog
 
 | `type` URN (`urn:birrapoint:…`) | HTTP | Raised by |

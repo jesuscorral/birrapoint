@@ -1,0 +1,43 @@
+# 0052 - Entry payment states and webhook idempotency
+
+**Status:** Proposed
+**Date:** 2026-12-22
+
+## Context
+
+In a paid competition a beer is registered only once it is paid. The brewer pays on Stripe's hosted page, so the confirmation arrives later and by another route, possibly twice, late or never. The entry limit must not be oversold meanwhile.
+
+## Decision
+
+**States of `BeerEntry`**
+
+| From | To | Trigger |
+|---|---|---|
+| (new) | `Registered` | free competition |
+| (new) | `PendingPayment` | paid competition |
+| `PendingPayment` | `Registered` | payment confirmed by webhook |
+| `PendingPayment` | `Expired` | `checkout.session.expired`, or the expiry job |
+| `PendingPayment`, `Registered` | `Withdrawn` | the brewer, while editing is allowed |
+
+`Expired` and `Withdrawn` are final. A retry before expiry creates a new Checkout Session for the same pending entries. After expiry the brewer registers again. The children's issues name only the other three states, so `Expired` is an addition.
+
+**Rules**
+
+1. Only `Registered` entries reach tables, judges and results. The limit counts `Registered` plus `PendingPayment` that has not expired.
+2. **The webhook is the only confirmation.** The return page reads the state and never changes it.
+3. **Expiry:** the Checkout Session expires after 30 minutes, the minimum Stripe allows. The entry's own expiry is a few minutes later, so a session cannot be paid after its place was released. A scheduled consumer (ADR-0047) covers a webhook that never arrives.
+4. **A late confirmation** (the event is delivered after the entry expired) does not revive the entry. The payment is stored and the organizer is told; the refund is manual.
+5. **Idempotency, twice:** a `StripeWebhookEvent` table with a unique event id, written in the same transaction as the change, and a guard on the current state. A repeated event answers `200` and does nothing.
+6. **Before confirming**, the connected account, the amount and the currency must match the stored payment record. The price always comes from the server.
+7. **Creating a session** uses an idempotency key derived from the payment record, so a double click does not open two payments.
+
+## Consequences
+
+- An abandoned payment holds its places for about half an hour. In a nearly full competition others see it as full for that time.
+- A charge without an entry is possible, though rare (rule 4). It needs a clear notice and a runbook step.
+- When the blind code is assigned is left to the spec of the paid flow.
+
+## Alternatives considered
+
+- **Create the entry only after payment**: the limit could be exceeded between payment and confirmation, and the data would have to live in Stripe metadata.
+- **Confirm from the return page**: a brewer who closes the tab after paying would never be registered.

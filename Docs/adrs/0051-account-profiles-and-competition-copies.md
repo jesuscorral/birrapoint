@@ -1,0 +1,29 @@
+# 0051 - Account profiles with a copy per competition
+
+**Status:** Proposed
+**Date:** 2026-12-22
+
+## Context
+
+Judges and brewers come back in later competitions and should not type their data again. Today `Judge` and `Participant` exist only inside one competition and are matched by email. A later change to a profile must not alter a past competition or its published results.
+
+## Decision
+
+1. **`JudgeProfile` and `BrewerProfile`**, one row per account, keyed by the Keycloak user id (unique). They pre-fill the forms.
+   - Judge: BJCP rank, BJCP ID, preferred category, preferences, allergies.
+   - Brewer: full name, ACCE member number, date of birth, phone.
+2. **Each application or registration copies the values** into the competition's `Judge` or `Participant` row, which gains `KeycloakUserId`, unique per competition. Submitting a form updates the profile and that competition's copy, and no other copy.
+3. **Identity is the Keycloak user id.** Conflict of interest and Best of Show compare accounts wherever both sides have one. Collaborators have no account and keep matching by email.
+4. **Name and email come from the account** and are not edited on these forms.
+
+## Consequences
+
+- Past competitions keep what was declared at the time.
+- Correcting a mistake in an open competition means editing it there. The profile alone does not propagate.
+- Personal data exists in several places. An erasure request must cover the profile and every copy. There is no erasure flow yet, and it needs its own issue before production.
+- Allergies are health data (GDPR art. 9): organizer-only, never logged, never emailed, and never in another judge's payload.
+
+## Alternatives considered
+
+- **Only the profile, referenced from each competition**: editing it would rewrite closed competitions.
+- **Only copies, pre-filled from the latest one**: "latest" is ambiguous with two open competitions, and there would be no place to manage the data.
