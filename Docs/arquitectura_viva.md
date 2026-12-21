@@ -4,7 +4,7 @@
 > step 6). It describes what exists, not how it got there: history lives in git and PRs, decisions
 > with trade-offs in `Docs/adrs/`, the approved design in `specs/001-birrapoint-mvp/`.
 
-**Last updated:** 2026-12-21 (E2E one-command run, `@smoke` subset and green baseline; Legacy job queue removed, `DropLegacyJobs` migration and drain guard, ADR-0047; Publication pipeline on MassTransit consumers with `ResultsPipeline`/`ResultEmailDelivery`, ADR-0047; Organization background work (`ProvisionJudgeAccount`, `SendInvitation`) moved to module-internal MassTransit messages, `IIsolatedWriter`, ADR-0047; domain events dispatched before commit, side effects only in `DomainEvents/` handlers, FR-130/FR-131; legacy messaging block removed, integration events on MassTransit only, ADR-0045; infrastructure layout: environment roots, cloud modules and deployment docs under `Docs/deployment/`, ADR-0046; one project per module with flat slices, ADR-0044, `Docs/modules.md`; one data context per module, ADR-0043; integration events with transactional outbox/inbox, ADR-0042; schema per module, single baseline migration and DB reset command, ADR-0041; MVP closed; `tasks.md` retired; issue-driven workflow, ADR-0040; Identity block extracted, ADR-0037; Aspire 13.6.4 + Aspire MCP for agents, ADR-0039; Jobs block extracted, ADR-0037; Spreadsheet block extracted; ProblemDetails and Validation.MediatR extracted; per-module domain errors, ADR-0038)
+**Last updated:** 2026-12-21 (E2E suite as a CI gate, ADR-0048; E2E one-command run, `@smoke` subset and green baseline; Legacy job queue removed, `DropLegacyJobs` migration and drain guard, ADR-0047; Publication pipeline on MassTransit consumers with `ResultsPipeline`/`ResultEmailDelivery`, ADR-0047; Organization background work (`ProvisionJudgeAccount`, `SendInvitation`) moved to module-internal MassTransit messages, `IIsolatedWriter`, ADR-0047; domain events dispatched before commit, side effects only in `DomainEvents/` handlers, FR-130/FR-131; legacy messaging block removed, integration events on MassTransit only, ADR-0045; infrastructure layout: environment roots, cloud modules and deployment docs under `Docs/deployment/`, ADR-0046; one project per module with flat slices, ADR-0044, `Docs/modules.md`; one data context per module, ADR-0043; integration events with transactional outbox/inbox, ADR-0042; schema per module, single baseline migration and DB reset command, ADR-0041; MVP closed; `tasks.md` retired; issue-driven workflow, ADR-0040; Identity block extracted, ADR-0037; Aspire 13.6.4 + Aspire MCP for agents, ADR-0039; Jobs block extracted, ADR-0037; Spreadsheet block extracted; ProblemDetails and Validation.MediatR extracted; per-module domain errors, ADR-0038)
 
 ## Status
 
@@ -99,12 +99,13 @@ No data is kept. Idempotent, with a direct sweep fallback when the destroy fails
 
 | Workflow | Trigger | Does |
 |---|---|---|
-| `ci.yml` | PR, push to `main` | backend/frontend gates (`quality-gates.yml`, reusable), image builds; on `main` pushes `sha-<short>` and `latest` |
+| `ci.yml` | PR, push to `main` | backend/frontend gates (`quality-gates.yml`, reusable) and E2E smoke (`e2e.yml`, reusable) in parallel, image builds (need both); on `main` pushes `sha-<short>` and `latest` |
+| `e2e-nightly.yml` | daily 03:00 UTC, manual | full E2E suite (`full`) plus `@quarantine` tests in the non-deciding `quarantine` job (ADR-0048) |
 | `infra.yml` | `infra/**` changes | `terraform fmt`/`validate`/`test` (mocked providers), Pester (teardown, matrix azure/aws), Dapr loader test |
 | `layout.yml` | PR, push to `main` (no path filter) | `check-infra-layout.sh`: no Markdown under `infra/`, no retired infra path outside `specs/` and ADR-0001..0046 (ADR-0046) |
 | `workflows.yml` | `.github/**` changes | actionlint, `.github/scripts/*.test.sh` |
 | `pr.yml` | PRs to `main` (`pull_request_target`, base code only) | `check-pr.sh`: Conventional Commits title, filled "What and why" of `.github/pull_request_template.md` (bots skipped); `actions/labeler` area labels (`.github/labeler.yml`) and `size/XS…XL` (`pr-size.sh`) (ADR-0036) |
-| `release.yml` | manual, from `main` (ADR-0019) | builds `ref` (`main`, `hotfix/*`, `v*` tag), runs gates, pushes `-release:X.Y.Z` images, tags `vX.Y.Z`, creates the GitHub Release, bumps `version.txt` on `main`; idempotent re-runs |
+| `release.yml` | manual, from `main` (ADR-0019) | builds `ref` (`main`, `hotfix/*`, `v*` tag), runs gates and E2E smoke, pushes `-release:X.Y.Z` images, tags `vX.Y.Z`, creates the GitHub Release, bumps `version.txt` on `main`; idempotent re-runs |
 | `deploy-azure.yml` | manual, from `main` | validates versions, then (after `azure-production` environment approval) OIDC runs `terraform init` + `apply` in `infra/azure/environments/<env>` with the release versions; identity needs Contributor + User Access Administrator |
 | `deploy-aws.yml` | manual, from `main` | same flow for `aws-production`: AWS OIDC role (`AWS_ROLE_ARN`), `terraform apply`, health gate `aws ecs wait services-stable` |
 
@@ -369,7 +370,7 @@ Shared primitives live in `shared/components/` (`bp-button`, `bp-input`, `bp-ale
 | Backend integration | `dotnet test tests/BirraPoint.Api.IntegrationTests` | `WebApplicationFactory` + one Testcontainers PostgreSQL per run (`TestHost/SharedPostgres`), each test class on its own database cloned from a migrated template; `TestJwtIssuer` signs test tokens with real `realm_access` claims; contract tests assert blind DTO field absence |
 | Frontend unit | `cd src/Birrapoint.Web && npx jest` | jest-preset-angular, jsdom, `fake-indexeddb`; hand-rolled fakes, no mocking library |
 | E2E + a11y (full) | `cd src/Birrapoint.Web && npm run e2e:stack -- <playwright args>` | Playwright (Chromium) per story + `e2e/a11y/routes.a11y.spec.ts` axe sweep (organizer, judge and `/select-role` routes). `scripts/e2e-stack.mjs` starts the AppHost only if nothing answers on :4200, waits for PWA, API, Keycloak and Mailpit, runs Playwright and stops only what it started (log: `e2e-logs/apphost.log`). Cold stack start 61-154 s; full run with `--workers=2` 726-852 s wall. Config uses `workers: 2` locally |
-| E2E smoke | `npm run e2e:smoke` | Tests tagged `@smoke` (10): journeys J1-J5 (organizer and judge login, import, tables, offline, discrepancy, close, dispatch, organizer isolation) plus the judge-route a11y test. 356-388 s wall |
+| E2E smoke | `npm run e2e:smoke` (excludes `@quarantine`; runs in CI on PR, `main` and release; the full suite runs nightly, ADR-0048; CI times: measured on the PR) | Tests tagged `@smoke` (10): journeys J1-J5 (organizer and judge login, import, tables, offline, discrepancy, close, dispatch, organizer isolation) plus the judge-route a11y test. 356-388 s wall |
 | E2E on a running stack | `npm run e2e` | Same suite, no stack handling; fails fast if :4200 does not answer |
 | E2E script tests | `npm run test:scripts` | `node:test` for `scripts/e2e-stack.mjs` (args, stop command per platform, readiness summary, defaults) |
 
@@ -381,7 +382,6 @@ E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`
 ## Known gaps and debt
 
 - **SC-010 usability study** (judge scoring flow, human participants) was never run.
-- **E2E/axe suite not in CI** (local one-command run only).
 - **App defects the E2E suite works around or skips**: #171 judges also get the `ORGANIZER` role
   (us1 judge-role test is `fixme`); #172 the Best-of-Show mark is not shown until reload (us5 BOS
   test is `fixme`); #173 a table created before the board's initial load disappears (tests wait for
