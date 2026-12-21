@@ -49,7 +49,10 @@ npm test
 End-to-end tests run with [Playwright](https://playwright.dev) and live under `e2e/`, including the accessibility gate in `e2e/a11y/` (powered by `@axe-core/playwright`). To execute them, run:
 
 ```bash
-npm run e2e
+npm run e2e:stack              # starts the Aspire stack if nothing answers on :4200, stops it afterwards
+npm run e2e:smoke              # only the @smoke subset
+npm run e2e:stack -- us5       # Playwright arguments pass through
+npm run e2e                    # needs a stack that is already running
 ```
 
 ## Linting and formatting

@@ -221,7 +221,7 @@ Icon (18 px) + content. Variants: `error` (danger-50 / danger-600), `info` (info
 
 ### Validation
 
-Accessibility is checked with Playwright + axe (`npm run e2e` from `src/Birrapoint.Web/`, specs in `e2e/a11y`). The suite is not yet part of CI.
+Accessibility is checked with Playwright + axe (`npm run e2e:stack` from `src/Birrapoint.Web/`, specs in `e2e/a11y`). The suite is not yet part of CI.
 
 ---
 
