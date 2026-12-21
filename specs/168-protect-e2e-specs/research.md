@@ -12,7 +12,8 @@ Source for the hook behaviour: Claude Code hooks reference (https://code.claude.
 
 - PreToolUse hooks also fire for tool calls made by subagents.
 - In auto mode, an "ask" normally goes to the permission prompt and the classifier does not decide it.
-- **Not documented, so checked by hand (SC-062)**: how a hook "ask" combines with an existing allow rule, and what it does in the bypass-permissions and non-interactive modes. No protection is claimed for those two modes.
+- **Not documented, so checked by hand (SC-062)**: how a hook "ask" combines with an existing allow rule, and what it does in the bypass-permissions and non-interactive modes. No protection is claimed for bypass-permissions.
+- **Checked 2026-12-21** with real `claude -p --permission-mode acceptEdits` sessions that also had allow rules for the tools: the hook's ask wins. Editing `support/env.ts` and `rm` of it were refused with the reason (nobody can answer a prompt in `-p`), and creating a new spec went through.
 
 ## R-3 Input
 
