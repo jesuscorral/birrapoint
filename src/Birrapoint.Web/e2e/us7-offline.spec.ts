@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { test, expect, Page, Locator } from '@playwright/test';
+import { test, expect, Page, Locator, Request } from '@playwright/test';
 import { createJudgeUser, deleteUser, ProvisionedJudge } from './support/keycloak-admin';
 import { goToLogin, submitKeycloakLogin, loginAsJudge } from './support/auth';
 import { waitForMailpitMessageTo, fetchMailpitMessageDetail } from './support/mailpit';
@@ -341,14 +341,16 @@ test.describe('US7 — offline-first validated evaluation sheet', () => {
 
         // --- Submit while still offline: must be instant/durable, never hang on a network attempt
         // that can't complete ---
+        const isEvaluationPost = (request: Request) =>
+          request.method() === 'POST' &&
+          /\/api\/v1\/me\/tables\/.+\/evaluations$/.test(new URL(request.url()).pathname);
+        const evaluationPostRequests: string[] = [];
         const evaluationPostResponses: number[] = [];
+        judgePage.on('request', (request) => {
+          if (isEvaluationPost(request)) evaluationPostRequests.push(request.url());
+        });
         judgePage.on('response', (response) => {
-          if (
-            response.request().method() === 'POST' &&
-            /\/api\/v1\/me\/tables\/.+\/evaluations$/.test(new URL(response.url()).pathname)
-          ) {
-            evaluationPostResponses.push(response.status());
-          }
+          if (isEvaluationPost(response.request())) evaluationPostResponses.push(response.status());
         });
 
         await judgePage.getByRole('button', { name: 'Enviar evaluación' }).click();
@@ -359,18 +361,17 @@ test.describe('US7 — offline-first validated evaluation sheet', () => {
         // user action (US7 AC5) ---
         await judgeContext.setOffline(false);
 
-        await judgePage.waitForResponse(
-          (response) =>
-            response.request().method() === 'POST' &&
-            /\/api\/v1\/me\/tables\/.+\/evaluations$/.test(new URL(response.url()).pathname),
-          { timeout: 10_000 },
-        );
+        await judgePage.waitForResponse((response) => isEvaluationPost(response.request()), {
+          timeout: 10_000,
+        });
         // The outbox drains once the server acknowledged the row: no further replay can follow, so
-        // the final count below is stable.
+        // the final counts below are stable.
         await waitForOutboxEmpty(judgePage);
 
         // Exactly one evaluation reached the server for this (judge, sample) pair — the idempotency
-        // guarantee (FR-029/R-07) — not zero, not more than one.
+        // guarantee (FR-029/R-07) — not zero, not more than one. Requests are counted too: a
+        // duplicate replay has already sent its POST by now, but its response may still be pending.
+        expect(evaluationPostRequests).toHaveLength(1);
         expect(evaluationPostResponses).toEqual([201]);
 
         // Now genuinely online: a real full reload is legitimate here, and is what surfaces the

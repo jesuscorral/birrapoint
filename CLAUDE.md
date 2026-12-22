@@ -88,7 +88,7 @@ dotnet ef migrations add <Name> --project src/Modules/BirraPoint.<M> --startup-p
 
 cd src/Birrapoint.Web && npm ci && npm start    # ng serve :4200
 npx jest | npx ng lint | npm run format:check | npm run build:budget   # (from src/Birrapoint.Web/)
-npm run e2e:stack -- <pw args>        # starts the AppHost if nothing answers on :4200, waits for PWA/API/Keycloak/Mailpit,
+npm run e2e:stack -- <pw args>        # starts the AppHost if no PWA/API/Mailpit answers, waits for PWA/API/Keycloak/Mailpit,
   # runs Playwright + axe, stops only what it started; AppHost log in e2e-logs/apphost.log
 npm run e2e:smoke                     # the @smoke subset
 npm run e2e                           # needs a running stack; plain `npx playwright test` fails

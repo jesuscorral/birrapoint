@@ -371,7 +371,7 @@ Shared primitives live in `shared/components/` (`bp-button`, `bp-input`, `bp-ale
 | Frontend unit | `cd src/Birrapoint.Web && npx jest` | jest-preset-angular, jsdom, `fake-indexeddb`; hand-rolled fakes, no mocking library |
 | E2E + a11y (full) | `cd src/Birrapoint.Web && npm run e2e:stack -- <playwright args>` | Playwright (Chromium) per story + `e2e/a11y/routes.a11y.spec.ts` axe sweep (organizer, judge and `/select-role` routes). `scripts/e2e-stack.mjs` starts the AppHost only if nothing answers on :4200, waits for PWA, API, Keycloak and Mailpit, runs Playwright and stops only what it started (log: `e2e-logs/apphost.log`). Cold stack start 61-154 s; full run with `--workers=2` 726-852 s wall. Config uses `workers: 2` locally |
 | E2E smoke | `npm run e2e:smoke` (excludes `@quarantine`; runs in CI on PR, `main` and release; the full suite runs nightly, ADR-0048; CI smoke job 5.6-6.3 min on ubuntu-latest, stack ready in about 98 s) | Tests tagged `@smoke` (10): journeys J1-J5 (organizer and judge login, import, tables, offline, discrepancy, close, dispatch, organizer isolation) plus the judge-route a11y test. 356-388 s wall |
-| E2E on a running stack | `npm run e2e` | Same suite, no stack handling; fails fast if :4200 does not answer |
+| E2E on a running stack | `npm run e2e` | Same suite, no stack handling; if the stack is not running every test fails on its first navigation |
 | E2E script tests | `npm run test:scripts` | `node:test` for `scripts/e2e-stack.mjs` (args, stop command per platform, readiness summary, defaults) |
 
 E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`, `board`, `api`, `offline`, `keycloak-admin`, `organizer-wizard`, `auth`.

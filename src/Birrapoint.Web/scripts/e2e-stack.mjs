@@ -1,5 +1,5 @@
-// One-command E2E run (FR-146 to FR-148): starts the Aspire AppHost when nothing answers on the
-// PWA origin, waits for the four services the suite needs, runs Playwright and stops only what
+// One-command E2E run (FR-146 to FR-148): starts the Aspire AppHost when no
+// stack is running, waits for the four services the suite needs, runs Playwright and stops only what
 // this run started. Node built-ins only; works on Windows and Linux.
 //
 //   npm run e2e:stack -- [playwright args]     full or filtered run
@@ -56,6 +56,28 @@ export function stopCommand(platform, pid) {
 export function summarizeReadiness(results, logPath) {
   const missing = results.filter((r) => !r.ready).map((r) => r.name);
   return `Stack not ready, no answer from: ${missing.join(', ')}. AppHost log: ${logPath}`;
+}
+
+/** The Playwright CLI run by Node itself: no shell, so arguments reach it unchanged on Windows too. */
+export function runnerCommand(runnerArgs) {
+  return {
+    command: process.execPath,
+    args: [
+      resolve(webDir, 'node_modules/@playwright/test/cli.js'),
+      'test',
+      '-c',
+      'e2e',
+      ...runnerArgs,
+    ],
+  };
+}
+
+/**
+ * Whether somebody else's stack is running, even if it is still starting: any service the AppHost
+ * starts per session answers. Keycloak does not count, its persistent container outlives the AppHost.
+ */
+export function isExternalStack(results) {
+  return results.some((r) => r.ready && r.name !== 'Keycloak realm');
 }
 
 /** Session containers (not persistent ones) that exist in `after` but not in `before`. */
@@ -211,7 +233,10 @@ async function main() {
   let exitCode = 1;
   try {
     const started = Date.now();
-    if (await answers(services[0].url)) {
+    const running = await Promise.all(
+      services.map(async (s) => ({ name: s.name, ready: await answers(s.url) })),
+    );
+    if (isExternalStack(running)) {
       console.log(
         `[e2e-stack] external stack on ${baseUrl}: nothing started, nothing will be stopped`,
       );
@@ -235,12 +260,8 @@ async function main() {
         .join(', ')}`,
     );
 
-    const command = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-    runner = spawn(command, ['playwright', 'test', '-c', 'e2e', ...runnerArgs], {
-      cwd: webDir,
-      stdio: 'inherit',
-      shell: process.platform === 'win32',
-    });
+    const { command, args } = runnerCommand(runnerArgs);
+    runner = spawn(command, args, { cwd: webDir, stdio: 'inherit' });
     exitCode = await new Promise((r) => {
       runner.once('exit', (code) => r(code ?? 1));
       runner.once('error', () => r(1));
