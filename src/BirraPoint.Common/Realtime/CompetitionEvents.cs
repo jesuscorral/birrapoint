@@ -13,6 +13,8 @@ public static class CompetitionEvents
 
     public const string EvaluationCompleted = nameof(EvaluationCompleted);
 
+    public const string TableProgressChanged = nameof(TableProgressChanged);
+
     public const string TableClosed = nameof(TableClosed);
 
     public const string DiscrepancyRaised = nameof(DiscrepancyRaised);

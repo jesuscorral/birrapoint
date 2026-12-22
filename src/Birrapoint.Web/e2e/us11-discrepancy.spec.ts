@@ -3,6 +3,8 @@ import { test, expect, Page, Locator } from '@playwright/test';
 import { createJudgeUser, deleteUser, ProvisionedJudge } from './support/keycloak-admin';
 import { goToLogin, submitKeycloakLogin, loginAsJudge } from './support/auth';
 import { waitForMailpitMessageTo, fetchMailpitMessageDetail } from './support/mailpit';
+import { captureBearerToken } from './support/api';
+import { API_BASE_URL } from './support/env';
 import {
   createCompetition,
   blindCodeForStyle,
@@ -455,34 +457,74 @@ test.describe('US11 — discrepancy consensus', () => {
           '(tú)',
         );
 
-        // --- Attempt to close the table (from judge A): blocked with 409 discrepancy-open, UI
-        // surfaces the blind code and a link to resolve ---
+        // --- Attempt to close the table (from judge A): the button is disabled but focusable, and
+        // activating it from the keyboard explains why, with the blind code and a link to resolve
+        // (FR-178, FR-179) ---
         await pageA.goto(`/judge/tables/${mesa1Id}`);
         const closeButtonA = pageA.getByRole('button', { name: 'Cerrar mesa' });
         await expect(closeButtonA).toBeVisible();
+        await expect(closeButtonA).toHaveAttribute('aria-disabled', 'true');
+        await closeButtonA.focus();
+        await pageA.keyboard.press('Enter');
+
+        const closeReasonsA = pageA.locator('[role="alert"]');
+        await expect(closeReasonsA).toContainText('discrepancias sin resolver');
+        await expect(closeReasonsA).toContainText(blindCode);
+        await expect(
+          closeReasonsA.getByRole('link', { name: 'Resolver discrepancias' }),
+        ).toBeVisible();
+        await expect(
+          pageA.getByRole('alertdialog', { name: 'Confirmar cierre de mesa' }),
+        ).toHaveCount(0);
+
+        // The UI no longer sends this request, so the server's own rejection is checked directly.
+        const judgeAToken = await captureBearerToken(pageA, () => pageA.reload());
+        const blockedCloseResponse = await pageA.request.post(
+          `${API_BASE_URL}/api/v1/me/tables/${mesa1Id}/close`,
+          { headers: { Authorization: judgeAToken } },
+        );
+        expect(blockedCloseResponse.status()).toBe(409);
+        const blockedCloseProblem = (await blockedCloseResponse.json()) as ProblemDetailsBody;
+        expect(blockedCloseProblem.type).toBe('urn:birrapoint:discrepancy-open');
+
+        // --- A `409` from the close command is shown next to the button (FR-181). Only the
+        // readiness read is faked, as if it were stale; the close request reaches the real API ---
+        const readinessRoute = '**/api/v1/me/tables/*/close-readiness';
+        await pageA.route(readinessRoute, async (route) => {
+          const response = await route.fetch();
+          await route.fulfill({ response, json: { canClose: true, reasons: [] } });
+        });
+        await pageA.reload();
+        await expect(closeButtonA).toBeEnabled();
         await closeButtonA.click();
 
-        const closeDialogA = pageA.getByRole('alertdialog', { name: 'Confirmar cierre de mesa' });
-        await expect(closeDialogA).toBeVisible();
-
-        const [blockedCloseResponse] = await Promise.all([
+        const staleCloseDialogA = pageA.getByRole('alertdialog', {
+          name: 'Confirmar cierre de mesa',
+        });
+        await expect(staleCloseDialogA).toBeVisible();
+        const [rejectedCloseResponse] = await Promise.all([
           pageA.waitForResponse(
             (response) =>
               response.request().method() === 'POST' &&
               /\/api\/v1\/me\/tables\/.+\/close$/.test(new URL(response.url()).pathname),
           ),
-          closeDialogA.getByRole('button', { name: 'Confirmar cierre de mesa' }).click(),
+          staleCloseDialogA.getByRole('button', { name: 'Confirmar cierre de mesa' }).click(),
         ]);
-        expect(blockedCloseResponse.status()).toBe(409);
-        const blockedCloseProblem = (await blockedCloseResponse.json()) as ProblemDetailsBody;
-        expect(blockedCloseProblem.type).toBe('urn:birrapoint:discrepancy-open');
+        expect(rejectedCloseResponse.status()).toBe(409);
+        const rejectedCloseProblem = (await rejectedCloseResponse.json()) as ProblemDetailsBody;
+        expect(rejectedCloseProblem.type).toBe('urn:birrapoint:discrepancy-open');
 
-        const closeErrorA = pageA.locator('[role="alert"]');
-        await expect(closeErrorA).toContainText('Discrepancias sin resolver');
-        await expect(closeErrorA).toContainText(blindCode);
+        const closeErrorA = pageA.locator('div.close-table [role="alert"]');
+        await expect(closeErrorA).toContainText(`Discrepancias sin resolver en: ${blindCode}.`);
         await expect(
           closeErrorA.getByRole('link', { name: 'Resolver discrepancias' }),
         ).toBeVisible();
+
+        // Back to the real readiness endpoint for the rest of the scenario.
+        await pageA.unroute(readinessRoute);
+        await pageA.reload();
+        await expect(discrepancyBannerA).toBeVisible();
+        await expect(closeButtonA).toHaveAttribute('aria-disabled', 'true');
 
         // --- Resolve: judge B adjusts their evaluation to within 7 points of judge A's total ---
         await pageB.goto(`/judge/tables/${mesa1Id}/discrepancies`);

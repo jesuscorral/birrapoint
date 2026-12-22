@@ -205,6 +205,40 @@ internal class TastingTable : Entity
     }
 
     /// <summary>
+    /// Everything that keeps the table from closing, in the order <see cref="Close"/> reports it; empty exactly when it would
+    /// succeed (FR-176). An unfixed order is not a rule of its own: it is added as the cause of the missing evaluations.
+    /// </summary>
+    public IReadOnlyList<TableCloseBlocker> CloseBlockers(TableCloseFacts facts)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+
+        if (State == TableState.Closed)
+        {
+            return [new TableCloseBlocker(JudgingError.TableClosed, [])];
+        }
+
+        var blockers = new List<TableCloseBlocker>();
+
+        var missingBlindCodes = MissingBlindCodes(facts);
+        if (missingBlindCodes.Count > 0)
+        {
+            blockers.Add(new TableCloseBlocker(JudgingError.EvaluationsIncomplete, missingBlindCodes));
+            if (OrderFixedByJudgeId is null)
+            {
+                blockers.Add(new TableCloseBlocker(JudgingError.OrderNotFixed, []));
+            }
+        }
+
+        if (facts.OpenDiscrepancyEntryIds.Count > 0)
+        {
+            blockers.Add(new TableCloseBlocker(
+                JudgingError.DiscrepancyOpen, facts.OpenDiscrepancyEntryIds.Select(id => facts.BlindCodeByEntryId[id]).ToList()));
+        }
+
+        return blockers;
+    }
+
+    /// <summary>
     /// Closes the table (FR-033, terminal): every active judge must have submitted every sample (the missing ones are reported by
     /// blind code, in sample order, once per sample), and no discrepancy may be open (FR-032). Reported in that order, after the
     /// already-closed check.
@@ -215,24 +249,10 @@ internal class TastingTable : Entity
 
         EnsureNotClosed();
 
-        var missingBlindCodes = MissingBlindCodes(facts);
-        if (missingBlindCodes.Count > 0)
+        var blockers = CloseBlockers(facts);
+        if (blockers.Count > 0)
         {
-            throw new JudgingException(
-                JudgingError.EvaluationsIncomplete,
-                "Not every active judge has submitted every sample at this table.",
-                new Dictionary<string, object?>(StringComparer.Ordinal) { ["missing"] = missingBlindCodes });
-        }
-
-        if (facts.OpenDiscrepancyEntryIds.Count > 0)
-        {
-            throw new JudgingException(
-                JudgingError.DiscrepancyOpen,
-                "This table has unresolved discrepancy alerts.",
-                new Dictionary<string, object?>(StringComparer.Ordinal)
-                {
-                    ["blindCodes"] = facts.OpenDiscrepancyEntryIds.Select(id => facts.BlindCodeByEntryId[id]).ToList(),
-                });
+            throw blockers[0].ToException();
         }
 
         State = TableState.Closed;

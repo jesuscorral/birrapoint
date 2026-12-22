@@ -8,9 +8,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Judging.Evaluations.DomainEvents;
 
-/// <summary>Tells the organizers an evaluation was submitted, with the table's progress (FR-042). The progress is counted
-/// while the save is still open, in its transaction, including the evaluation being inserted; the push queued for after the
-/// commit only sends, and never touches the context.</summary>
+/// <summary>Tells the organizers an evaluation was submitted, with the table's progress (FR-042), and the table's judges that
+/// its progress changed (FR-180). The progress is counted while the save is still open, in its transaction, including the
+/// evaluation being inserted; the pushes queued for after the commit only send, and never touch the context.</summary>
 internal sealed class EvaluationCompletedHandler(
     JudgingDbContext dbContext, IEventPublisher eventPublisher, IEntryDirectory entryDirectory, IJudgeDirectory judgeDirectory, IAfterCommit afterCommit)
     : INotificationHandler<EvaluationCompleted>
@@ -26,11 +26,10 @@ internal sealed class EvaluationCompletedHandler(
 
         var tableProgress = await ComputeTableProgressAsync(tableId, cancellationToken).ConfigureAwait(false);
 
-        afterCommit.Enqueue(async () =>
-        {
-            await eventPublisher.PublishToOrganizersAsync(
-                competitionId, "EvaluationCompleted", new { tableId, blindCode, judgeDisplayName, tableProgress }, CancellationToken.None);
-        });
+        // The judges only learn that something changed, never who submitted or which sample (FR-177, FR-180).
+        afterCommit.Enqueue(() => eventPublisher.PublishToTableAsync(tableId, CompetitionEvents.TableProgressChanged, new { tableId }, CancellationToken.None));
+        afterCommit.Enqueue(() => eventPublisher.PublishToOrganizersAsync(
+            competitionId, "EvaluationCompleted", new { tableId, blindCode, judgeDisplayName, tableProgress }, CancellationToken.None));
     }
 
     private async Task<object> ComputeTableProgressAsync(Guid tableId, CancellationToken cancellationToken)

@@ -279,9 +279,18 @@ test.describe('US8 — table closing and score immutability', () => {
         await fixDialog.getByRole('button', { name: 'Confirmar fijar orden' }).click();
         await expect(judgePage.locator('p.order-status--fixed')).toBeVisible();
 
-        // Close isn't offered until every sample is evaluated (FR-033 precondition, mirrored
-        // client-side by canCloseTable()).
-        await expect(judgePage.getByRole('button', { name: 'Cerrar mesa' })).toHaveCount(0);
+        // Close is shown but disabled until every sample is evaluated (FR-033 precondition, answered
+        // by the server's close-readiness read, FR-178).
+        const pendingCloseButton = judgePage.getByRole('button', { name: 'Cerrar mesa' });
+        await expect(pendingCloseButton).toBeVisible();
+        await expect(pendingCloseButton).toHaveAttribute('aria-disabled', 'true');
+        // The attribute alone is also the loading and failed state; the reasons prove the server
+        // answered. Keyboard activation, because click() waits for an enabled button.
+        await pendingCloseButton.focus();
+        await judgePage.keyboard.press('Enter');
+        const pendingReasons = judgePage.locator('div.close-table [role="alert"]');
+        await expect(pendingReasons).toContainText('faltan evaluaciones');
+        await expect(pendingReasons).toContainText(blindCode);
 
         const evaluateLink = judgePage.locator('a.evaluate-action');
         await expect(evaluateLink).toHaveCount(1);

@@ -366,6 +366,18 @@ test.describe('WCAG 2.1 AA sweep — every organizer and judge route', () => {
 
       await judgePage.goto(`/judge/tables/${mesa1Id}`);
 
+      // --- /judge/tables/:tableId with the close button disabled and its reasons shown (SC-066) ---
+      const disabledCloseButton = judgePage.getByRole('button', { name: 'Cerrar mesa' });
+      await expect(disabledCloseButton).toHaveAttribute('aria-disabled', 'true');
+      await disabledCloseButton.focus();
+      await judgePage.keyboard.press('Enter');
+      await expect(judgePage.locator('.close-table [role="alert"]')).toContainText(
+        'faltan evaluaciones',
+      );
+      await test.step('/judge/tables/:tableId (close reasons shown)', async () => {
+        await assertNoA11yViolations(judgePage, '/judge/tables/:tableId (close reasons shown)');
+      });
+
       // --- /judge/tables/:tableId/samples/:beerEntryId ---
       const evaluateLink = judgePage.locator('a.evaluate-action');
       await expect(evaluateLink).toHaveCount(1);

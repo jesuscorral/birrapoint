@@ -1,5 +1,8 @@
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { signal } from '@angular/core';
+import type { WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { HubConnectionState } from '@microsoft/signalr';
 import Keycloak from 'keycloak-js';
 import { of, Subject, throwError } from 'rxjs';
 import type { CdkDragDrop } from '@angular/cdk/drag-drop';
@@ -13,12 +16,18 @@ import type {
   JudgeRemovedEvent,
   TableClosedEvent,
   TableOrderFixedEvent,
+  TableProgressChangedEvent,
 } from '../../core/realtime/competition-hub.events';
 import { DiscrepancyApiService } from '../discrepancy/discrepancy-api.service';
 import type { DiscrepancyView } from '../discrepancy/discrepancy-api.service';
 import { JudgeTableOrderComponent } from './judge-table-order.component';
 import { TastingOrderApiService } from './tasting-order-api.service';
-import type { JudgeSample, JudgeTableMember, JudgeTableSummary } from './tasting-order-api.service';
+import type {
+  CloseReadiness,
+  JudgeSample,
+  JudgeTableMember,
+  JudgeTableSummary,
+} from './tasting-order-api.service';
 
 function tableFixture(overrides: Partial<JudgeTableSummary> = {}): JudgeTableSummary {
   return {
@@ -114,6 +123,7 @@ describe('JudgeTableOrderComponent', () => {
     getTableJudges: jest.Mock;
     fixOrder: jest.Mock;
     closeTable: jest.Mock;
+    getCloseReadiness: jest.Mock;
   };
   let fakeDiscrepancyApi: { getDiscrepancies: jest.Mock };
   let fakeSync: { rejectOutboxForTable: jest.Mock };
@@ -122,7 +132,10 @@ describe('JudgeTableOrderComponent', () => {
     joinTable: jest.Mock;
     leaveTable: jest.Mock;
     on: jest.Mock;
+    state: WritableSignal<HubConnectionState>;
   };
+  let hubState: WritableSignal<HubConnectionState>;
+  let tableProgressSubject: Subject<TableProgressChangedEvent>;
   let orderFixedSubject: Subject<TableOrderFixedEvent>;
   let tableClosedSubject: Subject<TableClosedEvent>;
   let discrepancyRaisedSubject: Subject<DiscrepancyRaisedEvent>;
@@ -136,16 +149,20 @@ describe('JudgeTableOrderComponent', () => {
     discrepancyRaisedSubject = new Subject<DiscrepancyRaisedEvent>();
     discrepancyResolvedSubject = new Subject<DiscrepancyResolvedEvent>();
     judgeRemovedSubject = new Subject<JudgeRemovedEvent>();
+    tableProgressSubject = new Subject<TableProgressChangedEvent>();
+    hubState = signal(HubConnectionState.Connected);
     fakeApi = {
       getMyTables: jest.fn().mockReturnValue(of([tableFixture()])),
       getTableSamples: jest.fn().mockReturnValue(of(samplesFixture())),
       getTableJudges: jest.fn().mockReturnValue(of([])),
       fixOrder: jest.fn(),
       closeTable: jest.fn(),
+      getCloseReadiness: jest.fn().mockReturnValue(of({ canClose: true, reasons: [] })),
     };
     fakeDiscrepancyApi = { getDiscrepancies: jest.fn().mockReturnValue(of([])) };
     fakeSync = { rejectOutboxForTable: jest.fn().mockResolvedValue([]) };
     fakeHub = {
+      state: hubState,
       start: jest.fn().mockResolvedValue(undefined),
       joinTable: jest.fn().mockResolvedValue(undefined),
       leaveTable: jest.fn().mockResolvedValue(undefined),
@@ -161,6 +178,9 @@ describe('JudgeTableOrderComponent', () => {
         }
         if (event === 'JudgeRemoved') {
           return judgeRemovedSubject.asObservable();
+        }
+        if (event === 'TableProgressChanged') {
+          return tableProgressSubject.asObservable();
         }
         return orderFixedSubject.asObservable();
       }),
@@ -632,34 +652,212 @@ describe('JudgeTableOrderComponent', () => {
       expect(buttonWithText(fixture.nativeElement, 'Cerrar mesa')).not.toBeNull();
     });
 
-    it('hides the Close table button while any sample is still NotStarted', async () => {
+    function readyTable(readiness: CloseReadiness): void {
       fakeApi.getMyTables.mockReturnValue(
         of([tableFixture({ orderFixed: true, orderFixedBy: 'Ada Lovelace' })]),
       );
-      fakeApi.getTableSamples.mockReturnValue(
-        of(
-          doneSamplesFixture().map((sample) =>
-            sample.beerEntryId === 'e2'
-              ? { ...sample, evaluationStatus: 'NotStarted' as const }
-              : sample,
-          ),
-        ),
-      );
+      fakeApi.getTableSamples.mockReturnValue(of(doneSamplesFixture()));
+      fakeApi.getCloseReadiness.mockReturnValue(of(readiness));
+    }
+
+    async function render() {
       const fixture = createComponent();
       await flush();
       fixture.detectChanges();
+      return fixture;
+    }
 
-      expect(findButtonWithText(fixture.nativeElement, 'Cerrar mesa')).toBeUndefined();
+    const closeButton = (root: Element) => buttonWithText(root, 'Cerrar mesa');
+    const closeAlert = (root: Element) => root.querySelector('.close-table [role="alert"]');
+
+    it('enables the button when the server says the table can close', async () => {
+      readyTable({ canClose: true, reasons: [] });
+      const fixture = await render();
+
+      expect(closeButton(fixture.nativeElement).getAttribute('aria-disabled')).toBeNull();
     });
 
-    it('hides the Close table button while the order is not fixed yet, even if samples are done', async () => {
-      fakeApi.getMyTables.mockReturnValue(of([tableFixture({ orderFixed: false })]));
-      fakeApi.getTableSamples.mockReturnValue(of(doneSamplesFixture()));
-      const fixture = createComponent();
+    it('explains every reason next to the disabled button instead of opening the confirmation', async () => {
+      readyTable({
+        canClose: false,
+        reasons: [
+          { code: 'evaluations-incomplete', blindCodes: ['A03', 'A07'] },
+          { code: 'order-not-fixed', blindCodes: [] },
+          { code: 'discrepancy-open', blindCodes: ['A05'] },
+        ],
+      });
+      const fixture = await render();
+      const button = closeButton(fixture.nativeElement);
+
+      // Focusable and clickable: the native attribute would remove both.
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      expect(button.disabled).toBe(false);
+      expect(closeAlert(fixture.nativeElement)).toBeNull();
+
+      button.click();
+      fixture.detectChanges();
+
+      const alert = closeAlert(fixture.nativeElement)!;
+      expect(alert.textContent).toContain('faltan evaluaciones de A03, A07');
+      expect(alert.textContent).toContain('el orden de cata no está fijado');
+      expect(alert.textContent).toContain('discrepancias sin resolver en A05');
+      expect(alert.querySelector('a[href="/judge/tables/t1/discrepancies"]')).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('[role="alertdialog"]')).toBeNull();
+      expect(fakeApi.closeTable).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['TableProgressChanged', () => tableProgressSubject.next({ tableId: 't1' })],
+      [
+        'DiscrepancyRaised',
+        () =>
+          discrepancyRaisedSubject.next({
+            alertId: 'a1',
+            tableId: 't1',
+            blindCode: 'AB12',
+            involvedJudgeIds: [],
+          }),
+      ],
+      [
+        'DiscrepancyResolved',
+        () => discrepancyResolvedSubject.next({ alertId: 'a1', tableId: 't1', blindCode: 'AB12' }),
+      ],
+      ['JudgeRemoved', () => judgeRemovedSubject.next({ tableId: 't1', judgeId: 'j2' })],
+      [
+        'TableOrderFixed',
+        () =>
+          orderFixedSubject.next({ tableId: 't1', orderedSamples: [], fixedByDisplayName: 'Ada' }),
+      ],
+      [
+        'a hub reconnection',
+        () => {
+          hubState.set(HubConnectionState.Reconnecting);
+          TestBed.tick();
+          hubState.set(HubConnectionState.Connected);
+          TestBed.tick();
+        },
+      ],
+    ])('enables the button and clears the reasons on %s', async (_name, emit) => {
+      readyTable({
+        canClose: false,
+        reasons: [{ code: 'evaluations-incomplete', blindCodes: ['A03'] }],
+      });
+      const fixture = await render();
+      closeButton(fixture.nativeElement).click();
+      fixture.detectChanges();
+      expect(closeAlert(fixture.nativeElement)).not.toBeNull();
+
+      fakeApi.getCloseReadiness.mockReturnValue(of({ canClose: true, reasons: [] }));
+      emit();
       await flush();
       fixture.detectChanges();
 
-      expect(findButtonWithText(fixture.nativeElement, 'Cerrar mesa')).toBeUndefined();
+      expect(closeButton(fixture.nativeElement).getAttribute('aria-disabled')).toBeNull();
+      expect(closeAlert(fixture.nativeElement)).toBeNull();
+    });
+
+    it('stays disabled when readiness cannot be loaded, and activating it tries again', async () => {
+      readyTable({ canClose: true, reasons: [] });
+      fakeApi.getCloseReadiness.mockReturnValue(
+        throwError(() => new ApiError({ status: 0, title: 'Offline', urn: null })),
+      );
+      const fixture = await render();
+      expect(closeButton(fixture.nativeElement).getAttribute('aria-disabled')).toBe('true');
+
+      closeButton(fixture.nativeElement).click();
+      fixture.detectChanges();
+      expect(closeAlert(fixture.nativeElement)!.textContent).toContain('No se ha podido comprobar');
+
+      fakeApi.getCloseReadiness.mockReturnValue(of({ canClose: true, reasons: [] }));
+      closeButton(fixture.nativeElement).click();
+      fixture.detectChanges();
+      expect(closeButton(fixture.nativeElement).getAttribute('aria-disabled')).toBeNull();
+      expect(closeAlert(fixture.nativeElement)).toBeNull();
+    });
+
+    const settled = () => new Promise((resolve) => setTimeout(resolve));
+
+    it('asks for readiness again once the hub subscriptions are in place', async () => {
+      readyTable({
+        canClose: false,
+        reasons: [{ code: 'evaluations-incomplete', blindCodes: ['A03'] }],
+      });
+      let joined!: () => void;
+      fakeHub.joinTable.mockReturnValue(
+        new Promise<void>((resolve) => {
+          joined = resolve;
+        }),
+      );
+      const fixture = await render();
+
+      // The last submission lands before this client is in the table group: no event arrives.
+      fakeApi.getCloseReadiness.mockReturnValue(of({ canClose: true, reasons: [] }));
+      joined();
+      await settled();
+      fixture.detectChanges();
+
+      expect(closeButton(fixture.nativeElement).getAttribute('aria-disabled')).toBeNull();
+    });
+
+    it('keeps the newest readiness when an older response arrives last', async () => {
+      readyTable({ canClose: false, reasons: [{ code: 'order-not-fixed', blindCodes: [] }] });
+      const fixture = await render();
+      await settled();
+      const older = new Subject<CloseReadiness>();
+      const newer = new Subject<CloseReadiness>();
+      fakeApi.getCloseReadiness.mockReturnValueOnce(older).mockReturnValueOnce(newer);
+
+      tableProgressSubject.next({ tableId: 't1' });
+      tableProgressSubject.next({ tableId: 't1' });
+      newer.next({ canClose: true, reasons: [] });
+      older.next({
+        canClose: false,
+        reasons: [{ code: 'evaluations-incomplete', blindCodes: ['A03'] }],
+      });
+      fixture.detectChanges();
+
+      expect(closeButton(fixture.nativeElement).getAttribute('aria-disabled')).toBeNull();
+    });
+
+    it('does not claim a failure while readiness is still loading', async () => {
+      readyTable({ canClose: true, reasons: [] });
+      fakeApi.getCloseReadiness.mockReturnValue(new Subject<CloseReadiness>());
+      const fixture = await render();
+
+      closeButton(fixture.nativeElement).click();
+      fixture.detectChanges();
+
+      expect(closeAlert(fixture.nativeElement)).toBeNull();
+    });
+
+    it('shows a 409 from the close call next to the button and refreshes readiness', async () => {
+      readyTable({ canClose: true, reasons: [] });
+      fakeApi.closeTable.mockReturnValue(
+        throwError(
+          () =>
+            new ApiError({
+              status: 409,
+              title: 'Evaluations incomplete',
+              urn: 'urn:birrapoint:evaluations-incomplete',
+              extensions: { missing: ['A03'] },
+            }),
+        ),
+      );
+      const fixture = await render();
+      fakeApi.getCloseReadiness.mockReturnValue(
+        of({
+          canClose: false,
+          reasons: [{ code: 'evaluations-incomplete', blindCodes: ['A03'] }],
+        }),
+      );
+
+      closeButton(fixture.nativeElement).click();
+      fixture.detectChanges();
+      buttonWithText(fixture.nativeElement, 'Confirmar cierre de mesa').click();
+      fixture.detectChanges();
+
+      expect(closeAlert(fixture.nativeElement)!.textContent).toContain('A03');
+      expect(closeButton(fixture.nativeElement).getAttribute('aria-disabled')).toBe('true');
     });
 
     it('closes the table only after the confirm step, then locks the UI', async () => {
