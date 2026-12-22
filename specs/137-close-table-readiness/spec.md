@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-21
 
-**Status**: Draft. Written and implemented without the usual two stops, at the user's request to work unattended; approval happens on the PR.
+**Status**: Approved by the user on 2026-12-22, after implementation (the work was requested unattended).
 
 **Input**: GitHub issue #137. A judge who tries to close a table while other judges still have samples to evaluate gets a `409`, but the error is rendered above the sample list, off screen on a phone, so the click looks like a no-op. The button must stay disabled until every precondition holds and must explain why.
 
@@ -12,7 +12,7 @@
 
 ## Clarifications
 
-### Session 2026-12-21 (decided without the user, to be confirmed on the PR)
+### Session 2026-12-21 (decided without the user, approved with the spec on 2026-12-22)
 
 - Q: Which live signal tells a judge that another judge submitted? → A: A new table-group event, `TableProgressChanged` `{ tableId }`. It says that something changed, not who submitted or which sample. The client re-fetches.
 - Q: The close command accepts a table with no fixed order if it has no missing evaluations (no samples, or no active judges). Must readiness say "order not fixed" then? → A: No. Readiness never disagrees with the close command, and the close rules do not change. `order-not-fixed` is reported only together with `evaluations-incomplete`, as its cause.
