@@ -425,7 +425,7 @@ function swap<T>(items: T[], a: number, b: number): T[] {
 
     .badge--locked {
       background: #f3f4f6;
-      color: #6b7280;
+      color: #4b5563;
       padding: 0.15rem 0.5rem;
       border-radius: 9999px;
       font-size: 0.8rem;
