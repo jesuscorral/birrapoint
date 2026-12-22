@@ -44,7 +44,8 @@ first, never silently into code. New `FR-`/`SC-`/`US` ids continue the global se
      body from `.github/pull_request_template.md` with `Closes #<issue>` (`pr.yml` checks title +
      "What and why" and labels the PR; ADR-0036).
   7. `/review-pr <n>`: `senior-code-reviewer` findings as an informational PR comment plus inline
-     comments (never approve/request changes — a human merges). `/address-review <n>` fixes them.
+     comments (never approve/request changes — a human merges). `/address-review <n>` fixes them. Review rules
+     live in `REVIEW.md`, which the built-in `/code-review` also follows (from `main`).
   8. Docs in the same change (`docs-keeper`): ADR in `Docs/adrs/NNNN-kebab-title.md` (per
      `template.md`) for significant decisions; update `Docs/arquitectura_viva.md`. All docs in
      English.

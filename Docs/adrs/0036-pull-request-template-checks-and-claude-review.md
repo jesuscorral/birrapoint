@@ -1,6 +1,6 @@
 # 0036 - Pull request template, PR checks and automated Claude review
 
-**Status:** Accepted (amended 2026-11-06: the CI review was removed; amended 2026-12-21: `pr.yml` runs on `pull_request`; see below)
+**Status:** Accepted (amended 2026-11-06: the CI review was removed; amended 2026-12-21: `pr.yml` runs on `pull_request`; amended 2026-12-22: review rules in `REVIEW.md`; see below)
 **Date:** 2026-11-05
 **Note (ADR-0046):** The setup referenced here as `infra/ci-setup.md` is now `Docs/deployment/ci-setup.md`.
 
@@ -28,3 +28,9 @@ Since 2026-12-02 GitHub blocks `pull_request_target` in public repositories unle
 
 - Fork PRs get a read-only token on this event: they are checked but not labeled.
 - Rejected: an Actions policy that allows `pull_request_target`. It is a repository setting outside the code, and it reopens a risky trigger only to label fork PRs, which this repository does not get.
+
+## Amendment (2026-12-22): review rules in `REVIEW.md`
+Claude Code's built-in `/code-review` cannot be edited, but it follows a root `REVIEW.md` taken from the default branch (https://code.claude.com/docs/en/code-review-local). What to check, the severities and the evidence rules moved there from the senior-code-reviewer agent, so both reviewers apply the same ones. The agent keeps its process, tools and output format, and reads the file from `origin/main`, so a PR cannot loosen the rules it is judged by.
+
+- `/review-pr` stays the review of the workflow: only it fills the "E2E assertions" table and the format that `/address-review` reads. `/code-review` is an optional second pass.
+- Rejected: a project skill named `code-review` that replaces the built-in one (it would lose its effort levels, `--fix` and future improvements), and a copy of the rules in each reviewer (they would drift apart).

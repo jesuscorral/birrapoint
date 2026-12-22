@@ -3,7 +3,7 @@ description: Run senior-code-reviewer on a PR and post the findings as an inform
 argument-hint: <PR number>
 ---
 
-Review PR #$ARGUMENTS (workflow step 5).
+Review PR #$ARGUMENTS (workflow step 7).
 
 1. Launch the `senior-code-reviewer` agent with: "Review PR #$ARGUMENTS in this repo." plus the linked
    issue number and a one-line summary of what the PR delivers (from `gh pr view $ARGUMENTS`).
