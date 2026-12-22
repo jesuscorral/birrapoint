@@ -12,6 +12,8 @@
     <PackageReference Include="Aspire.Hosting.PostgreSQL" />
     <PackageReference Include="CommunityToolkit.Aspire.Hosting.MailPit" />
     <PackageReference Include="MessagePack" />
+    <!-- Transitive of Aspire.Hosting, raised for GHSA-r5w3-c3gf-w53h. Remove once Aspire asks for 18.1.2 or later. -->
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\BirraPoint.Host\BirraPoint.Host.csproj" />

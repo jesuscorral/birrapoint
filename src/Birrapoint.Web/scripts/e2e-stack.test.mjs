@@ -1,13 +1,15 @@
 // Script tests for the one-command E2E run (FR-146 to FR-148). Pure parts only; start, reuse and
 // stop behaviour is verified by running the script (specs/166-e2e-one-command-run/quickstart.md).
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   DEFAULT_LOG_PATH,
   DEFAULTS,
   newSessionContainers,
+  isExternalStack,
   parseArgs,
+  runnerCommand,
   stopCommand,
   summarizeReadiness,
 } from './e2e-stack.mjs';
@@ -70,4 +72,21 @@ test('newSessionContainers returns only containers that appeared during the run'
 
 test('default AppHost log path is outside the Playwright output folder', () => {
   assert.ok(!DEFAULT_LOG_PATH.startsWith('test-results'));
+});
+
+test('runnerCommand runs the Playwright CLI with Node, so arguments with spaces stay whole', () => {
+  const { command, args } = runnerCommand(['-g', 'judge routes']);
+  assert.equal(command, process.execPath);
+  assert.ok(existsSync(args[0]), `${args[0]} does not exist`);
+  assert.deepEqual(args.slice(1), ['test', '-c', 'e2e', '-g', 'judge routes']);
+});
+
+test('isExternalStack is true when any service the AppHost starts per session answers', () => {
+  const results = (up) =>
+    ['PWA', 'API', 'Keycloak realm', 'Mailpit'].map((name) => ({ name, ready: up.includes(name) }));
+  for (const name of ['PWA', 'API', 'Mailpit'])
+    assert.equal(isExternalStack(results([name])), true);
+  // Keycloak runs in a persistent container that outlives the AppHost: it says nothing.
+  assert.equal(isExternalStack(results(['Keycloak realm'])), false);
+  assert.equal(isExternalStack(results([])), false);
 });

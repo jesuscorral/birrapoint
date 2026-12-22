@@ -318,14 +318,19 @@ test.describe('WCAG 2.1 AA sweep — every organizer and judge route', () => {
     const judgePage = await judgeContext.newPage();
 
     try {
+      let selectRoleScanned = false;
       await loginAsJudge(judgePage, judgeA.email, judgeATempPassword, async (picker) => {
         if (mode === 'full') {
           await expect(picker.getByRole('button', { name: 'Juez', exact: true })).toBeVisible();
           await test.step('/select-role', async () => {
             await assertNoA11yViolations(picker, '/select-role');
           });
+          selectRoleScanned = true;
         }
       });
+      // The picker only appears while this judge holds two roles. If that changes, give the sweep a
+      // two-role account instead of losing the /select-role scan without notice.
+      if (mode === 'full') expect(selectRoleScanned, '/select-role was not scanned').toBe(true);
 
       // --- /judge/tables ---
       const tableLink = judgePage.getByRole('link', { name: new RegExp('Mesa 1') });
