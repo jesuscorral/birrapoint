@@ -487,6 +487,45 @@ test.describe('US11 — discrepancy consensus', () => {
         const blockedCloseProblem = (await blockedCloseResponse.json()) as ProblemDetailsBody;
         expect(blockedCloseProblem.type).toBe('urn:birrapoint:discrepancy-open');
 
+        // --- A `409` from the close command is shown next to the button (FR-181). Only the
+        // readiness read is faked, as if it were stale; the close request reaches the real API ---
+        const readinessRoute = '**/api/v1/me/tables/*/close-readiness';
+        await pageA.route(readinessRoute, async (route) => {
+          const response = await route.fetch();
+          await route.fulfill({ response, json: { canClose: true, reasons: [] } });
+        });
+        await pageA.reload();
+        await expect(closeButtonA).toBeEnabled();
+        await closeButtonA.click();
+
+        const staleCloseDialogA = pageA.getByRole('alertdialog', {
+          name: 'Confirmar cierre de mesa',
+        });
+        await expect(staleCloseDialogA).toBeVisible();
+        const [rejectedCloseResponse] = await Promise.all([
+          pageA.waitForResponse(
+            (response) =>
+              response.request().method() === 'POST' &&
+              /\/api\/v1\/me\/tables\/.+\/close$/.test(new URL(response.url()).pathname),
+          ),
+          staleCloseDialogA.getByRole('button', { name: 'Confirmar cierre de mesa' }).click(),
+        ]);
+        expect(rejectedCloseResponse.status()).toBe(409);
+        const rejectedCloseProblem = (await rejectedCloseResponse.json()) as ProblemDetailsBody;
+        expect(rejectedCloseProblem.type).toBe('urn:birrapoint:discrepancy-open');
+
+        const closeErrorA = pageA.locator('div.close-table [role="alert"]');
+        await expect(closeErrorA).toContainText(`Discrepancias sin resolver en: ${blindCode}.`);
+        await expect(
+          closeErrorA.getByRole('link', { name: 'Resolver discrepancias' }),
+        ).toBeVisible();
+
+        // Back to the real readiness endpoint for the rest of the scenario.
+        await pageA.unroute(readinessRoute);
+        await pageA.reload();
+        await expect(discrepancyBannerA).toBeVisible();
+        await expect(closeButtonA).toHaveAttribute('aria-disabled', 'true');
+
         // --- Resolve: judge B adjusts their evaluation to within 7 points of judge A's total ---
         await pageB.goto(`/judge/tables/${mesa1Id}/discrepancies`);
 

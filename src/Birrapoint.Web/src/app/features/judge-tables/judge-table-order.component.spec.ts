@@ -758,23 +758,65 @@ describe('JudgeTableOrderComponent', () => {
 
     it('stays disabled when readiness cannot be loaded, and activating it tries again', async () => {
       readyTable({ canClose: true, reasons: [] });
-      fakeApi.getCloseReadiness.mockReturnValueOnce(
+      fakeApi.getCloseReadiness.mockReturnValue(
         throwError(() => new ApiError({ status: 0, title: 'Offline', urn: null })),
       );
       const fixture = await render();
       expect(closeButton(fixture.nativeElement).getAttribute('aria-disabled')).toBe('true');
-      fakeApi.getCloseReadiness.mockReturnValueOnce(
-        throwError(() => new ApiError({ status: 0, title: 'Offline', urn: null })),
-      );
 
       closeButton(fixture.nativeElement).click();
       fixture.detectChanges();
       expect(closeAlert(fixture.nativeElement)!.textContent).toContain('No se ha podido comprobar');
 
+      fakeApi.getCloseReadiness.mockReturnValue(of({ canClose: true, reasons: [] }));
       closeButton(fixture.nativeElement).click();
       fixture.detectChanges();
       expect(closeButton(fixture.nativeElement).getAttribute('aria-disabled')).toBeNull();
       expect(closeAlert(fixture.nativeElement)).toBeNull();
+    });
+
+    const settled = () => new Promise((resolve) => setTimeout(resolve));
+
+    it('asks for readiness again once the hub subscriptions are in place', async () => {
+      readyTable({
+        canClose: false,
+        reasons: [{ code: 'evaluations-incomplete', blindCodes: ['A03'] }],
+      });
+      let joined!: () => void;
+      fakeHub.joinTable.mockReturnValue(
+        new Promise<void>((resolve) => {
+          joined = resolve;
+        }),
+      );
+      const fixture = await render();
+
+      // The last submission lands before this client is in the table group: no event arrives.
+      fakeApi.getCloseReadiness.mockReturnValue(of({ canClose: true, reasons: [] }));
+      joined();
+      await settled();
+      fixture.detectChanges();
+
+      expect(closeButton(fixture.nativeElement).getAttribute('aria-disabled')).toBeNull();
+    });
+
+    it('keeps the newest readiness when an older response arrives last', async () => {
+      readyTable({ canClose: false, reasons: [{ code: 'order-not-fixed', blindCodes: [] }] });
+      const fixture = await render();
+      await settled();
+      const older = new Subject<CloseReadiness>();
+      const newer = new Subject<CloseReadiness>();
+      fakeApi.getCloseReadiness.mockReturnValueOnce(older).mockReturnValueOnce(newer);
+
+      tableProgressSubject.next({ tableId: 't1' });
+      tableProgressSubject.next({ tableId: 't1' });
+      newer.next({ canClose: true, reasons: [] });
+      older.next({
+        canClose: false,
+        reasons: [{ code: 'evaluations-incomplete', blindCodes: ['A03'] }],
+      });
+      fixture.detectChanges();
+
+      expect(closeButton(fixture.nativeElement).getAttribute('aria-disabled')).toBeNull();
     });
 
     it('does not claim a failure while readiness is still loading', async () => {

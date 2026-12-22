@@ -15,6 +15,7 @@ function createFakeConnection() {
   const handlers = new Map<string, (...args: unknown[]) => void>();
   let reconnectedCallback: (() => void) | undefined;
   let closeCallback: (() => void) | undefined;
+  let reconnectingCallback: (() => void) | undefined;
 
   const fake = {
     state: HubConnectionState.Disconnected,
@@ -34,7 +35,9 @@ function createFakeConnection() {
     onreconnected: jest.fn((callback: () => void) => {
       reconnectedCallback = callback;
     }),
-    onreconnecting: jest.fn(),
+    onreconnecting: jest.fn((callback: () => void) => {
+      reconnectingCallback = callback;
+    }),
     onclose: jest.fn((callback: () => void) => {
       closeCallback = callback;
     }),
@@ -42,6 +45,7 @@ function createFakeConnection() {
     __emit: (method: string, payload: unknown) => handlers.get(method)?.(payload),
     __triggerReconnected: () => reconnectedCallback?.(),
     __triggerClose: () => closeCallback?.(),
+    __triggerReconnecting: () => reconnectingCallback?.(),
   };
 
   return fake;
@@ -103,6 +107,53 @@ describe('CompetitionHubService', () => {
     expect(fakeConnection.invoke).toHaveBeenCalledWith('JoinCompetitionAsOrganizer', 'comp-1');
     expect(fakeConnection.invoke).toHaveBeenCalledWith('JoinTable', 'table-1');
     expect(fakeConnection.invoke).not.toHaveBeenCalledWith('JoinTable', 'table-2');
+  });
+
+  async function reconnectWithPendingRejoin(): Promise<() => void> {
+    await service.start();
+    await service.joinTable('table-1');
+    let settleRejoin!: () => void;
+    fakeConnection.invoke.mockReturnValue(
+      new Promise<void>((resolve) => {
+        settleRejoin = resolve;
+      }),
+    );
+    fakeConnection.__triggerReconnecting();
+    fakeConnection.__triggerReconnected();
+    return settleRejoin;
+  }
+
+  const settled = () => new Promise((resolve) => setTimeout(resolve));
+
+  it('reports Connected after a reconnect only once the groups are rejoined', async () => {
+    const settleRejoin = await reconnectWithPendingRejoin();
+    await settled();
+    expect(service.state()).toBe(HubConnectionState.Reconnecting);
+
+    settleRejoin();
+    await settled();
+    expect(service.state()).toBe(HubConnectionState.Connected);
+  });
+
+  it('does not report Connected when the connection drops again during the rejoin', async () => {
+    const settleRejoin = await reconnectWithPendingRejoin();
+    fakeConnection.state = HubConnectionState.Reconnecting;
+    fakeConnection.__triggerReconnecting();
+
+    settleRejoin();
+    await settled();
+
+    expect(service.state()).toBe(HubConnectionState.Reconnecting);
+  });
+
+  it('does not report Connected when the connection closed during the rejoin', async () => {
+    const settleRejoin = await reconnectWithPendingRejoin();
+    fakeConnection.__triggerClose();
+
+    settleRejoin();
+    await settled();
+
+    expect(service.state()).toBe(HubConnectionState.Disconnected);
   });
 
   it('on() emits payloads the fake connection dispatches, and off() on unsubscribe', async () => {

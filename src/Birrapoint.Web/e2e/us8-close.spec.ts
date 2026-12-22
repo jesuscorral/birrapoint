@@ -284,6 +284,13 @@ test.describe('US8 — table closing and score immutability', () => {
         const pendingCloseButton = judgePage.getByRole('button', { name: 'Cerrar mesa' });
         await expect(pendingCloseButton).toBeVisible();
         await expect(pendingCloseButton).toHaveAttribute('aria-disabled', 'true');
+        // The attribute alone is also the loading and failed state; the reasons prove the server
+        // answered. Keyboard activation, because click() waits for an enabled button.
+        await pendingCloseButton.focus();
+        await judgePage.keyboard.press('Enter');
+        const pendingReasons = judgePage.locator('div.close-table [role="alert"]');
+        await expect(pendingReasons).toContainText('faltan evaluaciones');
+        await expect(pendingReasons).toContainText(blindCode);
 
         const evaluateLink = judgePage.locator('a.evaluate-action');
         await expect(evaluateLink).toHaveCount(1);

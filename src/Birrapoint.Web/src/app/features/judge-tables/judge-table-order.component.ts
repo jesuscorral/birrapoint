@@ -11,10 +11,11 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HubConnectionState } from '@microsoft/signalr';
 import type { Subscription } from 'rxjs';
-import { catchError, filter, forkJoin, merge, of } from 'rxjs';
+import { catchError, filter, forkJoin, merge, of, Subject, switchMap } from 'rxjs';
 
 import { ApiError } from '../../core/api/api-error';
 import { SyncService } from '../../core/offline/sync.service';
@@ -499,6 +500,7 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
   private readonly closeReadiness = signal<CloseReadiness | null>(null);
   private readonly closeReadinessFailed = signal(false);
   private readonly closeReasonsRequested = signal(false);
+  private readonly closeReadinessRequests = new Subject<void>();
 
   protected readonly canCloseTable = computed(() => this.closeReadiness()?.canClose ?? false);
 
@@ -539,6 +541,7 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
 
   constructor() {
     this.loadAll();
+    this.watchCloseReadiness();
     this.refreshCloseReadiness();
 
     // Events sent while the connection was down are lost, so ask again once it is back.
@@ -676,19 +679,24 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
   }
 
   private refreshCloseReadiness(): void {
-    this.api.getCloseReadiness(this.tableId).subscribe({
-      next: (readiness) => {
+    this.closeReadinessRequests.next();
+  }
+
+  // The latest request wins: an older response arriving last must not overwrite a newer state.
+  private watchCloseReadiness(): void {
+    this.closeReadinessRequests
+      .pipe(
+        // Errors are handled per request, so a failure does not end the stream.
+        switchMap(() => this.api.getCloseReadiness(this.tableId).pipe(catchError(() => of(null)))),
+        takeUntilDestroyed(),
+      )
+      .subscribe((readiness) => {
         this.closeReadiness.set(readiness);
-        this.closeReadinessFailed.set(false);
-        if (readiness.canClose) {
+        this.closeReadinessFailed.set(readiness === null);
+        if (readiness?.canClose) {
           this.closeReasonsRequested.set(false);
         }
-      },
-      error: () => {
-        this.closeReadiness.set(null);
-        this.closeReadinessFailed.set(true);
-      },
-    });
+      });
   }
 
   private async connectToHub(): Promise<void> {
@@ -725,6 +733,8 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
         .on('JudgeRemoved')
         .pipe(filter((event: JudgeRemovedEvent) => event.tableId === this.tableId))
         .subscribe(() => this.handleJudgeRemovedEvent());
+      // FR-179: a change made before the group was joined and subscribed raised no event here.
+      this.refreshCloseReadiness();
     } catch {
       // Realtime is a best-effort notification channel (contracts/signalr-hub.md): the samples
       // view stays fully functional over REST without it — a judge just won't see another

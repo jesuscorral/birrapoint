@@ -69,10 +69,7 @@ export class CompetitionHubService {
       this.connection = null;
       this.state.set(HubConnectionState.Disconnected);
     });
-    connection.onreconnected(() => {
-      this.state.set(HubConnectionState.Connected);
-      void this.rejoinTrackedGroups(connection);
-    });
+    connection.onreconnected(() => void this.completeReconnect(connection));
 
     this.connection = connection;
     try {
@@ -123,10 +120,18 @@ export class CompetitionHubService {
     });
   }
 
+  // Consumers re-fetch on Connected, so it is only reported once events reach this client again.
+  private async completeReconnect(connection: HubConnection): Promise<void> {
+    await this.rejoinTrackedGroups(connection);
+    if (this.connection === connection && connection.state === HubConnectionState.Connected) {
+      this.state.set(HubConnectionState.Connected);
+    }
+  }
+
   private async rejoinTrackedGroups(connection: HubConnection): Promise<void> {
     // allSettled, not all: one rejoin failing (e.g. a removed judge, lost ownership) must not
-    // abort the rest, and this is a fire-and-forget call from onreconnected — an unhandled
-    // rejection here would otherwise escape it.
+    // abort the rest, and the caller chain starts fire-and-forget in onreconnected — an
+    // unhandled rejection here would otherwise escape it.
     await Promise.allSettled([
       ...[...this.joinedCompetitions].map((id) =>
         connection.invoke('JoinCompetitionAsOrganizer', id),
