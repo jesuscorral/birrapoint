@@ -671,7 +671,13 @@ export class TableBoardComponent implements OnInit {
       judges: this.api.getJudges(this.competitionId()),
     }).subscribe({
       next: ({ tables, entries, judges }) => {
-        this.tables.set(tables);
+        // "Add table" is usable while this load is in flight, so a table created meanwhile may be
+        // missing from the response: keep it instead of replacing the whole list.
+        const loadedIds = new Set(tables.map((table) => table.id));
+        this.tables.update((current) => [
+          ...tables,
+          ...current.filter((table) => !loadedIds.has(table.id)),
+        ]);
         this.entries.set(entries);
         this.judges.set(judges);
       },

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { ApiError } from '../../core/api/api-error';
 import { EntriesApiService } from '../../core/api/entries-api.service';
@@ -171,6 +171,33 @@ describe('TableBoardComponent', () => {
     });
     expect(fixture.nativeElement.querySelector('[data-table-id="t2"]')).not.toBeNull();
   });
+
+  it.each([
+    { serverList: 'does not contain it yet', loadedIds: ['t1'] },
+    { serverList: 'already contains it', loadedIds: ['t1', 't2'] },
+  ])(
+    'keeps a table created before the initial load resolves, once, when the loaded list $serverList',
+    ({ loadedIds }) => {
+      const initialTables = new Subject<TableSummary[]>();
+      fakeApi.getTables.mockReturnValue(initialTables);
+      const fixture = createComponent();
+      const newTable = tableFixture({ id: 't2', name: 'Mesa 2', judges: [], samples: [] });
+      fakeApi.createTable.mockReturnValue(of({ ...newTable, bosFlaggedEntryIds: [] }));
+
+      const input = fixture.nativeElement.querySelector('input#new-table-name') as HTMLInputElement;
+      input.value = 'Mesa 2';
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      buttonWithText(fixture.nativeElement, 'Add table').click();
+
+      initialTables.next(loadedIds.map((id) => (id === 't2' ? newTable : tableFixture({ id }))));
+      initialTables.complete();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance['tables']().map((table) => table.id)).toEqual(['t1', 't2']);
+      expect(fixture.nativeElement.querySelectorAll('[data-table-id="t2"]')).toHaveLength(1);
+    },
+  );
 
   it('surfaces a validation error message when table creation fails with 400', () => {
     const fixture = createComponent();
