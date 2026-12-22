@@ -7,4 +7,5 @@
 - [X] T005 Jest first: button, reasons, refresh, `409` (FR-178, FR-179, FR-181)
 - [X] T006 Component and API service. T005 green
 - [X] T007 Docs: `Docs/modules.md`, `Docs/arquitectura_viva.md`
-- [ ] T008 E2E: update `us8-close`, `us11-discrepancy` and the axe sweep, after the user approves the assertion changes (SC-065, SC-066)
+- [X] T008 E2E: update `us8-close` and `us11-discrepancy`; the user approved the assertion changes on 2026-12-22 (SC-065)
+- [ ] T009 E2E: axe scan of the table screen with the reasons shown (SC-066)
