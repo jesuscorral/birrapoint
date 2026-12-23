@@ -583,3 +583,18 @@ run "each_vault_secret_receives_its_own_source" {
     error_message = "Smtp--Password must hold smtp_password"
   }
 }
+
+# FR-192: the anonymous rate limit partitions by visitor address, so the API must skip the three
+# proxies (web ingress, nginx, API ingress) when it reads X-Forwarded-For.
+run "api_skips_the_three_proxies_to_find_the_client_address" {
+  command = plan
+
+  assert {
+    condition     = [for e in module.api.container.env : e.value if e.name == "ForwardedHeaders__ClientIpHops"] == ["3"]
+    error_message = "the API must receive ForwardedHeaders__ClientIpHops=3"
+  }
+  assert {
+    condition     = length([for e in concat(module.web.container.env, module.keycloak.container.env) : e if e.name == "ForwardedHeaders__ClientIpHops"]) == 0
+    error_message = "only the API reads ForwardedHeaders__ClientIpHops"
+  }
+}
