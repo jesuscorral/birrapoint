@@ -42,8 +42,8 @@ Tests come first and must fail before the code (Constitution III). Owners: BE ba
 
 ## Phase 5: End to end and polish
 
-- [ ] T023 (QA) New `src/Birrapoint.Web/e2e/us46-publish.spec.ts` for quickstart scenario 46, written before T010 and T021 land
-- [ ] T024 (QA) Approved changes to the ten existing E2E specs and `support/organizer-wizard.ts` (plan, table)
+- [X] T023 (QA) New `src/Birrapoint.Web/e2e/us46-publish.spec.ts` for quickstart scenario 46, written before T010 and T021 land
+- [X] T024 (QA) Approved changes to the ten existing E2E specs and `support/organizer-wizard.ts` (plan, table)
 - [X] T025 [P] (QA) `GET /public/competitions` in `tests/perf/api-budgets.js`
 - [ ] T026 Gates: affected test classes, one full integration run, `build:budget`, `e2e:smoke`, `terraform test`
 - [X] T027 (DK) ADR-0053, `arquitectura_viva.md`, `modules.md`, deployment checks, `CLAUDE.md` if the layout changes

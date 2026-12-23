@@ -64,6 +64,35 @@ export async function createCompetition(page: Page, name: string): Promise<strin
 }
 
 /**
+ * Saves the registration window on wizard step 2. Publishing is refused without both dates (FR-183).
+ * The defaults are a window that closes before the competition starts.
+ */
+export async function setRegistrationWindow(
+  page: Page,
+  competitionId: string,
+  start = '2026-01-01',
+  end = '2026-08-31',
+): Promise<void> {
+  // Reload the wizard: the caller may be on another page under the same competition URL.
+  await page.goto(`/organizer/competitions/${competitionId}`);
+  await goToWizardStep(page, competitionId, WIZARD_STEPS.details);
+
+  await page.getByLabel('Inicio de inscripciones').fill(start);
+  await page.getByLabel('Fin de inscripciones').fill(end);
+
+  // "Siguiente" saves only a valid form and advances either way, so wait for the save itself.
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (candidate) =>
+        candidate.request().method() === 'PUT' &&
+        new URL(candidate.url()).pathname === `/api/v1/competitions/${competitionId}`,
+    ),
+    page.getByRole('button', { name: 'Siguiente' }).click(),
+  ]);
+  expect(response.status()).toBe(200);
+}
+
+/**
  * Names the competition's first category and assigns the given BJCP styles to it (wizard step 3).
  *
  * This is a precondition for importing, not an optional nicety: `Categoria` is a required column

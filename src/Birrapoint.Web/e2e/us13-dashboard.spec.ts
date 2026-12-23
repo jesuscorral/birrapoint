@@ -1,6 +1,10 @@
 import { test, expect, Page, Locator } from '@playwright/test';
 import { goToLogin, submitKeycloakLogin } from './support/auth';
-import { createCompetition } from './support/organizer-wizard';
+import {
+  createCompetition,
+  defineCategory,
+  setRegistrationWindow,
+} from './support/organizer-wizard';
 
 // quickstart.md scenario 13 / spec.md US13 (FR-050/FR-051): an organizer with two competitions in
 // different lifecycle states logs in, confirms both are listed with the correct
@@ -89,9 +93,11 @@ test.describe('US13 — organizer competition selection', () => {
     // --- Competition B: created via the wizard, then advanced to Active through the real
     // dashboard control (Acceptance Scenario 5) ---
     const competitionIdB = await createCompetition(page, activeName);
+    await defineCategory(page, competitionIdB, 'Estilos clásicos', ['21A']);
+    await setRegistrationWindow(page, competitionIdB);
 
     await page.goto('/organizer/dashboard');
-    await advanceCompetitionState(page, activeName, 'Activate');
+    await advanceCompetitionState(page, activeName, 'Publicar');
 
     // --- Acceptance scenario 1: dashboard lists both, each with name/venue/dates/state ---
     const itemA = dashboardItem(page, draftName);
@@ -132,13 +138,15 @@ test.describe('US13 — organizer competition selection', () => {
     page,
   }) => {
     const name = uniqueCompetitionName('Advance');
-    await createCompetition(page, name);
+    const competitionId = await createCompetition(page, name);
+    await defineCategory(page, competitionId, 'Estilos clásicos', ['21A']);
+    await setRegistrationWindow(page, competitionId);
 
     await page.goto('/organizer/dashboard');
     const badge = competitionRow(page, name).locator('.badge');
     await expect(badge).toHaveText('Draft');
 
-    await advanceCompetitionState(page, name, 'Activate');
+    await advanceCompetitionState(page, name, 'Publicar');
 
     // No navigation/reload -- still on the dashboard, badge updated in place from the refetch.
     await expect(page).toHaveURL(/\/organizer\/dashboard$/);
@@ -158,9 +166,11 @@ test.describe('US13 — organizer competition selection', () => {
 
     const name = uniqueCompetitionName('Blocked');
     const competitionId = await createCompetition(page, name);
+    await defineCategory(page, competitionId, 'Estilos clásicos', ['21A']);
+    await setRegistrationWindow(page, competitionId);
 
     await page.goto('/organizer/dashboard');
-    await advanceCompetitionState(page, name, 'Activate'); // Draft -> Active
+    await advanceCompetitionState(page, name, 'Publicar'); // Draft -> Active
     await expect(competitionRow(page, name).locator('.badge')).toHaveText('Active');
 
     // A table must exist and stay open (never closed) to trigger FR-036's block. Table creation

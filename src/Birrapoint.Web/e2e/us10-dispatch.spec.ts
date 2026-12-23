@@ -14,6 +14,7 @@ import {
   defineCategory,
   importEntries,
   notifyJudges,
+  setRegistrationWindow,
 } from './support/organizer-wizard';
 import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 
@@ -264,8 +265,9 @@ test.describe('US10 — finalize and automated results dispatch', () => {
       await expect(judgeSeat(mesa1Judges, judgeDisplayNameSeat)).toBeVisible();
 
       // --- Draft -> Active -> InEvaluation ---
+      await setRegistrationWindow(page, competitionId);
       await page.goto('/organizer/dashboard');
-      await advanceCompetitionState(page, competitionName, 'Activate');
+      await advanceCompetitionState(page, competitionName, 'Publicar');
       await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText('Active');
       await advanceCompetitionState(page, competitionName, 'Start evaluation');
       await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText(
