@@ -1,6 +1,6 @@
 # 0051 - Account profiles with a copy per competition
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-22
 
 ## Context

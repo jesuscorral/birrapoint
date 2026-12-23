@@ -1,6 +1,6 @@
 # 0050 - Judge applications and brewer registration live in the Organization module
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-22
 
 ## Context

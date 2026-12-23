@@ -1,6 +1,6 @@
 # 0049 - Role granted by the sign-up path
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-22
 
 ## Context

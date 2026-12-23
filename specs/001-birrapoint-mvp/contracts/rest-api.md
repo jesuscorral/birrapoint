@@ -142,7 +142,7 @@ final shape and moves its rows to the sections above. Paths marked *anonymous* a
 | `GET /me/entries` | BREWER | #130 | The caller's entries by competition: `status: "PendingPayment" \| "Registered" \| "Expired" \| "Withdrawn"`, `editable`, `rowVersion`. |
 | `PUT /me/entries/{id}` · `POST /me/entries/{id}/withdraw` | BREWER | #130 | `409 entry-locked` (window closed, or seated at a table), `409 concurrent-edit`. |
 | `POST /me/organizer/stripe/onboarding` · `GET /me/organizer/stripe` | ORGANIZER | #123 | `{ url }` · `{ connected, detailsSubmitted, chargesEnabled }`. |
-| `POST /me/payments/{id}/checkout` · `GET /me/payments/{id}` | BREWER | #124, #125 | Retry → `{ checkoutUrl }`, `409 payment-expired` · `{ status: "Pending" \| "Paid" \| "Expired" }`. |
+| `POST /me/payments/{id}/checkout` · `GET /me/payments/{id}` | BREWER | #124, #125 | Retry → `{ checkoutUrl }` of the session already open, `409 payment-expired` · `{ status: "Pending" \| "Paid" \| "Expired" }`. |
 | `POST /webhooks/stripe` | *anonymous*, signed | #123, #125 | Raw body and `Stripe-Signature`. Bad signature → `400 invalid-webhook-signature` without effects. Repeated or unknown event → `200` without effects. |
 
 `POST /competitions/{id}/state` to `Active` becomes "publish" (#119): `409 publication-incomplete` `{ missing: [] }` without a registration

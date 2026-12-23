@@ -4,13 +4,13 @@
 
 **Created**: 2026-12-22
 
-**Status**: Draft, awaiting approval. Written unattended at the user's request.
+**Status**: Approved by the user on 2026-12-23, with the changes to ADR-0052 on retries and withdrawals. Written unattended at the user's request.
 
 **Input**: GitHub issue #116, first child of #178. The self-service registration model needs a third role, an anonymous public surface and a payment provider. The constitution allows none of them, so they are decided here before any code.
 
 This is a decision document. It adds no user story and no `FR-`/`SC-` id: each child of #178 brings its own.
 
-## Decisions to approve
+## Decisions approved
 
 | # | Decision | Where |
 |---|---|---|
@@ -29,6 +29,7 @@ This is a decision document. It adds no user story and no `FR-`/`SC-` id: each c
 - The issue asks to remove the constitution line about judges provisioned with temporary passwords. The constitution has no such line; `CLAUDE.md` and the living docs do. They describe code that still exists, so #179 updates them.
 - D-3 is not in the issue. Without it, #123 would break the deny-by-default rule.
 - ADR-0052 adds an `Expired` state that the children's issues do not name.
+- #124 asks for a retry that creates a new Checkout Session. ADR-0052 reuses the open one instead, so that a session never outlives the reservation.
 
 ## Pending, needs a human
 
