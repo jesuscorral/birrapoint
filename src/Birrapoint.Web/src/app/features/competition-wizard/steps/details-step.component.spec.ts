@@ -259,7 +259,7 @@ describe('DetailsStepComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).toContain(
-      'Una competición publicada necesita la fecha de fin de inscripción.',
+      'Una competición publicada necesita la fecha de fin de inscripciones.',
     );
   });
 

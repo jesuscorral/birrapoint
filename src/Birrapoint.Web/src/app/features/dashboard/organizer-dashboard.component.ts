@@ -1,5 +1,13 @@
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import type { ElementRef } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { ApiError } from '../../core/api/api-error';
@@ -61,10 +69,10 @@ const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
         <p role="alert">{{ message }}</p>
       }
       @if (advanceError(); as message) {
-        <p role="alert">{{ message }}</p>
+        <p #advanceOutcome role="alert" tabindex="-1">{{ message }}</p>
       }
       @if (advanceSuccessMessage(); as message) {
-        <p role="status">{{ message }}</p>
+        <p #advanceOutcome role="status" tabindex="-1">{{ message }}</p>
       }
 
       <a routerLink="/organizer/competitions/new" class="new-competition-action">New competition</a>
@@ -121,9 +129,15 @@ const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
                       Copiar enlace
                     </button>
                     <!-- Always present, so the change is announced. -->
-                    <span class="font-semibold text-bp-exito-600" aria-live="polite">{{
-                      copyFeedback()?.id === competition.id ? copyFeedback()?.message : ''
-                    }}</span>
+                    <span
+                      class="font-semibold"
+                      [class.text-bp-exito-600]="!copyFeedback()?.failed"
+                      [class.text-bp-danger-600]="copyFeedback()?.failed"
+                      role="status"
+                      >{{
+                        copyFeedback()?.id === competition.id ? copyFeedback()?.message : ''
+                      }}</span
+                    >
                   </div>
                 }
               </li>
@@ -233,8 +247,10 @@ const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
       gap: var(--spacing-3);
     }
 
+    /* Basis 0: a long name wraps inside the card instead of pushing the button to the next line. */
     .competition-list-item {
-      flex: 1 1 auto;
+      flex: 1 1 0;
+      min-width: 0;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -386,7 +402,7 @@ const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
       margin-bottom: var(--spacing-4);
     }
 
-    [role='status'] {
+    p[role='status'] {
       color: var(--color-bp-exito-600);
       background: var(--color-bp-exito-50);
       border: 1px solid #c6ddd0;
@@ -406,10 +422,26 @@ export class OrganizerDashboardComponent {
   protected readonly advanceError = signal<string | null>(null);
   protected readonly advanceSuccessMessage = signal<string | null>(null);
 
-  protected readonly copyFeedback = signal<{ id: string; message: string } | null>(null);
+  protected readonly copyFeedback = signal<{
+    id: string;
+    message: string;
+    failed: boolean;
+  } | null>(null);
+
+  // The error or success message of an advance renders at the top of the page, possibly far above
+  // the button that was pressed. Runs once it is rendered, after the dialog has given focus back.
+  private readonly advanceOutcome = viewChild<ElementRef<HTMLElement>>('advanceOutcome');
 
   constructor() {
     this.loadCompetitions();
+    effect(() => {
+      const element = this.advanceOutcome()?.nativeElement;
+      if (element) {
+        const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        element.focus({ preventScroll: true });
+        element.scrollIntoView?.({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+      }
+    });
   }
 
   private loadCompetitions(): void {
@@ -455,11 +487,12 @@ export class OrganizerDashboardComponent {
     this.copyFeedback.set(null);
     try {
       await navigator.clipboard.writeText(this.publicUrl(slug));
-      this.copyFeedback.set({ id, message: 'Enlace copiado' });
+      this.copyFeedback.set({ id, message: 'Enlace copiado', failed: false });
     } catch {
       this.copyFeedback.set({
         id,
         message: 'No se ha podido copiar el enlace. Cópialo a mano.',
+        failed: true,
       });
     }
   }

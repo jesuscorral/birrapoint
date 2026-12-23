@@ -311,8 +311,8 @@ describe('OrganizerDashboardComponent', () => {
       clickConfirm(fixture);
 
       const alert = fixture.nativeElement.querySelector('[role="alert"]');
-      expect(alert?.textContent).toContain('la fecha de inicio de inscripción');
-      expect(alert?.textContent).toContain('la fecha de fin de inscripción');
+      expect(alert?.textContent).toContain('la fecha de inicio de inscripciones');
+      expect(alert?.textContent).toContain('la fecha de fin de inscripciones');
       expect(alert?.textContent).toContain('al menos una categoría con algún estilo');
     });
 
@@ -333,7 +333,9 @@ describe('OrganizerDashboardComponent', () => {
     it('copies the public link and announces it', async () => {
       fakeApi.list.mockReturnValue(of([published()]));
       const fixture = createComponent();
-      const live = fixture.nativeElement.querySelector('[aria-live="polite"]') as HTMLElement;
+      const live = fixture.nativeElement.querySelector(
+        '.public-link [role="status"]',
+      ) as HTMLElement;
       expect(live.textContent?.trim()).toBe('');
 
       findButtonByText(fixture.nativeElement as Element, 'Copiar enlace').click();
@@ -353,8 +355,62 @@ describe('OrganizerDashboardComponent', () => {
       await fixture.whenStable();
       fixture.detectChanges();
 
-      const live = fixture.nativeElement.querySelector('[aria-live="polite"]') as HTMLElement;
+      const live = fixture.nativeElement.querySelector(
+        '.public-link [role="status"]',
+      ) as HTMLElement;
       expect(live.textContent).toContain('No se ha podido copiar');
+      expect(live.classList).toContain('text-bp-danger-600');
+      expect(live.classList).not.toContain('text-bp-exito-600');
+    });
+  });
+
+  // The messages sit at the top of the page, far from the button pressed further down the list.
+  describe('outcome of an advance comes into view (FR-183)', () => {
+    let scrollIntoView: jest.Mock;
+
+    beforeEach(() => {
+      scrollIntoView = jest.fn();
+      Element.prototype.scrollIntoView = scrollIntoView;
+    });
+
+    afterEach(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+      delete (window as Partial<Window>).matchMedia;
+    });
+
+    function preferReducedMotion(matches: boolean): void {
+      window.matchMedia = jest.fn().mockReturnValue({ matches });
+    }
+
+    it.each([
+      [false, 'smooth'],
+      [true, 'auto'],
+    ])('focuses and scrolls to a refusal (reduced motion: %s)', (reduced, behavior) => {
+      preferReducedMotion(reduced);
+      fakeApi.changeState.mockReturnValue(
+        throwError(() => new ApiError({ status: 500, title: 'Refused', urn: null })),
+      );
+      const fixture = createComponent();
+
+      clickAdvance(fixture, 'Publicar');
+      clickConfirm(fixture);
+
+      const alert = fixture.nativeElement.querySelector('[role="alert"]') as HTMLElement;
+      expect(document.activeElement).toBe(alert);
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', behavior });
+      expect(scrollIntoView.mock.contexts[0]).toBe(alert);
+    });
+
+    it('does the same with the success message', () => {
+      preferReducedMotion(false);
+      const fixture = createComponent();
+
+      clickAdvance(fixture, 'Publicar');
+      clickConfirm(fixture);
+
+      const status = fixture.nativeElement.querySelector('[role="status"]');
+      expect(document.activeElement).toBe(status);
+      expect(scrollIntoView).toHaveBeenCalled();
     });
   });
 });

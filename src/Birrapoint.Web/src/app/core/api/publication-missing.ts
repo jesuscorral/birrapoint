@@ -2,8 +2,8 @@ import type { ApiError } from './api-error';
 
 // The `missing` values of 409 publication-incomplete (contracts/rest-api.md, FR-183).
 const MISSING_LABEL: Record<string, string> = {
-  registrationStart: 'la fecha de inicio de inscripción',
-  registrationEnd: 'la fecha de fin de inscripción',
+  registrationStart: 'la fecha de inicio de inscripciones',
+  registrationEnd: 'la fecha de fin de inscripciones',
   categories: 'al menos una categoría con algún estilo',
 };
 
