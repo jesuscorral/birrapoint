@@ -20,10 +20,10 @@ Conventions: `404` for resources outside the caller's scope (never reveal existe
 | Method & Path | Role | Description |
 |---|---|---|
 | `POST /competitions` | ORGANIZER | Create draft. Body: `{ name, venue, startDate, endDate, description?, logoUrl?, entryLimit?, registrationStart?, registrationEnd? }` → `201` `{ id, state: "Draft", … }`. `400` on missing required field / endDate < startDate / registrationEnd < registrationStart. |
-| `GET /competitions` | ORGANIZER | Own competitions summary list (US13): `[{ id, name, venue, startDate, endDate, state }]`, `state` one of `Draft`\|`Active`\|`InEvaluation`\|`Finalized` (FR-050). Already implemented; the organizer dashboard is its first consumer. |
-| `GET /competitions/{id}` | ORGANIZER | Full detail. |
-| `PUT /competitions/{id}` | ORGANIZER | Update wizard data. Allowed in `Draft`/`Active` only → else `409 invalid-state-transition`. |
-| `POST /competitions/{id}/state` | ORGANIZER | Body: `{ target: "Active" \| "InEvaluation" \| "Finalized" }`. Forward-only, skip-free (FR-006) → `409 invalid-state-transition` otherwise. `Finalized` additionally requires all tables closed → `409 tables-still-open` (lists open table ids). On success `200 { state }`; `Finalized` enqueues the dispatch pipeline (FR-036). Already implemented; the organizer dashboard's advance-state action (FR-051) is its first UI consumer. |
+| `GET /competitions` | ORGANIZER | Own competitions summary list (US13): `[{ id, name, venue, startDate, endDate, state, slug }]`, `state` one of `Draft`\|`Active`\|`InEvaluation`\|`Finalized` (FR-050). Already implemented; the organizer dashboard is its first consumer. `slug` is `null` while `Draft` and never changes once set (FR-184). |
+| `GET /competitions/{id}` | ORGANIZER | Full detail, incl. `slug` (`null` while `Draft`). |
+| `PUT /competitions/{id}` | ORGANIZER | Update wizard data. Allowed in `Draft`/`Active` only → else `409 invalid-state-transition`. While `Active`, clearing `registrationStart` or `registrationEnd` → `409 publication-incomplete` (FR-185). |
+| `POST /competitions/{id}/state` | ORGANIZER | Body: `{ target: "Active" \| "InEvaluation" \| "Finalized" }`. Forward-only, skip-free (FR-006) → `409 invalid-state-transition` otherwise. `Finalized` additionally requires all tables closed → `409 tables-still-open` (lists open table ids). On success `200 { state }`; `Finalized` enqueues the dispatch pipeline (FR-036). Already implemented; the organizer dashboard's advance-state action (FR-051) is its first UI consumer. `Active` publishes the competition (FR-182/FR-184): it assigns the slug and needs a registration window and a category with at least one style → `409 publication-incomplete` `{ missing: ["registrationStart" \| "registrationEnd" \| "categories"] }` otherwise, listing every missing item (FR-183). |
 | `GET /competitions/{id}/categories` | ORGANIZER | Organizer-defined categories grouping the BJCP styles allowed for this competition (FR-052, wizard step 3). `200` → `{ categories: [{ id, name, displayOrder, styleCodes: [] }] }`, ordered by `displayOrder`. `404` if not found/not owned. |
 | `PUT /competitions/{id}/categories` | ORGANIZER | Full replace of the competition's categories (same "PUT replaces everything" convention as `PUT /competitions/{id}`). Body: `{ categories: [{ name, displayOrder, styleCodes: [] }] }` → `200` same shape as GET, with server-generated `id`s. A style code may appear in **at most one** category per competition (DB-enforced unique index, also validated at the API boundary) — not every BJCP style needs to be assigned to a category; an unassigned style is simply not allowed in this competition. `400` on: empty `categories`, no style assigned anywhere in the payload, duplicate category name, duplicate/unknown style code. `404` if not found/not owned. `409 invalid-state-transition` outside `Draft`/`Active` (same gate as `PUT /competitions/{id}`). |
 
@@ -122,6 +122,17 @@ Anonymous, all environments, not routed publicly in the cloud (ADR-0028). Body i
 | `GET /alive` | anonymous | Liveness: `live`-tagged checks only, no DB. `200` / `503`. Used by cloud probes. |
 | `GET /health` | anonymous | All checks incl. `db` (connect, 4 s timeout). `200` / `503`. Not probed in the cloud (keeps Neon awake, ADR-0025). |
 
+## Public competitions
+
+Anonymous, read-only, approved exception of Constitution VII. The only anonymous operations besides health and the Development-only OpenAPI
+document (FR-191). Rate limited per client address: `429 rate-limited` with `Retry-After` (FR-192, ADR-0053). They never return judge,
+entrant, brewer, organizer or entry data, internal ids or entry counts (FR-190).
+
+| Method & Path | Role | Description |
+|---|---|---|
+| `GET /public/competitions` | anonymous | Published competitions (`Active` and later). `200` → `[{ slug, name, venue, startDate, endDate, logoUrl, registrationStart, registrationEnd, registrationState }]`, `registrationState` one of `Upcoming`\|`Open`\|`Full`\|`Closed` (FR-189). Ordered `Open`, `Upcoming`, `Full`, `Closed`, then by `startDate`. `logoUrl` is `null` unless it is an `https` address. |
+| `GET /public/competitions/{slug}` | anonymous | The same fields plus `{ description, categories: [{ name, styles: [{ code, name }] }], entryLimit }`. Unknown slug → `404`, the same answer as for a competition that is not published (which has no slug). |
+
 ## Planned: self-service registration (NOT IMPLEMENTED)
 
 Drafts for the children of issue #178 (ADR-0049 to ADR-0052). None of these endpoints exists yet. The spec of each child settles its
@@ -130,8 +141,6 @@ final shape and moves its rows to the sections above. Paths marked *anonymous* a
 | Method & Path | Role | Issue | Draft |
 |---|---|---|---|
 | `POST /me/roles` | any authenticated | #171 | Body `{ role: "ORGANIZER" \| "JUDGE" \| "BREWER" }`. Grants it to the caller's own account → `204`, also when already held. Any other value → `400`. |
-| `GET /public/competitions` | *anonymous* | #119 | `[{ slug, name, venue, startDate, endDate, logoUrl?, registrationStart, registrationEnd, registrationState: "Upcoming" \| "Open" \| "Closed" \| "Full" }]`. Published competitions only. |
-| `GET /public/competitions/{slug}` | *anonymous* | #119 | The above plus `{ description?, categories: [{ name, styles: [{ code, name }] }], entryLimit?, pricePerBeerCents? }`. Unknown or unpublished → `404`. |
 | `GET` / `PUT /me/judge-profile` | JUDGE | #170 | `{ bjcpRank?, bjcpId?, preferredCategory?, preferences?, allergies? }` (`allergies` with #114). |
 | `POST /competitions/by-slug/{slug}/judge-applications` | JUDGE | #170 | Body: the profile fields → `201` `{ id, status: "Pending" }`. `409 registration-closed`, `409 already-applied`. |
 | `GET /me/judge-applications` | JUDGE | #170 | `[{ id, competitionName, status: "Pending" \| "Accepted" \| "Rejected" \| "Withdrawn", decidedAt? }]`. |
@@ -146,12 +155,12 @@ final shape and moves its rows to the sections above. Paths marked *anonymous* a
 | `POST /me/payments/{id}/checkout` · `GET /me/payments/{id}` | BREWER | #124, #125 | Retry → `{ checkoutUrl }` of the session already open, `409 payment-expired` · `{ status: "Pending" \| "Paid" \| "Expired" }`. |
 | `POST /webhooks/stripe` | *anonymous*, signed | #123, #125 | Raw body and `Stripe-Signature`. Bad signature → `400 invalid-webhook-signature` without effects. Repeated or unknown event → `200` without effects. |
 
-`POST /competitions/{id}/state` to `Active` becomes "publish" (#119): `409 publication-incomplete` `{ missing: [] }` without a registration
-window or a category with styles, and `409 payment-account-required` when it has a price and no connected account (#124).
+`POST /competitions/{id}/state` to `Active` also answers `409 payment-account-required` when it has a price and no connected account (#124),
+and the public detail gains `pricePerBeerCents?`.
 
 Planned error types, all `409` unless noted: `registration-closed`, `already-applied`, `selection-frozen`, `judge-seated`,
-`entry-limit-reached`, `entry-locked`, `concurrent-edit`, `publication-incomplete`, `payment-account-required`, `payment-expired`,
-`invalid-webhook-signature` (`400`). The anonymous rate limit reuses `rate-limited` (`429`).
+`entry-limit-reached`, `entry-locked`, `concurrent-edit`, `payment-account-required`, `payment-expired`,
+`invalid-webhook-signature` (`400`).
 
 ## Error catalog
 
@@ -171,7 +180,8 @@ Planned error types, all `409` unless noted: `registration-closed`, `already-app
 | `discrepancy-open` | 409 | FR-032 close precondition |
 | `tables-still-open` | 409 | FR-036 finalize precondition |
 | `judge-already-active` | 409 | judge email correction after first login |
-| `rate-limited` | 429 | FR-065 per-organizer limit on `POST .../judges/notify`; response carries `Retry-After` |
+| `publication-incomplete` | 409 | FR-183 publish precondition; FR-185 edit of a published competition (`missing`) |
+| `rate-limited` | 429 | FR-065 per-organizer limit on `POST .../judges/notify`; FR-192 per-client limit on `/public/**`; response carries `Retry-After` |
 
 Breaking changes to any of the above require a spec amendment and a `/api/v2` decision
 (Constitution Principle VI).
