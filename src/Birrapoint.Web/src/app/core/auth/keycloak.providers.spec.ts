@@ -1,5 +1,9 @@
 import { TEST_APP_CONFIG } from '../config/app-config.testing';
-import { buildKeycloakConfig, keycloakInitOptions } from './keycloak.providers';
+import {
+  buildKeycloakConfig,
+  buildKeycloakInitOptions,
+  keycloakInitOptions,
+} from './keycloak.providers';
 
 // provideAppKeycloak() itself is exercised via a real browser (dev-server smoke check), not
 // here: calling it directly constructs a real `Keycloak` instance outside any Angular injection
@@ -15,5 +19,19 @@ describe('keycloak config', () => {
     // and spec.md FR-001.
     expect(keycloakInitOptions.onLoad).toBe('check-sso');
     expect(keycloakInitOptions.pkceMethod).toBe('S256');
+  });
+
+  it.each(['/concursos', '/concursos/', '/concursos/golden-ale-cup'])(
+    'contacts Keycloak for nothing when the app starts on the public page %s (FR-193)',
+    (path) => {
+      const options = buildKeycloakInitOptions(path);
+
+      expect(options.onLoad).toBeUndefined();
+      expect(options.checkLoginIframe).toBe(false);
+    },
+  );
+
+  it.each(['/', '/organizer/dashboard', '/concursosx'])('keeps check-sso on %s', (path) => {
+    expect(buildKeycloakInitOptions(path)).toEqual(keycloakInitOptions);
   });
 });

@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import Keycloak from 'keycloak-js';
 import { of, throwError } from 'rxjs';
 
-import { ApiError } from '../../core/api/api-error';
+import { ApiError, toApiError } from '../../core/api/api-error';
 import { OrganizerDashboardComponent } from './organizer-dashboard.component';
 import { CompetitionsApiService } from '../../core/api/competitions-api.service';
 import type { CompetitionSummary } from '../../core/api/competitions-api.service';
@@ -17,6 +17,7 @@ function competitionFixture(overrides: Partial<CompetitionSummary> = {}): Compet
     startDate: '2026-08-01',
     endDate: '2026-08-02',
     state: 'Draft',
+    slug: null,
     ...overrides,
   };
 }
@@ -149,7 +150,7 @@ describe('OrganizerDashboardComponent', () => {
 
   describe('advance-state action (FR-051)', () => {
     it.each([
-      ['Draft', 'Activate'],
+      ['Draft', 'Publicar'],
       ['Active', 'Start evaluation'],
       ['InEvaluation', 'Finalize'],
     ] as const)('shows a "%s" state as "%s"', (state, label) => {
@@ -166,7 +167,7 @@ describe('OrganizerDashboardComponent', () => {
       const buttons = Array.from(
         (fixture.nativeElement as Element).querySelectorAll('button'),
       ) as HTMLButtonElement[];
-      const advanceLabels = ['Activate', 'Start evaluation', 'Finalize'];
+      const advanceLabels = ['Publicar', 'Start evaluation', 'Finalize'];
       expect(
         buttons.some((button) => advanceLabels.includes(button.textContent?.trim() ?? '')),
       ).toBe(false);
@@ -178,14 +179,14 @@ describe('OrganizerDashboardComponent', () => {
       const link = fixture.nativeElement.querySelector('a.competition-list-item');
       expect(link.querySelector('button')).toBeNull();
 
-      const advanceButton = findButtonByText(fixture.nativeElement as Element, 'Activate');
+      const advanceButton = findButtonByText(fixture.nativeElement as Element, 'Publicar');
       expect(advanceButton.closest('a')).toBeNull();
     });
 
     it('requires an explicit confirm step before calling the API', () => {
       const fixture = createComponent();
 
-      clickAdvance(fixture, 'Activate');
+      clickAdvance(fixture, 'Publicar');
 
       expect(fakeApi.changeState).not.toHaveBeenCalled();
       const dialog = fixture.nativeElement.querySelector('[role="alertdialog"]');
@@ -199,7 +200,7 @@ describe('OrganizerDashboardComponent', () => {
     it('can be cancelled without calling the API', () => {
       const fixture = createComponent();
 
-      clickAdvance(fixture, 'Activate');
+      clickAdvance(fixture, 'Publicar');
       findButtonByText(fixture.nativeElement as Element, 'Cancel').click();
       fixture.detectChanges();
 
@@ -211,7 +212,7 @@ describe('OrganizerDashboardComponent', () => {
       const fixture = createComponent();
       expect(fakeApi.list).toHaveBeenCalledTimes(1);
 
-      clickAdvance(fixture, 'Activate');
+      clickAdvance(fixture, 'Publicar');
       clickConfirm(fixture);
 
       expect(fakeApi.list).toHaveBeenCalledTimes(2);
@@ -220,7 +221,7 @@ describe('OrganizerDashboardComponent', () => {
     it('announces the successful advance via a status region', () => {
       const fixture = createComponent();
 
-      clickAdvance(fixture, 'Activate');
+      clickAdvance(fixture, 'Publicar');
       clickConfirm(fixture);
 
       const status = fixture.nativeElement.querySelector('[role="status"]');
@@ -264,12 +265,96 @@ describe('OrganizerDashboardComponent', () => {
       const fixture = createComponent();
       expect(fakeApi.list).toHaveBeenCalledTimes(1);
 
-      clickAdvance(fixture, 'Activate');
+      clickAdvance(fixture, 'Publicar');
       clickConfirm(fixture);
 
       const alert = fixture.nativeElement.querySelector('[role="alert"]');
       expect(alert?.textContent).toContain('already changed');
       expect(fakeApi.list).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('publishing (FR-182, FR-183, FR-186)', () => {
+    let writeText: jest.Mock;
+
+    beforeEach(() => {
+      writeText = jest.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    });
+
+    const published = () => competitionFixture({ state: 'Active', slug: 'golden-ale-cup' });
+
+    it('says in the confirmation that the competition becomes publicly visible', () => {
+      const fixture = createComponent();
+
+      clickAdvance(fixture, 'Publicar');
+
+      const dialog = fixture.nativeElement.querySelector('[role="alertdialog"]') as HTMLElement;
+      const text = dialog.textContent?.replace(/\s+/g, ' ');
+      expect(text).toContain('This moves "Golden Ale Cup" to Active and cannot be undone.');
+      expect(text).toContain('visible públicamente');
+    });
+
+    it('names every missing item on 409 publication-incomplete', () => {
+      fakeApi.changeState.mockReturnValue(
+        throwError(() =>
+          toApiError(409, {
+            type: 'urn:birrapoint:publication-incomplete',
+            title: 'Publication incomplete',
+            missing: ['registrationStart', 'registrationEnd', 'categories'],
+          }),
+        ),
+      );
+      const fixture = createComponent();
+
+      clickAdvance(fixture, 'Publicar');
+      clickConfirm(fixture);
+
+      const alert = fixture.nativeElement.querySelector('[role="alert"]');
+      expect(alert?.textContent).toContain('la fecha de inicio de inscripción');
+      expect(alert?.textContent).toContain('la fecha de fin de inscripción');
+      expect(alert?.textContent).toContain('al menos una categoría con algún estilo');
+    });
+
+    it('shows no public link while the competition is a draft', () => {
+      const fixture = createComponent();
+
+      expect(fixture.nativeElement.querySelector('.public-link')).toBeNull();
+    });
+
+    it('shows the public link of a published competition', () => {
+      fakeApi.list.mockReturnValue(of([published()]));
+      const fixture = createComponent();
+
+      const link = fixture.nativeElement.querySelector('a[href="/concursos/golden-ale-cup"]');
+      expect(link?.textContent).toContain(`${window.location.origin}/concursos/golden-ale-cup`);
+    });
+
+    it('copies the public link and announces it', async () => {
+      fakeApi.list.mockReturnValue(of([published()]));
+      const fixture = createComponent();
+      const live = fixture.nativeElement.querySelector('[aria-live="polite"]') as HTMLElement;
+      expect(live.textContent?.trim()).toBe('');
+
+      findButtonByText(fixture.nativeElement as Element, 'Copiar enlace').click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/concursos/golden-ale-cup`);
+      expect(live.textContent).toContain('Enlace copiado');
+    });
+
+    it('says so when the browser refuses to copy', async () => {
+      writeText.mockRejectedValue(new Error('denied'));
+      fakeApi.list.mockReturnValue(of([published()]));
+      const fixture = createComponent();
+
+      findButtonByText(fixture.nativeElement as Element, 'Copiar enlace').click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const live = fixture.nativeElement.querySelector('[aria-live="polite"]') as HTMLElement;
+      expect(live.textContent).toContain('No se ha podido copiar');
     });
   });
 });

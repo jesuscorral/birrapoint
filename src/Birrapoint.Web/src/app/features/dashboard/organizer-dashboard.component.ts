@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { ApiError } from '../../core/api/api-error';
 import { CompetitionsApiService } from '../../core/api/competitions-api.service';
 import type { CompetitionState, CompetitionSummary } from '../../core/api/competitions-api.service';
+import { describeMissingForPublication } from '../../core/api/publication-missing';
 import { BpPageShellComponent } from '../../core/layout/bp-page-shell/bp-page-shell.component';
 
 function toGenericApiError(error: unknown): ApiError {
@@ -28,7 +29,7 @@ const NEXT_STATE: Record<CompetitionState, CompetitionState | null> = {
 
 // Describes what the transition does, not just "Advance" (FR-051).
 const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
-  Draft: 'Activate',
+  Draft: 'Publicar',
   Active: 'Start evaluation',
   InEvaluation: 'Finalize',
   Finalized: null,
@@ -99,6 +100,32 @@ const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
                     {{ label }}
                   </button>
                 }
+                @if (competition.slug; as slug) {
+                  <div
+                    class="public-link flex basis-full flex-wrap items-center gap-3 pl-4 text-sm"
+                    lang="es"
+                  >
+                    <a
+                      class="break-all text-bp-cobre-700 underline"
+                      [href]="'/concursos/' + slug"
+                      [attr.aria-label]="publicPageName(competition)"
+                    >
+                      {{ publicUrl(slug) }}
+                    </a>
+                    <button
+                      type="button"
+                      class="min-h-10 cursor-pointer rounded-md border border-bp-border-strong bg-bp-surface px-4 font-semibold"
+                      [attr.aria-label]="'Copiar enlace público de ' + competition.name"
+                      (click)="onCopyLink(competition.id, slug)"
+                    >
+                      Copiar enlace
+                    </button>
+                    <!-- Always present, so the change is announced. -->
+                    <span class="font-semibold text-bp-exito-600" aria-live="polite">{{
+                      copyFeedback()?.id === competition.id ? copyFeedback()?.message : ''
+                    }}</span>
+                  </div>
+                }
               </li>
             }
           </ul>
@@ -122,6 +149,12 @@ const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
               This moves "{{ target.name }}" to {{ nextState(target.state) }} and cannot be undone.
               Continue?
             </p>
+            @if (target.state === 'Draft') {
+              <p lang="es">
+                La competición será visible públicamente: cualquier persona podrá verla sin iniciar
+                sesión.
+              </p>
+            }
             <button type="button" [disabled]="advancing()" (click)="onConfirmAdvance()">
               Confirm
             </button>
@@ -195,6 +228,7 @@ const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
 
     .competition-list-row {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: var(--spacing-3);
     }
@@ -372,6 +406,8 @@ export class OrganizerDashboardComponent {
   protected readonly advanceError = signal<string | null>(null);
   protected readonly advanceSuccessMessage = signal<string | null>(null);
 
+  protected readonly copyFeedback = signal<{ id: string; message: string } | null>(null);
+
   constructor() {
     this.loadCompetitions();
   }
@@ -403,6 +439,29 @@ export class OrganizerDashboardComponent {
       commands: ['/organizer', 'competitions', competition.id],
       queryParams: competition.state === 'Active' ? { step: 6 } : {},
     };
+  }
+
+  protected publicUrl(slug: string): string {
+    return `${window.location.origin}/concursos/${slug}`;
+  }
+
+  protected publicPageName(competition: CompetitionSummary): string {
+    return `Página pública de ${competition.name}`;
+  }
+
+  // FR-186. The clipboard is missing outside secure contexts and can be refused; both end up in
+  // the same message, and the link stays on screen to be copied by hand.
+  protected async onCopyLink(id: string, slug: string): Promise<void> {
+    this.copyFeedback.set(null);
+    try {
+      await navigator.clipboard.writeText(this.publicUrl(slug));
+      this.copyFeedback.set({ id, message: 'Enlace copiado' });
+    } catch {
+      this.copyFeedback.set({
+        id,
+        message: 'No se ha podido copiar el enlace. Cópialo a mano.',
+      });
+    }
   }
 
   protected badgeClass(state: CompetitionSummary['state']): string {
@@ -448,13 +507,20 @@ export class OrganizerDashboardComponent {
       error: (error: unknown) => {
         this.advancing.set(false);
         this.confirmingAdvance.set(null);
-        this.handleAdvanceError(error);
+        this.handleAdvanceError(error, target.name);
       },
     });
   }
 
-  private handleAdvanceError(error: unknown): void {
+  private handleAdvanceError(error: unknown, name: string): void {
     const apiError = toGenericApiError(error);
+
+    if (apiError.urn === 'urn:birrapoint:publication-incomplete') {
+      this.advanceError.set(
+        `No se puede publicar "${name}". Falta: ${describeMissingForPublication(apiError)}.`,
+      );
+      return;
+    }
 
     if (apiError.urn === 'urn:birrapoint:tables-still-open') {
       const openTableIds = apiError.extensions['openTableIds'];

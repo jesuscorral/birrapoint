@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { of, throwError } from 'rxjs';
 
-import { ApiError } from '../../../core/api/api-error';
+import { ApiError, toApiError } from '../../../core/api/api-error';
 import { CompetitionsApiService } from '../../../core/api/competitions-api.service';
 import type { CompetitionDetail } from '../../../core/api/competitions-api.service';
 import { DetailsStepComponent } from './details-step.component';
@@ -20,6 +20,7 @@ function detailFixture(overrides: Partial<CompetitionDetail> = {}): CompetitionD
     registrationStart: null,
     registrationEnd: null,
     state: 'Draft',
+    slug: null,
     ...overrides,
   };
 }
@@ -242,6 +243,26 @@ describe('DetailsStepComponent', () => {
   });
 
   // FR-061 / Session 2026-09-19 clarification: read-only wizard once InEvaluation/Finalized.
+  it('names the registration date that a published competition cannot lose (FR-185)', () => {
+    fakeApi.update.mockReturnValue(
+      throwError(() =>
+        toApiError(409, {
+          type: 'urn:birrapoint:publication-incomplete',
+          title: 'Publication incomplete',
+          missing: ['registrationEnd'],
+        }),
+      ),
+    );
+    const fixture = createComponent();
+
+    (fixture.nativeElement as Element).querySelector('form')!.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain(
+      'Una competición publicada necesita la fecha de fin de inscripción.',
+    );
+  });
+
   describe('readOnly', () => {
     function createReadOnlyComponent(initialValue: CompetitionDetail | null = detailFixture()) {
       const fixture = TestBed.createComponent(DetailsStepComponent);

@@ -41,6 +41,7 @@ function competitionFixture(overrides: Partial<CompetitionDetail> = {}): Competi
     registrationStart: null,
     registrationEnd: null,
     state: 'InEvaluation',
+    slug: null,
     ...overrides,
   };
 }

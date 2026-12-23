@@ -26,6 +26,7 @@ function competitionFixture(state: CompetitionState): CompetitionDetail {
     registrationStart: null,
     registrationEnd: null,
     state,
+    slug: null,
   };
 }
 
