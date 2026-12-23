@@ -427,6 +427,8 @@ CloudFront may need up to ~15 minutes after the apply before the new `*.cloudfro
 
 **First-apply checks** (background in Troubleshooting and known limitations):
 
+- **Client address** (required, ADR-0053): see [Check the client address behind the
+  proxies](#check-the-client-address-behind-the-proxies).
 - **HSTS**: `curl -sI <web_url>` shows `strict-transport-security: max-age=31536000` (added by the CloudFront
   response headers policy, because the API never sees the original scheme).
 - **Keycloak behind the proxy**: logging in to the PWA redirects to `keycloak_url` and back over https. If the
@@ -440,6 +442,24 @@ CloudFront may need up to ~15 minutes after the apply before the new `*.cloudfro
   returns a 504 from CloudFront (request a quota increase in Service Quotas).
 - **Security group quota**: a first apply that fails with `RulesPerSecurityGroupLimitExceeded` needs a Service Quotas
   increase for "rules per security group" (the CloudFront managed prefix list counts one rule per entry).
+
+### Check the client address behind the proxies
+
+Run after the first deploy and after any change to the proxy chain (ADR-0053). The anonymous rate limit (120
+requests per minute) is per visitor address, which the API reads `ForwardedHeaders__ClientIpHops = 3` entries deep
+in `X-Forwarded-For`: CloudFront, ALB, nginx. **That number is deduced from documentation and unverified until
+both checks pass**, in particular that the ALB runs in its default append mode.
+
+Run the two checks with the commands in
+[`azure.md`](azure.md#check-the-client-address-behind-the-proxies), using this deployment's `web_url`:
+
+| Check | Pass | Fail means |
+|---|---|---|
+| (a) One client exhausts its quota, then a client on a different network calls | the second gets `200` | it gets `429`: one hop more than configured, everybody shares one quota |
+| (b) 250 requests, each with a different forged `X-Forwarded-For` | some `429` | only `200`: one hop fewer than configured, the limit can be dodged |
+
+If either check fails, change `ForwardedHeaders__ClientIpHops` in `infra/aws/environments/<env>/main.tf` (and its
+plan test), apply, and run both again.
 
 ### Phase B: later deploys through GitHub Actions
 
@@ -703,7 +723,7 @@ so no old poll masks the `LISTEN` effect. Variables (TimeSpan `hh:mm:ss`, `00:00
 - [ ] `prod.tfvars` filled and merged (`region`, `image_namespace`, `smtp_*`)
 - [ ] Git-ignored `terraform.tfvars` (or `TF_VAR_*`) with `smtp_password`, `dockerhub_username`, `dockerhub_token`
 - [ ] First local `init` + `apply`; app reachable, invitation email received
-- [ ] First-apply checks: HSTS, Keycloak redirects, daprd logs, Cloud Map, 60 s timeout, SG quota
+- [ ] First-apply checks: client address, HSTS, Keycloak redirects, daprd logs, Cloud Map, 60 s timeout, SG quota
 - [ ] Keycloak `admin` password changed
 - [ ] IAM OIDC provider + role `birrapoint-github-deploy`
 - [ ] HCP team token

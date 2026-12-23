@@ -402,6 +402,44 @@ az containerapp revision list -g birrapoint-prod-rg -n birrapoint-prod-api -o ta
    admin console (Admin REST API only): follow [`keycloak-admin.md`](keycloak-admin.md).
 3. Check that `verifyEmail` works: the self-registration in step 1 must send a verification e-mail (the production
    realm requires SMTP, see the same page).
+4. Check the client address behind the proxies (below).
+
+### Check the client address behind the proxies
+
+Run after the first deploy and after any change to the proxy chain (ADR-0053). The anonymous rate limit (120
+requests per minute) is per visitor address, which the API reads `ForwardedHeaders__ClientIpHops = 3` entries deep
+in `X-Forwarded-For`: web external ingress, nginx, API internal ingress. **That number is deduced from
+documentation and unverified until both checks pass**, in particular that the internal ingress also appends.
+
+Both checks use `web_url`. Wait a minute between them.
+
+**(a) Separate quotas.** On one network, keep this running until it prints `429`:
+
+```bash
+WEB=<web_url>
+while true; do curl -s -o /dev/null -w '%{http_code}\n' "$WEB/api/v1/public/competitions"; done
+```
+
+While it still prints `429`, open `<web_url>/api/v1/public/competitions` from a different network (for example a
+phone on mobile data). Expected: the list. A `429` there means everybody shares one quota: the chain has one hop
+more than configured. Stop the loop with Ctrl+C.
+
+**(b) A forged header does not reset the quota.** From one network, in under a minute:
+
+```bash
+for i in $(seq 1 250); do
+  curl -s -o /dev/null -w '%{http_code}\n' -H "X-Forwarded-For: 203.0.113.$i" "$WEB/api/v1/public/competitions"
+done | sort | uniq -c
+```
+
+Expected: some `429`. Only `200` means the forged value is taken as the address, so the limit can be dodged: the
+chain has one hop fewer than configured.
+
+If either check fails, change `ForwardedHeaders__ClientIpHops` in `infra/azure/environments/<env>/main.tf` (and
+its plan test), apply, and run both again.
+
+Even with the right number, a workload inside the Container Apps environment that calls the API without going
+through nginx can choose its own address. Deploy only trusted apps in that environment.
 
 ### Phase B: later deploys through GitHub Actions
 
@@ -673,6 +711,7 @@ so no old poll masks the `LISTEN` effect. Variables (TimeSpan `hh:mm:ss`, `00:00
 - [ ] Git-ignored `terraform.tfvars` (or `TF_VAR_*`) with `smtp_password`, `dockerhub_username`, `dockerhub_token`
 - [ ] First local `init` + `apply`; app reachable, invitation email received
 - [ ] Keycloak `admin` password changed
+- [ ] Client-address check: both parts pass
 - [ ] Entra app registration + federated credential + roles; added to operators group
 - [ ] HCP team token
 - [ ] GitHub `azure-production` environment: secrets, variables, reviewers, `main`-only

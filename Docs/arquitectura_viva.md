@@ -4,12 +4,13 @@
 > step 6). It describes what exists, not how it got there: history lives in git and PRs, decisions
 > with trade-offs in `Docs/adrs/`, the approved design in `specs/001-birrapoint-mvp/`.
 
-**Last updated:** 2026-12-21 (E2E suite as a CI gate, ADR-0048; E2E one-command run, `@smoke` subset and green baseline; Legacy job queue removed, `DropLegacyJobs` migration and drain guard, ADR-0047; Publication pipeline on MassTransit consumers with `ResultsPipeline`/`ResultEmailDelivery`, ADR-0047; Organization background work (`ProvisionJudgeAccount`, `SendInvitation`) moved to module-internal MassTransit messages, `IIsolatedWriter`, ADR-0047; domain events dispatched before commit, side effects only in `DomainEvents/` handlers, FR-130/FR-131; legacy messaging block removed, integration events on MassTransit only, ADR-0045; infrastructure layout: environment roots, cloud modules and deployment docs under `Docs/deployment/`, ADR-0046; one project per module with flat slices, ADR-0044, `Docs/modules.md`; one data context per module, ADR-0043; integration events with transactional outbox/inbox, ADR-0042; schema per module, single baseline migration and DB reset command, ADR-0041; MVP closed; `tasks.md` retired; issue-driven workflow, ADR-0040; Identity block extracted, ADR-0037; Aspire 13.6.4 + Aspire MCP for agents, ADR-0039; Jobs block extracted, ADR-0037; Spreadsheet block extracted; ProblemDetails and Validation.MediatR extracted; per-module domain errors, ADR-0038)
+**Last updated:** 2026-12-23
 
 ## Status
 
 - **Functional scope complete**: user stories US1–US14 are implemented, each with unit,
-  contract/integration and E2E coverage (`quickstart.md` scenarios).
+  contract/integration and E2E coverage (`quickstart.md` scenarios). Publishing and the public competition
+  pages (US46–US48) are implemented too; online registration is not (the buttons only say it is coming).
 - **MVP complete**; new work is tracked as GitHub issues and specified per feature under
   `specs/<issue-number>-<slug>/` (spec-driven from the issue). `specs/001-birrapoint-mvp/` stays as
   the baseline spec.
@@ -138,14 +139,18 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   `secrets.tf`); the block waits up to 60 s for the sidecar, retries store errors 15 × 10 s (a new
   role assignment may not have propagated), then fails startup; `--` maps to `:`. Migrations run on startup in
   Development or when `Database:MigrateOnStartup=true`, over `dbDirect` when present. Outside
-  Development: `UseForwardedHeaders`, no HTTPS redirection (TLS ends at ACA), HSTS on.
+  Development: `UseProxyForwardedHeaders`, no HTTPS redirection (TLS ends at the cloud edge), HSTS on.
+- **Client address** (`Extensions/ForwardedHeadersExtensions.cs`, ADR-0053): proto and host take the nearest
+  proxy's value; `X-Forwarded-For` is read `ForwardedHeaders:ClientIpHops` entries deep (default 1; 3 in both
+  clouds: Azure web ingress, nginx, API ingress; AWS CloudFront, ALB, nginx).
 - **Middleware order**: exception handler → CORS (Development only, `localhost:4200`) →
   authentication → authorization → rate limiter → endpoints. Production is same-origin, no CORS.
 - **Auth** (`Extensions/AuthenticationExtensions.cs`; policy names in `BirraPoint.Common/Security/Policies.cs`): JWT bearer against Keycloak through
   `AddKeycloakJwtBearer` (`BuildingBlocks.Keycloak.Authentication`, ADR-0037): audience `birrapoint-api`
   validated (ADR-0009), an internal claims transformation maps `realm_access.roles` to role claims,
   startup fails when `Keycloak:Authority` or `ApiAudience` is blank; BirraPoint keeps
-  deny-by-default fallback policy + `ORGANIZER`/`JUDGE` policies. The hub reads the token from
+  deny-by-default fallback policy + `ORGANIZER`/`JUDGE` policies. The only anonymous endpoints are `/alive`,
+  `/health`, the two public competition reads and, in Development, OpenAPI (`AnonymousEndpointsTests` pins them). The hub reads the token from
   `?access_token=` on `/hubs/competition` only (ADR-0006). `AddCurrentUser()` (`BuildingBlocks.Identity`,
   ADR-0037) registers the claims-only `ICurrentUser` (sub, email, name, given/family name, roles). The
   resolvers are internal to Organization (`src/Modules/BirraPoint.Organization/Identity/`): `OrganizerResolver` creates
@@ -158,16 +163,18 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   registration order; the catch-all `500` (no message or stack) is registered last, and repeated calls
   append mappings without adding a second fallback. Each module owns its errors
   (ADR-0038): `src/Modules/BirraPoint.<M>/Errors/{<M>Error,<M>ErrorCatalog,<M>Exception}.cs`, mapped in `<M>Module.AddServices`
-  (Organization 5, Judging 9; Catalog and Publication none). The host keeps `Common/Errors/{HostError,
+  (Organization 6, Judging 9; Catalog and Publication none). The host keeps `Common/Errors/{HostError,
   HostErrorCatalog}.cs` (Validation, RateLimited), `ErrorHandlingExtensions` and the `429` writer. The
-  union of the catalogs is the 15 rows of `contracts/rest-api.md` (`ErrorCatalogTests`);
+  union of the catalogs is the 16 rows of `contracts/rest-api.md` (`ErrorCatalogTests`);
   `invalid-state-transition` is declared in both Organization and Judging with identical status and title;
   `ModuleBoundaryTests` forbids modules from referencing the host errors namespace.
-- **Rate limiting** (`Extensions/RateLimitingExtensions.cs`, ADR-0029): policy `NotifyJudges` on `POST
-  /competitions/{id}/judges/notify` only. Fixed window per JWT `sub`; config
+- **Rate limiting** (`Extensions/RateLimitingExtensions.cs`): two policies, in memory, so exact only because the
+  API runs as one replica (Azure and AWS). Rejection: `429` `urn:birrapoint:rate-limited` + integer `Retry-After`.
+  `PublicRead` (ADR-0053) covers `/public/**`: fixed window per client address (IPv6 by /64), config
+  `RateLimiting:PublicRead` (default 120 per 60 s).
+  `NotifyJudges` (ADR-0029) covers `POST /competitions/{id}/judges/notify`: fixed window per JWT `sub`; config
   `RateLimiting:NotifyJudges:PermitLimit` (default 2, `AppHost` sets 1000 locally for shared-organizer
-  E2E) and `WindowSeconds` (default 30). Rejection: `429` `urn:birrapoint:rate-limited` + integer
-  `Retry-After`. In memory, so exact only because the API runs as one replica (Azure and AWS).
+  E2E) and `WindowSeconds` (default 30).
 - **Validation** (`BuildingBlocks.Validation.MediatR`, ADR-0037): `AddMediatRWithValidation` registers
   MediatR 12.5 and an internal `ValidationBehavior` that runs every FluentValidation validator before the
   handler. `MapValidation(o => { o.Type; o.Title; })` (both required) registers the `400` with camelCase
@@ -238,7 +245,7 @@ Writes go through aggregates; reads project with `AsNoTracking()`. One data cont
 | Module | Features | Entities |
 |---|---|---|
 | **Catalog** | Catalog | `BjcpStyle` (global read-only reference data, no dependencies) |
-| **Organization** | Competitions, Import, Judges | `Organizer`, `Competition`, `CompetitionCategory`, `CompetitionCategoryStyle`, `Participant`, `BeerEntry`, `EntryCollaborator`, `Judge`, `Invitation`, import staging |
+| **Organization** | Competitions, PublicCompetitions, Import, Judges | `Organizer`, `Competition`, `CompetitionCategory`, `CompetitionCategoryStyle`, `Participant`, `BeerEntry`, `EntryCollaborator`, `Judge`, `Invitation`, import staging |
 | **Judging** | Tables, TastingOrder, Evaluations, Monitoring | `TastingTable`, `TableJudge`, `TableSample`, `Evaluation`, `DiscrepancyAlert` |
 | **Publication** | Dispatch | `GeneratedScoreSheet`, `ResultsArchive` |
 
@@ -285,6 +292,14 @@ Entities: `Organizer`, `Competition`, `CompetitionCategory`, `CompetitionCategor
 `BeerImportBatch`/`BeerImportRow` and `JudgeImportBatch`/`JudgeImportRow` (`src/Modules/BirraPoint.Organization/Domain/`;
 the beer pair maps to tables `ImportBatches`/`ImportRows`, ADR-0032). Full schema: `data-model.md`.
 
+**Publishing** (FR-182–FR-185): `Competition.Publish` is the only way from `Draft` to `Active`. It needs both
+registration dates and a category with a style (`409 publication-incomplete` lists all that is missing) and sets
+a permanent, unique `Slug` (`CompetitionSlug`: from the name, `-2`, `-3`… when taken, `concurso` if nothing is
+left). `ChangeState` takes a transaction advisory lock while publishing, so equal names cannot pick the same
+slug. While `Active`, the dates cannot be cleared. The `CompetitionSlug` migration backfills
+`concurso-<end of id>` on competitions already past `Draft`. The registration state (`Open`, `Upcoming`, `Full`,
+`Closed`) is computed on read by `RegistrationWindow` in `Europe/Madrid`, never stored.
+
 ### Feature slices (`src/Modules/BirraPoint.<M>/<Area>/<Slice>/`) — all under `/api/v1`
 
 Layout (ADR-0044): each slice folder holds `Endpoint.cs`, `Request.cs` (command or query + validator), `Handler.cs` and
@@ -294,7 +309,8 @@ slices. Namespaces equal folders (IDE0130). Integration tests mirror the routes.
 | Slice | Endpoints (role) | Notes |
 |---|---|---|
 | **Catalog** | `GET /styles`, `GET /styles/{code}` (any authenticated) | list sorted by numeric category; detail = vital stats + guide text (FR-049) |
-| **Competitions** | `GET/POST /competitions`, `GET/PUT /competitions/{id}`, `POST /competitions/{id}/state`, `GET/PUT /competitions/{id}/categories`, `GET /competitions/{id}/entries` (`Competitions/ListEntries`, feeds the table wizard) (ORGANIZER) | new competitions are `Draft`; edits only in `Draft`/`Active`; `CompetitionStateMachine` enforces FR-006 under a `FOR UPDATE` row lock (concurrent transitions: one wins, rest `409`); `Finalized` requires every table `Closed` (`409 tables-still-open`) and publishes `CompetitionFinalized` in the same transaction; emits `CompetitionStateChanged`. Categories (FR-052) are organizer-defined groups of BJCP styles, full-replace `PUT`, a style in at most one category |
+| **Competitions** | `GET/POST /competitions`, `GET/PUT /competitions/{id}`, `POST /competitions/{id}/state`, `GET/PUT /competitions/{id}/categories`, `GET /competitions/{id}/entries` (`Competitions/ListEntries`, feeds the table wizard) (ORGANIZER) | new competitions are `Draft`; `Active` publishes (see Domain); `List`/`Get` return `slug`; edits only in `Draft`/`Active`; `CompetitionStateMachine` enforces FR-006 under a `FOR UPDATE` row lock (concurrent transitions: one wins, rest `409`); `Finalized` requires every table `Closed` (`409 tables-still-open`) and publishes `CompetitionFinalized` in the same transaction; emits `CompetitionStateChanged`. Categories (FR-052) are organizer-defined groups of BJCP styles, full-replace `PUT`, a style in at most one category |
+| **PublicCompetitions** | `GET /public/competitions`, `GET /public/competitions/{slug}` (anonymous) | published competitions only (`Active` and later); a draft and an unknown slug give the same `404`. No ids, person or entry data, or entry counts; `logoUrl` only if `https`. Style names from `IStyleCatalog`. Rate limited (`PublicRead`) |
 | **Import** | `/competitions/{id}/imports/beers` and `/imports/judges` (ADR-0032): upload, get, `PUT rows/{n}`, `POST rows/{n}/exclude`, `consolidate`; `revalidate` beers only (ORGANIZER) | Beers: ACCE spreadsheet format (ADR-0011, `contracts/import-file.md`). Row statuses `Valid`, `StyleMismatch`, `CategoryMismatch`, `CategoryStyleMismatch`, `Invalid`, `Excluded`. Judges: roster format (`contracts/judge-import-file.md`), rows `Valid`/`Invalid`/`Excluded`; consolidate upserts `Judge` + `Invitation(Pending)` and publishes `ProvisionJudgeAccount`. One active batch per competition and kind. Full-row edit; `revalidate` re-checks against current categories. Consolidate blocks on unresolved rows, is one-shot, dedupes participants by email (last import wins) and generates unique blind codes |
 | **Judges** | `/competitions/{id}/judges`: list, register (paste list), `PUT {judgeId}` (email), `POST {judgeId}/invitation` (resend), `POST notify` (ORGANIZER) | registration and roster import (US14, `Import/`) create `Judge` + `Invitation(Pending)` and `Judge.RequestAccount()` publishes `ProvisionJudgeAccount` (account created, no email, R-20). Emails go out only on explicit **Notify** (all `Pending`, FR-059) or per-judge resend (`Invitation.Resend()`), both publishing `SendInvitation`. Notify locks the competition row (`FOR UPDATE`) and queues only `Pending` invitations with no `SendQueuedAt`, so overlapping calls never double-send; it no longer reads `DispatchJobs`. `UpdateJudgeEmail` is rejected once the judge has logged in (`409 judge-already-active`) |
 | **Tables** | `/competitions/{id}/tables`: list, create, `PUT {tableId}` (full desired state; also the only live judge-removal surface, ADR-0030)  (ORGANIZER) | `TableAssignmentApplier` validates conflict of interest over the whole submitted set before any write (`409 conflict-of-interest`, FR-017) and flags/unflags `NotValidForBos` competition-wide (FR-018: unflag only when every owner/collaborator judge is clear and none has evaluated). Stats per table: mean real ABV, style count/list. Slices `Tables/Create`, `Tables/List`, `Tables/Update`; shared `TableAssignmentApplier`, `LiveEditRules`, `LiveJudgeRemoval` in `Tables/Shared/`. In `InEvaluation`, `UpdateTable` accepts only a pure judge removal (`LiveEditRules`: name and samples unchanged, judges a subset of active ones; anything else `409 invalid-state-transition`); `LiveJudgeRemoval` soft-removes under a table row lock, keeps submitted evaluations, re-reconciles open discrepancies, audits `JudgeRemoved`, emits `JudgeRemoved` + `DiscrepancyResolved` after commit |
@@ -313,7 +329,8 @@ audience in `contracts/signalr-hub.md`.
 
 Standalone components + Signals, zone-based change detection (ADR-0003), PWA (`ngsw`, production
 only), Tailwind CSS v4, Angular-lockstep packages pinned to 20.x (ADR-0002). UI text is Spain
-Spanish in the wizard and all judge screens; the other organizer screens are still English.
+Spanish in the wizard, the judge screens and the public pages; the other organizer screens are still English
+apart from publishing and the public link.
 Initial bundle ≈ 202 kB gzip (budget 500 kB).
 
 ### Core (`core/`)
@@ -322,14 +339,16 @@ Initial bundle ≈ 202 kB gzip (budget 500 kB).
   provides `APP_CONFIG`. Cached by the service worker (`freshness`) so an installed PWA boots
   offline.
 - **`auth/`**: `keycloak-angular` with `check-sso` + PKCE S256 and auto token refresh (ADR-0012).
-  The bearer interceptor only matches `${apiBaseUrl}/api`. Guards: `organizerGuard`,
+  A full load of `/concursos` skips `check-sso` and the login iframe, so anonymous pages need no round trip to
+  Keycloak (their brand link is a plain `href`, which reloads and checks again). The bearer interceptor only
+  matches `${apiBaseUrl}/api`. Guards: `organizerGuard`,
   `judgeGuard`, `homeRedirectGuard`, `roleSelectGuard`, `settingsGuard`. Dual-role accounts pick
   a role at `/select-role`; `ActiveRoleService` keeps the choice per tab (signal, mirrored to
   `sessionStorage`) — UX only, the backend still enforces real roles. Logout clears it.
 - **`layout/bp-page-shell`** (ADR-0014): topbar + `<main>` shell used by every screen, with the
   fixed "Cambiar rol" (dual-role only), "Ajustes" and "Cerrar sesión" actions.
-- **`api/`**: `ApiClient` (`get/post/put/delete/getBlob` → `ApiError` from ProblemDetails; the 14
-  URNs in `problem-details.model.ts`) and the shared API services (competitions, catalog, entries,
+- **`api/`**: `ApiClient` (`get/post/put/delete/getBlob` → `ApiError` from ProblemDetails; the closed
+  URN list in `problem-details.model.ts`) and the shared API services (competitions, catalog, entries,
   tables, monitoring, dispatch, import, judge management).
 - **`realtime/`**: `CompetitionHubService` — token via `accessTokenFactory`, automatic
   reconnect, re-joins tracked groups on reconnect, typed `on<K>()` streams. Features re-fetch
@@ -346,9 +365,10 @@ Initial bundle ≈ 202 kB gzip (budget 500 kB).
 | Route | Component (feature) | Purpose |
 |---|---|---|
 | `/` · `/auth/handoff` | `features/auth/welcome`, `keycloak-handoff` | public landing (authenticated callers are redirected to their workspace); explicit sign-in / create organizer account, Keycloak-hosted |
+| `/concursos` · `/concursos/:slug` | `features/public-competitions` (lazy, no guard) | anonymous listing and detail, mobile first, linked from the welcome page. The judge and beer registration buttons only announce that online registration is coming |
 | `/select-role` | `features/auth/role-select` | dual-role picker |
 | `/settings` | `features/settings` | profile from `keycloak-js` (no backend) |
-| `/organizer/dashboard` | `features/dashboard` | own competitions with state badge, advance-state action with confirm (FR-051); routes `Draft`/`Active` to the wizard, `InEvaluation`/`Finalized` to the monitor |
+| `/organizer/dashboard` | `features/dashboard` | own competitions with state badge, advance-state action with confirm (FR-051; the first one is "Publicar" and names what is missing), public link with copy button; routes `Draft`/`Active` to the wizard, `InEvaluation`/`Finalized` to the monitor |
 | `/organizer/competitions/new` · `/:id` | `features/competition-wizard` | 6 steps: basics → details → categories/styles → entry import → judge roster → table board. `?step=N` in the URL; unsaved-changes guard between steps; read-only ("Modo consulta") in `InEvaluation`/`Finalized` |
 | `/organizer/competitions/:id/judges` | `features/judge-management` | paste-list registration, delivery status, resend, email edit |
 | `/organizer/competitions/:id/tables` | `features/table-management` | standalone table board (same `TableBoardComponent` as wizard step 6): drag & drop with keyboard "Move to" fallback, click-vs-drag directive, pool filters/sort, COI dialog, BOS banner |
@@ -381,6 +401,12 @@ E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`
 
 ## Known gaps and debt
 
+- **Proxy hop count unverified** (ADR-0053): 3 is deduced from platform documentation. Run the post-deploy check
+  in `Docs/deployment/{azure,aws}.md`. In Azure, a workload inside the Container Apps environment that skips
+  nginx can choose its own client address.
+- **Online registration** is not built: the public buttons only announce it (#170, #120, #171).
+- **Publish/edit race**: clearing the registration dates at the same instant as publishing can leave a published
+  competition without a window. It shows as closed; the organizer can set the dates again.
 - **SC-010 usability study** (judge scoring flow, human participants) was never run.
 - **App defects the E2E suite works around or skips**: #171 judges also get the `ORGANIZER` role
   (us1 judge-role test is `fixme`); #172 the Best-of-Show mark is not shown until reload (us5 BOS

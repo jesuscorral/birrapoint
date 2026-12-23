@@ -37,5 +37,5 @@
 
 ## R-119-6 Existing rows
 
-- **Decision**: the migration gives competitions past `Draft` the slug `concurso-<first 8 characters of the id>`. Then it adds the unique index and the check constraint.
+- **Decision**: the migration gives competitions past `Draft` the slug `concurso-<last 8 characters of the id>`. The first ones are a timestamp (GUID v7), so competitions created together would collide on the unique index and stop the API at startup. Then it adds the unique index and the check constraint.
 - **Rationale**: only development data exists.
