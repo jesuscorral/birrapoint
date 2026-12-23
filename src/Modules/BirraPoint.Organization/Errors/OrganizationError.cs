@@ -12,4 +12,5 @@ internal enum OrganizationError
     TablesStillOpen,
     JudgeAlreadyActive,
     InvalidStateTransition,
+    PublicationIncomplete,
 }

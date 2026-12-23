@@ -66,7 +66,7 @@ public sealed class UpdateTableApiTests(ApiFactory factory) : TablesApiTestBase(
         var tableName = $"Table {Guid.NewGuid():N}";
         var createResponse = await CreateTableAsync(organizer, competitionId, tableName, [judgeId], []);
         var tableId = (await createResponse.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken)).GetProperty("id").GetGuid();
-        await organizer.PostAsJsonAsync($"/api/v1/competitions/{competitionId}/state", new { target = "Active" }, TestContext.Current.CancellationToken);
+        await PublishableCompetition.TransitionStateAsync(organizer, competitionId, "Active");
         await organizer.PostAsJsonAsync($"/api/v1/competitions/{competitionId}/state", new { target = "InEvaluation" }, TestContext.Current.CancellationToken);
 
         var response = await UpdateTableAsync(organizer, competitionId, tableId, "Renamed live", [judgeId], []);

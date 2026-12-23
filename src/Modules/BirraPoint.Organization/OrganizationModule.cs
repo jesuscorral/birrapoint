@@ -49,5 +49,6 @@ public sealed class OrganizationModule : IModule
         Competitions.Setup.MapEndpoints(endpoints);
         Import.Setup.MapEndpoints(endpoints);
         Judges.Setup.MapEndpoints(endpoints);
+        PublicCompetitions.Setup.MapEndpoints(endpoints);
     }
 }

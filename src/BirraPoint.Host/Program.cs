@@ -19,7 +19,6 @@ using BuildingBlocks.DaprSecrets;
 using BuildingBlocks.EmailSender;
 using BuildingBlocks.Keycloak.Admin;
 using BuildingBlocks.Validation.MediatR;
-using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.OpenApi;
 
 // Community license — required before the first document generation or QuestPDF throws.
@@ -52,10 +51,10 @@ builder.Services.AddHealthChecks()
 // audience validation pinned to Keycloak:ApiAudience via the birrapoint-spa audience mapper (ADR-0009).
 builder.Services.AddKeycloakAuthentication(builder.Configuration, builder.Environment.IsDevelopment());
 
-// Per-organizer throttle on POST .../judges/notify (FR-065).
+// Per-organizer throttle on POST .../judges/notify (FR-065) and per-client one on the public reads (FR-192).
 builder.Services.ConfigureRateLimiting();
 
-// ProblemDetails + exception-handler chain for the 15 urn:birrapoint:* error types.
+// ProblemDetails + exception-handler chain for the urn:birrapoint:* error types.
 builder.Services.AddProblemDetailsErrorHandling();
 
 // OpenAPI document, served at /openapi/v1.json in Development (arrives with the first
@@ -131,23 +130,12 @@ builder.Services.AddHsts(options =>
 
 var app = builder.Build();
 
-// Production topology: the API runs behind an nginx reverse proxy inside the ACA
-// environment (internal-only ingress; TLS terminates at ACA ingress, nginx talks to the API over
-// plain HTTP forwarding X-Forwarded-For/Proto/Host). Runs first, before any other middleware that
-// reads Request.Scheme/Host. KnownNetworks/KnownProxies are cleared because ACA's internal network
-// ranges aren't a stable, publishable value — acceptable here because the API itself has
-// internal-only ingress, so only same-environment traffic (i.e. the nginx sidecar app) can reach
-// it in the first place. No UseHttpsRedirection: that would redirect nginx's internal plain-HTTP
-// calls; ACA ingress is what terminates and enforces HTTPS for external clients.
+// Behind proxies outside Development. Runs first, before any other middleware that reads Request.Scheme/Host or the
+// client address. No UseHttpsRedirection: that would redirect the proxies' internal plain-HTTP calls; the cloud ingress
+// terminates and enforces HTTPS for external clients.
 if (!app.Environment.IsDevelopment())
 {
-    var forwardedHeadersOptions = new ForwardedHeadersOptions
-    {
-        ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost,
-    };
-    forwardedHeadersOptions.KnownIPNetworks.Clear();
-    forwardedHeadersOptions.KnownProxies.Clear();
-    app.UseForwardedHeaders(forwardedHeadersOptions);
+    app.UseProxyForwardedHeaders();
 
     app.UseHsts();
 }
@@ -163,7 +151,7 @@ if (app.Environment.IsDevelopment())
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Enforces the NotifyJudges rate limit (FR-065); all other endpoints are unthrottled.
+// Enforces the NotifyJudges (FR-065) and PublicRead (FR-192) limits; all other endpoints are unthrottled.
 app.UseRateLimiter();
 
 // /health and /alive endpoints (Development only by default).

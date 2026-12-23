@@ -18,7 +18,7 @@ namespace BirraPoint.Organization.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("organization")
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -281,6 +281,10 @@ namespace BirraPoint.Organization.Persistence.Migrations
                     b.Property<Guid?>("OrganizerId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Slug")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<DateOnly>("StartDate")
                         .HasColumnType("date");
 
@@ -304,6 +308,9 @@ namespace BirraPoint.Organization.Persistence.Migrations
 
                     b.HasIndex("OrganizerId");
 
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
                     b.ToTable("Competitions", "organization", t =>
                         {
                             t.HasCheckConstraint("CK_Competitions_EndDate", "\"EndDate\" >= \"StartDate\"");
@@ -311,6 +318,8 @@ namespace BirraPoint.Organization.Persistence.Migrations
                             t.HasCheckConstraint("CK_Competitions_EntryLimit", "\"EntryLimit\" IS NULL OR \"EntryLimit\" > 0");
 
                             t.HasCheckConstraint("CK_Competitions_RegistrationWindow", "\"StartRegistration\" IS NULL OR \"EndRegistration\" IS NULL OR \"EndRegistration\" >= \"StartRegistration\"");
+
+                            t.HasCheckConstraint("CK_Competitions_Slug", "\"State\" = 'Draft' OR \"Slug\" IS NOT NULL");
                         });
                 });
 

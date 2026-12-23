@@ -18,6 +18,14 @@ internal sealed class Handler(
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
+        // Publishing picks a free slug: one publication at a time, so two equal names cannot take the same one (FR-184).
+        // Taken before the competition is read, so of two publications of one competition the second sees it published.
+        if (request.Target == CompetitionState.Active)
+        {
+            await dbContext.Database.ExecuteSqlAsync(
+                $"SELECT pg_advisory_xact_lock(hashtext('organization.competition-slug'))", cancellationToken);
+        }
+
         // Row lock serializes concurrent transitions: racing requests must not all pass Competition.ChangeState on
         // the same stale state and each stage an audit row (or a GeneratePdfs job). Losers re-read the
         // committed state after the winner releases the lock and get a 409. The ownership filter stays in
@@ -39,7 +47,14 @@ internal sealed class Handler(
             : [];
 
         var previousState = competition.State;
-        competition.ChangeState(request.Target, openTableIds);
+        if (request.Target == CompetitionState.Active)
+        {
+            await PublishAsync(competition, cancellationToken);
+        }
+        else
+        {
+            competition.ChangeState(request.Target, openTableIds);
+        }
 
         // Audit stages via the change tracker (does not call SaveChanges) — must run before our
         // own SaveChangesAsync so both commit in the same transaction.
@@ -56,5 +71,20 @@ internal sealed class Handler(
         await transaction.CommitAsync(cancellationToken);
 
         return new Response(competition.State);
+    }
+
+    private async Task PublishAsync(Competition competition, CancellationToken cancellationToken)
+    {
+        var hasCategoryWithStyles = await dbContext.CompetitionCategoryStyles
+            .AnyAsync(s => s.CompetitionId == competition.Id, cancellationToken);
+
+        var slug = CompetitionSlug.FromName(competition.Name);
+        var numbered = slug + "-";
+        var taken = await dbContext.Competitions
+            .Where(c => c.Slug != null && (c.Slug == slug || c.Slug.StartsWith(numbered)))
+            .Select(c => c.Slug!)
+            .ToListAsync(cancellationToken);
+
+        competition.Publish(hasCategoryWithStyles, CompetitionSlug.FirstFree(slug, taken.ToHashSet(StringComparer.Ordinal)));
     }
 }

@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
 using System.Threading.RateLimiting;
 using BirraPoint.Common.Security;
 using BirraPoint.Host.Common.Errors;
@@ -18,6 +20,16 @@ internal sealed class NotifyJudgesRateLimitOptions
     public int WindowSeconds { get; set; } = (int)RateLimitingExtensions.DefaultWindow.TotalSeconds;
 }
 
+/// <summary>Bound from <c>RateLimiting:PublicRead</c> (FR-192).</summary>
+internal sealed class PublicReadRateLimitOptions
+{
+    public const string SectionName = "RateLimiting:PublicRead";
+
+    public int PermitLimit { get; set; } = 120;
+
+    public int WindowSeconds { get; set; } = 60;
+}
+
 internal static class RateLimitingExtensions
 {
     public const string NotifyJudgesPolicy = Policies.NotifyJudgesRateLimit;
@@ -31,8 +43,13 @@ internal static class RateLimitingExtensions
             .Validate(o => o.PermitLimit > 0 && o.WindowSeconds > 0,
                 "RateLimiting:NotifyJudges PermitLimit and WindowSeconds must be positive.");
 
-        // NotifyJudges is the only rate-limited endpoint. The default policy is a no-op.
-        // The window is partitioned per organizer (JWT `sub`) so one organizer can never
+        services.AddOptions<PublicReadRateLimitOptions>()
+            .BindConfiguration(PublicReadRateLimitOptions.SectionName)
+            .Validate(o => o.PermitLimit > 0 && o.WindowSeconds > 0,
+                "RateLimiting:PublicRead PermitLimit and WindowSeconds must be positive.");
+
+        // Only the endpoints that name a policy are limited.
+        // The NotifyJudges window is partitioned per organizer (JWT `sub`) so one organizer can never
         // throttle another. The endpoint requires ORGANIZER, so `sub` is always present there;
         // a request without one is not throttled (it is rejected by authorization anyway).
         services.AddRateLimiter(options =>
@@ -59,9 +76,41 @@ internal static class RateLimitingExtensions
                         QueueLimit = 0,
                     });
             });
+
+            // Anonymous callers have no identity, so the window is partitioned per client address (FR-192).
+            options.AddPolicy(Policies.PublicReadRateLimit, context =>
+            {
+                var settings = context.RequestServices.GetRequiredService<IOptions<PublicReadRateLimitOptions>>().Value;
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    ClientPartition(context.Connection.RemoteIpAddress),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = settings.PermitLimit,
+                        Window = TimeSpan.FromSeconds(settings.WindowSeconds),
+                        QueueLimit = 0,
+                    });
+            });
         });
 
         return services;
+    }
+
+    /// <summary>An IPv4 address counts by itself and an IPv6 one by its /64, which a single client controls whole.</summary>
+    private static string ClientPartition(IPAddress? address)
+    {
+        if (address is null)
+        {
+            return "unknown";
+        }
+
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+
+        return address.AddressFamily == AddressFamily.InterNetworkV6
+            ? Convert.ToHexString(address.GetAddressBytes(), 0, 8)
+            : address.ToString();
     }
 
     private static async ValueTask WriteRateLimitedProblemAsync(OnRejectedContext context, CancellationToken cancellationToken)

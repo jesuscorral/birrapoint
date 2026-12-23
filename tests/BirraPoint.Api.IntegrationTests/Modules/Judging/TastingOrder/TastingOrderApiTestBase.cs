@@ -48,13 +48,15 @@ public abstract class TastingOrderApiTestBase(ApiFactory factory)
             venue = "Centro de Convenciones",
             startDate = "2026-08-01",
             endDate = "2026-08-03",
+            registrationStart = PublishableCompetition.RegistrationStart,
+            registrationEnd = PublishableCompetition.RegistrationEnd,
         });
         var created = await response.Content.ReadFromJsonAsync<JsonElement>();
         return created.GetProperty("id").GetGuid();
     }
 
     private protected static Task<HttpResponseMessage> TransitionStateAsync(HttpClient client, Guid competitionId, string target) =>
-        client.PostAsJsonAsync($"/api/v1/competitions/{competitionId}/state", new { target });
+        PublishableCompetition.TransitionStateAsync(client, competitionId, target);
 
     private protected static string NewBlindCode() => $"B{Guid.NewGuid():N}"[..8];
 

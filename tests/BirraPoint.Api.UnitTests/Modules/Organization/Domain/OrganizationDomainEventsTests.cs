@@ -8,7 +8,7 @@ namespace BirraPoint.Api.UnitTests.Modules.Organization.Domain;
 public sealed class OrganizationDomainEventsTests
 {
     private static Competition NewCompetition() => new(
-        new CompetitionDetails("Spring Open", "Town hall", new DateOnly(2026, 5, 1), new DateOnly(2026, 5, 2), null, null, 50, null, null),
+        new CompetitionDetails("Spring Open", "Town hall", new DateOnly(2026, 5, 1), new DateOnly(2026, 5, 2), null, null, 50, new DateOnly(2026, 3, 1), new DateOnly(2026, 4, 1)),
         "organizer-sub", Guid.NewGuid());
 
     [Fact]
@@ -16,7 +16,7 @@ public sealed class OrganizationDomainEventsTests
     {
         var competition = NewCompetition();
 
-        competition.ChangeState(CompetitionState.Active, []);
+        competition.Publish(hasCategoryWithStyles: true, "spring-open");
 
         Assert.Equal([new CompetitionStateChanged(competition.Id, CompetitionState.Active)], competition.DomainEvents);
     }
@@ -25,7 +25,7 @@ public sealed class OrganizationDomainEventsTests
     public void FinalizingAlsoRaisesTheFinalizedEventAfterTheStateChange()
     {
         var competition = NewCompetition();
-        competition.ChangeState(CompetitionState.Active, []);
+        competition.Publish(hasCategoryWithStyles: true, "spring-open");
         competition.ChangeState(CompetitionState.InEvaluation, []);
         competition.ClearDomainEvents();
 

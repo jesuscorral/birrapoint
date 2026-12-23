@@ -155,8 +155,7 @@ public sealed class DispatchPipelineApiTests(ApiFactory factory) : DispatchApiTe
     {
         using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
         var competitionId = await CreateCompetitionAsync(organizer, "InEvaluationRace");
-        var toActive = await organizer.PostAsJsonAsync(
-            $"/api/v1/competitions/{competitionId}/state", new { target = "Active" }, TestContext.Current.CancellationToken);
+        var toActive = await PublishableCompetition.TransitionStateAsync(organizer, competitionId, "Active");
         Assert.Equal(HttpStatusCode.OK, toActive.StatusCode);
 
         var responses = await PostStateConcurrentlyAsync(organizer, competitionId, "InEvaluation");

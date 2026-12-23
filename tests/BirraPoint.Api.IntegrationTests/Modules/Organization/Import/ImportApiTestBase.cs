@@ -71,6 +71,8 @@ public abstract class ImportApiTestBase(ApiFactory factory)
             venue = "Centro de Convenciones",
             startDate = "2026-08-01",
             endDate = "2026-08-03",
+            registrationStart = PublishableCompetition.RegistrationStart,
+            registrationEnd = PublishableCompetition.RegistrationEnd,
         });
         var created = await response.Content.ReadFromJsonAsync<JsonElement>();
         return created.GetProperty("id").GetGuid();
@@ -353,5 +355,5 @@ public abstract class ImportApiTestBase(ApiFactory factory)
     }
 
     private protected static Task<HttpResponseMessage> TransitionToActiveAsync(HttpClient client, Guid competitionId) =>
-        client.PostAsJsonAsync($"/api/v1/competitions/{competitionId}/state", new { target = "Active" });
+        PublishableCompetition.TransitionStateAsync(client, competitionId, "Active");
 }

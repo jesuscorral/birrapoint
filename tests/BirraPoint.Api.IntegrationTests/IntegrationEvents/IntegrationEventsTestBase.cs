@@ -129,6 +129,8 @@ public abstract class IntegrationEventsTestBase(ApiFactory factory)
             venue = "Centro de Convenciones",
             startDate = "2026-08-01",
             endDate = "2026-08-03",
+            registrationStart = PublishableCompetition.RegistrationStart,
+            registrationEnd = PublishableCompetition.RegistrationEnd,
         }, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var created = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
@@ -136,8 +138,7 @@ public abstract class IntegrationEventsTestBase(ApiFactory factory)
     }
 
     private protected static Task<HttpResponseMessage> TransitionAsync(HttpClient organizer, Guid competitionId, string target) =>
-        organizer.PostAsJsonAsync(
-            $"/api/v1/competitions/{competitionId}/state", new { target }, TestContext.Current.CancellationToken);
+        PublishableCompetition.TransitionStateAsync(organizer, competitionId, target);
 
     private protected static Task<HttpResponseMessage> CreateTableAsync(
         HttpClient organizer, Guid competitionId, string name, IEnumerable<Guid> judgeIds, IEnumerable<Guid> beerEntryIds) =>

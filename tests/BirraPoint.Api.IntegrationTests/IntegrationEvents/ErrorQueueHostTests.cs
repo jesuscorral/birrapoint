@@ -97,6 +97,7 @@ public sealed class ErrorQueueHostTests(ApiFactory factory) : IntegrationEventsT
     private async Task<Guid> SeedFinalizedCompetitionAsync(MessagingHost host, HttpClient organizer)
     {
         var competitionId = await CreateCompetitionAsync(organizer, "ErrorQueue");
+        Assert.Equal(HttpStatusCode.OK, (await TransitionAsync(organizer, competitionId, "Active")).StatusCode);
         await SeedCompetitionStateAsync(host.Services, competitionId, CompetitionState.Finalized);
         await DispatchDb.SeedPipelineAsync(ConnectionString, competitionId, "Completed", "Pending");
         return competitionId;

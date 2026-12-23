@@ -12,6 +12,8 @@ internal sealed class CompetitionConfiguration : IEntityTypeConfiguration<Compet
         builder.Property(c => c.Venue).HasMaxLength(200);
         builder.Property(c => c.Description).HasMaxLength(2000);
         builder.Property(c => c.LogoUrl).HasMaxLength(500);
+        builder.Property(c => c.Slug).HasMaxLength(100);
+        builder.HasIndex(c => c.Slug).IsUnique();
         builder.Property(c => c.CreatedByUserId).HasMaxLength(255);
         builder.Property(c => c.State).HasConversion<string>().HasMaxLength(20);
 
@@ -27,6 +29,7 @@ internal sealed class CompetitionConfiguration : IEntityTypeConfiguration<Compet
                 "CK_Competitions_RegistrationWindow",
                 "\"StartRegistration\" IS NULL OR \"EndRegistration\" IS NULL OR \"EndRegistration\" >= \"StartRegistration\"");
             t.HasCheckConstraint("CK_Competitions_EntryLimit", "\"EntryLimit\" IS NULL OR \"EntryLimit\" > 0");
+            t.HasCheckConstraint("CK_Competitions_Slug", "\"State\" = 'Draft' OR \"Slug\" IS NOT NULL");
         });
     }
 }

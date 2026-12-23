@@ -13,5 +13,6 @@ internal static class OrganizationErrorCatalog
             [OrganizationError.TablesStillOpen] = ("urn:birrapoint:tables-still-open", StatusCodes.Status409Conflict, "Tables still open"),
             [OrganizationError.JudgeAlreadyActive] = ("urn:birrapoint:judge-already-active", StatusCodes.Status409Conflict, "Judge already active"),
             [OrganizationError.InvalidStateTransition] = ("urn:birrapoint:invalid-state-transition", StatusCodes.Status409Conflict, "Invalid state transition"),
+            [OrganizationError.PublicationIncomplete] = ("urn:birrapoint:publication-incomplete", StatusCodes.Status409Conflict, "Publication incomplete"),
         };
 }
