@@ -523,7 +523,7 @@ test.describe('US11 — discrepancy consensus', () => {
         ).toBeVisible();
 
         // Back to the real readiness endpoint for the rest of the scenario.
-        await pageA.unroute(readinessRoute);
+        await pageA.unrouteAll({ behavior: 'wait' });
         await pageA.reload();
         await expect(discrepancyBannerA).toBeVisible();
         await expect(closeButtonA).toHaveAttribute('aria-disabled', 'true');

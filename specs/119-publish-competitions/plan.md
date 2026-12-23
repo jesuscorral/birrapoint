@@ -54,6 +54,7 @@ Ten files press "Activate" on competitions without a registration window. No ass
 | Label `Activate` → `Publicar` | `us6`, `us7`, `us8`, `us9`, `us10`, `us11`, `us12`, `us13-dashboard`, `us45`, `a11y/routes` |
 | Call the new helper `setRegistrationWindow` before publishing | the same ten |
 | Also define a category | `us13-dashboard` |
+| Wait for the running mock before removing it (`unrouteAll`), a race in the test itself, also seen on `main` | `us11` |
 | Add the helper; add both public pages to the axe sweep | `support/organizer-wizard.ts`, `a11y/routes` |
 
 The confirmation keeps its sentence `This moves "X" to …`, which `us13-dashboard` asserts, and adds one about public visibility.
