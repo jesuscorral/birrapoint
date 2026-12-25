@@ -190,7 +190,7 @@ instead of `Valid`. This check runs at initial parse, at the full-row edit, and 
 | Yeast | string(1000)? | "Levadura utilizada" — stored verbatim |
 | OtherIngredients | string(1000)? | "Otros ingredientes" — stored verbatim |
 | EntryInstructions | string(1000)? | "Instrucciones de entrada" — **judge-facing**, the one deliberate exception to BR-01/FR-019 alongside BlindCode/StyleCode |
-| NotValidForBos | bool | default false; set per FR-018 |
+| NotValidForBos | bool | default false; true while an accepted judge owns or collaborated on the entry (FR-018, FR-226) |
 
 ### EntryCollaborator
 
@@ -301,7 +301,7 @@ upsert, reported the same way `BeerImportBatch` consolidation reports beer-entry
 | Id | Guid | PK |
 | CompetitionId | Guid | FK → Competition; **unique (CompetitionId, Email)** |
 | Email | string(320) | required; COI matching key vs Participant.Email + EntryCollaborator.Email |
-| KeycloakUserId | string? | set once provisioned in Keycloak |
+| KeycloakUserId | string? | set when an application is linked, or on the first visit of an organizer-added judge (verified email); unique per competition when set |
 | DisplayName | string(200) | defaults to email local-part until first login |
 | BjcpRank | string(100)? | *(added US14/FR-057)* free text, club vocabulary (e.g. "Certificado", "Reconocido", "Pendiente de Rango") — not a controlled catalog |
 | BjcpId | string(50)? | *(added US14/FR-057)* stored verbatim; observed formats include `E####`, bare numeric, and the placeholder `Pte` ("not yet assigned") — never parsed or validated |
@@ -311,6 +311,29 @@ upsert, reported the same way `BeerImportBatch` consolidation reports beer-entry
 Judges created via either provisioning path — the email-list flow (FR-014) or the roster import
 (FR-057) — are the same entity; `BjcpRank`/`BjcpId`/`PreferredCategory`/`Preferences` are simply
 null for judges created via the simpler email-list flow, which doesn't collect them.
+
+### JudgeProfile *(FR-216, ADR-0051)*
+
+One row per account: `KeycloakUserId` (unique), `BjcpRank`, `BjcpId`, `PreferredCategory`, `Preferences`, with the limits of `Judge`.
+
+### JudgeApplication *(FR-215 to FR-222, ADR-0054)*
+
+| Field | Type | Constraints |
+|-------|------|-------------|
+| Id | Guid | PK |
+| CompetitionId | Guid | FK → Competition; **unique (CompetitionId, KeycloakUserId)** |
+| KeycloakUserId | string(255) | required |
+| Email, DisplayName | string(320), string(200) | from the account when applying |
+| BjcpRank, BjcpId, PreferredCategory, Preferences | as in `Judge` | copy of the profile when applying |
+| Status | enum | `Pending` → `Accepted` \| `Rejected` \| `Withdrawn`; `Accepted` ↔ `Rejected` until `InEvaluation`; `Withdrawn` → `Pending` by applying again |
+| SubmittedAt, DecidedAt | DateTimeOffset, DateTimeOffset? | |
+
+A `Judge` row means an accepted judge: accepting creates or links it, rejecting deletes it (with its `Invitation`). `Judge.KeycloakUserId`
+is unique per competition when set. Judges created by the organizer have no application unless they apply too; judges who applied have no
+`Invitation`.
+
+The `JudgeApplications` migration keeps the account link only in the most recently updated of two judge rows of one account in the same
+competition, and recalculates `NotValidForBos` for `Draft` and `Active` competitions only.
 
 ### Invitation
 
