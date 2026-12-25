@@ -1,0 +1,12 @@
+import type { LockedReason } from '../../core/api/brewer-entries-api.service';
+
+// Why a beer can no longer be changed (FR-262, FR-265).
+export const LOCKED_REASON: Record<LockedReason, string> = {
+  'registration-closed': 'La inscripción está cerrada: ya no se puede cambiar.',
+  'at-table': 'Ya está asignada a una mesa.',
+  withdrawn: 'La has retirado del concurso.',
+};
+
+export function lockedMessage(reason: unknown): string {
+  return LOCKED_REASON[reason as LockedReason] ?? 'Ya no se puede cambiar.';
+}

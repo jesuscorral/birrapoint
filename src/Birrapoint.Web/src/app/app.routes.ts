@@ -110,6 +110,11 @@ export const routes: Routes = [
             (m) => m.BrewerEntriesComponent,
           ),
       },
+      {
+        path: 'entries/:id',
+        loadComponent: () =>
+          import('./features/brewer/brewer-entry.component').then((m) => m.BrewerEntryComponent),
+      },
       { path: '', pathMatch: 'full', redirectTo: 'entries' },
     ],
   },

@@ -43,6 +43,8 @@ export const BIRRAPOINT_ERROR_URNS = [
   'urn:birrapoint:entry-limit-reached',
   'urn:birrapoint:email-not-verified',
   'urn:birrapoint:category-in-use',
+  'urn:birrapoint:entry-locked',
+  'urn:birrapoint:concurrent-edit',
 ] as const;
 
 export type BirraPointErrorUrn = (typeof BIRRAPOINT_ERROR_URNS)[number];

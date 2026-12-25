@@ -50,6 +50,50 @@ export interface Registration extends RegisterEntriesResponse {
   alreadyRegistered: boolean;
 }
 
+export type LockedReason = 'registration-closed' | 'at-table' | 'withdrawn';
+
+// A beer of the signed-in brewer (FR-262, FR-263). It carries no blind code, table or mark (FR-265).
+export interface MyEntry {
+  id: string;
+  beerName: string;
+  categoryName?: string | null;
+  styleCode: string;
+  styleName: string;
+  status: 'Registered' | 'Withdrawn';
+  // null while it can be changed.
+  lockedReason: LockedReason | null;
+  version: number;
+  abvPercent: number;
+  brewDate?: string | null;
+  bottlingDate?: string | null;
+  malts?: string | null;
+  hops?: string | null;
+  yeast?: string | null;
+  otherIngredients?: string | null;
+  entryInstructions?: string | null;
+  collaboratorEmails: string[];
+  submittedAt: string;
+}
+
+export interface MyCompetition {
+  competitionId: string;
+  competitionName: string;
+  competitionSlug: string;
+  canAdd: boolean;
+  entries: MyEntry[];
+}
+
+export interface MyEntryDetail {
+  competitionName: string;
+  competitionSlug: string;
+  entry: MyEntry;
+  categoryId?: string | null;
+  categories: BeerCategory[];
+  limits: BeerLimits;
+}
+
+export type EntryUpdate = BeerPayload & { version: number };
+
 @Injectable({ providedIn: 'root' })
 export class BrewerEntriesApiService {
   private readonly apiClient = inject(ApiClient);
@@ -62,6 +106,26 @@ export class BrewerEntriesApiService {
     return this.apiClient
       .postForResponse<RegisterEntriesResponse>(`${this.path(slug)}/entries`, request)
       .pipe(map(({ status, body }) => ({ ...body!, alreadyRegistered: status === 200 })));
+  }
+
+  listMine(): Observable<MyCompetition[]> {
+    return this.apiClient.get<MyCompetition[]>('/me/entries');
+  }
+
+  getMine(id: string): Observable<MyEntryDetail> {
+    return this.apiClient.get<MyEntryDetail>(this.entryPath(id));
+  }
+
+  update(id: string, change: EntryUpdate): Observable<MyEntry> {
+    return this.apiClient.put<MyEntry>(this.entryPath(id), change);
+  }
+
+  withdraw(id: string): Observable<void> {
+    return this.apiClient.post<void>(`${this.entryPath(id)}/withdraw`, {});
+  }
+
+  private entryPath(id: string): string {
+    return `/me/entries/${encodeURIComponent(id)}`;
   }
 
   private path(slug: string): string {

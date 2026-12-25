@@ -1,7 +1,7 @@
 import type { ApiError } from '../../../core/api/api-error';
 import { registrationMessage } from '../../../shared/competitions/public-competition-format';
 import type { RegistrationState } from '../../../shared/competitions/public-competition-format';
-import { BEER_FIELDS } from '../../../shared/entries/beer-form/beer.model';
+import { BEER_FIELDS, BEER_SERVER_MESSAGES } from '../../../shared/entries/beer-form/beer.model';
 import type { BeerField } from '../../../shared/entries/beer-form/beer.model';
 
 export type BrewerField = 'fullName' | 'acceMemberNumber' | 'dateOfBirth' | 'phone';
@@ -19,21 +19,6 @@ const BREWER_MESSAGES: Record<BrewerField, string> = {
   acceMemberNumber: 'Revisa el número de socio ACCE.',
   dateOfBirth: 'Revisa la fecha de nacimiento.',
   phone: 'Revisa el teléfono.',
-};
-
-const BEER_MESSAGES: Record<BeerField, string> = {
-  beerName: 'Revisa el nombre de la cerveza.',
-  categoryId: 'Elige una categoría del concurso.',
-  styleCode: 'Elige un estilo de la categoría.',
-  abvPercent: 'Revisa el alcohol.',
-  brewDate: 'Revisa la fecha de elaboración.',
-  bottlingDate: 'Revisa la fecha de embotellado.',
-  malts: 'Revisa las maltas.',
-  hops: 'Revisa los lúpulos.',
-  yeast: 'Revisa la levadura.',
-  otherIngredients: 'Revisa los otros ingredientes.',
-  entryInstructions: 'Revisa las instrucciones de entrada.',
-  collaboratorEmails: 'Revisa las direcciones de correo de los colaboradores.',
 };
 
 export const CONSENT_MESSAGE = 'Tienes que aceptar el texto de privacidad.';
@@ -67,7 +52,7 @@ export function readFieldErrors(error: ApiError): { fields: FieldError[]; unknow
         target: 'beer',
         index: Number(index),
         field: beerField,
-        message: BEER_MESSAGES[beerField],
+        message: BEER_SERVER_MESSAGES[beerField],
       });
     } else {
       unknown = true;
