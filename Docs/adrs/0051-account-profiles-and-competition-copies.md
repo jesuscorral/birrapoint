@@ -1,6 +1,6 @@
 # 0051 - Account profiles with a copy per competition
 
-**Status:** Accepted
+**Status:** Accepted; refined by [ADR-0054](0054-judge-applications-as-source-of-accepted-judges.md): a judge's values are copied to a `JudgeApplication`, and to `Judge` only on acceptance
 **Date:** 2026-12-22
 
 ## Context

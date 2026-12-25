@@ -10,8 +10,8 @@
 
 - **Functional scope complete**: user stories US1–US14 are implemented, each with unit,
   contract/integration and E2E coverage (`quickstart.md` scenarios). Publishing and the public competition
-  pages (US46–US48) and the role granted by the sign-up path (US49–US51) are implemented too; the judge and beer
-  registration forms are not (provisional pages stand at their addresses).
+  pages (US46–US48), the role granted by the sign-up path (US49–US51) and judge applications (US54–US56) are implemented
+  too; the beer registration form is not (a provisional page stands at its address).
 - **MVP complete**; new work is tracked as GitHub issues and specified per feature under
   `specs/<issue-number>-<slug>/` (spec-driven from the issue). `specs/001-birrapoint-mvp/` stays as
   the baseline spec.
@@ -154,10 +154,10 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   The realm's default role holds no BirraPoint role: a new account gets one only by a sign-up path (ADR-0049). The only anonymous endpoints are `/alive`,
   `/health`, the two public competition reads and, in Development, OpenAPI (`AnonymousEndpointsTests` pins them). The hub reads the token from
   `?access_token=` on `/hubs/competition` only (ADR-0006). `AddCurrentUser()` (`BuildingBlocks.Identity`,
-  ADR-0037) registers the claims-only `ICurrentUser` (sub, email, name, given/family name, roles). The
+  ADR-0037) registers the claims-only `ICurrentUser` (sub, email, email verified, name, given/family name, roles). The
   resolvers are internal to Organization (`src/Modules/BirraPoint.Organization/Identity/`): `OrganizerResolver` creates
-  the `Organizer` row lazily on first write; `JudgeResolver` backfills `Judge.KeycloakUserId` on every
-  competition row sharing the email. They take the caller's claims; `CreateCompetitionCommand` and
+  the `Organizer` row lazily on first write; `JudgeResolver` finds the caller's judge rows by
+  account and, for organizer-added rows without one, by verified email, linking them on that first visit (FR-225). They take the caller's claims; `CreateCompetitionCommand` and
   `Integration/JudgeDirectory` call them, other modules go through `IJudgeDirectory`/`ICompetitionAccess`.
   Ownership checks use `Competition.CreatedByUserId == sub`; misses return `404`.
 - **Errors** (`BuildingBlocks.ProblemDetails`, ADR-0037): `AddProblemDetailsMapping(map => map.Map<T>(...) /
@@ -165,9 +165,9 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   registration order; the catch-all `500` (no message or stack) is registered last, and repeated calls
   append mappings without adding a second fallback. Each module owns its errors
   (ADR-0038): `src/Modules/BirraPoint.<M>/Errors/{<M>Error,<M>ErrorCatalog,<M>Exception}.cs`, mapped in `<M>Module.AddServices`
-  (Organization 6, Judging 9; Catalog and Publication none). The host keeps `Common/Errors/{HostError,
+  (Organization 10, Judging 9; Catalog and Publication none). The host keeps `Common/Errors/{HostError,
   HostErrorCatalog}.cs` (Validation, RateLimited), `ErrorHandlingExtensions` and the `429` writer. The
-  union of the catalogs is the 16 rows of `contracts/rest-api.md` (`ErrorCatalogTests`);
+  union of the catalogs is the 20 rows of `contracts/rest-api.md` (`ErrorCatalogTests`);
   `invalid-state-transition` is declared in both Organization and Judging with identical status and title;
   `ModuleBoundaryTests` forbids modules from referencing the host errors namespace.
 - **Rate limiting** (`Extensions/RateLimitingExtensions.cs`): three policies, in memory, so exact only because the
@@ -232,7 +232,7 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   auth/STARTTLS. BirraPoint supplies `BirraPoint <no-reply@birrapoint.local>` as the default `From`.
 - **Realtime** (`Realtime/`): `CompetitionHub` at `/hubs/competition`, server → client only.
   `JoinCompetitionAsOrganizer` (role + ownership via `ICompetitionAccess.GetOwnedAsync`) and `JoinTable` (active `TableJudge`
-  membership via Judging's `ITableMembership` and `IJudgeDirectory.FindJudgeIdsAsync`), reading `Context.User`; no `DbSet` access. `IEventPublisher` emits after commit; enums serialize as
+  membership via Judging's `ITableMembership` and `IJudgeDirectory.FindJudgeIdsAsync`, by account or verified email), reading `Context.User`; no `DbSet` access. `IEventPublisher` emits after commit; enums serialize as
   strings (ADR-0007).
 
 ### Modules (ADR-0044)
@@ -250,7 +250,7 @@ Writes go through aggregates; reads project with `AsNoTracking()`. One data cont
 | Module | Features | Entities |
 |---|---|---|
 | **Catalog** | Catalog | `BjcpStyle` (global read-only reference data, no dependencies) |
-| **Organization** | Accounts, Competitions, PublicCompetitions, Import, Judges | `Organizer`, `Competition`, `CompetitionCategory`, `CompetitionCategoryStyle`, `Participant`, `BeerEntry`, `EntryCollaborator`, `Judge`, `Invitation`, import staging |
+| **Organization** | Accounts, Competitions, PublicCompetitions, Import, JudgeApplications, Judges | `Organizer`, `Competition`, `CompetitionCategory`, `CompetitionCategoryStyle`, `Participant`, `BeerEntry`, `EntryCollaborator`, `Judge`, `JudgeApplication`, `JudgeProfile`, `Invitation`, import staging |
 | **Judging** | Tables, TastingOrder, Evaluations, Monitoring | `TastingTable`, `TableJudge`, `TableSample`, `Evaluation`, `DiscrepancyAlert` |
 | **Publication** | Dispatch | `GeneratedScoreSheet`, `ResultsArchive` |
 
@@ -263,21 +263,23 @@ registered by `<M>Module.AddServices` (ADR-0034, ADR-0044).
 |---|---|---|
 | `IStyleCatalog` | Catalog | Catalog |
 | `IConflictOfInterestChecker` | Organization | Organization |
-| `IJudgeDirectory` (signed-in judge records, display names, `JudgeSummary` ordered by DB collation, competition membership) | Organization | Organization |
+| `IJudgeDirectory` (signed-in judge records, display names, `JudgeSummary` ordered by DB collation, competition membership and a row lock on judges being seated) | Organization | Organization |
 | `ICompetitionAccess` (`GetOwnedAsync` ownership check, `GetAsync` snapshot, `GetStatesAsync` batch) + `CompetitionSnapshot(Id, Name, State)`, `CompetitionState` | Organization | Organization |
 | `IEntryDirectory` (anonymous `EntrySampleInfo`, competition membership; BR-01/FR-019, property set pinned by a unit test) | Organization | Organization |
 | `IResultRecipients` (`ResultEntry`, `ResultRecipient`; results delivery only) | Organization | Organization |
 | `IStoredEvaluations` | Judging | Judging |
-| `ICompetitionFinalizationGuard`, `IEntryTableAssignments`, `IJudgeEngagement` (consumer-owned ports, avoid a cycle) | Organization | Judging |
+| `ICompetitionFinalizationGuard`, `IEntryTableAssignments`, `IJudgeSeats` (consumer-owned ports, avoid a cycle) | Organization | Judging |
 | `IntegrationEvents/CompetitionFinalized`, `JudgeEmailChanged` | Organization | published by Organization; handled by Publication / Judging |
-| `IntegrationEvents/TableJudgesChanged`, `EvaluationCorrected` | Judging | published by Judging; handled by Organization / Publication |
+| `IntegrationEvents/EvaluationCorrected` | Judging | published by Judging; handled by Publication |
 
 Event flows (MassTransit outbox/inbox, ADR-0045; payloads and subscribers in `contracts/integration-events.md`):
 
 - **Finalize**: `ChangeCompetitionStateCommand` publishes `CompetitionFinalized`; Publication creates the `ResultsPipeline` and publishes `generate-pdfs` (chain above).
-- **BOS flags (FR-018)**: table create/update in Judging publishes `TableJudgesChanged`; Organization's
-  `UpdateBosFlagsOnTableJudgesChanged` (rules in `BosFlagRules`, applied by `BosFlagRecalculator`) flags and unflags
-  from current state, using `IJudgeEngagement.GetEngagedJudgesAsync`. Handlers are order-insensitive.
+- **BOS flags (FR-018, FR-226)**: no event. An entry is flagged while an accepted judge owns or collaborated on it,
+  seated or not. Organization's `BosFlagRecalculator` runs in the transaction of an accept, a reject, a judge
+  registration, both import consolidations and an email correction, under the competition row lock.
+- **Judge decision (FR-222)**: `JudgeApplication.Decide` raises `JudgeApplicationDecided`, whose handler publishes
+  `SendApplicationDecision` through the outbox; the consumer emails only while the decision is the current one.
 - **Judge email change (FR-082)**: `UpdateJudgeEmail` recomputes BOS flags in its own transaction and publishes
   `JudgeEmailChanged`; Judging's `AlertOrganizersOnJudgeConflict` sends `JudgeConflictDetected` after commit when the
   judge sits at a table with an entry they now own. Nobody is unseated.
@@ -291,7 +293,7 @@ Boundary rule: project references (a module never references another module) plu
 ### Domain
 
 Entities: `Organizer`, `Competition`, `CompetitionCategory`, `CompetitionCategoryStyle`,
-`BjcpStyle`, `Participant`, `BeerEntry`, `EntryCollaborator`, `Judge`, `Invitation`,
+`BjcpStyle`, `Participant`, `BeerEntry`, `EntryCollaborator`, `Judge`, `JudgeApplication`, `JudgeProfile`, `Invitation`,
 `TastingTable`, `TableJudge`, `TableSample`, `Evaluation`, `DiscrepancyAlert`,
 `GeneratedScoreSheet`, `ResultsArchive`, `AuditLog`. Slice-owned staging entities:
 `BeerImportBatch`/`BeerImportRow` and `JudgeImportBatch`/`JudgeImportRow` (`src/Modules/BirraPoint.Organization/Domain/`;
@@ -318,8 +320,9 @@ slices. Namespaces equal folders (IDE0130). Integration tests mirror the routes.
 | **Competitions** | `GET/POST /competitions`, `GET/PUT /competitions/{id}`, `POST /competitions/{id}/state`, `GET/PUT /competitions/{id}/categories`, `GET /competitions/{id}/entries` (`Competitions/ListEntries`, feeds the table wizard) (ORGANIZER) | new competitions are `Draft`; `Active` publishes (see Domain); `List`/`Get` return `slug`; edits only in `Draft`/`Active`; `CompetitionStateMachine` enforces FR-006 under a `FOR UPDATE` row lock (concurrent transitions: one wins, rest `409`); `Finalized` requires every table `Closed` (`409 tables-still-open`) and publishes `CompetitionFinalized` in the same transaction; emits `CompetitionStateChanged`. Categories (FR-052) are organizer-defined groups of BJCP styles, full-replace `PUT`, a style in at most one category |
 | **PublicCompetitions** | `GET /public/competitions`, `GET /public/competitions/{slug}` (anonymous) | published competitions only (`Active` and later); a draft and an unknown slug give the same `404`. No ids, person or entry data, or entry counts; `logoUrl` only if `https`. Style names from `IStyleCatalog`. Rate limited (`PublicRead`) |
 | **Import** | `/competitions/{id}/imports/beers` and `/imports/judges` (ADR-0032): upload, get, `PUT rows/{n}`, `POST rows/{n}/exclude`, `consolidate`; `revalidate` beers only (ORGANIZER) | Beers: ACCE spreadsheet format (ADR-0011, `contracts/import-file.md`). Row statuses `Valid`, `StyleMismatch`, `CategoryMismatch`, `CategoryStyleMismatch`, `Invalid`, `Excluded`. Judges: roster format (`contracts/judge-import-file.md`), rows `Valid`/`Invalid`/`Excluded`; consolidate upserts `Judge` + `Invitation(Pending)` and publishes `ProvisionJudgeAccount`. One active batch per competition and kind. Full-row edit; `revalidate` re-checks against current categories. Consolidate blocks on unresolved rows, is one-shot, dedupes participants by email (last import wins) and generates unique blind codes |
-| **Judges** | `/competitions/{id}/judges`: list, register (paste list), `PUT {judgeId}` (email), `POST {judgeId}/invitation` (resend), `POST notify` (ORGANIZER) | registration and roster import (US14, `Import/`) create `Judge` + `Invitation(Pending)` and `Judge.RequestAccount()` publishes `ProvisionJudgeAccount` (account created, no email, R-20). Emails go out only on explicit **Notify** (all `Pending`, FR-059) or per-judge resend (`Invitation.Resend()`), both publishing `SendInvitation`. Notify locks the competition row (`FOR UPDATE`) and queues only `Pending` invitations with no `SendQueuedAt`, so overlapping calls never double-send; it no longer reads `DispatchJobs`. `UpdateJudgeEmail` is rejected once the judge has logged in (`409 judge-already-active`) |
-| **Tables** | `/competitions/{id}/tables`: list, create, `PUT {tableId}` (full desired state; also the only live judge-removal surface, ADR-0030)  (ORGANIZER) | `TableAssignmentApplier` validates conflict of interest over the whole submitted set before any write (`409 conflict-of-interest`, FR-017) and flags/unflags `NotValidForBos` competition-wide (FR-018: unflag only when every owner/collaborator judge is clear and none has evaluated). Stats per table: mean real ABV, style count/list. Slices `Tables/Create`, `Tables/List`, `Tables/Update`; shared `TableAssignmentApplier`, `LiveEditRules`, `LiveJudgeRemoval` in `Tables/Shared/`. In `InEvaluation`, `UpdateTable` accepts only a pure judge removal (`LiveEditRules`: name and samples unchanged, judges a subset of active ones; anything else `409 invalid-state-transition`); `LiveJudgeRemoval` soft-removes under a table row lock, keeps submitted evaluations, re-reconciles open discrepancies, audits `JudgeRemoved`, emits `JudgeRemoved` + `DiscrepancyResolved` after commit |
+| **JudgeApplications** | `GET /competitions/by-slug/{slug}/judge-application`, `POST …/judge-applications`, `GET /me/judge-applications`, `POST /me/judge-applications/{id}/withdraw` (JUDGE); `GET /competitions/{id}/judge-applications`, `POST …/{applicationId}/decision` (ORGANIZER) | one application per account and competition, applying while registration is `Open` or `Full`; data copied from `JudgeProfile`. A `Judge` row means accepted (ADR-0054): accepting creates or links it, rejecting deletes it unless seated (`409 judge-seated`, `IJudgeSeats`). Decisions frozen from `InEvaluation`, audited and emailed. Judge data is visible only to its owner and the competition's organizer (FR-227) |
+| **Judges** | `/competitions/{id}/judges`: list, register (paste list), `PUT {judgeId}` (email), `POST {judgeId}/invitation` (resend), `POST notify` (ORGANIZER) | the list includes judges who applied (null invitation status; resend `404`); registration and roster import (US14, `Import/`) create `Judge` + `Invitation(Pending)` and `Judge.RequestAccount()` publishes `ProvisionJudgeAccount` (account created, no email, R-20). Emails go out only on explicit **Notify** (all `Pending`, FR-059) or per-judge resend (`Invitation.Resend()`), both publishing `SendInvitation`. Notify locks the competition row (`FOR UPDATE`) and queues only `Pending` invitations with no `SendQueuedAt`, so overlapping calls never double-send; it no longer reads `DispatchJobs`. `UpdateJudgeEmail` is rejected once the judge has logged in (`409 judge-already-active`) |
+| **Tables** | `/competitions/{id}/tables`: list, create, `PUT {tableId}` (full desired state; also the only live judge-removal surface, ADR-0030)  (ORGANIZER) | `TableAssignmentApplier` validates conflict of interest over the whole submitted set before any write (`409 conflict-of-interest`, FR-017) and returns the entries the added judges own, to warn the organizer. It locks the judges' rows before saving, so a rejected judge is never seated (ADR-0054). Stats per table: mean real ABV, style count/list. Slices `Tables/Create`, `Tables/List`, `Tables/Update`; shared `TableAssignmentApplier`, `LiveEditRules`, `LiveJudgeRemoval` in `Tables/Shared/`. In `InEvaluation`, `UpdateTable` accepts only a pure judge removal (`LiveEditRules`: name and samples unchanged, judges a subset of active ones; anything else `409 invalid-state-transition`); `LiveJudgeRemoval` soft-removes under a table row lock, keeps submitted evaluations, re-reconciles open discrepancies, audits `JudgeRemoved`, emits `JudgeRemoved` + `DiscrepancyResolved` after commit |
 | **TastingOrder** | `/me/tables`: list, `{tableId}/samples`, `{tableId}/judges`, `POST {tableId}/order` (JUDGE) | blind DTOs (`TastingOrder/Shared/Dtos/JudgeSampleDto.cs` + slice `Response` types): blind code, style, ABV, entry instructions — never beer name or participant fields (FR-019, ADR-0011 exception for `EntryInstructions`). Fix order is one-shot under `SELECT … FOR UPDATE`; emits `TableOrderFixed` to judges and organizers |
 | **Evaluations** | `POST /me/tables/{tableId}/evaluations`, `PUT …/evaluations/{id}` (adjust), `GET /me/tables/{tableId}/discrepancies`, `POST /me/tables/{tableId}/close`, `GET /me/tables/{tableId}/close-readiness` (JUDGE); `PUT /competitions/{id}/evaluations/{id}` (ORGANIZER correction) | submit: replay check first (idempotent `200`), then gates (state `InEvaluation`, order fixed, table open, strict sequence), insert, unique-violation catch → replay (race-safe, R-07). Discrepancy: a judge is involved if their total differs by > 7 from another judge's on the same sample; `PendingConsensus` + one `DiscrepancyAlert`; only involved judges can adjust. Close: row lock, requires every active judge × sample and no open alert; emits `TableClosed` (`{tableId}` to judges, + consolidated means to organizers). Correction: any table state, same caps, audited (FR-035). Optional structured descriptors + feedback stored as jsonb (ADR-0015) |
 | **Monitoring** | `GET /competitions/{id}/progress`, `GET /competitions/{id}/entries/{entryId}/evaluations` (ORGANIZER) | per-table completed/expected/percent (constant query count); read-only audit drill-down with consolidated mean once the table is closed |
@@ -362,7 +365,7 @@ Initial bundle ≈ 251 kB gzip (budget 500 kB).
   fixed "Cambiar rol" (several roles only), "Ajustes" and "Cerrar sesión" actions.
 - **`api/`**: `ApiClient` (`get/post/put/delete/getBlob` → `ApiError` from ProblemDetails; the closed
   URN list in `problem-details.model.ts`) and the shared API services (competitions, public competitions, catalog,
-  entries, tables, monitoring, dispatch, import, judge management).
+  entries, tables, monitoring, dispatch, import, judge management, judge applications).
 - **`realtime/`**: `CompetitionHubService` — token via `accessTokenFactory`, automatic
   reconnect, re-joins tracked groups on reconnect, typed `on<K>()` streams. Features re-fetch
   state after reconnect.
@@ -380,12 +383,14 @@ Initial bundle ≈ 251 kB gzip (budget 500 kB).
 | `/` · `/auth/handoff` | `features/auth/welcome`, `keycloak-handoff` | public landing (callers with a role are redirected to their workspace); sign in or create an organizer account, Keycloak-hosted. A signed-in account without a role sees a variant: become organizer, browse competitions, sign out |
 | `/auth/return` | `features/auth/auth-return` (lazy, no guard) | end of every sign-up path: activating, confirm, retry, invalid link, not signed in |
 | `/concursos` · `/concursos/:slug` | `features/public-competitions` (lazy, no guard) | anonymous listing and detail, mobile first, linked from the welcome page. The judge and beer registration buttons start the sign-up path |
-| `/concursos/:slug/juez` · `/concursos/:slug/cervezas` | `features/registration` (lazy) | provisional pages: competition name and "available soon" or the registration state. Need `JUDGE` / `BREWER`, otherwise redirect to `/concursos/:slug` |
+| `/concursos/:slug/juez` | `features/registration` (lazy) | judge application form, pre-filled from the profile, or the application's status with withdraw (`JUDGE`, otherwise redirect to `/concursos/:slug`) |
+| `/concursos/:slug/cervezas` | `features/registration` (lazy) | provisional page: competition name and "available soon" or the registration state (`BREWER`, same redirect) |
+| `/judge/applications` | `features/judge-applications` (lazy) | "Mis solicitudes", linked from "Mis mesas" (`JUDGE`) |
 | `/brewer/entries` | `features/brewer` (lazy) | "Mis cervezas", empty state (`BREWER`) |
 | `/select-role` | `features/auth/role-select` | picker among the roles held |
 | `/settings` | `features/settings` | profile from `keycloak-js` (no backend) |
 | `/organizer/dashboard` | `features/dashboard` | own competitions with state badge, advance-state action with confirm (FR-051; the first one is "Publicar" and names what is missing), public link with copy button; routes `Draft`/`Active` to the wizard, `InEvaluation`/`Finalized` to the monitor |
-| `/organizer/competitions/new` · `/:id` | `features/competition-wizard` | 6 steps: basics → details → categories/styles → entry import → judge roster → table board. `?step=N` in the URL; unsaved-changes guard between steps; read-only ("Modo consulta") in `InEvaluation`/`Finalized` |
+| `/organizer/competitions/new` · `/:id` | `features/competition-wizard` | 6 steps: basics → details → categories/styles → entry import → judges (applications review with accept/reject, then the roster upload) → table board. `?step=N` in the URL; unsaved-changes guard between steps; read-only ("Modo consulta") in `InEvaluation`/`Finalized` |
 | `/organizer/competitions/:id/judges` | `features/judge-management` | paste-list registration, delivery status, resend, email edit |
 | `/organizer/competitions/:id/tables` | `features/table-management` | standalone table board (same `TableBoardComponent` as wizard step 6): drag & drop with keyboard "Move to" fallback, click-vs-drag directive, pool filters/sort, COI dialog, BOS banner |
 | `/organizer/competitions/:id/monitor` | `features/dashboard` (monitor) | live progress (hub events patch rows), judge removal, read-only audit drill-down, links to wizard and dispatch |
@@ -396,7 +401,7 @@ Initial bundle ≈ 251 kB gzip (budget 500 kB).
 | `/judge/tables/:tableId/discrepancies` | `features/discrepancy` | open alerts with totals comparison and adjustment form (online-only) |
 
 Shared primitives live in `shared/components/` (`bp-button`, `bp-input`, `bp-alert`, `bp-topbar`,
-`bp-textarea`, `bp-checkbox`, `bp-step-actions`, `bp-file-dropzone`, `bp-public-page`). Design tokens and guidance: `Docs/design/`.
+`bp-textarea`, `bp-checkbox`, `bp-step-actions`, `bp-file-dropzone`, `bp-public-page`, `bp-confirm-dialog`). Design tokens and guidance: `Docs/design/`.
 
 ## Testing and quality gates
 
@@ -420,8 +425,7 @@ E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`
 - **Proxy hop count unverified** (ADR-0053): 3 is deduced from platform documentation. Run the post-deploy check
   in `Docs/deployment/{azure,aws}.md`. In Azure, a workload inside the Container Apps environment that skips
   nginx can choose its own client address.
-- **Online registration forms** are not built: the judge (#170) and beer (#120) pages are provisional, and "Mis
-  cervezas" lists nothing yet (#130).
+- **Online beer registration** is not built (#120): its page is provisional, and "Mis cervezas" lists nothing yet (#130).
 - **Publish/edit race**: clearing the registration dates at the same instant as publishing can leave a published
   competition without a window. It shows as closed; the organizer can set the dates again.
 - **SC-010 usability study** (judge scoring flow, human participants) was never run.

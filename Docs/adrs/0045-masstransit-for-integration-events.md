@@ -1,6 +1,6 @@
 # 0045 - MassTransit for integration events, PostgreSQL transport and EF Core outbox
 
-**Status:** Accepted (supersedes [ADR-0042](0042-integration-events-outbox.md); constitution v1.7.0)
+**Status:** Accepted (supersedes [ADR-0042](0042-integration-events-outbox.md); constitution v1.7.0). `judging.table-judges-changed`, listed below, was removed by [ADR-0054](0054-judge-applications-as-source-of-accepted-judges.md)
 **Date:** 2026-12-03
 
 ## Context
