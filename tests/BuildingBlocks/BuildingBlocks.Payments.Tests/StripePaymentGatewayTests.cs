@@ -84,6 +84,9 @@ public sealed class StripePaymentGatewayTests
         Assert.Equal("acct_1", sent.Headers["Stripe-Account"]);
         Assert.Equal("payment-1", sent.Headers["Idempotency-Key"]);
         Assert.Equal("payment", sent.Form["mode"]);
+        // Cards only: a delayed method would confirm through a notification that is not read.
+        Assert.Equal("card", sent.Form["allowed_payment_method_types[0]"]);
+        Assert.DoesNotContain("allowed_payment_method_types[1]", sent.Form.Keys);
         Assert.Equal("1250", sent.Form["line_items[0][price_data][unit_amount]"]);
         Assert.Equal("eur", sent.Form["line_items[0][price_data][currency]"]);
         Assert.Equal("Two entries", sent.Form["line_items[0][price_data][product_data][name]"]);

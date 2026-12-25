@@ -76,6 +76,10 @@ public sealed class StartRulesTests
     [InlineData(true, "Simulated", null, null, "Payments:Provider")]
     [InlineData(false, "Simulated", "sk_live_secret", null, "Stripe:SecretKey")]
     [InlineData(false, "Paypal_secret", null, null, "Payments:Provider")]
+    [InlineData(false, null, "pk_test_secret", "whsec_secret", "Stripe:SecretKey")]
+    [InlineData(true, null, "pk_live_secret", "whsec_secret", "Stripe:SecretKey")]
+    [InlineData(false, null, "whsec_secret", "sk_test_secret", "Stripe:SecretKey")]
+    [InlineData(false, null, "sk_test_secret", "sk_test_secret", "Stripe:WebhookSecret")]
     public void WrongSettingsStopTheStartNamingTheSettingAndNotItsValue(
         bool production, string? paymentProvider, string? secretKey, string? webhookSecret, string setting)
     {

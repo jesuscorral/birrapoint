@@ -4,12 +4,16 @@ namespace BuildingBlocks.Payments;
 public sealed record ConnectedAccountController(
     string? Dashboard = null, string? FeesPayer = null, string? LossesPayments = null, string? RequirementCollection = null);
 
-/// <summary>What to create a connected account with. Absent values are left to the provider.</summary>
+/// <summary>
+/// What to create a connected account with. Absent values are left to the provider. To retry a request without creating a
+/// second account, send the same <paramref name="IdempotencyKey"/> again; without one, only the automatic retries are safe.
+/// </summary>
 public sealed record ConnectedAccountRequest(
     string? Country = null,
     string? Email = null,
     ConnectedAccountController? Controller = null,
-    IReadOnlyDictionary<string, string>? Metadata = null);
+    IReadOnlyDictionary<string, string>? Metadata = null,
+    string? IdempotencyKey = null);
 
 /// <summary>A connected account.</summary>
 public sealed record ConnectedAccount(string Id);
@@ -79,7 +83,7 @@ public enum PaymentNotificationType
     /// <summary>A valid notification of a type this library does not read.</summary>
     Unknown,
 
-    /// <summary>The buyer finished the page. Check <see cref="CheckoutNotification.IsPaid"/>.</summary>
+    /// <summary>The buyer paid the page. Check <see cref="CheckoutNotification.IsPaid"/>.</summary>
     CheckoutCompleted,
 
     /// <summary>The page expired.</summary>

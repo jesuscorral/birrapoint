@@ -38,7 +38,9 @@ internal sealed class StripePaymentGateway : IPaymentGateway, IDisposable
         };
 
         var account = await CallAsync(
-            () => new AccountService(client).CreateAsync(options, cancellationToken: cancellationToken), cancellationToken).ConfigureAwait(false);
+            () => new AccountService(client).CreateAsync(
+                options, new RequestOptions { IdempotencyKey = request.IdempotencyKey }, cancellationToken),
+            cancellationToken).ConfigureAwait(false);
         return new ConnectedAccount(account.Id);
     }
 
@@ -73,6 +75,8 @@ internal sealed class StripePaymentGateway : IPaymentGateway, IDisposable
         var options = new SessionCreateOptions
         {
             Mode = "payment",
+            // Cards only: a delayed method confirms through a later notification that is not read.
+            AllowedPaymentMethodTypes = ["card"],
             LineItems =
             [
                 new SessionLineItemOptions
@@ -142,8 +146,9 @@ internal sealed class StripePaymentGateway : IPaymentGateway, IDisposable
         catch (StripeException exception)
         {
             var status = exception.HttpStatusCode;
+            // Below 400 the provider did not refuse anything: its answer could not be understood.
             var retryable = status is HttpStatusCode.TooManyRequests or HttpStatusCode.Conflict
-                || status >= HttpStatusCode.InternalServerError;
+                || status is < HttpStatusCode.BadRequest or >= HttpStatusCode.InternalServerError;
             var code = exception.StripeError?.Code;
             throw new PaymentException(
                 retryable ? PaymentError.ProviderUnavailable : PaymentError.Rejected,

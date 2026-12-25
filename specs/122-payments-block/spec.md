@@ -54,7 +54,7 @@ An operator supplies the two payment secrets once and the API receives them from
 ### Functional Requirements
 
 - **FR-206**: There MUST be one reusable payment interface that: creates a connected account and its onboarding link, reads whether the account can charge, creates a hosted payment page as a direct charge to that account, expires a payment page, and verifies and reads a notification.
-- **FR-207**: A payment page request MUST carry the connected account, the amount per unit in cents, the currency, the quantity, a repeat-safe key, metadata, an expiry and optionally an application fee.
+- **FR-207**: A payment page request MUST carry the connected account, the amount per unit in cents, the currency, the quantity, a repeat-safe key, metadata, an expiry and optionally an application fee. The page MUST accept cards only: methods that confirm days later (SEPA debit, for example) would charge the brewer after the 30-minute reservation is gone, and their `async_payment_*` notifications are not read. Allowing them means reading both and amending ADR-0052.
 - **FR-208**: A notification MUST be read only after its signature is verified over the exact bytes received.
 - **FR-209**: The interface MUST know nothing about BirraPoint: no competitions, beers or roles.
 - **FR-210**: There MUST be a simulated provider for automated tests. It MUST NOT be usable in production.

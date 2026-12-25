@@ -31,12 +31,24 @@ internal sealed class PaymentsOptionsValidator(bool isProduction) : IValidateOpt
             failures.Add($"{missing} is missing: it is required when {present} is set.");
         }
 
-        var mode = isProduction ? "_test_" : "_live_";
-        if (hasKey && (HasPrefix(options.SecretKey!, "sk" + mode) || HasPrefix(options.SecretKey!, "rk" + mode)))
+        if (stripe && hasKey)
         {
-            failures.Add(isProduction
-                ? "Stripe:SecretKey is a test key: production needs a live one."
-                : "Stripe:SecretKey is a live key: it is only accepted in production.");
+            var mode = isProduction ? "live" : "test";
+            if (!IsKey(options.SecretKey!, mode))
+            {
+                failures.Add($"Stripe:SecretKey must be a {mode} secret or restricted key (sk_{mode}_ or rk_{mode}_) here.");
+            }
+        }
+
+        // A live key has no place next to the simulator either.
+        if (simulated && !isProduction && hasKey && IsKey(options.SecretKey!, "live"))
+        {
+            failures.Add("Stripe:SecretKey is a live key: it is only accepted in production.");
+        }
+
+        if (stripe && hasSecret && !HasPrefix(options.WebhookSecret!, "whsec_"))
+        {
+            failures.Add("Stripe:WebhookSecret must be a webhook signing secret (whsec_).");
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
@@ -44,6 +56,8 @@ internal sealed class PaymentsOptionsValidator(bool isProduction) : IValidateOpt
 
     private static bool Is(string? value, string provider) =>
         string.Equals(value?.Trim(), provider, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsKey(string value, string mode) => HasPrefix(value, $"sk_{mode}_") || HasPrefix(value, $"rk_{mode}_");
 
     private static bool HasPrefix(string value, string prefix) => value.Trim().StartsWith(prefix, StringComparison.Ordinal);
 }

@@ -202,7 +202,9 @@ Stripe webhook endpoint exists (#125).
 | `stripe_webhook_secret` | `STRIPE_WEBHOOK_SECRET` | `Stripe--WebhookSecret` |
 
 - **Both or neither.** With only one, the plan fails and names the missing one.
-- **Live keys only.** The deployed API runs as `Production`, whatever the environment name, and does
+- **Key prefixes.** `sk_live_` or `rk_live_` in production; `sk_test_` or `rk_test_` elsewhere; `whsec_`
+  for the webhook secret. Any other prefix stops the API at startup.
+- **Live keys only here.** The deployed API runs as `Production`, whatever the environment name, and does
   not start with a test key. Terraform does not check this. Live keys belong to this deployment only,
   never to a developer machine.
 - **Same values everywhere.** A local apply reads `terraform.tfvars` or `TF_VAR_*`; `deploy-azure.yml` reads the
@@ -210,13 +212,16 @@ Stripe webhook endpoint exists (#125).
 - **Set them** with `gh secret set STRIPE_SECRET_KEY --env azure-production` and
   `gh secret set STRIPE_WEBHOOK_SECRET --env azure-production` (values prompted).
 
-**Turn on, rotate or turn off** (to turn off, delete both values and skip steps 1 and 5):
+**Turn on, rotate or turn off** (to turn off, delete both values and skip steps 1, 5 and 6):
 
 1. Create the key or signing secret in the Stripe Dashboard.
 2. Update the GitHub secret, and `terraform.tfvars` or `TF_VAR_*` for local applies.
 3. Apply (`gh workflow run deploy-azure.yml -f version=X.Y.Z`).
 4. Restart the API, which reads secrets once at startup: `az containerapp revision restart -g <resource group> -n <api app> --revision <latest revision>`.
-5. When rotating, revoke the old value in Stripe.
+5. Check the API log for `Payments mode: Stripe`. If it says `Payments mode: Disabled` although the
+   secrets are stored, restart the API again: an optional secret is skipped when the store
+   answers with an error, for example while a new role assignment propagates.
+6. When rotating, revoke the old value in Stripe.
 
 ## Layout
 

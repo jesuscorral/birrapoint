@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace BuildingBlocks.Payments;
@@ -33,6 +34,7 @@ public static class PaymentsServiceCollectionExtensions
             })
             .ValidateOnStart();
         services.TryAddSingleton(Create);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, PaymentsModeLog>());
         // Null unless the simulated provider is in use.
         services.TryAddSingleton<IPaymentSimulator>(provider => (provider.GetRequiredService<IPaymentGateway>() as IPaymentSimulator)!);
         return services;
@@ -42,13 +44,14 @@ public static class PaymentsServiceCollectionExtensions
     {
         var options = provider.GetRequiredService<IOptions<PaymentsOptions>>().Value;
         var time = provider.GetRequiredService<TimeProvider>();
-        if (string.Equals(options.Provider?.Trim(), PaymentsOptions.SimulatedProvider, StringComparison.OrdinalIgnoreCase))
+        var mode = PaymentsModes.Of(options);
+        if (mode == PaymentsMode.Simulated)
         {
             var secret = string.IsNullOrWhiteSpace(options.WebhookSecret) ? SimulatedPaymentGateway.DefaultWebhookSecret : options.WebhookSecret;
             return new SimulatedPaymentGateway(secret, time);
         }
 
-        if (string.IsNullOrWhiteSpace(options.SecretKey))
+        if (mode == PaymentsMode.Disabled)
         {
             return new DisabledPaymentGateway();
         }
@@ -60,6 +63,6 @@ public static class PaymentsServiceCollectionExtensions
             Timeout = AttemptTimeout,
         };
 #pragma warning restore CA2000
-        return new StripePaymentGateway(options.SecretKey.Trim(), options.WebhookSecret!.Trim(), httpClient, time);
+        return new StripePaymentGateway(options.SecretKey!.Trim(), options.WebhookSecret!.Trim(), httpClient, time);
     }
 }

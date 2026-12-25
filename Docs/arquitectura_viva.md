@@ -233,7 +233,7 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
 - **Payments** (`BuildingBlocks.Payments`, ADR-0052; `Stripe.net`): registered with
   `AddPayments(configuration, isProduction)`; **no module calls it yet** and there is no payment
   endpoint. `IPaymentGateway` creates connected accounts and onboarding links, reads whether an account
-  can charge, creates (direct charge, idempotency key) and expires hosted payment pages, and verifies a
+  can charge, creates (direct charge, idempotency key, cards only) and expires hosted payment pages, and verifies a
   webhook over the raw bytes (5-minute tolerance, any API version) before reading it. Failures are a
   `PaymentException`: `Rejected`, `ProviderUnavailable` (10 s per attempt, SDK retries),
   `NotConfigured`, `InvalidNotification`.
@@ -244,8 +244,9 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   | Stripe | `Stripe:SecretKey` and `Stripe:WebhookSecret` |
   | Simulated (also `IPaymentSimulator`, for tests) | `Payments:Provider=Simulated` |
 
-  The host does not start with an unknown provider, only one of the two keys (Stripe mode), the
-  simulated provider or a test key in `Production`, or a live key anywhere else.
+  The host logs `Payments mode: <mode>` at start. It does not start with an unknown provider, with the
+  simulated one in `Production`, or, in Stripe mode, with only one of the two keys, a secret key other than
+  `sk_live_`/`rk_live_` in `Production` (`sk_test_`/`rk_test_` elsewhere) or a webhook secret without `whsec_`.
 - **Realtime** (`Realtime/`): `CompetitionHub` at `/hubs/competition`, server → client only.
   `JoinCompetitionAsOrganizer` (role + ownership via `ICompetitionAccess.GetOwnedAsync`) and `JoinTable` (active `TableJudge`
   membership via Judging's `ITableMembership` and `IJudgeDirectory.FindJudgeIdsAsync`), reading `Context.User`; no `DbSet` access. `IEventPublisher` emits after commit; enums serialize as
