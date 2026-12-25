@@ -49,5 +49,10 @@ internal class BeerEntry : Entity
     /// <summary>True while an accepted judge owns or collaborated on the entry (FR-018, FR-226).</summary>
     public bool NotValidForBos { get; set; }
 
+    public BeerEntryStatus Status { get; set; }
+
+    /// <summary>The registration form that created the entry (FR-243); null when imported.</summary>
+    public Guid? SubmissionId { get; set; }
+
     public ICollection<EntryCollaborator> Collaborators { get; set; } = [];
 }

@@ -16,6 +16,11 @@ Judges and brewers come back in later competitions and should not type their dat
 3. **Identity is the Keycloak user id.** Conflict of interest and Best of Show compare accounts wherever both sides have one. Collaborators have no account and keep matching by email.
 4. **Name and email come from the account** and are not edited on these forms.
 
+Refinements from brewer registration:
+
+- The full name of a brewer is asked on the form and kept on the profile (FR-236); only the email comes from the account.
+- A participant imported with the account's email is linked to it only if the email is verified, and a linked participant is never linked to another account.
+
 ## Consequences
 
 - Past competitions keep what was declared at the time.

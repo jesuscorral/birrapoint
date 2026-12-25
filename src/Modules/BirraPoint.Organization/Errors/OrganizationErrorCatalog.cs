@@ -18,5 +18,8 @@ internal static class OrganizationErrorCatalog
             [OrganizationError.AlreadyApplied] = ("urn:birrapoint:already-applied", StatusCodes.Status409Conflict, "Already applied"),
             [OrganizationError.SelectionFrozen] = ("urn:birrapoint:selection-frozen", StatusCodes.Status409Conflict, "Selection frozen"),
             [OrganizationError.JudgeSeated] = ("urn:birrapoint:judge-seated", StatusCodes.Status409Conflict, "Judge seated at a table"),
+            [OrganizationError.EntryLimitReached] = ("urn:birrapoint:entry-limit-reached", StatusCodes.Status409Conflict, "Entry limit reached"),
+            [OrganizationError.EmailNotVerified] = ("urn:birrapoint:email-not-verified", StatusCodes.Status409Conflict, "Email not verified"),
+            [OrganizationError.CategoryInUse] = ("urn:birrapoint:category-in-use", StatusCodes.Status409Conflict, "Category in use"),
         };
 }

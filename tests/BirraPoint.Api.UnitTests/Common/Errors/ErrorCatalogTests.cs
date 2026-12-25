@@ -28,7 +28,7 @@ public sealed partial class ErrorCatalogTests
         var contract = ReadContractErrors();
         var implemented = Catalogs.SelectMany(c => c.Entries).Select(e => (e.Urn, e.Status)).Distinct().ToList();
 
-        Assert.Equal(20, contract.Count);
+        Assert.Equal(23, contract.Count);
         Assert.Equal(
             contract.OrderBy(e => e.Urn, StringComparer.Ordinal),
             implemented.OrderBy(e => e.Urn, StringComparer.Ordinal));

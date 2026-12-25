@@ -26,8 +26,6 @@ internal static class BeerWorkbookParser
         "Grado alcohol: (%)",
     ];
 
-    private const decimal MaxAbvPercent = 99.99m;
-
     public static IReadOnlyList<ParsedBeerImportRow> Parse(
         Stream fileStream,
         IReadOnlyCollection<StyleCatalogEntry> styles,
@@ -111,9 +109,9 @@ internal static class BeerWorkbookParser
         {
             errors.Add("Nombre y apellidos is required.");
         }
-        else if (participantName.Length > 200)
+        else if (participantName.Length > EntryRules.FullNameMaxLength)
         {
-            errors.Add("Nombre y apellidos exceeds 200 characters.");
+            errors.Add($"Nombre y apellidos exceeds {EntryRules.FullNameMaxLength} characters.");
         }
 
         if (string.IsNullOrWhiteSpace(participantEmail))
@@ -125,9 +123,9 @@ internal static class BeerWorkbookParser
             errors.Add("Dirección de correo electrónico is not a valid email address.");
         }
 
-        if (acceMemberNumber is { Length: > 50 })
+        if (acceMemberNumber is { Length: > EntryRules.AcceMemberNumberMaxLength })
         {
-            errors.Add("Numero socio ACCE exceeds 50 characters.");
+            errors.Add($"Numero socio ACCE exceeds {EntryRules.AcceMemberNumberMaxLength} characters.");
         }
 
         if (dateOfBirth.IsError)
@@ -135,9 +133,9 @@ internal static class BeerWorkbookParser
             errors.Add("Fecha de nacimiento is not a valid date.");
         }
 
-        if (phone is { Length: > 30 })
+        if (phone is { Length: > EntryRules.PhoneMaxLength })
         {
-            errors.Add("Teléfono exceeds 30 characters.");
+            errors.Add($"Teléfono exceeds {EntryRules.PhoneMaxLength} characters.");
         }
 
         if (string.IsNullOrWhiteSpace(categoryText))
@@ -167,9 +165,9 @@ internal static class BeerWorkbookParser
         {
             errors.Add("Grado alcohol: (%) is not a valid number.");
         }
-        else if (abv.Value is < 0 or > MaxAbvPercent)
+        else if (abv.Value is < EntryRules.MinAbvPercent or > EntryRules.MaxAbvPercent)
         {
-            errors.Add($"Grado alcohol: (%) must be between 0 and {MaxAbvPercent}.");
+            errors.Add($"Grado alcohol: (%) must be between {EntryRules.MinAbvPercent} and {EntryRules.MaxAbvPercent}.");
         }
 
         if (brewDate.IsError)
@@ -182,29 +180,29 @@ internal static class BeerWorkbookParser
             errors.Add("Fecha de embotellado is not a valid date.");
         }
 
-        if (malts is { Length: > 1000 })
+        if (malts is { Length: > EntryRules.TextMaxLength })
         {
-            errors.Add("Maltas utilizadas exceeds 1000 characters.");
+            errors.Add($"Maltas utilizadas exceeds {EntryRules.TextMaxLength} characters.");
         }
 
-        if (hops is { Length: > 1000 })
+        if (hops is { Length: > EntryRules.TextMaxLength })
         {
-            errors.Add("Lupulos utilizados exceeds 1000 characters.");
+            errors.Add($"Lupulos utilizados exceeds {EntryRules.TextMaxLength} characters.");
         }
 
-        if (yeast is { Length: > 1000 })
+        if (yeast is { Length: > EntryRules.TextMaxLength })
         {
-            errors.Add("Levadura utilizada exceeds 1000 characters.");
+            errors.Add($"Levadura utilizada exceeds {EntryRules.TextMaxLength} characters.");
         }
 
-        if (otherIngredients is { Length: > 1000 })
+        if (otherIngredients is { Length: > EntryRules.TextMaxLength })
         {
-            errors.Add("Otros ingredientes exceeds 1000 characters.");
+            errors.Add($"Otros ingredientes exceeds {EntryRules.TextMaxLength} characters.");
         }
 
-        if (entryInstructions is { Length: > 1000 })
+        if (entryInstructions is { Length: > EntryRules.TextMaxLength })
         {
-            errors.Add("Instrucciones de entrada exceeds 1000 characters.");
+            errors.Add($"Instrucciones de entrada exceeds {EntryRules.TextMaxLength} characters.");
         }
 
         var submittedAtOffset = ToDateTimeOffset(submittedAt.Value);

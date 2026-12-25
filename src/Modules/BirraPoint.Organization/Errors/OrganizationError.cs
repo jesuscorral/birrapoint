@@ -17,4 +17,7 @@ internal enum OrganizationError
     AlreadyApplied,
     SelectionFrozen,
     JudgeSeated,
+    EntryLimitReached,
+    EmailNotVerified,
+    CategoryInUse,
 }

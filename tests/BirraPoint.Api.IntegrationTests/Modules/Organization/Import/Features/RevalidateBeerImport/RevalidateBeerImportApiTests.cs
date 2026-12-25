@@ -61,12 +61,11 @@ public sealed class RevalidateBeerImportApiTests(ApiFactory factory) : ImportApi
         var (importId, rows) = await UploadBeerRowsAsync(organizer, competitionId, BeerRow(style: "20C. Imperial Stout"));
         Assert.Equal("CategoryStyleMismatch", rows[0].GetProperty("status").GetString());
 
-        // Full-replace PUT with the same category name but Stout now assigned too — this always
-        // mints a brand-new CompetitionCategory id, so this also exercises the "stale id, re-match
-        // by name" path, not just an allow-list re-check against an unchanged id.
+        // Full-replace PUT with the same category name but Stout now assigned too: the category keeps its id (FR-250), so
+        // the staged row still points at it and only the allow-list is checked again.
         var secondCategoryId = await SetStandardCategoryAsync(
             organizer, competitionId, styleCodes: [StyleCodeHazyIpa, StyleCodeStout]);
-        Assert.NotEqual(firstCategoryId, secondCategoryId);
+        Assert.Equal(firstCategoryId, secondCategoryId);
 
         var response = await RevalidateBeerAsync(organizer, competitionId, importId);
 

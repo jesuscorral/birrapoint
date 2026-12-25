@@ -21,6 +21,8 @@ In a paid competition a beer is registered only once it is paid. The brewer pays
 
 `Expired` and `Withdrawn` are final. A retry before expiry reopens the same Checkout Session and does not extend the reservation. After expiry the brewer registers again. The children's issues name only the other three states, so `Expired` is an addition.
 
+Only `Registered` exists in the code so far (free competitions); those entries get their blind code at registration. The other states come with the paid flow.
+
 **Rules**
 
 1. Only `Registered` entries reach tables, judges and results. The limit counts `Registered` plus `PendingPayment` that has not expired.

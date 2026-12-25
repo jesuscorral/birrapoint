@@ -710,6 +710,11 @@ export class CategoriesStepComponent implements OnInit {
     if (!error) {
       return null;
     }
+    if (error.urn === 'urn:birrapoint:category-in-use') {
+      const names = error.extensions['categories'];
+      const list = Array.isArray(names) ? names.join(', ') : '';
+      return `Estas categorías tienen cervezas inscritas: ${list}. No puedes eliminarlas, cambiarles el nombre ni quitarles estilos con cervezas.`;
+    }
     if (error.errors) {
       const firstMessage = Object.values(error.errors)[0]?.[0];
       return firstMessage ?? error.detail ?? error.title;

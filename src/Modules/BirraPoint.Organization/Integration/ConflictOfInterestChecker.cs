@@ -4,8 +4,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Organization.Integration;
 
-/// <summary>FR-018: a judge owns an entry when the judge e-mail equals, case-insensitively, the
-/// participant or a collaborator e-mail. Everything is scoped to one competition.</summary>
+/// <summary>FR-017, FR-248: a judge owns an entry as its participant or as a collaborator. The participant is compared by
+/// account when both sides have one, and by e-mail otherwise; a collaborator has no account, so always by e-mail
+/// (case-insensitive). Everything is scoped to one competition.</summary>
 internal sealed class ConflictOfInterestChecker(OrganizationDbContext dbContext) : IConflictOfInterestChecker
 {
     public async Task<IReadOnlyList<JudgeEntryConflict>> FindConflictsAsync(
@@ -19,19 +20,19 @@ internal sealed class ConflictOfInterestChecker(OrganizationDbContext dbContext)
             return [];
         }
 
-        var judgeEmails = await LoadJudgeEmailsAsync(competitionId, judgeIds, cancellationToken);
-        var ownerEmailsByEntry = await LoadOwnerEmailsAsync(competitionId, beerEntryIds, cancellationToken);
+        var judges = await LoadJudgesAsync(competitionId, judgeIds, cancellationToken);
+        var ownersByEntry = await LoadOwnersAsync(competitionId, beerEntryIds, cancellationToken);
 
         var conflicts = new List<JudgeEntryConflict>();
         foreach (var judgeId in judgeIds)
         {
-            if (!judgeEmails.TryGetValue(judgeId, out var judgeEmail))
+            if (!judges.TryGetValue(judgeId, out var judge))
             {
                 continue;
             }
 
             var conflicting = beerEntryIds
-                .Where(entryId => ownerEmailsByEntry.TryGetValue(entryId, out var owners) && owners.Contains(judgeEmail))
+                .Where(entryId => ownersByEntry.TryGetValue(entryId, out var owners) && owners.Exists(judge.Is))
                 .ToList();
             if (conflicting.Count > 0)
             {
@@ -52,13 +53,13 @@ internal sealed class ConflictOfInterestChecker(OrganizationDbContext dbContext)
             return new Dictionary<Guid, IReadOnlySet<Guid>>();
         }
 
-        var judgeEmails = await LoadJudgeEmailsAsync(competitionId, judgeIds, cancellationToken);
-        var ownerEmailsByEntry = await LoadOwnerEmailsAsync(competitionId, entryIds: null, cancellationToken);
+        var judges = await LoadJudgesAsync(competitionId, judgeIds, cancellationToken);
+        var ownersByEntry = await LoadOwnersAsync(competitionId, entryIds: null, cancellationToken);
 
         return judgeIds.Distinct().ToDictionary(
             id => id,
-            id => judgeEmails.TryGetValue(id, out var email)
-                ? (IReadOnlySet<Guid>)ownerEmailsByEntry.Where(kv => kv.Value.Contains(email)).Select(kv => kv.Key).ToHashSet()
+            id => judges.TryGetValue(id, out var judge)
+                ? (IReadOnlySet<Guid>)ownersByEntry.Where(kv => kv.Value.Exists(judge.Is)).Select(kv => kv.Key).ToHashSet()
                 : new HashSet<Guid>());
     }
 
@@ -72,33 +73,30 @@ internal sealed class ConflictOfInterestChecker(OrganizationDbContext dbContext)
             return new Dictionary<Guid, IReadOnlySet<Guid>>();
         }
 
-        var ownerEmailsByEntry = await LoadOwnerEmailsAsync(competitionId, beerEntryIds, cancellationToken);
-        var judges = await dbContext.Judges
-            .AsNoTracking()
-            .Where(j => j.CompetitionId == competitionId)
-            .Select(j => new { j.Id, j.Email })
-            .ToListAsync(cancellationToken);
+        var ownersByEntry = await LoadOwnersAsync(competitionId, beerEntryIds, cancellationToken);
+        var judges = await LoadJudgesAsync(competitionId, judgeIds: null, cancellationToken);
 
         return beerEntryIds.Distinct().ToDictionary(
             id => id,
-            id => ownerEmailsByEntry.TryGetValue(id, out var owners)
-                ? (IReadOnlySet<Guid>)judges.Where(j => owners.Contains(j.Email)).Select(j => j.Id).ToHashSet()
+            id => ownersByEntry.TryGetValue(id, out var owners)
+                ? (IReadOnlySet<Guid>)judges.Where(j => owners.Exists(j.Value.Is)).Select(j => j.Key).ToHashSet()
                 : new HashSet<Guid>());
     }
 
-    private async Task<Dictionary<Guid, string>> LoadJudgeEmailsAsync(
-        Guid competitionId, IReadOnlyCollection<Guid> judgeIds, CancellationToken cancellationToken)
+    /// <summary>The judges of the competition; a null <paramref name="judgeIds"/> means all of them.</summary>
+    private async Task<Dictionary<Guid, Person>> LoadJudgesAsync(
+        Guid competitionId, IReadOnlyCollection<Guid>? judgeIds, CancellationToken cancellationToken)
     {
-        var ids = judgeIds.Distinct().ToList();
+        var ids = judgeIds?.Distinct().ToList();
         return await dbContext.Judges
             .AsNoTracking()
-            .Where(j => j.CompetitionId == competitionId && ids.Contains(j.Id))
-            .ToDictionaryAsync(j => j.Id, j => j.Email, cancellationToken);
+            .Where(j => j.CompetitionId == competitionId && (ids == null || ids.Contains(j.Id)))
+            .ToDictionaryAsync(j => j.Id, j => new Person(j.Email, j.KeycloakUserId), cancellationToken);
     }
 
-    /// <summary>Owner e-mails (participant plus collaborators) per entry of the competition, in one
-    /// round trip; a null <paramref name="entryIds"/> means every entry of the competition.</summary>
-    private async Task<Dictionary<Guid, HashSet<string>>> LoadOwnerEmailsAsync(
+    /// <summary>Owners (participant plus collaborators) per entry of the competition, in one round trip; a null
+    /// <paramref name="entryIds"/> means every entry of the competition.</summary>
+    private async Task<Dictionary<Guid, List<Person>>> LoadOwnersAsync(
         Guid competitionId, IReadOnlyCollection<Guid>? entryIds, CancellationToken cancellationToken)
     {
         var ids = entryIds?.Distinct().ToList();
@@ -107,24 +105,22 @@ internal sealed class ConflictOfInterestChecker(OrganizationDbContext dbContext)
             .Where(e => e.CompetitionId == competitionId && (ids == null || ids.Contains(e.Id)));
 
         var participantRows = entries
-            .Join(dbContext.Participants, e => e.ParticipantId, p => p.Id, (e, p) => new { EntryId = e.Id, p.Email });
+            .Join(dbContext.Participants, e => e.ParticipantId, p => p.Id, (e, p) => new { EntryId = e.Id, p.Email, Account = p.KeycloakUserId });
         var collaboratorRows = entries
-            .Join(dbContext.EntryCollaborators, e => e.Id, c => c.BeerEntryId, (e, c) => new { EntryId = e.Id, c.Email });
+            .Join(dbContext.EntryCollaborators, e => e.Id, c => c.BeerEntryId, (e, c) => new { EntryId = e.Id, c.Email, Account = (string?)null });
 
         var rows = await participantRows.Concat(collaboratorRows).ToListAsync(cancellationToken);
 
-        var result = new Dictionary<Guid, HashSet<string>>();
-        foreach (var row in rows)
-        {
-            if (!result.TryGetValue(row.EntryId, out var emails))
-            {
-                emails = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                result[row.EntryId] = emails;
-            }
+        return rows
+            .GroupBy(row => row.EntryId)
+            .ToDictionary(group => group.Key, group => group.Select(row => new Person(row.Email, row.Account)).ToList());
+    }
 
-            emails.Add(row.Email);
-        }
-
-        return result;
+    private sealed record Person(string Email, string? Account)
+    {
+        public bool Is(Person other) =>
+            Account is not null && other.Account is not null
+                ? string.Equals(Account, other.Account, StringComparison.Ordinal)
+                : string.Equals(Email, other.Email, StringComparison.OrdinalIgnoreCase);
     }
 }

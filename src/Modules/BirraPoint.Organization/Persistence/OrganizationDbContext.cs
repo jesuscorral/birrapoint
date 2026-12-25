@@ -20,6 +20,8 @@ internal sealed class OrganizationDbContext(DbContextOptions<OrganizationDbConte
 
     public DbSet<Participant> Participants => Set<Participant>();
 
+    public DbSet<BrewerProfile> BrewerProfiles => Set<BrewerProfile>();
+
     public DbSet<BeerEntry> BeerEntries => Set<BeerEntry>();
 
     public DbSet<EntryCollaborator> EntryCollaborators => Set<EntryCollaborator>();

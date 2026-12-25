@@ -59,6 +59,54 @@ public sealed class ConflictOfInterestCheckerTests(ApiFactory factory) : IClassF
         Assert.Equal([entry], conflict.BeerEntryIds);
     }
 
+    // FR-248: the account decides when both sides have one, whatever e-mail each was recorded with.
+    [Fact]
+    public async Task TheSameAccountConflictsEvenWithAnotherEmail()
+    {
+        var competition = await _seed.CompetitionAsync();
+        var account = $"kc-{Guid.NewGuid():N}";
+        var judge = await _seed.JudgeAsync(competition, $"now-{Guid.NewGuid():N}@brew.example", configure: j => j.KeycloakUserId = account);
+        var entry = await _seed.EntryAsync(competition, $"before-{Guid.NewGuid():N}@brew.example", participantAccount: account);
+        using var scope = factory.Services.CreateScope();
+
+        var conflicts = await Checker(scope).FindConflictsAsync(competition, [judge], [entry], TestContext.Current.CancellationToken);
+        var owned = await Checker(scope).GetEntriesOwnedByJudgesAsync(competition, [judge], TestContext.Current.CancellationToken);
+        var coOwners = await Checker(scope).GetCoOwnerJudgesAsync(competition, [entry], TestContext.Current.CancellationToken);
+
+        Assert.Single(conflicts, c => c.JudgeId == judge);
+        Assert.Equal([entry], owned[judge]);
+        Assert.Equal([judge], coOwners[entry]);
+    }
+
+    [Fact]
+    public async Task TwoDifferentAccountsDoNotConflictOverASharedEmail()
+    {
+        var competition = await _seed.CompetitionAsync();
+        var email = $"reused-{Guid.NewGuid():N}@brew.example";
+        var judge = await _seed.JudgeAsync(competition, email);
+        var entry = await _seed.EntryAsync(competition, email, participantAccount: $"kc-{Guid.NewGuid():N}");
+        using var scope = factory.Services.CreateScope();
+
+        Assert.Empty(await Checker(scope).FindConflictsAsync(competition, [judge], [entry], TestContext.Current.CancellationToken));
+        Assert.Empty((await Checker(scope).GetCoOwnerJudgesAsync(competition, [entry], TestContext.Current.CancellationToken))[entry]);
+    }
+
+    [Fact]
+    public async Task EmailsDecideWhenOneSideHasNoAccountAndAlwaysForCollaborators()
+    {
+        var competition = await _seed.CompetitionAsync();
+        var email = $"mixed-account-{Guid.NewGuid():N}@brew.example";
+        var judge = await _seed.JudgeAsync(competition, email, configure: j => j.KeycloakUserId = null);
+        var own = await _seed.EntryAsync(competition, email.ToUpperInvariant(), participantAccount: $"kc-{Guid.NewGuid():N}");
+        var helped = await _seed.EntryAsync(
+            competition, $"x-{Guid.NewGuid():N}@brew.example", [email], participantAccount: $"kc-{Guid.NewGuid():N}");
+        using var scope = factory.Services.CreateScope();
+
+        var conflicts = await Checker(scope).FindConflictsAsync(competition, [judge], [own, helped], TestContext.Current.CancellationToken);
+
+        Assert.Equal(new HashSet<Guid> { own, helped }, Assert.Single(conflicts).BeerEntryIds.ToHashSet());
+    }
+
     [Fact]
     public async Task FindConflictsReturnsEmptyWhenNoJudgeOwnsTheEntries()
     {

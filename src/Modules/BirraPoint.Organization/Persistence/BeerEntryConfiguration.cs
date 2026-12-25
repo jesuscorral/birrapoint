@@ -18,6 +18,10 @@ internal sealed class BeerEntryConfiguration : IEntityTypeConfiguration<BeerEntr
         builder.Property(e => e.OtherIngredients).HasMaxLength(1000);
         builder.Property(e => e.EntryInstructions).HasMaxLength(1000);
 
+        // The database default covers the entries that existed before the column (ADR-0052).
+        builder.Property(e => e.Status).HasConversion<string>().HasMaxLength(20).HasDefaultValue(BeerEntryStatus.Registered);
+        builder.HasIndex(e => e.SubmissionId);
+
         builder.HasIndex(e => new { e.CompetitionId, e.BlindCode }).IsUnique();
 
         // Index kept from the dropped foreign key: lookups by the plain id (FR-093).
@@ -33,9 +37,8 @@ internal sealed class BeerEntryConfiguration : IEntityTypeConfiguration<BeerEntr
             .HasForeignKey(e => e.ParticipantId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // Restrict (not Cascade): a category referenced by imported entries must not be
-        // deletable out from under them — SetCompetitionCategories's full-replace should fail
-        // loudly on the FK violation rather than silently orphan or cascade-delete entries.
+        // Restrict (not Cascade): a category that entries reference must not be deleted from under
+        // them. The aggregate refuses it first (FR-250); the key is the backstop.
         builder.HasOne<CompetitionCategory>()
             .WithMany()
             .HasForeignKey(e => e.CompetitionCategoryId)

@@ -37,6 +37,25 @@ public sealed class CurrentUserTests
         Assert.Null(currentUser.Email);
     }
 
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("True", true)]
+    [InlineData("false", false)]
+    [InlineData("1", false)]
+    [InlineData(null, false)]
+    public void EmailIsVerifiedOnlyWhenTheClaimSaysTrue(string? claim, bool expected)
+    {
+        List<Claim> claims = [new("sub", "kc-user-123")];
+        if (claim is not null)
+        {
+            claims.Add(new Claim("email_verified", claim));
+        }
+
+        var currentUser = CurrentUserFor(new ClaimsPrincipal(new ClaimsIdentity(claims, "test")));
+
+        Assert.Equal(expected, currentUser.EmailVerified);
+    }
+
     [Fact]
     public void NameIsNullWhenTheClaimIsAbsent()
     {

@@ -1,4 +1,4 @@
-namespace BirraPoint.Organization.Import.Shared;
+namespace BirraPoint.Organization.Domain;
 
 /// <summary>Generates unique alphanumeric blind codes at consolidation (FR-013).</summary>
 internal static class BlindCodeGenerator

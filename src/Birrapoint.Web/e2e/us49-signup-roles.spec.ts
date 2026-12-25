@@ -103,9 +103,9 @@ async function expectRegistrationPage(page: Page, target: typeof JUDGE_PAGE): Pr
   await expect(page.getByRole('heading', { level: 1, name: target.heading })).toBeVisible();
   await expect(page.getByText(competitionName)).toBeVisible();
   await expect(
-    target === JUDGE_PAGE
-      ? page.getByRole('button', { name: 'Enviar solicitud' })
-      : page.getByText('El formulario estará disponible pronto.'),
+    page.getByRole('button', {
+      name: target === JUDGE_PAGE ? 'Enviar solicitud' : 'Enviar inscripción',
+    }),
   ).toBeVisible();
 }
 

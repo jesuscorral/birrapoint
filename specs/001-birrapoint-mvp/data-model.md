@@ -17,7 +17,7 @@ shared history no longer exists (a database that still has it is refused at star
 | Schema | Owner | Tables |
 |---|---|---|
 | `catalog` | Catalog module | `BjcpStyles` |
-| `organization` | Organization module | `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `Invitations`, `JudgeImportBatches`, `JudgeImportRows` |
+| `organization` | Organization module | `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BrewerProfiles`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `JudgeApplications`, `JudgeProfiles`, `Invitations`, `JudgeImportBatches`, `JudgeImportRows` |
 | `judging` | Judging module | `TastingTables`, `TableJudges`, `TableSamples`, `Evaluations`, `DiscrepancyAlerts` |
 | `publication` | Publication module | `GeneratedScoreSheets`, `ResultsArchives` |
 | `audit` | `BuildingBlocks.Audit` (set by the host) | `AuditLogs` |
@@ -170,6 +170,13 @@ instead of `Valid`. This check runs at initial parse, at the full-row edit, and 
 | DateOfBirth | DateOnly? | |
 | Phone | string(30)? | |
 
+*(FR-239, FR-247)* Also `KeycloakUserId` string(255)?, **unique (CompetitionId, KeycloakUserId)** when set; `ConsentAt` DateTimeOffset? and
+`ConsentVersion` string(20)?. The three are `null` for imported participants.
+
+### BrewerProfile *(FR-246, ADR-0051)*
+
+One row per account: `KeycloakUserId` (unique), `FullName`, `AcceMemberNumber`, `DateOfBirth`, `Phone`, with the limits of `Participant`.
+
 ### BeerEntry *(sample)*
 
 | Field | Type | Constraints |
@@ -179,9 +186,9 @@ instead of `Valid`. This check runs at initial parse, at the full-row edit, and 
 | ParticipantId | Guid | FK → Participant |
 | BeerName | string(200)? | optional — the ACCE import format has no beer-name column; always null coming out of import, organizer-editable afterward. **Never serialized into judge-facing DTOs** |
 | StyleCode | string(20) | ref → BjcpStyle (id only; validated through `IStyleCatalog`) |
-| BlindCode | string(10) | system-generated at consolidation; **unique (CompetitionId, BlindCode)** |
-| CompetitionCategoryId | Guid? | FK → CompetitionCategory, `Restrict` delete (a category referenced by entries can't be deleted out from under them). Nullable only because entries seeded outside the Import slice predate this field; the Import consolidation flow always sets it |
-| SubmittedAt | DateTimeOffset | "Marca temporal" — when the organizer's original entry form was submitted |
+| BlindCode | string(10) | system-generated at consolidation or registration; **unique (CompetitionId, BlindCode)** |
+| CompetitionCategoryId | Guid? | FK → CompetitionCategory, `Restrict` delete (a category referenced by entries can't be deleted out from under them). Nullable only because entries seeded outside the Import slice predate this field; Import consolidation and registration always set it |
+| SubmittedAt | DateTimeOffset | when the entry form was submitted ("Marca temporal" for imports) |
 | AbvPercent | decimal(4,2) | "Grado alcohol: (%)" |
 | BrewDate | DateOnly? | "Fecha de elaboración" |
 | BottlingDate | DateOnly? | "Fecha de embotellado" |
@@ -192,6 +199,9 @@ instead of `Valid`. This check runs at initial parse, at the full-row edit, and 
 | EntryInstructions | string(1000)? | "Instrucciones de entrada" — **judge-facing**, the one deliberate exception to BR-01/FR-019 alongside BlindCode/StyleCode |
 | NotValidForBos | bool | default false; true while an accepted judge owns or collaborated on the entry (FR-018, FR-226) |
 
+*(FR-242, FR-243, ADR-0052)* Also `Status` enum, only `Registered` for now, and `SubmissionId` Guid?, indexed: the form that registered it,
+`null` when imported.
+
 ### EntryCollaborator
 
 | Field | Type | Constraints |
@@ -199,8 +209,8 @@ instead of `Valid`. This check runs at initial parse, at the full-row edit, and 
 | BeerEntryId | Guid | composite PK, FK → BeerEntry |
 | Email | string(320) | composite PK; used for COI matching (FR-017) |
 
-Not populated by the ACCE import format (no collaborators column) — used elsewhere when
-collaborators are assigned by some other means, out of Import's scope.
+Populated by brewer registration (at most 5 per beer, lower-cased, without the brewer's own address). The ACCE import
+format has no collaborators column.
 
 ### BeerImportBatch *(slice-owned staging area, src/Modules/BirraPoint.Organization/Domain; table `ImportBatches`/`ImportRows`, ADR-0032)*
 
@@ -247,9 +257,8 @@ are simply skipped.
 
 **Revalidation** (FR-054, `POST .../imports/beers/{importId}/revalidate`) re-runs category/style/allow-
 list resolution for every row currently `Valid`/`StyleMismatch`/`CategoryMismatch`/
-`CategoryStyleMismatch` (a `CompetitionCategory` full-replace PUT — `SetCompetitionCategories.cs`
-— deletes and recreates rows, so a previously-resolved `CompetitionCategoryId` may now point at a
-deleted id even when a same-named category still exists). Per row: if the currently-resolved
+`CategoryStyleMismatch` (categories can change after staging: one that keeps its name keeps its id, FR-250, but a
+removed or renamed one leaves a previously-resolved `CompetitionCategoryId` pointing at a deleted id). Per row: if the currently-resolved
 category id still exists it is kept, otherwise it is re-matched by the row's raw `CategoryText`;
 same for style by `ResolvedStyleCode`/`StyleText`; the two are then cross-checked against the
 current `CompetitionCategoryStyle` allow-list. `Invalid` and `Excluded` rows are skipped (their
@@ -300,7 +309,7 @@ upsert, reported the same way `BeerImportBatch` consolidation reports beer-entry
 |-------|------|-------------|
 | Id | Guid | PK |
 | CompetitionId | Guid | FK → Competition; **unique (CompetitionId, Email)** |
-| Email | string(320) | required; COI matching key vs Participant.Email + EntryCollaborator.Email |
+| Email | string(320) | required; COI key vs `Participant` (account when both have one, else email) and `EntryCollaborator.Email` |
 | KeycloakUserId | string? | set when an application is linked, or on the first visit of an organizer-added judge (verified email); unique per competition when set |
 | DisplayName | string(200) | defaults to email local-part until first login |
 | BjcpRank | string(100)? | *(added US14/FR-057)* free text, club vocabulary (e.g. "Certificado", "Reconocido", "Pendiente de Rango") — not a controlled catalog |
@@ -386,8 +395,9 @@ already-`Sent` invitation.
 | JudgeId | Guid | composite PK, ref → Judge (id only) |
 | RemovedAt | DateTimeOffset? | set on live removal (FR-039); rows are never hard-deleted once evaluations exist |
 
-**COI invariant (FR-017):** insert rejected if the judge's email matches the owner or any
-collaborator of any `TableSample` entry at this table — checked transactionally at assignment.
+**COI invariant (FR-017, FR-248):** insert rejected if the judge is the participant of any `TableSample` entry at this
+table (same account when both have one, else same email) or their email is one of its collaborators — checked
+transactionally at assignment.
 
 ### TableSample
 

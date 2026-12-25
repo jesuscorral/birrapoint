@@ -9,3 +9,10 @@ internal enum RegistrationState
     Full,
     Closed,
 }
+
+internal static class RegistrationStates
+{
+    /// <summary>Full counts as open: the entry limit is about beers, so judges still apply (FR-215) and a brewer is told
+    /// how many places are left.</summary>
+    public static bool IsWindowOpen(this RegistrationState state) => state is RegistrationState.Open or RegistrationState.Full;
+}

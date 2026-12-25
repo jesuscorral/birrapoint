@@ -78,10 +78,20 @@ namespace BirraPoint.Organization.Persistence.Migrations
                     b.Property<Guid>("ParticipantId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Registered");
+
                     b.Property<string>("StyleCode")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<Guid?>("SubmissionId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("SubmittedAt")
                         .HasColumnType("timestamp with time zone");
@@ -100,6 +110,8 @@ namespace BirraPoint.Organization.Persistence.Migrations
                     b.HasIndex("ParticipantId");
 
                     b.HasIndex("StyleCode");
+
+                    b.HasIndex("SubmissionId");
 
                     b.HasIndex("CompetitionId", "BlindCode")
                         .IsUnique();
@@ -240,6 +252,47 @@ namespace BirraPoint.Organization.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("ImportRows", "organization");
+                });
+
+            modelBuilder.Entity("BirraPoint.Organization.Domain.BrewerProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AcceMemberNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("DateOfBirth")
+                        .HasColumnType("date");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("KeycloakUserId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KeycloakUserId")
+                        .IsUnique();
+
+                    b.ToTable("BrewerProfiles", "organization");
                 });
 
             modelBuilder.Entity("BirraPoint.Organization.Domain.Competition", b =>
@@ -751,6 +804,13 @@ namespace BirraPoint.Organization.Persistence.Migrations
                     b.Property<Guid>("CompetitionId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("ConsentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ConsentVersion")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -761,6 +821,10 @@ namespace BirraPoint.Organization.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(320)
                         .HasColumnType("character varying(320)");
+
+                    b.Property<string>("KeycloakUserId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -777,6 +841,9 @@ namespace BirraPoint.Organization.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CompetitionId", "Email")
+                        .IsUnique();
+
+                    b.HasIndex("CompetitionId", "KeycloakUserId")
                         .IsUnique();
 
                     b.ToTable("Participants", "organization");

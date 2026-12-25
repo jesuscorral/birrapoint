@@ -26,7 +26,7 @@ internal sealed class JudgeResolver(OrganizationDbContext db) : IJudgeResolver
         var changed = false;
         foreach (var judge in judges.Where(judge => judge.KeycloakUserId is null))
         {
-            judge.KeycloakUserId = sub;
+            judge.LinkAccount(sub);
             if (name is not null)
             {
                 judge.DisplayName = name;

@@ -186,6 +186,7 @@ async function scanSignUpPages(browser: Browser, slug: string): Promise<void> {
     await expect(
       page.getByRole('heading', { level: 1, name: 'Inscripción de cervezas' }),
     ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enviar inscripción' })).toBeVisible();
     await scan('/concursos/:slug/cervezas');
 
     await page.goto('/brewer/entries');

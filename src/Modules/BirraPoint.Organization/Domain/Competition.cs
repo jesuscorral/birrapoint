@@ -147,10 +147,15 @@ internal class Competition : Entity
     }
 
     /// <summary>
-    /// The categories (with their styles) that replace the competition's current ones (a full replace); only while the setup
-    /// is editable. The caller removes the existing categories and adds the ones returned.
+    /// The categories (with their styles) after replacing the competition's current ones (a full replace); only while the
+    /// setup is editable. A category that keeps its name keeps its identity, so the beers registered in it stay there; a
+    /// category or style with beers cannot be lost (FR-250). The caller removes the current categories that are not
+    /// returned and adds the new ones.
     /// </summary>
-    public IReadOnlyList<CompetitionCategory> SetCategories(IReadOnlyList<CategoryDraft> categories)
+    public IReadOnlyList<CompetitionCategory> SetCategories(
+        IReadOnlyList<CategoryDraft> categories,
+        IReadOnlyCollection<CompetitionCategory>? current = null,
+        IReadOnlyCollection<CategoryStyleUse>? inUse = null)
     {
         ArgumentNullException.ThrowIfNull(categories);
 
@@ -161,17 +166,24 @@ internal class Competition : Entity
                 $"Categories cannot be edited while the competition is in state {State}.");
         }
 
-        var built = new List<CompetitionCategory>(categories.Count);
+        var byName = (current ?? []).ToDictionary(c => c.Name, StringComparer.Ordinal);
+        EnsureNothingInUseIsLost(categories, byName, inUse ?? []);
+
+        var result = new List<CompetitionCategory>(categories.Count);
         foreach (var draft in categories)
         {
-            var category = new CompetitionCategory
-            {
-                CompetitionId = Id,
-                Name = draft.Name,
-                DisplayOrder = draft.DisplayOrder,
-            };
+            var category = byName.GetValueOrDefault(draft.Name)
+                ?? new CompetitionCategory { CompetitionId = Id, Name = draft.Name };
+            category.DisplayOrder = draft.DisplayOrder;
 
-            foreach (var styleCode in draft.StyleCodes)
+            var wanted = draft.StyleCodes.ToHashSet(StringComparer.Ordinal);
+            foreach (var style in category.Styles.Where(s => !wanted.Contains(s.StyleCode)).ToList())
+            {
+                category.Styles.Remove(style);
+            }
+
+            wanted.ExceptWith(category.Styles.Select(s => s.StyleCode));
+            foreach (var styleCode in draft.StyleCodes.Where(wanted.Contains))
             {
                 category.Styles.Add(new CompetitionCategoryStyle
                 {
@@ -181,10 +193,32 @@ internal class Competition : Entity
                 });
             }
 
-            built.Add(category);
+            result.Add(category);
         }
 
-        return built;
+        return result;
+    }
+
+    private static void EnsureNothingInUseIsLost(
+        IReadOnlyList<CategoryDraft> categories,
+        Dictionary<string, CompetitionCategory> current,
+        IReadOnlyCollection<CategoryStyleUse> inUse)
+    {
+        var kept = categories.ToDictionary(c => c.Name, c => c.StyleCodes, StringComparer.Ordinal);
+        var lost = current.Values
+            .Where(category => inUse.Any(use => use.CategoryId == category.Id
+                && !(kept.TryGetValue(category.Name, out var styles) && styles.Contains(use.StyleCode, StringComparer.Ordinal))))
+            .Select(category => category.Name)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        if (lost.Count > 0)
+        {
+            throw new OrganizationException(
+                OrganizationError.CategoryInUse,
+                $"These categories have registered beers and cannot be removed or lose their styles: {string.Join(", ", lost)}.",
+                new Dictionary<string, object?>(StringComparer.Ordinal) { ["categories"] = lost });
+        }
     }
 
     private static List<string> MissingRegistrationDates(DateOnly? start, DateOnly? end)

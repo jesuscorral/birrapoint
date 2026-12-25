@@ -46,10 +46,12 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
           [value]="value"
           [attr.min]="min()"
           [attr.max]="max()"
+          [attr.inputmode]="inputMode()"
+          [attr.autocomplete]="autocomplete()"
           (input)="onInput($event)"
           (blur)="onBlur()"
           [attr.aria-invalid]="hasError()"
-          [attr.aria-describedby]="hint() ? id() + '-hint' : hasError() ? id() + '-error' : null"
+          [attr.aria-describedby]="hasError() ? id() + '-error' : hint() ? id() + '-hint' : null"
         />
         @if (type() === 'password') {
           <button
@@ -233,6 +235,8 @@ export class BpInputComponent implements ControlValueAccessor {
   readonly maxLength = input<number | null>(null);
   readonly min = input<number | null>(null);
   readonly max = input<number | null>(null);
+  readonly inputMode = input<'decimal' | 'email' | null>(null);
+  readonly autocomplete = input<string | null>(null);
 
   // Written imperatively by ControlValueAccessor.writeValue()/setDisabledState() (Reactive Forms
   // integration) — cannot be a signal input(), which is read-only from outside the component.

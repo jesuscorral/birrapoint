@@ -16,7 +16,4 @@ internal static class RegistrationStateReader
             RegistrationWindow.Today(timeProvider), competition.State, competition.StartRegistration,
             competition.EndRegistration, competition.EntryLimit, entryCount);
     }
-
-    /// <summary>Judges apply while registration is open or full: the entry limit is about beers (FR-215).</summary>
-    public static bool TakesJudges(this RegistrationState state) => state is RegistrationState.Open or RegistrationState.Full;
 }

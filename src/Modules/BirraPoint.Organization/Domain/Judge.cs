@@ -51,6 +51,22 @@ internal class Judge : Entity
         Raise(new JudgeEmailChangedEvent(CompetitionId, Id));
     }
 
+    /// <summary>Ties the judge to the account that is theirs. Which beers they own changes with it (FR-248), so the first
+    /// link raises an event; a repeated one does nothing.</summary>
+    public void LinkAccount(string keycloakUserId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(keycloakUserId);
+        if (KeycloakUserId is null)
+        {
+            KeycloakUserId = keycloakUserId;
+            Raise(new JudgeAccountLinked(CompetitionId, Id));
+        }
+        else if (!string.Equals(KeycloakUserId, keycloakUserId, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("The judge belongs to another account.");
+        }
+    }
+
     /// <summary>Asks for the judge's Keycloak account to be created (R-20). The account is provisioned in the background, after
     /// the registration commits (FR-140).</summary>
     public void RequestAccount() => Raise(new JudgeAccountRequested(CompetitionId, Id));
@@ -65,8 +81,10 @@ internal class Judge : Entity
             CompetitionId = application.CompetitionId,
             Email = application.Email,
             DisplayName = application.DisplayName,
+            // A new judge has nothing that could change hands: the decision that creates it computes the flags.
+            KeycloakUserId = application.KeycloakUserId,
         };
-        judge.LinkTo(application);
+        judge.CopyFrom(application);
         return judge;
     }
 
@@ -75,12 +93,12 @@ internal class Judge : Entity
     public void LinkTo(JudgeApplication application)
     {
         ArgumentNullException.ThrowIfNull(application);
-        if (KeycloakUserId is not null && !string.Equals(KeycloakUserId, application.KeycloakUserId, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException("The judge belongs to another account.");
-        }
+        LinkAccount(application.KeycloakUserId);
+        CopyFrom(application);
+    }
 
-        KeycloakUserId = application.KeycloakUserId;
+    private void CopyFrom(JudgeApplication application)
+    {
         DisplayName = application.DisplayName;
         BjcpRank = application.BjcpRank ?? BjcpRank;
         BjcpId = application.BjcpId ?? BjcpId;

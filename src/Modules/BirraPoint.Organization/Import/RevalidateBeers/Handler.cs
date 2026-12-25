@@ -13,10 +13,8 @@ namespace BirraPoint.Organization.Import.RevalidateBeers;
 /// FR-054: re-runs category/style/allow-list resolution (import-file.md §Revalidation) for every
 /// row currently Valid/StyleMismatch/CategoryMismatch/CategoryStyleMismatch, against the
 /// competition's *current* categories and style assignments. Needed because
-/// <c>SetCompetitionCategoriesCommandHandler</c> is a full-replace PUT — it deletes and recreates
-/// CompetitionCategory/CompetitionCategoryStyle rows, so a previously-resolved
-/// ResolvedCompetitionCategoryId can go stale (point at a deleted id) even when a same-named
-/// category still exists. Lets the organizer fix a category/style-assignment problem in wizard
+/// those can change after the rows were staged; a category that keeps its name keeps its id (FR-250), but one that is
+/// removed or renamed leaves a previously-resolved ResolvedCompetitionCategoryId pointing at a deleted id. Lets the organizer fix a category/style-assignment problem in wizard
 /// step 3 and pick the import back up without re-uploading the file. No-op once the batch is
 /// Consolidated (nothing left to fix). Invalid/Excluded rows are skipped — their status is
 /// unrelated to category/style state.

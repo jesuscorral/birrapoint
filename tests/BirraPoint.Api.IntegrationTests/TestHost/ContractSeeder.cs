@@ -24,11 +24,19 @@ internal sealed class ContractSeeder(IServiceProvider services)
         Guid competitionId,
         string participantEmail,
         string[]? collaboratorEmails = null,
-        Action<BeerEntry>? configure = null)
+        Action<BeerEntry>? configure = null,
+        string? participantAccount = null)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
         var participant = new Participant { CompetitionId = competitionId, Name = "Entrant Name", Email = participantEmail };
+        if (participantAccount is not null)
+        {
+            participant.RecordRegistration(
+                participantAccount, new BrewerDetails("Entrant Name", null, null, null), DateTimeOffset.UtcNow, "test", Guid.NewGuid());
+            participant.ClearDomainEvents();
+        }
+
         db.Participants.Add(participant);
         await db.SaveChangesAsync();
 
@@ -51,7 +59,7 @@ internal sealed class ContractSeeder(IServiceProvider services)
         return entry.Id;
     }
 
-    public async Task<Guid> JudgeAsync(Guid competitionId, string email, string? displayName = null, string? bjcpRank = null)
+    public async Task<Guid> JudgeAsync(Guid competitionId, string email, string? displayName = null, string? bjcpRank = null, Action<Judge>? configure = null)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
@@ -63,6 +71,7 @@ internal sealed class ContractSeeder(IServiceProvider services)
             BjcpRank = bjcpRank,
             KeycloakUserId = $"kc-{Guid.NewGuid():N}",
         };
+        configure?.Invoke(judge);
         db.Judges.Add(judge);
         await db.SaveChangesAsync();
         return judge.Id;
