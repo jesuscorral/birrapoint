@@ -4,7 +4,12 @@ import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 
 import { CompetitionLogoComponent } from './competition-logo.component';
-import { formatDate, formatDateRange, REGISTRATION_STATE_LABEL } from './public-competition-format';
+import {
+  formatDateRange,
+  formatRegistrationWindow,
+  NO_REGISTRATION_DATES,
+  REGISTRATION_STATE_LABEL,
+} from './public-competition-format';
 import { PublicCompetitionsApiService } from './public-competitions-api.service';
 import type { PublicCompetitionSummary } from './public-competitions-api.service';
 import { PublicPageComponent } from './public-page.component';
@@ -123,9 +128,10 @@ export class PublicCompetitionListComponent {
   }
 
   protected registrationWindow(competition: PublicCompetitionSummary): string {
-    const { registrationStart, registrationEnd } = competition;
-    return registrationStart && registrationEnd
-      ? `Inscripción: ${formatDate(registrationStart)} – ${formatDate(registrationEnd)}`
-      : 'Sin fechas de inscripción';
+    const window = formatRegistrationWindow(
+      competition.registrationStart,
+      competition.registrationEnd,
+    );
+    return window === NO_REGISTRATION_DATES ? window : `Inscripción: ${window}`;
   }
 }

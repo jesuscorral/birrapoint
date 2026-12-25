@@ -15,10 +15,16 @@ const DATE_FORMAT = new Intl.DateTimeFormat('es-ES', {
   timeZone: 'UTC',
 });
 
+export const NO_REGISTRATION_DATES = 'Sin fechas de inscripción';
+
 export function formatDate(isoDate: string): string {
   return DATE_FORMAT.format(new Date(`${isoDate}T00:00:00Z`));
 }
 
 export function formatDateRange(start: string, end: string): string {
   return start === end ? formatDate(start) : `Del ${formatDate(start)} al ${formatDate(end)}`;
+}
+
+export function formatRegistrationWindow(start: string | null, end: string | null): string {
+  return start && end ? `${formatDate(start)} – ${formatDate(end)}` : NO_REGISTRATION_DATES;
 }

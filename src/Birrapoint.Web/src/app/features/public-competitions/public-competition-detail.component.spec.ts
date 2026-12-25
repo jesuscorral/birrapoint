@@ -73,6 +73,21 @@ describe('PublicCompetitionDetailComponent', () => {
     expect(text).toContain('120');
   });
 
+  it.each(['Open', 'Full', 'Upcoming', 'Closed'] as const)(
+    'shows both ends of the registration window while %s (FR-188)',
+    (registrationState) => {
+      api.getBySlug.mockReturnValue(of(competition({ registrationState })));
+
+      const element = render().nativeElement as HTMLElement;
+
+      const term = Array.from(element.querySelectorAll('dt')).find(
+        (dt) => dt.textContent?.trim() === 'Plazo de inscripción',
+      );
+      const value = term?.nextElementSibling;
+      expect(value?.textContent?.trim()).toBe('1 de enero de 2027 – 31 de enero de 2027');
+    },
+  );
+
   it.each([
     ['Open', [JUDGE, BEERS]],
     ['Full', [JUDGE]],

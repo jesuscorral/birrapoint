@@ -12,7 +12,12 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { ApiError } from '../../core/api/api-error';
 import { CompetitionLogoComponent } from './competition-logo.component';
-import { formatDate, formatDateRange, REGISTRATION_STATE_LABEL } from './public-competition-format';
+import {
+  formatDate,
+  formatDateRange,
+  formatRegistrationWindow,
+  REGISTRATION_STATE_LABEL,
+} from './public-competition-format';
 import { PublicCompetitionsApiService } from './public-competitions-api.service';
 import type { PublicCompetitionDetail } from './public-competitions-api.service';
 import { PublicPageComponent } from './public-page.component';
@@ -72,6 +77,8 @@ import { PUBLIC_PAGE_STYLES } from './public-page.styles';
             <dd>{{ item.venue }}</dd>
             <dt>Fechas</dt>
             <dd>{{ dates() }}</dd>
+            <dt>Plazo de inscripción</dt>
+            <dd>{{ registrationWindow() }}</dd>
             @if (item.entryLimit !== null) {
               <dt>Máximo de cervezas</dt>
               <dd>{{ item.entryLimit }}</dd>
@@ -187,6 +194,11 @@ export class PublicCompetitionDetailComponent {
   protected readonly dates = computed(() => {
     const item = this.competition();
     return item ? formatDateRange(item.startDate, item.endDate) : '';
+  });
+
+  protected readonly registrationWindow = computed(() => {
+    const item = this.competition();
+    return item ? formatRegistrationWindow(item.registrationStart, item.registrationEnd) : '';
   });
 
   protected readonly registrationMessage = computed(() => {
