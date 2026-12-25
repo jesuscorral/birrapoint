@@ -15,6 +15,13 @@ locals {
   # Whether an SMTP password exists is not itself a secret (only the value is), and resource
   # count/for_each cannot take sensitive values.
   has_smtp_password = nonsensitive(var.smtp_password != "")
+  # Same for the payment secrets (FR-212); the environment root refuses one without the other.
+  has_stripe_secret_key     = nonsensitive(var.stripe_secret_key != "")
+  has_stripe_webhook_secret = nonsensitive(var.stripe_webhook_secret != "")
+  stripe_secret_names = concat(
+    local.has_stripe_secret_key ? ["Stripe--SecretKey"] : [],
+    local.has_stripe_webhook_secret ? ["Stripe--WebhookSecret"] : [],
+  )
 
   # Same names as the Azure Key Vault ("--" stands for the ':' configuration separator, see
   # src/BirraPoint.Host/Extensions/BirraPointSecrets.cs); Keycloak's are mapped to its
@@ -31,6 +38,7 @@ locals {
     ],
     # Stored only when a password is configured (a relay without authentication has none).
     local.has_smtp_password ? ["Smtp--Password"] : [],
+    local.stripe_secret_names,
   )
 
   secret_values = {
@@ -40,6 +48,8 @@ locals {
     "keycloak-db-password"              = var.keycloak_db_password
     "keycloak-bootstrap-admin-password" = var.keycloak_admin_password
     "Smtp--Password"                    = var.smtp_password
+    "Stripe--SecretKey"                 = var.stripe_secret_key
+    "Stripe--WebhookSecret"             = var.stripe_webhook_secret
   }
 
   # Keycloak environment variable -> secret name (loaded by the image's entrypoint).
@@ -58,6 +68,7 @@ locals {
     api = concat(
       ["ConnectionStrings--db", "ConnectionStrings--dbDirect", "Keycloak--AdminClientSecret"],
       local.has_smtp_password ? ["Smtp--Password"] : [],
+      local.stripe_secret_names,
     )
     keycloak = values(local.keycloak_secret_env)
   }

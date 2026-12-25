@@ -90,6 +90,8 @@ Describe 'Get-TeardownSecretName' {
         $names | Should -Contain 'keycloak-db-password'
         $names | Should -Contain 'keycloak-bootstrap-admin-password'
         $names | Should -Contain 'Smtp--Password'
+        $names | Should -Contain 'Stripe--SecretKey'
+        $names | Should -Contain 'Stripe--WebhookSecret'
         $names | Should -Contain 'birrapoint-prod-dockerhub'
     }
 }

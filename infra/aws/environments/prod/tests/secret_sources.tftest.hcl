@@ -61,9 +61,11 @@ run "each_secret_receives_its_own_source" {
   command = plan
 
   variables {
-    smtp_password      = "smtp-source"
-    dockerhub_username = "hub-source-user"
-    dockerhub_token    = "hub-source-token"
+    smtp_password         = "smtp-source"
+    stripe_secret_key     = "stripe-key-source"
+    stripe_webhook_secret = "stripe-webhook-source"
+    dockerhub_username    = "hub-source-user"
+    dockerhub_token       = "hub-source-token"
   }
 
   override_module {
@@ -131,6 +133,10 @@ run "each_secret_receives_its_own_source" {
   assert {
     condition     = nonsensitive(module.secrets.secret_values["Smtp--Password"]) == "smtp-source"
     error_message = "Smtp--Password must hold smtp_password"
+  }
+  assert {
+    condition     = nonsensitive(module.secrets.secret_values["Stripe--SecretKey"]) == "stripe-key-source" && nonsensitive(module.secrets.secret_values["Stripe--WebhookSecret"]) == "stripe-webhook-source"
+    error_message = "each payment secret must hold its own variable"
   }
   assert {
     condition     = jsondecode(nonsensitive(module.secrets.dockerhub_secret_string)) == { username = "hub-source-user", password = "hub-source-token" }

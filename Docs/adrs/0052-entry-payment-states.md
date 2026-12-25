@@ -32,6 +32,7 @@ In a paid competition a beer is registered only once it is paid. The brewer pays
 7. **Creating a session** uses an idempotency key derived from the payment record, so a double click does not open two payments.
 8. **Withdrawing a `PendingPayment` entry** expires its Checkout Session in Stripe, so it can no longer be paid. If the payment got there first, rule 4 applies. How the other entries of the same payment continue is left to the spec of the paid flow.
 9. **Withdrawing a paid entry** gives no automatic refund. The organizer decides and refunds by hand in Stripe.
+10. **Cards only.** The payment page offers no other method. Methods that confirm days later (SEPA debit, for example) would charge the brewer after the 30-minute reservation is gone, and the payment block does not read the `checkout.session.async_payment_*` events. Allowing them means reading both (`succeeded` and `failed`) and amending this ADR.
 
 ## Consequences
 

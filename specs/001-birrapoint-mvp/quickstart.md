@@ -47,12 +47,46 @@ lost; Keycloak accounts are kept. Never remove the Docker volume for this: it al
 Configuration is environment-variable driven (no secrets in the repo or in any image):
 `ConnectionStrings__db` (+ `ConnectionStrings__dbDirect` for migrations in the cloud),
 `Database__MigrateOnStartup`, `Keycloak__Authority`, `Keycloak__AdminClientId/Secret`,
-`Smtp__Host/Port/Username/Password/UseStartTls/From`, `Frontend__BaseUrl` — supplied locally by
+`Smtp__Host/Port/Username/Password/UseStartTls/From`, `Frontend__BaseUrl`, and the optional pair
+`Stripe__SecretKey`/`Stripe__WebhookSecret` — supplied locally by
 the AppHost; in the cloud the non-secret ones are Container Apps env vars and the secret ones
-(`ConnectionStrings__*`, `Keycloak__AdminClientSecret`, `Smtp__Password`) are read from Key Vault
+(`ConnectionStrings__*`, `Keycloak__AdminClientSecret`, `Smtp__Password`, `Stripe__*`) are read from Key Vault
 through the Dapr secret store when `Dapr__SecretStore` is set (Neon pooled endpoint for runtime,
 direct endpoint for migrations; ADR-0021). The PWA reads `/config.json` at startup
 (`src/Birrapoint.Web/public/config.json` locally; generated from env vars by the web container).
+
+## Payments (optional, US52)
+
+Payments are off by default: the stack starts as usual and only an attempt to use them fails.
+Nothing in the product uses them yet.
+
+**The endpoint that receives Stripe notifications does not exist yet (it arrives with #125), so an
+end-to-end check is not possible. The procedure below has not been run.** Until then, payments are
+verified by `dotnet test tests/BuildingBlocks/BuildingBlocks.Payments.Tests` (no keys, no network).
+
+Needs a Stripe account in test mode with Connect enabled, and the Stripe CLI (`stripe login`).
+
+1. Start the listener and copy the signing secret (`whsec_...`) it prints. It forwards the events of
+   the platform and of connected accounts:
+
+   ```bash
+   stripe listen --events checkout.session.completed,checkout.session.expired,account.updated \
+     --forward-to localhost:5121/api/v1/webhooks/stripe \
+     --forward-connect-to localhost:5121/api/v1/webhooks/stripe
+   ```
+
+2. Store both values as user secrets of the AppHost project, then start or restart the AppHost:
+
+   ```bash
+   dotnet user-secrets set "Parameters:stripe-secret-key" "sk_test_..." --project src/Aspire/BirraPoint.AppHost
+   dotnet user-secrets set "Parameters:stripe-webhook-secret" "whsec_..." --project src/Aspire/BirraPoint.AppHost
+   ```
+
+3. In another terminal, send a test event: `stripe trigger checkout.session.completed`.
+
+Use test keys only: a live key stops the API at startup outside production. Set both values or
+neither: with only one, the API does not start. Never put them in a file of the repository. To turn
+payments off again, remove both with `dotnet user-secrets remove "<name>" --project ...`.
 
 ## Cloud deployment (SC-011)
 
@@ -166,6 +200,7 @@ Each scenario maps to a spec user story (US) and must pass before that story is 
 | 14 | Judge roster import (US14) | In wizard step 5, upload `samples/judges-with-errors.xlsx` (a roster mixing valid rows, one row missing an email, and one duplicate email) | Row-level results; correction screen resolves the `Invalid` row; consolidation blocked until resolved; on consolidate, one account per unique email is created (verify via Keycloak admin or the judges list), duplicate reported, **no invitation email sent yet** (Mailpit stays empty for these addresses until "Notify judges" is triggered separately, scenario 4) |
 | 46 | Publish and public pages (US46–US48) | Publish a draft without registration dates; complete it, publish and copy the link; signed out, go from the welcome page to the listing and the detail; repeat with a closed window; open an unknown slug | First attempt refused naming what is missing; then `Active` with a public link; the listing shows it and never a `Draft`; the two registration actions appear only as FR-194 says and lead to the sign-in; the unknown slug shows "not found" |
 | 49 | Role by sign-up path (US49–US51) | Create an account from each of the three buttons and one from the plain sign-in; use the brewer button with the judge account; open a return link by hand; sign in with one, two and three roles | Each account holds exactly the role of its button, the plain one none; judge and brewer land on the registration page of their competition, the organizer on the dashboard; the existing account keeps its roles; the link by hand asks for confirmation first; several roles get the picker with only those held |
+| 52 | Payment notifications (US52) | Run the block's tests. Once #125 adds the receiving endpoint: set test keys, run `stripe listen` and trigger a test event ([Payments](#payments-optional-us52)) | The tests pass without keys or network: a signed notification is accepted and one with a changed body is refused. The manual check needs a Stripe test account and is not possible yet |
 
 ## Quality gates (constitution)
 

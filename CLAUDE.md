@@ -121,7 +121,7 @@ src/Modules/BirraPoint.<M>/     ADR-0044: Catalog, Organization, Judging, Public
                           integration-event handlers) + `<Area>/DomainEvents/` handlers + flat slices `<Area>/<Slice>/{Endpoint,Request,Handler,Response}.cs`
                           + `<Area>/Setup.cs` (route groups, policies) + `<Area>/Shared/` + `<Area>/Jobs/` (background messages + consumers).
                           Module reference: Docs/modules.md. Compiler + architecture tests forbid module-to-module references
-src/BuildingBlocks/BuildingBlocks.<X>/   ADR-0035/0037: reusable cross-cutting blocks (Audit, DaprSecrets, EmailSender, Identity, Keycloak.Authentication, Keycloak.Admin, ProblemDetails, Validation.MediatR, Spreadsheet), no BirraPoint
+src/BuildingBlocks/BuildingBlocks.<X>/   ADR-0035/0037: reusable cross-cutting blocks (Audit, DaprSecrets, EmailSender, Identity, Keycloak.Authentication, Keycloak.Admin, ProblemDetails, Validation.MediatR, Spreadsheet, Payments), no BirraPoint
                  reference, public API in BuildingBlocks.<X>; tests in tests/BuildingBlocks/
 tests/   BirraPoint.Api.UnitTests (incl. Architecture/) + BirraPoint.Api.IntegrationTests (names kept after the host rename)
 src/Birrapoint.Web/src/app/  FSD: core/ (auth, api, realtime, offline, layout), features/, shared/
@@ -192,7 +192,7 @@ tests/perf/      k6 API budgets (api-budgets.js)
 ## Stack (pinned; extra deps need plan justification, no micro-deps)
 
 - Backend: .NET 10 / C# 14, Minimal APIs, MediatR 12.5.x, FluentValidation, EF Core + Npgsql
-  (Postgres 16, code-first migrations), MassTransit 8.5.x (pinned, Apache 2.0; PostgreSQL transport + EF outbox), SignalR, ClosedXML, QuestPDF Community, MailKit, Aspire,
+  (Postgres 16, code-first migrations), MassTransit 8.5.x (pinned, Apache 2.0; PostgreSQL transport + EF outbox), SignalR, ClosedXML, QuestPDF Community, MailKit, `Stripe.net` (only in BuildingBlocks.Payments), Aspire,
   `Dapr.Extensions.Configuration` (prod secrets only).
 - Frontend: Angular 20, `@angular/pwa`, Dexie, Tailwind, `@angular/cdk/drag-drop`,
   `keycloak-angular`/`keycloak-js`, `@microsoft/signalr`.

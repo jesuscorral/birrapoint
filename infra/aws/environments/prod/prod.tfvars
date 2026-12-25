@@ -1,7 +1,8 @@
 # Non-secret inputs of the PROD environment, committed so a local apply and deploy-aws.yml use exactly
 # the same values (ADR-0022, ADR-0023). deploy-aws.yml loads the <environment lower-cased>.tfvars of its environment root:
 #   terraform -chdir=infra/aws/environments/prod apply -var-file=prod.tfvars -var release_version=X.Y.Z
-# Secrets never go here: smtp_password, dockerhub_username and dockerhub_token live in the gitignored
+# Secrets never go here: smtp_password, stripe_secret_key, stripe_webhook_secret, dockerhub_username
+# and dockerhub_token live in the gitignored
 # terraform.tfvars (see Docs/deployment/aws.md) or in TF_VAR_* environment variables.
 
 environment = "PROD"

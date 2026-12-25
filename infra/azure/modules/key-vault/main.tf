@@ -50,6 +50,13 @@ locals {
   # Whether an SMTP password exists is not itself a secret (only its value is), and resource
   # for_each cannot take sensitive values.
   has_smtp_password = nonsensitive(var.smtp_password != "")
+  # Same for the payment secrets (FR-212); the environment root refuses one without the other.
+  has_stripe_secret_key     = nonsensitive(var.stripe_secret_key != "")
+  has_stripe_webhook_secret = nonsensitive(var.stripe_webhook_secret != "")
+  stripe_secret_names = concat(
+    local.has_stripe_secret_key ? ["Stripe--SecretKey"] : [],
+    local.has_stripe_webhook_secret ? ["Stripe--WebhookSecret"] : [],
+  )
 
   # Key Vault secret names allow only alphanumerics and '-'. The API's secrets use "--" for the
   # configuration section separator (ConnectionStrings--db -> ConnectionStrings:db, see
@@ -67,6 +74,7 @@ locals {
     ],
     # Key Vault rejects empty values: stored only when a password is configured.
     local.has_smtp_password ? ["Smtp--Password"] : [],
+    local.stripe_secret_names,
   )
 
   key_vault_secret_values = {
@@ -76,6 +84,8 @@ locals {
     "keycloak-db-password"              = var.keycloak_db_password
     "keycloak-bootstrap-admin-password" = var.keycloak_admin_password
     "Smtp--Password"                    = var.smtp_password
+    "Stripe--SecretKey"                 = var.stripe_secret_key
+    "Stripe--WebhookSecret"             = var.stripe_webhook_secret
   }
 
   # Keycloak environment variable -> Key Vault secret (loaded by the image's entrypoint).
@@ -96,6 +106,7 @@ locals {
     api = concat(
       ["ConnectionStrings--db", "ConnectionStrings--dbDirect", "Keycloak--AdminClientSecret"],
       local.has_smtp_password ? ["Smtp--Password"] : [],
+      local.stripe_secret_names,
     )
     keycloak = values(local.keycloak_secret_env)
   }

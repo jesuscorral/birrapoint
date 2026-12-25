@@ -159,6 +159,9 @@ jobs:
       # Lowest-precedence fallback: the environment root's <environment>.tfvars sets the region.
       TF_VAR_region: ${{ vars.AWS_REGION || 'eu-central-1' }}
       TF_VAR_smtp_password: ${{ secrets.SMTP_PASSWORD }}
+      # Optional together (FR-212): unset secrets arrive empty and payments stay off.
+      TF_VAR_stripe_secret_key: ${{ secrets.STRIPE_SECRET_KEY }}
+      TF_VAR_stripe_webhook_secret: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
       # Required read-only token the apps pull images with (avoids anonymous rate limits); this job
       # never gets the read/write token CI and releases push with.
       TF_VAR_dockerhub_username: ${{ secrets.DOCKERHUB_USERNAME }}

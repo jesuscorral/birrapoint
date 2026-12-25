@@ -91,3 +91,17 @@ variable "smtp_password" {
   default     = ""
   sensitive   = true
 }
+
+variable "stripe_secret_key" {
+  description = "Stripe API secret key (stored as Stripe--SecretKey). Empty means no secret is stored and payments stay off."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "stripe_webhook_secret" {
+  description = "Stripe webhook signing secret (stored as Stripe--WebhookSecret). Empty means no secret is stored and payments stay off."
+  type        = string
+  default     = ""
+  sensitive   = true
+}

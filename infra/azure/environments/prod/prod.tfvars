@@ -1,7 +1,8 @@
 # Non-secret inputs of the PROD environment, committed so a local apply and deploy-azure.yml use exactly
 # the same values (ADR-0022). deploy-azure.yml loads environments/<BIRRAPOINT_ENVIRONMENT lower-cased>/<BIRRAPOINT_ENVIRONMENT lower-cased>.tfvars:
 #   terraform -chdir=infra/azure/environments/prod apply -var-file=prod.tfvars -var release_version=X.Y.Z
-# Secrets never go here: smtp_password, dockerhub_username and dockerhub_token live in the gitignored
+# Secrets never go here: smtp_password, stripe_secret_key, stripe_webhook_secret, dockerhub_username
+# and dockerhub_token live in the gitignored
 # terraform.tfvars (see Docs/deployment/azure.md) or in TF_VAR_* environment variables.
 
 environment = "PROD"

@@ -158,6 +158,9 @@ jobs:
       # default organization (the neon module turns "" into null).
       TF_VAR_neon_org_id: ${{ vars.NEON_ORG_ID }}
       TF_VAR_smtp_password: ${{ secrets.SMTP_PASSWORD }}
+      # Optional together (FR-212): unset secrets arrive empty and payments stay off.
+      TF_VAR_stripe_secret_key: ${{ secrets.STRIPE_SECRET_KEY }}
+      TF_VAR_stripe_webhook_secret: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
       # Required read-only token the apps pull images with (avoids anonymous rate limits); this job
       # never gets the read/write token CI and releases push with.
       TF_VAR_dockerhub_username: ${{ secrets.DOCKERHUB_USERNAME }}

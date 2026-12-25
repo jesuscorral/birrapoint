@@ -39,7 +39,9 @@ $script:GenericSecretNames = @(
     'Keycloak--AdminClientSecret',
     'keycloak-db-password',
     'keycloak-bootstrap-admin-password',
-    'Smtp--Password'
+    'Smtp--Password',
+    'Stripe--SecretKey',
+    'Stripe--WebhookSecret'
 )
 
 function Test-TeardownConfirmation {

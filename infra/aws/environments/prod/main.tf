@@ -170,6 +170,8 @@ module "secrets" {
   keycloak_db_password    = module.neon.keycloak_role_password
   keycloak_admin_password = random_password.keycloak_admin.result
   smtp_password           = var.smtp_password
+  stripe_secret_key       = var.stripe_secret_key
+  stripe_webhook_secret   = var.stripe_webhook_secret
   dockerhub_username      = var.dockerhub_username
   dockerhub_token         = var.dockerhub_token
 }
