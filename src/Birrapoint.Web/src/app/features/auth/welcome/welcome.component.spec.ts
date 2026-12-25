@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import Keycloak from 'keycloak-js';
+import { SignUpPathService } from '../../../core/auth/signup-path.service';
 import { WelcomeComponent } from './welcome.component';
 import { BpButtonComponent } from '../../../shared/components/bp-button/bp-button.component';
 
@@ -8,14 +9,24 @@ describe('WelcomeComponent', () => {
   let component: WelcomeComponent;
   let fixture: ComponentFixture<WelcomeComponent>;
   let router: Router;
-  let keycloak: { register: jest.Mock };
+  let keycloak: {
+    authenticated?: boolean;
+    logout: jest.Mock;
+    tokenParsed?: { realm_access?: { roles: string[] } };
+  };
+  let signUp: { start: jest.Mock; grant: jest.Mock };
 
   beforeEach(async () => {
-    keycloak = { register: jest.fn() };
+    keycloak = { logout: jest.fn() };
+    signUp = { start: jest.fn(), grant: jest.fn().mockResolvedValue('/organizer/dashboard') };
 
     await TestBed.configureTestingModule({
       imports: [WelcomeComponent, BpButtonComponent],
-      providers: [provideRouter([]), { provide: Keycloak, useValue: keycloak }],
+      providers: [
+        provideRouter([]),
+        { provide: Keycloak, useValue: keycloak },
+        { provide: SignUpPathService, useValue: signUp },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(WelcomeComponent);
@@ -130,12 +141,63 @@ describe('WelcomeComponent', () => {
       expect(component.onRegister).toHaveBeenCalled();
     });
 
-    it('should start the Keycloak registration flow, redirecting back to the app root', () => {
+    it('starts the organizer sign-up path (FR-196)', () => {
       component.onRegister();
 
-      // keycloak.register() (not a hand-built URL) is what actually gets client_id, PKCE, and the
-      // realm's base path right — see the comment in welcome.component.ts for why this matters.
-      expect(keycloak.register).toHaveBeenCalledWith({
+      expect(signUp.start).toHaveBeenCalledWith({ intent: 'organizer', competition: null });
+    });
+  });
+
+  describe('Signed-in account without a role (FR-204)', () => {
+    beforeEach(() => {
+      keycloak.authenticated = true;
+      keycloak.tokenParsed = { realm_access: { roles: ['offline_access'] } };
+      fixture = TestBed.createComponent(WelcomeComponent);
+      fixture.detectChanges();
+    });
+
+    const element = () => fixture.nativeElement as HTMLElement;
+
+    async function press(label: string): Promise<void> {
+      Array.from(element().querySelectorAll('button'))
+        .find((button) => button.textContent?.trim() === label)!
+        .click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+
+    it('explains it and replaces the sign-in actions', () => {
+      expect(element().textContent).toContain('Tu cuenta todavía no tiene acceso');
+      expect(element().textContent).not.toContain('Crear cuenta de organizador');
+      expect(element().querySelector('a[href="/concursos"]')?.textContent).toContain(
+        'Ver concursos publicados',
+      );
+    });
+
+    it('becomes an organizer without signing in again', async () => {
+      const navigate = jest.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+      await press('Ser organizador');
+
+      expect(signUp.grant).toHaveBeenCalledWith({ intent: 'organizer', competition: null });
+      expect(navigate).toHaveBeenCalledWith('/organizer/dashboard', { replaceUrl: true });
+    });
+
+    it('shows the failure with a retry (FR-201)', async () => {
+      signUp.grant.mockRejectedValueOnce(new Error('down'));
+      jest.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+      await press('Ser organizador');
+      expect(element().querySelector('[role="alert"]')).not.toBeNull();
+
+      await press('Reintentar');
+      expect(signUp.grant).toHaveBeenCalledTimes(2);
+    });
+
+    it('signs out', async () => {
+      await press('Cerrar sesión');
+
+      expect(keycloak.logout).toHaveBeenCalledWith({
         redirectUri: window.location.origin + '/',
       });
     });

@@ -9,20 +9,20 @@ import {
   formatRegistrationWindow,
   NO_REGISTRATION_DATES,
   REGISTRATION_STATE_LABEL,
-} from './public-competition-format';
-import { PublicCompetitionsApiService } from './public-competitions-api.service';
-import type { PublicCompetitionSummary } from './public-competitions-api.service';
-import { PublicPageComponent } from './public-page.component';
-import { PUBLIC_PAGE_STYLES } from './public-page.styles';
+} from '../../shared/competitions/public-competition-format';
+import { PublicCompetitionsApiService } from '../../core/api/public-competitions-api.service';
+import type { PublicCompetitionSummary } from '../../core/api/public-competitions-api.service';
+import { BpPublicPageComponent } from '../../shared/components/bp-public-page/bp-public-page.component';
+import { PUBLIC_PAGE_STYLES } from '../../shared/components/bp-public-page/bp-public-page.styles';
 
 // US47: published competitions, visible without signing in. The API already orders them.
 @Component({
   selector: 'app-public-competition-list',
-  imports: [RouterLink, PublicPageComponent, CompetitionLogoComponent],
+  imports: [RouterLink, BpPublicPageComponent, CompetitionLogoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { lang: 'es' },
   template: `
-    <app-public-page>
+    <bp-public-page>
       <h1>Concursos</h1>
 
       @if (failed()) {
@@ -56,7 +56,7 @@ import { PUBLIC_PAGE_STYLES } from './public-page.styles';
       } @else {
         <p class="muted" role="status">Cargando concursos…</p>
       }
-    </app-public-page>
+    </bp-public-page>
   `,
   styles: [
     PUBLIC_PAGE_STYLES,

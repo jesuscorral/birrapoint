@@ -147,6 +147,17 @@ describe('UserSettingsComponent', () => {
       expect(backLink?.textContent).toContain('Volver a mis mesas');
     });
 
+    it('points a BREWER-only account back to their entries and names the role', async () => {
+      keycloak.tokenParsed = { realm_access: { roles: ['BREWER'] } };
+      fixture = createComponent();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const backLink = fixture.nativeElement.querySelector('a.back-to-list-link');
+      expect(backLink?.getAttribute('href')).toBe('/brewer/entries');
+      expect(fixture.nativeElement.textContent).toContain('BREWER');
+    });
+
     it("follows the dual-role account's active choice (JUDGE)", async () => {
       keycloak.tokenParsed = { realm_access: { roles: ['ORGANIZER', 'JUDGE'] } };
       TestBed.inject(ActiveRoleService).setActiveRole('JUDGE');

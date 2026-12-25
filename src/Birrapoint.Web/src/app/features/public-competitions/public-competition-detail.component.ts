@@ -11,30 +11,28 @@ import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { ApiError } from '../../core/api/api-error';
+import { SignUpPathService } from '../../core/auth/signup-path.service';
 import { CompetitionLogoComponent } from './competition-logo.component';
 import {
-  formatDate,
   formatDateRange,
   formatRegistrationWindow,
   REGISTRATION_STATE_LABEL,
-} from './public-competition-format';
-import { PublicCompetitionsApiService } from './public-competitions-api.service';
-import type { PublicCompetitionDetail } from './public-competitions-api.service';
-import { PublicPageComponent } from './public-page.component';
-import { PUBLIC_PAGE_STYLES } from './public-page.styles';
-
-// Longer than a frame, so the emptied live region is rendered before it is filled again.
-const NOTICE_DELAY_MS = 100;
+  registrationMessage,
+} from '../../shared/competitions/public-competition-format';
+import { PublicCompetitionsApiService } from '../../core/api/public-competitions-api.service';
+import type { PublicCompetitionDetail } from '../../core/api/public-competitions-api.service';
+import { BpPublicPageComponent } from '../../shared/components/bp-public-page/bp-public-page.component';
+import { PUBLIC_PAGE_STYLES } from '../../shared/components/bp-public-page/bp-public-page.styles';
 
 // US48: the page behind a competition's public link. A slug that does not exist and one of an
 // unpublished competition get the same 404, so both show the same "not found".
 @Component({
   selector: 'app-public-competition-detail',
-  imports: [RouterLink, PublicPageComponent, CompetitionLogoComponent],
+  imports: [RouterLink, BpPublicPageComponent, CompetitionLogoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { lang: 'es' },
   template: `
-    <app-public-page>
+    <bp-public-page>
       <a routerLink="/concursos" class="text-link">Todos los concursos</a>
 
       @if (notFound()) {
@@ -60,18 +58,16 @@ const NOTICE_DELAY_MS = 100;
 
           @if (canApplyAsJudge()) {
             <div class="actions">
-              <button type="button" class="action" (click)="onRegistrationAction()">
+              <button type="button" class="action" (click)="startSignUp('judge')">
                 Inscribirme como juez
               </button>
               @if (item.registrationState === 'Open') {
-                <button type="button" class="action" (click)="onRegistrationAction()">
+                <button type="button" class="action" (click)="startSignUp('brewer')">
                   Inscribir cervezas
                 </button>
               }
             </div>
           }
-          <!-- Always in the DOM: a live region only announces changes made after it exists. -->
-          <p class="notice" role="status">{{ notice() }}</p>
         </section>
 
         <section class="card">
@@ -108,7 +104,7 @@ const NOTICE_DELAY_MS = 100;
       } @else {
         <p class="muted" role="status">Cargando concurso…</p>
       }
-    </app-public-page>
+    </bp-public-page>
   `,
   styles: [
     PUBLIC_PAGE_STYLES,
@@ -134,18 +130,6 @@ const NOTICE_DELAY_MS = 100;
 
       .action {
         flex: 1 1 14rem;
-      }
-
-      .notice:not(:empty) {
-        margin: var(--spacing-3) 0 0;
-        padding: var(--spacing-3) var(--spacing-4);
-        border-radius: var(--radius-md);
-        background: var(--color-bp-info-50);
-        color: #22536b;
-      }
-
-      .notice:empty {
-        margin: 0;
       }
 
       dt {
@@ -180,15 +164,13 @@ export class PublicCompetitionDetailComponent {
   private readonly api = inject(PublicCompetitionsApiService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly title = inject(Title);
+  private readonly signUp = inject(SignUpPathService);
   private readonly slug = inject(ActivatedRoute).snapshot.paramMap.get('slug') ?? '';
 
   protected readonly competition = signal<PublicCompetitionDetail | null>(null);
   protected readonly notFound = signal(false);
   protected readonly failed = signal(false);
-  protected readonly notice = signal('');
   protected readonly stateLabel = REGISTRATION_STATE_LABEL;
-
-  private noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
   // The entry limit counts beers, so a full competition still takes judges (FR-194).
   protected readonly canApplyAsJudge = computed(() => {
@@ -208,26 +190,14 @@ export class PublicCompetitionDetailComponent {
 
   protected readonly registrationMessage = computed(() => {
     const item = this.competition();
-    switch (item?.registrationState) {
-      case 'Open':
-        return item.registrationEnd
-          ? `La inscripción está abierta hasta el ${formatDate(item.registrationEnd)}.`
-          : 'La inscripción está abierta.';
-      case 'Upcoming':
-        return item.registrationStart
-          ? `La inscripción se abre el ${formatDate(item.registrationStart)}.`
-          : 'La inscripción todavía no está abierta.';
-      case 'Full':
-        return 'No se admiten más cervezas.';
-      default:
-        return 'La inscripción está cerrada.';
-    }
+    return item
+      ? registrationMessage(item.registrationState, item.registrationStart, item.registrationEnd)
+      : '';
   });
 
   constructor() {
     const previousTitle = this.title.getTitle();
     this.destroyRef.onDestroy(() => this.title.setTitle(previousTitle));
-    this.destroyRef.onDestroy(() => clearTimeout(this.noticeTimer));
     this.load();
   }
 
@@ -254,13 +224,7 @@ export class PublicCompetitionDetailComponent {
       });
   }
 
-  protected onRegistrationAction(): void {
-    // A live region only announces changes, so every press empties it and fills it again (FR-194).
-    clearTimeout(this.noticeTimer);
-    this.notice.set('');
-    this.noticeTimer = setTimeout(
-      () => this.notice.set('La inscripción en línea estará disponible pronto.'),
-      NOTICE_DELAY_MS,
-    );
+  protected startSignUp(intent: 'judge' | 'brewer'): void {
+    this.signUp.start({ intent, competition: this.slug });
   }
 }

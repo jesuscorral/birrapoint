@@ -9,17 +9,15 @@ import type {
 import type { AuthGuardData } from 'keycloak-angular';
 import { createAuthGuard } from 'keycloak-angular';
 
-import { isActiveRole, resolveRoleLandingUrlTree } from './role-landing';
+import type { AppRole } from './active-role.service';
+import { heldAppRoles, isActiveRole, resolveRoleLandingUrlTree } from './role-landing';
 
 // `onLoad: 'check-sso'` (keycloak.providers.ts) doesn't force authentication, so an anonymous
-// caller hitting /organizer/** or /judge/** directly falls through to root (WelcomeComponent, the
-// public login/register landing) via the same resolveRoleLandingUrlTree(authData) || parseUrl('/')
-// fallback used for an authenticated mismatch (e.g. a JUDGE hitting /organizer/** lands on
-// /judge/tables, not just root); only an authenticated caller with neither role reaches root.
-// isActiveRole (not a plain realm-role check) so a dual-role caller who picked JUDGE via
-// /select-role can't bypass that choice by navigating straight to an /organizer/** URL, and vice
-// versa — resolveRoleLandingUrlTree's fallback then sends them to their actual active workspace
-// (or /select-role, if they haven't picked one yet this session).
+// caller hitting a workspace URL directly falls through to root (WelcomeComponent, the public
+// landing) via the same resolveRoleLandingUrlTree(authData) || parseUrl('/') fallback used for an
+// authenticated mismatch (a JUDGE hitting /organizer/** lands on /judge/tables); only a caller
+// without any application role reaches root. isActiveRole (not a plain realm-role check) so a
+// caller with several roles can't bypass their choice by navigating straight to another workspace.
 export async function isOrganizerAllowed(
   _route: ActivatedRouteSnapshot,
   _state: RouterStateSnapshot,
@@ -44,40 +42,62 @@ export async function isJudgeAllowed(
   );
 }
 
-// /select-role only makes sense for a caller who actually holds both realm roles — anyone else
-// (a bookmarked/shared link, browser Back after logout landing back on it, a single-role caller
-// typing the URL) is bounced via the same resolveRoleLandingUrlTree(authData) || parseUrl('/')
-// fallback the other two guards use. No redirect loop: resolveRoleLandingUrlTree only returns
-// /select-role from its own dual-role branch, which this guard already short-circuits with `true`
-// before ever reaching it.
+export async function isBrewerAllowed(
+  _route: ActivatedRouteSnapshot,
+  _state: RouterStateSnapshot,
+  authData: AuthGuardData,
+): Promise<boolean | UrlTree> {
+  return (
+    isActiveRole(authData, 'BREWER') ||
+    resolveRoleLandingUrlTree(authData) ||
+    inject(Router).parseUrl('/')
+  );
+}
+
+// /select-role only makes sense for a caller who holds several roles — anyone else (a shared link,
+// browser Back after logout, a single-role caller typing the URL) goes to their own landing. No
+// redirect loop: resolveRoleLandingUrlTree only returns /select-role for several roles, which this
+// guard already answers with `true`.
 export async function isRoleSelectAllowed(
   _route: ActivatedRouteSnapshot,
   _state: RouterStateSnapshot,
   authData: AuthGuardData,
 ): Promise<boolean | UrlTree> {
-  const { realmRoles } = authData.grantedRoles;
-  if (realmRoles.includes('ORGANIZER') && realmRoles.includes('JUDGE')) {
+  if (heldAppRoles(authData.grantedRoles.realmRoles).length > 1) {
     return true;
   }
   return resolveRoleLandingUrlTree(authData) ?? inject(Router).parseUrl('/');
 }
 
-// /settings is role-agnostic identity info (Keycloak profile + realm roles), reachable by either
-// role — an organizer or a judge, whichever this account holds (or both). Only an anonymous or
-// no-role caller is bounced, to the public landing.
+// /settings is role-agnostic identity info (Keycloak profile + realm roles), open to any role.
 export async function isSettingsAllowed(
   _route: ActivatedRouteSnapshot,
   _state: RouterStateSnapshot,
   authData: AuthGuardData,
 ): Promise<boolean | UrlTree> {
-  const { realmRoles } = authData.grantedRoles;
-  if (realmRoles.includes('ORGANIZER') || realmRoles.includes('JUDGE')) {
-    return true;
-  }
-  return inject(Router).parseUrl('/');
+  return heldAppRoles(authData.grantedRoles.realmRoles).length > 0 || inject(Router).parseUrl('/');
+}
+
+// The registration pages of a competition (FR-202) are not a workspace: holding the role is enough,
+// whichever one is active. Without it the person is sent to the competition's public page.
+export function isRegistrationAllowed(role: AppRole) {
+  return async (
+    route: ActivatedRouteSnapshot,
+    _state: RouterStateSnapshot,
+    authData: AuthGuardData,
+  ): Promise<boolean | UrlTree> =>
+    authData.grantedRoles.realmRoles.includes(role) ||
+    inject(Router).createUrlTree(['/concursos', route.paramMap.get('slug')]);
 }
 
 export const organizerGuard: CanActivateFn = createAuthGuard(isOrganizerAllowed);
 export const judgeGuard: CanActivateFn = createAuthGuard(isJudgeAllowed);
+export const brewerGuard: CanActivateFn = createAuthGuard(isBrewerAllowed);
+export const judgeRegistrationGuard: CanActivateFn = createAuthGuard(
+  isRegistrationAllowed('JUDGE'),
+);
+export const brewerRegistrationGuard: CanActivateFn = createAuthGuard(
+  isRegistrationAllowed('BREWER'),
+);
 export const roleSelectGuard: CanActivateFn = createAuthGuard(isRoleSelectAllowed);
 export const settingsGuard: CanActivateFn = createAuthGuard(isSettingsAllowed);

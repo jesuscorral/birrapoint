@@ -1,16 +1,17 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { Router } from '@angular/router';
+import Keycloak from 'keycloak-js';
 
 import type { AppRole } from '../../../core/auth/active-role.service';
 import { ActiveRoleService } from '../../../core/auth/active-role.service';
-import { landingPathFor } from '../../../core/auth/role-landing';
+import { heldAppRoles, landingPathFor } from '../../../core/auth/role-landing';
 import { BpButtonComponent } from '../../../shared/components/bp-button/bp-button.component';
 
-// Shown once per session to an account holding both ORGANIZER and JUDGE realm roles
-// (resolveRoleLandingUrlTree redirects here whenever ActiveRoleService has no choice yet) — lets
-// them pick which workspace to enter. Purely a frontend UX partition: the choice is session-scoped
-// (ActiveRoleService/sessionStorage) and never affects backend authorization, which still enforces
-// the caller's real Keycloak roles on every endpoint regardless (Principle VII).
+// Shown once per session to an account holding several application roles (resolveRoleLandingUrlTree
+// redirects here while ActiveRoleService has no choice) — lets them pick which workspace to enter,
+// among the ones they hold. Purely a frontend UX partition: the choice is session-scoped and never
+// affects backend authorization, which enforces the real Keycloak roles on every endpoint
+// (Principle VII).
 @Component({
   selector: 'app-role-select',
   imports: [BpButtonComponent],
@@ -19,22 +20,18 @@ import { BpButtonComponent } from '../../../shared/components/bp-button/bp-butto
     <div class="role-select">
       <h1>¿Cómo quieres entrar?</h1>
       <p class="role-select__lead">
-        Tu cuenta tiene acceso como organizador y como juez. Puedes cambiar de vista más adelante.
+        Tu cuenta tiene varios accesos. Puedes cambiar de vista más adelante.
       </p>
 
       <div class="role-select__options">
-        <bp-button
-          type="button"
-          label="Organizador"
-          variant="primary"
-          (clicked)="chooseRole('ORGANIZER')"
-        ></bp-button>
-        <bp-button
-          type="button"
-          label="Juez"
-          variant="secondary"
-          (clicked)="chooseRole('JUDGE')"
-        ></bp-button>
+        @for (role of roles; track role; let first = $first) {
+          <bp-button
+            type="button"
+            [label]="labels[role]"
+            [variant]="first ? 'primary' : 'secondary'"
+            (clicked)="chooseRole(role)"
+          ></bp-button>
+        }
       </div>
     </div>
   `,
@@ -65,6 +62,13 @@ import { BpButtonComponent } from '../../../shared/components/bp-button/bp-butto
 export class RoleSelectComponent {
   private readonly activeRole = inject(ActiveRoleService);
   private readonly router = inject(Router);
+
+  protected readonly labels: Record<AppRole, string> = {
+    ORGANIZER: 'Organizador',
+    JUDGE: 'Juez',
+    BREWER: 'Cervecero',
+  };
+  protected readonly roles = heldAppRoles(inject(Keycloak).tokenParsed?.realm_access?.roles ?? []);
 
   protected chooseRole(role: AppRole): void {
     this.activeRole.setActiveRole(role);

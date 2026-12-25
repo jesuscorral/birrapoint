@@ -1,13 +1,17 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import Keycloak from 'keycloak-js';
+import { ActiveRoleService } from '../../../core/auth/active-role.service';
+import { heldAppRoles } from '../../../core/auth/role-landing';
+import { SignUpPathService } from '../../../core/auth/signup-path.service';
 import { BpButtonComponent } from '../../../shared/components/bp-button/bp-button.component';
 
 @Component({
   selector: 'app-welcome',
   standalone: true,
   imports: [CommonModule, RouterLink, BpButtonComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="auth">
       <!-- Panel de marca -->
@@ -111,87 +115,113 @@ import { BpButtonComponent } from '../../../shared/components/bp-button/bp-butto
       <!-- Panel de formulario -->
       <main class="form-panel">
         <div class="form-panel__inner">
-          <span class="eyebrow">Bienvenido</span>
-          <h1 class="title">Entra en tu concurso</h1>
-          <p class="subtitle">
-            Accede con tu cuenta o crea una nueva para empezar a organizar tu primera competición.
-          </p>
+          @if (withoutRole()) {
+            <span class="eyebrow">Bienvenido</span>
+            <h1 class="title">Tu cuenta todavía no tiene acceso</h1>
+            <p class="subtitle">
+              Puedes crear tus propias competiciones como organizador. Para inscribirte como juez o
+              inscribir cervezas, entra en un concurso publicado.
+            </p>
 
-          <bp-button
-            label="Iniciar sesión"
-            variant="primary"
-            size="lg"
-            [block]="true"
-            (clicked)="onLogin()"
-          ></bp-button>
+            <!-- Always in the DOM: a live region only announces changes made after it exists. -->
+            <p class="sr-only" role="status">{{ granting() ? 'Activando tu acceso…' : '' }}</p>
 
-          <div class="divider">o</div>
+            @if (grantFailed()) {
+              <p class="error" role="alert">
+                No hemos podido activar tu acceso. Comprueba tu conexión e inténtalo de nuevo.
+              </p>
+            }
+            <bp-button
+              [label]="grantFailed() ? 'Reintentar' : 'Ser organizador'"
+              variant="primary"
+              size="lg"
+              [block]="true"
+              [loading]="granting()"
+              (clicked)="onBecomeOrganizer()"
+            ></bp-button>
+          } @else {
+            <span class="eyebrow">Bienvenido</span>
+            <h1 class="title">Entra en tu concurso</h1>
+            <p class="subtitle">
+              Accede con tu cuenta o crea una nueva para empezar a organizar tu primera competición.
+            </p>
 
-          <div class="stack-3">
-            <button class="role-card" (click)="onRegister()">
-              <span class="role-card__icon" aria-hidden="true">
+            <bp-button
+              label="Iniciar sesión"
+              variant="primary"
+              size="lg"
+              [block]="true"
+              (clicked)="onLogin()"
+            ></bp-button>
+
+            <div class="divider">o</div>
+
+            <div class="stack-3">
+              <button class="role-card" (click)="onRegister()">
+                <span class="role-card__icon" aria-hidden="true">
+                  <svg
+                    width="22"
+                    height="22"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                    <path d="M19 8v6M22 11h-6" />
+                  </svg>
+                </span>
+                <span>
+                  <span class="role-card__title">Crear cuenta de organizador</span>
+                  <span class="role-card__desc">
+                    Da de alta competiciones, importa inscripciones e invita a tus jueces.
+                  </span>
+                </span>
                 <svg
-                  width="22"
-                  height="22"
+                  class="role-card__chev"
+                  width="20"
+                  height="20"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
                   stroke-width="2"
                   stroke-linecap="round"
                   stroke-linejoin="round"
+                  aria-hidden="true"
                 >
-                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                  <circle cx="9" cy="7" r="4" />
-                  <path d="M19 8v6M22 11h-6" />
+                  <path d="m9 18 6-6-6-6" />
                 </svg>
-              </span>
-              <span>
-                <span class="role-card__title">Crear cuenta de organizador</span>
-                <span class="role-card__desc">
-                  Da de alta competiciones, importa inscripciones e invita a tus jueces.
-                </span>
-              </span>
-              <svg
-                class="role-card__chev"
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="m9 18 6-6-6-6" />
-              </svg>
-            </button>
+              </button>
 
-            <div class="role-card role-card--muted">
-              <span class="role-card__icon" aria-hidden="true">
-                <svg
-                  width="22"
-                  height="22"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M12 3 4 7v5c0 4.4 3.4 8.3 8 9 4.6-.7 8-4.6 8-9V7z" />
-                </svg>
-              </span>
-              <span>
-                <span class="role-card__title"
-                  >¿Eres juez? <span class="tag">Por invitación</span></span
-                >
-                <span class="role-card__desc">
-                  El organizador te da de alta y recibirás un correo con tus credenciales.
+              <div class="role-card role-card--muted">
+                <span class="role-card__icon" aria-hidden="true">
+                  <svg
+                    width="22"
+                    height="22"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M12 3 4 7v5c0 4.4 3.4 8.3 8 9 4.6-.7 8-4.6 8-9V7z" />
+                  </svg>
                 </span>
-              </span>
+                <span>
+                  <span class="role-card__title"
+                    >¿Eres juez? <span class="tag">Por invitación</span></span
+                  >
+                  <span class="role-card__desc">
+                    El organizador te da de alta y recibirás un correo con tus credenciales.
+                  </span>
+                </span>
+              </div>
             </div>
-          </div>
+          }
 
           <a
             routerLink="/concursos"
@@ -199,6 +229,11 @@ import { BpButtonComponent } from '../../../shared/components/bp-button/bp-butto
           >
             Ver concursos publicados
           </a>
+
+          @if (withoutRole()) {
+            <bp-button label="Cerrar sesión" variant="ghost" [block]="true" (clicked)="onLogout()">
+            </bp-button>
+          }
 
           <p class="form-foot">
             ¿Problemas para acceder? <a href="mailto:support@birrapoint.local">Escríbenos</a>
@@ -412,6 +447,15 @@ import { BpButtonComponent } from '../../../shared/components/bp-button/bp-butto
         background: var(--color-bp-border);
       }
 
+      .error {
+        color: var(--color-bp-danger-600);
+        background: var(--color-bp-danger-50);
+        border: 1px solid #efc9c5;
+        border-radius: var(--radius-md);
+        padding: var(--spacing-3) var(--spacing-4);
+        margin: 0 0 var(--spacing-4);
+      }
+
       .stack-3 > * + * {
         margin-top: var(--spacing-3);
       }
@@ -538,19 +582,39 @@ import { BpButtonComponent } from '../../../shared/components/bp-button/bp-butto
 export class WelcomeComponent {
   private router = inject(Router);
   private keycloak = inject(Keycloak);
+  private signUp = inject(SignUpPathService);
+  private activeRole = inject(ActiveRoleService);
+
+  // FR-204: homeRedirectGuard sends anyone with a role to their workspace, so a signed-in account
+  // that reaches this page has none yet.
+  protected readonly withoutRole = signal(
+    this.keycloak.authenticated === true &&
+      heldAppRoles(this.keycloak.tokenParsed?.realm_access?.roles ?? []).length === 0,
+  );
+  protected readonly granting = signal(false);
+  protected readonly grantFailed = signal(false);
 
   onLogin(): void {
     this.router.navigate(['/auth/handoff']);
   }
 
+  // A new account holds no role (FR-195): the path grants it on return (ADR-0049).
   onRegister(): void {
-    // keycloak.register() builds the URL from the same client/realm config used by login() —
-    // correct client_id, PKCE code_challenge (pkceMethod is set at keycloak.init() time), and the
-    // right base path for whatever Keycloak version is actually deployed. Redirecting back to '/'
-    // (rather than straight to /organizer/dashboard) lets homeRedirectGuard read the fresh token
-    // and route by role — the realm grants ORGANIZER by default to every self-registered user
-    // (infra/keycloak/birrapoint-realm.json defaultRole composite), but routing through the guard
-    // keeps this the single place that decides where an authenticated caller lands.
-    this.keycloak.register({ redirectUri: window.location.origin + '/' });
+    this.signUp.start({ intent: 'organizer', competition: null });
+  }
+
+  protected onBecomeOrganizer(): void {
+    this.grantFailed.set(false);
+    this.granting.set(true);
+    this.signUp
+      .grant({ intent: 'organizer', competition: null })
+      .then((destination) => this.router.navigateByUrl(destination, { replaceUrl: true }))
+      .catch(() => this.grantFailed.set(true))
+      .finally(() => this.granting.set(false));
+  }
+
+  protected onLogout(): void {
+    this.activeRole.clearActiveRole();
+    void this.keycloak.logout({ redirectUri: window.location.origin + '/' });
   }
 }

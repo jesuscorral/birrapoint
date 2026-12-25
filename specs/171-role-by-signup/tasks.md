@@ -11,27 +11,27 @@ Tests come first and must fail before the code (Constitution III). Owners: BE ba
 - [X] T003 [P] (IN) Neutral texts in `infra/keycloak/themes/birrapoint/login/messages/messages_{es,en}.properties`; check that `register.ftl` and `login.ftl` link to each other
 - [ ] T004 [P] (BE) Tests of `GrantRealmRoleAsync` (grants, repeats, keeps other roles, unknown role or user fails) in `tests/BuildingBlocks/BuildingBlocks.Keycloak.Admin.Tests/`
 - [ ] T005 (BE) `GrantRealmRoleAsync` in `src/BuildingBlocks/BuildingBlocks.Keycloak.Admin/` and in `TestHost/FakeKeycloakAdminClient.cs`
-- [ ] T006 [P] (QA) API tests of `POST /me/roles`: each role `204` for the caller's own subject, repeated `204`, other values and empty `400`, no token `401`, in `tests/BirraPoint.Api.IntegrationTests/Modules/Organization/Accounts/`
-- [ ] T007 [P] (QA) Tests in `tests/BirraPoint.Api.IntegrationTests/Auth/`: the `BREWER` policy, and a brewer gets `403` on organizer and judge endpoints
+- [X] T006 [P] (QA) API tests of `POST /me/roles`: each role `204` for the caller's own subject, repeated `204`, other values and empty `400`, no token `401`, in `tests/BirraPoint.Api.IntegrationTests/Modules/Organization/Accounts/`
+- [X] T007 [P] (QA) Tests in `tests/BirraPoint.Api.IntegrationTests/Auth/`: the `BREWER` policy, and a brewer gets `403` on organizer and judge endpoints
 - [ ] T008 (BE) `Policies.Brewer`, its policy in `AuthenticationExtensions.cs`, and `Accounts/{Setup.cs,GrantRole/}` in `src/Modules/BirraPoint.Organization/`
 
 ## Phase 2: User Story 51 - Right workspace (P2, needed by the others)
 
 **Independent test**: sign in with each role and each combination.
 
-- [ ] T009 [P] [US51] (FE) Jest tests in `src/Birrapoint.Web/src/app/core/auth/`: landing and guards for one, two and three roles, and an active role the account does not hold
-- [ ] T010 [US51] (FE) `BREWER` in `active-role.service.ts`, `role-landing.ts`, `role.guard.ts`, `role-select`, `bp-page-shell` and `user-settings`; empty `/brewer/entries` in `features/brewer/`
+- [X] T009 [P] [US51] (FE) Jest tests in `src/Birrapoint.Web/src/app/core/auth/`: landing and guards for one, two and three roles, and an active role the account does not hold
+- [X] T010 [US51] (FE) `BREWER` in `active-role.service.ts`, `role-landing.ts`, `role.guard.ts`, `role-select`, `bp-page-shell` and `user-settings`; empty `/brewer/entries` in `features/brewer/`
 
 ## Phase 3: User Stories 49 and 50 - Sign-up paths (P1)
 
 **Independent test**: create an account from each button.
 
-- [ ] T011 [P] [US49] (FE) Jest tests of the path service and `auth-return`: automatic grant, confirmation when the tab did not start it, invalid link, not signed in, error with retry, refresh before navigating, destinations
-- [ ] T012 [P] [US50] (FE) Jest tests of `welcome` (organizer path, account without a role) and of `public-competition-detail` (both buttons)
-- [ ] T013 [US49] (FE) Path service in `core/auth/`, `features/auth/auth-return/`, route `/auth/return`, session check rule in `keycloak.providers.ts`
-- [ ] T014 [US49] (FE) `features/registration/` with the two provisional pages and their guards; buttons in `public-competition-detail.component.ts`
-- [ ] T015 [US50] (FE) `welcome.component.ts`: organizer path and variant without a role
-- [ ] T016 [US49] (FE) Check the new pages in the browser at 360 px
+- [X] T011 [P] [US49] (FE) Jest tests of the path service and `auth-return`: automatic grant, confirmation when the tab did not start it, invalid link, not signed in, error with retry, refresh before navigating, destinations
+- [X] T012 [P] [US50] (FE) Jest tests of `welcome` (organizer path, account without a role) and of `public-competition-detail` (both buttons)
+- [X] T013 [US49] (FE) Path service in `core/auth/`, `features/auth/auth-return/`, route `/auth/return`, session check rule in `keycloak.providers.ts`
+- [X] T014 [US49] (FE) `features/registration/` with the two provisional pages and their guards; buttons in `public-competition-detail.component.ts`
+- [X] T015 [US50] (FE) `welcome.component.ts`: organizer path and variant without a role
+- [X] T016 [US49] (FE) Check the new pages in the browser at 360 px
 
 ## Phase 4: End to end and polish
 

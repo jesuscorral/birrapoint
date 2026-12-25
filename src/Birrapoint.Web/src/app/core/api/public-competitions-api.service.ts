@@ -1,10 +1,13 @@
 import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
 
-import { ApiClient } from '../../core/api/api-client.service';
+import { ApiClient } from './api-client.service';
+
+import type { RegistrationState } from '../../shared/competitions/public-competition-format';
 
 // Anonymous reads (contracts/rest-api.md §Public competitions, FR-187, FR-188).
-export type RegistrationState = 'Upcoming' | 'Open' | 'Full' | 'Closed';
+
+export type { RegistrationState };
 
 export interface PublicCompetitionSummary {
   slug: string;

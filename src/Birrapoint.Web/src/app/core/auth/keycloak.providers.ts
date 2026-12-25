@@ -25,12 +25,13 @@ export const keycloakInitOptions: KeycloakInitOptions = {
   pkceMethod: 'S256',
 };
 
-// The public pages (/concursos) must open for anyone at once (FR-193): without a silent-check
-// session, check-sso sends the whole page to Keycloak and back, and the login iframe and the
-// third-party cookie probe wait for Keycloak before the app starts. Nothing there needs an
-// identity, so none of it runs. keycloak.login()/register() still work after this init.
+// The public pages (the listing and a competition) must open for anyone at once (FR-193): without a
+// silent-check session, check-sso sends the whole page to Keycloak and back, and the login iframe
+// and the third-party cookie probe wait for Keycloak before the app starts. Nothing there needs an
+// identity, so none of it runs. keycloak.login()/register() still work after this init. The
+// registration pages under a competition do need the session, so they keep check-sso.
 export function buildKeycloakInitOptions(pathname: string): KeycloakInitOptions {
-  return /^\/concursos(\/|$)/.test(pathname)
+  return /^\/concursos(\/[^/]*)?\/?$/.test(pathname)
     ? { pkceMethod: 'S256', checkLoginIframe: false }
     : keycloakInitOptions;
 }

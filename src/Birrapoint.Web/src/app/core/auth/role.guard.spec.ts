@@ -1,11 +1,13 @@
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { convertToParamMap, Router } from '@angular/router';
 import type { ActivatedRouteSnapshot, RouterStateSnapshot } from '@angular/router';
 import type { AuthGuardData } from 'keycloak-angular';
 
 import { ActiveRoleService } from './active-role.service';
 import {
+  isBrewerAllowed,
   isJudgeAllowed,
+  isRegistrationAllowed,
   isOrganizerAllowed,
   isRoleSelectAllowed,
   isSettingsAllowed,
@@ -248,5 +250,55 @@ describe('role guards', () => {
 
       expect(result).toEqual(router.parseUrl('/'));
     });
+  });
+});
+
+describe('brewer role (FR-203)', () => {
+  const route = { paramMap: convertToParamMap({ slug: 'copa-dorada' }) } as ActivatedRouteSnapshot;
+  const state = {} as RouterStateSnapshot;
+  let router: Router;
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    TestBed.configureTestingModule({});
+    router = TestBed.inject(Router);
+  });
+
+  const run = <T>(guard: () => T) => TestBed.runInInjectionContext(guard);
+
+  it('lets a brewer in and sends anyone else to their own workspace', async () => {
+    await expect(run(() => isBrewerAllowed(route, state, authData(['BREWER'])))).resolves.toBe(
+      true,
+    );
+    await expect(run(() => isBrewerAllowed(route, state, authData(['JUDGE'])))).resolves.toEqual(
+      router.parseUrl('/judge/tables'),
+    );
+  });
+
+  it('keeps a brewer out of the organizer and judge workspaces', async () => {
+    const own = router.parseUrl('/brewer/entries');
+    await expect(
+      run(() => isOrganizerAllowed(route, state, authData(['BREWER']))),
+    ).resolves.toEqual(own);
+    await expect(run(() => isJudgeAllowed(route, state, authData(['BREWER'])))).resolves.toEqual(
+      own,
+    );
+  });
+
+  it('opens the role choice and the settings to a brewer with another role', async () => {
+    const data = authData(['JUDGE', 'BREWER']);
+    await expect(run(() => isRoleSelectAllowed(route, state, data))).resolves.toBe(true);
+    await expect(run(() => isSettingsAllowed(route, state, authData(['BREWER'])))).resolves.toBe(
+      true,
+    );
+  });
+
+  it('opens a registration page only with its role, else the competition page', async () => {
+    const guard = isRegistrationAllowed('BREWER');
+
+    await expect(run(() => guard(route, state, authData(['JUDGE', 'BREWER'])))).resolves.toBe(true);
+    await expect(run(() => guard(route, state, authData(['JUDGE'])))).resolves.toEqual(
+      router.parseUrl('/concursos/copa-dorada'),
+    );
   });
 });

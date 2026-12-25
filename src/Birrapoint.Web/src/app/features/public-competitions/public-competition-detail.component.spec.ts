@@ -1,12 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import Keycloak from 'keycloak-js';
 import { of, throwError } from 'rxjs';
 
 import { ApiError } from '../../core/api/api-error';
+import { SignUpPathService } from '../../core/auth/signup-path.service';
 import { PublicCompetitionDetailComponent } from './public-competition-detail.component';
-import { PublicCompetitionsApiService } from './public-competitions-api.service';
-import type { PublicCompetitionDetail } from './public-competitions-api.service';
+import { PublicCompetitionsApiService } from '../../core/api/public-competitions-api.service';
+import type { PublicCompetitionDetail } from '../../core/api/public-competitions-api.service';
 
 function competition(overrides: Partial<PublicCompetitionDetail> = {}): PublicCompetitionDetail {
   return {
@@ -28,19 +28,18 @@ function competition(overrides: Partial<PublicCompetitionDetail> = {}): PublicCo
 
 const JUDGE = 'Inscribirme como juez';
 const BEERS = 'Inscribir cervezas';
-const SOON = 'La inscripción en línea estará disponible pronto.';
 
 describe('PublicCompetitionDetailComponent', () => {
   let api: { getBySlug: jest.Mock };
-  let keycloak: { login: jest.Mock; register: jest.Mock };
+  let signUp: { start: jest.Mock };
 
   beforeEach(() => {
     api = { getBySlug: jest.fn().mockReturnValue(of(competition())) };
-    keycloak = { login: jest.fn(), register: jest.fn() };
+    signUp = { start: jest.fn() };
     TestBed.configureTestingModule({
       providers: [
         { provide: PublicCompetitionsApiService, useValue: api },
-        { provide: Keycloak, useValue: keycloak },
+        { provide: SignUpPathService, useValue: signUp },
         provideRouter([]),
         {
           provide: ActivatedRoute,
@@ -49,8 +48,6 @@ describe('PublicCompetitionDetailComponent', () => {
       ],
     });
   });
-
-  afterEach(() => jest.useRealTimers());
 
   function render() {
     const fixture = TestBed.createComponent(PublicCompetitionDetailComponent);
@@ -62,11 +59,6 @@ describe('PublicCompetitionDetailComponent', () => {
     Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'))
       .find((button) => button.textContent?.trim() === label)!
       .click();
-    fixture.detectChanges();
-  }
-
-  function runTimers(fixture: ReturnType<typeof render>): void {
-    jest.runOnlyPendingTimers();
     fixture.detectChanges();
   }
 
@@ -123,68 +115,15 @@ describe('PublicCompetitionDetailComponent', () => {
     expect(textOf(render().nativeElement)).toContain(message);
   });
 
-  it.each([JUDGE, BEERS])(
-    '"%s" announces that it is coming soon without starting a sign-in (FR-194)',
-    (label) => {
-      jest.useFakeTimers();
-      const fixture = render();
-      const element = fixture.nativeElement as HTMLElement;
-      const status = element.querySelector('[role="status"]')!;
-      expect(status.textContent?.trim()).toBe('');
-
-      press(fixture, label);
-      runTimers(fixture);
-
-      expect(status.textContent).toContain(SOON);
-      expect(keycloak.login).not.toHaveBeenCalled();
-      expect(keycloak.register).not.toHaveBeenCalled();
-    },
-  );
-
-  it.each([JUDGE, BEERS])(
-    'empties the live region and fills it again when "%s" follows an earlier press (FR-194)',
-    (second) => {
-      jest.useFakeTimers();
-      const fixture = render();
-      const status = (fixture.nativeElement as HTMLElement).querySelector('[role="status"]')!;
-      press(fixture, JUDGE);
-      runTimers(fixture);
-
-      press(fixture, second);
-      expect(status.textContent?.trim()).toBe('');
-      runTimers(fixture);
-
-      expect(status.textContent?.trim()).toBe(SOON);
-    },
-  );
-
-  it('restarts the wait on a rapid second press', () => {
-    jest.useFakeTimers();
+  it.each([
+    [JUDGE, 'judge'],
+    [BEERS, 'brewer'],
+  ])('"%s" starts the %s sign-up path of this competition (FR-194)', (label, intent) => {
     const fixture = render();
-    const status = (fixture.nativeElement as HTMLElement).querySelector('[role="status"]')!;
 
-    press(fixture, JUDGE);
-    jest.advanceTimersByTime(60);
-    press(fixture, BEERS);
-    jest.advanceTimersByTime(60);
-    fixture.detectChanges();
-    expect(status.textContent?.trim()).toBe('');
+    press(fixture, label);
 
-    jest.advanceTimersByTime(40);
-    fixture.detectChanges();
-    expect(status.textContent?.trim()).toBe(SOON);
-  });
-
-  it('drops the pending announcement once destroyed', () => {
-    jest.useFakeTimers();
-    const fixture = render();
-    const { notice } = fixture.componentInstance as unknown as { notice: () => string };
-
-    press(fixture, JUDGE);
-    fixture.destroy();
-    jest.runOnlyPendingTimers();
-
-    expect(notice()).toBe('');
+    expect(signUp.start).toHaveBeenCalledWith({ intent, competition: 'copa-dorada' });
   });
 
   it('shows "not found" for an unknown or unpublished slug', () => {

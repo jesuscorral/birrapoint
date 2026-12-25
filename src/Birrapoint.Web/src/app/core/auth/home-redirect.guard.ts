@@ -11,8 +11,8 @@ import { resolveRoleLandingUrlTree } from './role-landing';
 
 // Post-login landing for '/': redirects to the caller's role-specific workspace when recognized,
 // otherwise falls through to true so '' renders WelcomeComponent — the unauthenticated landing
-// (onLoad: 'check-sso' doesn't force login), or the no-access fallback for an authenticated caller
-// with neither role (shouldn't happen given the backend's deny-by-default policy).
+// (onLoad: 'check-sso' doesn't force login), or its variant for an account without any role yet
+// (FR-204).
 export async function isHomeRedirectAllowed(
   _route: ActivatedRouteSnapshot,
   _state: RouterStateSnapshot,

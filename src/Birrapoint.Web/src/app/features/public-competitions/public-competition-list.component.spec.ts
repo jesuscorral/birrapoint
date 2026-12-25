@@ -4,8 +4,8 @@ import { of, throwError } from 'rxjs';
 
 import { ApiError } from '../../core/api/api-error';
 import { PublicCompetitionListComponent } from './public-competition-list.component';
-import { PublicCompetitionsApiService } from './public-competitions-api.service';
-import type { PublicCompetitionSummary } from './public-competitions-api.service';
+import { PublicCompetitionsApiService } from '../../core/api/public-competitions-api.service';
+import type { PublicCompetitionSummary } from '../../core/api/public-competitions-api.service';
 
 function competition(overrides: Partial<PublicCompetitionSummary> = {}): PublicCompetitionSummary {
   return {
