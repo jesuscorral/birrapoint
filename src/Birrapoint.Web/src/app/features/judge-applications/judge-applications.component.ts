@@ -18,7 +18,10 @@ import type { MyJudgeApplication } from '../../core/api/judge-applications-api.s
 import { BpPageShellComponent } from '../../core/layout/bp-page-shell/bp-page-shell.component';
 import { BpButtonComponent } from '../../shared/components/bp-button/bp-button.component';
 import { BpConfirmDialogComponent } from '../../shared/components/bp-confirm-dialog/bp-confirm-dialog.component';
-import { APPLICATION_STATUS_LABEL } from '../../shared/competitions/judge-application-status';
+import {
+  APPLICATION_STATUS_LABEL,
+  SELECTION_CLOSED_MESSAGE,
+} from '../../shared/competitions/judge-application-status';
 import { formatInstantDate } from '../../shared/competitions/public-competition-format';
 
 // Every application the signed-in judge has sent (FR-218), with withdrawal of pending ones (FR-219).
@@ -67,7 +70,7 @@ import { formatInstantDate } from '../../shared/competitions/public-competition-
                   }
                   @if (item.status === 'Pending') {
                     @if (item.selectionClosed) {
-                      <p>La selección de jueces está cerrada.</p>
+                      <p>{{ selectionClosedMessage }}</p>
                     }
                     <bp-button
                       label="Retirar solicitud"
@@ -179,6 +182,7 @@ export class JudgeApplicationsComponent implements OnInit {
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
+  protected readonly selectionClosedMessage = SELECTION_CLOSED_MESSAGE;
   protected readonly items = signal<MyJudgeApplication[] | null>(null);
   protected readonly loadFailed = signal(false);
   protected readonly announcement = signal('');

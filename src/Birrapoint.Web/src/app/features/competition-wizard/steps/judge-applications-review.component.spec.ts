@@ -168,4 +168,18 @@ describe('JudgeApplicationsReviewComponent', () => {
     expect(element.querySelector('[role="alert"]')?.textContent?.trim()).toBe('');
     expect(element.textContent).toContain('Todavía no hay solicitudes.');
   });
+
+  it('says the email is taken when the reloaded application was not withdrawn', async () => {
+    api.decide.mockReturnValue(conflict('urn:birrapoint:invalid-state-transition'));
+    await render([item()]);
+
+    await click('Aceptar a Ana García');
+
+    const alert = element.querySelector('[role="alert"]')?.textContent;
+    expect(alert).toContain(
+      'Otro juez aceptado de esta competición ya usa el correo ana@example.com',
+    );
+    expect(alert).not.toContain('retirado');
+    expect(document.activeElement?.textContent).toContain('Ana García');
+  });
 });

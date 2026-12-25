@@ -247,13 +247,16 @@ export class JudgeApplicationsReviewComponent implements OnInit {
     this.load();
   }
 
-  protected load(): void {
+  protected load(loaded?: (items: JudgeApplicationReview[]) => void): void {
     this.loadFailed.set(false);
     this.api
       .list(this.competitionId())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (items) => this.items.set(items),
+        next: (items) => {
+          this.items.set(items);
+          loaded?.(items);
+        },
         error: () => this.loadFailed.set(true),
       });
   }
@@ -310,11 +313,25 @@ export class JudgeApplicationsReviewComponent implements OnInit {
         'La selección de jueces está cerrada porque la competición ya está en evaluación.',
       );
     } else if (urn === 'urn:birrapoint:invalid-state-transition') {
-      this.errorMessage.set(`${item.displayName} ha retirado su solicitud.`);
-      this.load();
+      this.load((items) => this.explainRefusedChange(item, items));
     } else {
       this.errorMessage.set('No se ha podido guardar la decisión. Inténtalo de nuevo.');
     }
+    this.focusApplicant(item.id);
+  }
+
+  // The API answers the same for a withdrawn application and for an email another accepted judge
+  // of the competition already uses, so the reloaded status tells them apart.
+  private explainRefusedChange(
+    item: JudgeApplicationReview,
+    items: JudgeApplicationReview[],
+  ): void {
+    const current = items.find((other) => other.id === item.id);
+    this.errorMessage.set(
+      current?.status === 'Withdrawn'
+        ? `${item.displayName} ha retirado su solicitud.`
+        : `Otro juez aceptado de esta competición ya usa el correo ${item.email}.`,
+    );
     this.focusApplicant(item.id);
   }
 

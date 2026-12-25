@@ -12,4 +12,4 @@ internal sealed record Response(
 internal sealed record ProfileResponse(string? BjcpRank, string? BjcpId, string? PreferredCategory, string? Preferences);
 
 internal sealed record ApplicationResponse(
-    Guid Id, JudgeApplicationStatus Status, DateTimeOffset SubmittedAt, DateTimeOffset? DecidedAt);
+    Guid Id, JudgeApplicationStatus Status, bool SelectionClosed, DateTimeOffset SubmittedAt, DateTimeOffset? DecidedAt);

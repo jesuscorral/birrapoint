@@ -1,6 +1,7 @@
 using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Errors;
 using BirraPoint.Organization.Integration;
+using BirraPoint.Organization.JudgeApplications.Shared;
 using BirraPoint.Organization.Judges.Shared.Dtos;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
@@ -64,13 +65,17 @@ internal sealed class Handler(
             .ToDictionaryAsync(i => i.JudgeId, i => i.Status, cancellationToken);
         var judgeIdsWithInvitation = new HashSet<Guid>(invitationStatusByJudgeId.Keys);
 
+        var validRows = batch.Rows.Where(r => r.Status == JudgeImportRowStatus.Valid).OrderBy(r => r.RowNumber).ToList();
+        var applicationEmails = await dbContext.ApplicationEmailsAsync(
+            competition.Id, validRows.Select(r => r.Email!), cancellationToken);
+
         var createdJudges = new List<ConsolidatedJudgeDto>();
         var updatedJudges = new List<ConsolidatedJudgeDto>();
         var skippedJudges = new List<JudgeSkipDto>();
         var judgesToProvision = new List<Judge>();
         var seenEmailsInBatch = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var row in batch.Rows.Where(r => r.Status == JudgeImportRowStatus.Valid).OrderBy(r => r.RowNumber))
+        foreach (var row in validRows)
         {
             var email = row.Email!;
             var isFirstOccurrenceInBatch = seenEmailsInBatch.Add(email);
@@ -110,6 +115,12 @@ internal sealed class Handler(
                 {
                     skippedJudges.Add(new JudgeSkipDto(email, "duplicate-in-list"));
                 }
+            }
+            else if (applicationEmails.Contains(email))
+            {
+                // No judge record yet: the organizer decides on the application, the roster adds nobody (FR-220).
+                skippedJudges.Add(new JudgeSkipDto(email, isFirstOccurrenceInBatch ? "has-application" : "duplicate-in-list"));
+                continue;
             }
             else
             {

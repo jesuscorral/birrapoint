@@ -125,7 +125,7 @@ An entry whose owner or collaborator is an accepted judge of the competition is 
 
 ## Assumptions
 
-- Judges the organizer adds the old way (email list, roster) count as accepted until #179 removes that path, and keep being recognised by email. If such a person applies with the same email, the application is linked to the existing judge and stays accepted.
+- Judges the organizer adds the old way (email list, roster) count as accepted until #179 removes that path, and keep being recognised by email. If such a person applies with the same email, the application is linked to the existing judge and stays accepted. In the opposite order (a pending or rejected application exists and the organizer adds its address), the address is skipped with a notice and the organizer decides on the application; a withdrawn application does not count.
 - The organizer gets no email per application; they see them in the wizard.
 - There is no limit on the number of judges.
 

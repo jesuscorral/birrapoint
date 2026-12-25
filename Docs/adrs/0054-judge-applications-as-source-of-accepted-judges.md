@@ -23,6 +23,7 @@ Judges now apply from the public page and the organizer accepts or rejects them 
 - Table saves in Judging now hold a lock on Organization rows through a contract, inside the shared connection and transaction. A module split would need another mechanism.
 - Rejecting also deletes an organizer-added judge with the same email and no account, even if the application was still pending and its email is unverified. A seat still blocks it.
 - An organizer's decision links by email only a record without an account, without requiring verification; the organizer sees the address. An address used by a judge of another account is refused with `409`.
+- An address with a pending or rejected application is skipped when the organizer adds it by email or roster (`has-application`), so there is a single place to decide. A withdrawn application does not count.
 - The email path lasts only as long as organizer-added judges. #179 removes it.
 - Judge data is copied to the profile, the application and the `Judge` row. An erasure flow must cover all three (#193).
 

@@ -25,6 +25,7 @@ function errorMessage(error: ApiError): string {
 const SKIP_REASON_LABELS: Record<JudgeSkip['reason'], string> = {
   'duplicate-in-list': 'duplicate in the pasted list',
   'already-registered': 'already registered',
+  'has-application': 'has already applied; decide on the application in "Solicitudes de jueces"',
 };
 
 function skipReasonLabel(reason: JudgeSkip['reason']): string {

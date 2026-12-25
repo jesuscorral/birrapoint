@@ -389,8 +389,12 @@ function toEditRequest(draft: RowDraft): EditJudgeImportRowRequest {
           <bp-alert type="success" title="Importación consolidada">
             Creados: {{ result.created.length }}. Actualizados: {{ result.updated.length }}.
             Excluidos: {{ result.excluded }}.
-            @if (result.skipped.length > 0) {
-              Omitidos: {{ result.skipped.length }} (correos duplicados en el archivo).
+            @if (skippedDuplicates() > 0) {
+              Omitidos: {{ skippedDuplicates() }} (correos duplicados en el archivo).
+            }
+            @if (skippedApplicants()) {
+              Sin dar de alta porque ya tienen una solicitud: {{ skippedApplicants() }}. Decide en
+              «Solicitudes de jueces».
             }
           </bp-alert>
         }
@@ -636,6 +640,19 @@ export class JudgeImportStepComponent implements OnInit {
 
   protected readonly busyJudgeId = signal<string | null>(null);
   protected readonly resendError = signal<ApiError | null>(null);
+
+  protected readonly skippedDuplicates = computed(
+    () =>
+      this.consolidateResult()?.skipped.filter((skip) => skip.reason === 'duplicate-in-list')
+        .length ?? 0,
+  );
+
+  protected readonly skippedApplicants = computed(() =>
+    (this.consolidateResult()?.skipped ?? [])
+      .filter((skip) => skip.reason === 'has-application')
+      .map((skip) => skip.email)
+      .join(', '),
+  );
 
   protected readonly pendingCount = computed(
     () => this.consolidatedJudges().filter((judge) => judge.invitationStatus === 'Pending').length,

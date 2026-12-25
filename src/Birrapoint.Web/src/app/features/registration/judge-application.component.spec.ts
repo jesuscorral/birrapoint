@@ -143,7 +143,14 @@ describe('JudgeApplicationComponent', () => {
     ['Rejected', 'no ha aceptado'],
   ] as const)('shows the status instead of the form when %s (FR-218)', async (status, text) => {
     await render(
-      formFixture({ application: { id: 'a1', status, submittedAt: '2027-01-02T10:00:00Z' } }),
+      formFixture({
+        application: {
+          id: 'a1',
+          status,
+          selectionClosed: false,
+          submittedAt: '2027-01-02T10:00:00Z',
+        },
+      }),
     );
 
     expect(element.querySelector('form')).toBeNull();
@@ -156,7 +163,12 @@ describe('JudgeApplicationComponent', () => {
     api.withdraw.mockReturnValue(of(undefined));
     await render(
       formFixture({
-        application: { id: 'a1', status: 'Pending', submittedAt: '2027-01-02T10:00:00Z' },
+        application: {
+          id: 'a1',
+          status: 'Pending',
+          selectionClosed: false,
+          submittedAt: '2027-01-02T10:00:00Z',
+        },
       }),
     );
 
@@ -182,13 +194,23 @@ describe('JudgeApplicationComponent', () => {
     api.withdraw.mockReturnValue(apiError(409, 'urn:birrapoint:invalid-state-transition'));
     await render(
       formFixture({
-        application: { id: 'a1', status: 'Pending', submittedAt: '2027-01-02T10:00:00Z' },
+        application: {
+          id: 'a1',
+          status: 'Pending',
+          selectionClosed: false,
+          submittedAt: '2027-01-02T10:00:00Z',
+        },
       }),
     );
     api.getForm.mockReturnValue(
       of(
         formFixture({
-          application: { id: 'a1', status: 'Accepted', submittedAt: '2027-01-02T10:00:00Z' },
+          application: {
+            id: 'a1',
+            status: 'Accepted',
+            selectionClosed: false,
+            submittedAt: '2027-01-02T10:00:00Z',
+          },
         }),
       ),
     );
@@ -264,5 +286,22 @@ describe('JudgeApplicationComponent', () => {
 
     expect(element.querySelector('[role="status"]')).toBe(region);
     expect(region.textContent?.trim()).toBe('La inscripción está cerrada.');
+  });
+
+  it('says the selection is closed instead of pending', async () => {
+    await render(
+      formFixture({
+        application: {
+          id: 'a1',
+          status: 'Pending',
+          selectionClosed: true,
+          submittedAt: '2027-01-02T10:00:00Z',
+        },
+      }),
+    );
+
+    const region = element.querySelector('[role="status"]')!;
+    expect(region.textContent).toContain('La selección de jueces está cerrada.');
+    expect(region.textContent).not.toContain('pendiente de respuesta');
   });
 });

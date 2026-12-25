@@ -29,7 +29,10 @@ import { BpInputComponent } from '../../shared/components/bp-input/bp-input.comp
 import { BpPublicPageComponent } from '../../shared/components/bp-public-page/bp-public-page.component';
 import { PUBLIC_PAGE_STYLES } from '../../shared/components/bp-public-page/bp-public-page.styles';
 import { BpTextareaComponent } from '../../shared/components/bp-textarea/bp-textarea.component';
-import { APPLICATION_STATUS_LABEL } from '../../shared/competitions/judge-application-status';
+import {
+  APPLICATION_STATUS_LABEL,
+  SELECTION_CLOSED_MESSAGE,
+} from '../../shared/competitions/judge-application-status';
 import {
   formatInstantDate,
   registrationMessage,
@@ -51,6 +54,12 @@ const STATUS_MESSAGE = {
   Rejected: 'La organización no ha aceptado tu solicitud.',
   Withdrawn: 'Has retirado tu solicitud.',
 } as const;
+
+function statusMessage(mine: OwnJudgeApplication): string {
+  return mine.status === 'Pending' && mine.selectionClosed
+    ? SELECTION_CLOSED_MESSAGE
+    : STATUS_MESSAGE[mine.status];
+}
 
 function toDraft(profile: JudgeProfileData): Draft {
   return {
@@ -288,7 +297,7 @@ export class JudgeApplicationComponent implements OnInit {
       return 'Cargando concurso…';
     }
     const mine = this.application();
-    const own = mine ? STATUS_MESSAGE[mine.status] : '';
+    const own = mine ? statusMessage(mine) : '';
     const canStillApply = data.canApply || (mine !== null && mine.status !== 'Withdrawn');
     return canStillApply ? own : `${own} ${this.closedReason(data)}`.trim();
   });
@@ -383,7 +392,12 @@ export class JudgeApplicationComponent implements OnInit {
           this.busy.set(false);
           this.reapplying.set(false);
           this.form.update((data) => data && { ...data, profile });
-          this.application.set({ id, status, submittedAt: new Date().toISOString() });
+          this.application.set({
+            id,
+            status,
+            selectionClosed: false,
+            submittedAt: new Date().toISOString(),
+          });
           this.focusAfterRender('#judge-application-heading');
         },
         error: (error: unknown) => this.onSubmitError(error),

@@ -58,5 +58,5 @@ New file: `us54-judge-applications.spec.ts`.
 ## Risks
 
 - **An unverified email that matches an old judge** is not linked by itself; accepting it is the organizer's decision, and the email is visible.
-- **Messages of the removed event** still queued at deployment end in the `_skipped` queue, without effect.
+- **Messages of the removed event** still queued at deployment stay unread in their old queue, because its whole endpoint is gone. Harmless: the migration recalculates the flags.
 - **#172** (the mark does not show until reload) mostly disappears, because the mark exists before seating. To be checked at the end, without closing it here.

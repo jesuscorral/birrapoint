@@ -18,6 +18,46 @@ namespace BirraPoint.Api.IntegrationTests.Modules.Organization.Import.Features.C
 public sealed class ConsolidateJudgeImportApiTests(ApiFactory factory) : ImportApiTestBase(factory), IClassFixture<ApiFactory>
 {
     [Fact]
+    public async Task ARosterRowForAnOpenOrRejectedApplicationIsSkipped()
+    {
+        using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
+        var competition = await JudgeApplicationsApi.PublishAsync(organizer);
+        var pending = JudgeApplicationsApi.NewAccount();
+        var rejected = JudgeApplicationsApi.NewAccount();
+        var withdrawn = JudgeApplicationsApi.NewAccount();
+        using var pendingJudge = JudgeApplicationsApi.ClientFor(Factory, pending);
+        using var rejectedJudge = JudgeApplicationsApi.ClientFor(Factory, rejected);
+        using var withdrawnJudge = JudgeApplicationsApi.ClientFor(Factory, withdrawn);
+        await JudgeApplicationsApi.ApplyOkAsync(pendingJudge, competition.Slug);
+        var rejectedId = await JudgeApplicationsApi.ApplyOkAsync(rejectedJudge, competition.Slug);
+        await JudgeApplicationsApi.DecideOkAsync(organizer, competition.Id, rejectedId, "Rejected");
+        var withdrawnId = await JudgeApplicationsApi.ApplyOkAsync(withdrawnJudge, competition.Slug);
+        using var withdrawal = await JudgeApplicationsApi.WithdrawAsync(withdrawnJudge, withdrawnId);
+        Assert.True(withdrawal.IsSuccessStatusCode);
+        var (importId, _) = await UploadJudgeRowsAsync(
+            organizer, competition.Id,
+            JudgeRow(email: pending.Email.ToUpperInvariant()), JudgeRow(email: pending.Email),
+            JudgeRow(email: rejected.Email), JudgeRow(email: withdrawn.Email));
+
+        using var response = await ConsolidateJudgeAsync(organizer, competition.Id, importId);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await JudgeApplicationsApi.JsonAsync(response);
+        Assert.Equal(
+            [
+                (pending.Email.ToUpperInvariant(), "has-application"),
+                (pending.Email, "duplicate-in-list"),
+                (rejected.Email, "has-application"),
+            ],
+            body.GetProperty("skipped").EnumerateArray()
+                .Select(s => (s.GetProperty("email").GetString()!, s.GetProperty("reason").GetString()!)));
+        var created = Assert.Single(body.GetProperty("created").EnumerateArray());
+        Assert.Equal(withdrawn.Email, created.GetProperty("email").GetString());
+        var judge = Assert.Single(await JudgeApplicationsApi.JudgesAsync(organizer, competition.Id));
+        Assert.Equal(withdrawn.Email, judge.GetProperty("email").GetString());
+    }
+
+    [Fact]
     public async Task ARosterRowForAJudgeWhoAppliedUpdatesTheRosterDataWithoutInvitingThem()
     {
         using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");

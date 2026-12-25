@@ -42,6 +42,7 @@ public sealed class ApplyAsJudgeApiTests(ApiFactory factory) : IClassFixture<Api
         var after = await FormAsync(judge, competition.Slug);
         Assert.False(after.GetProperty("canApply").GetBoolean());
         Assert.Equal("Pending", after.GetProperty("application").GetProperty("status").GetString());
+        Assert.False(after.GetProperty("application").GetProperty("selectionClosed").GetBoolean());
 
         var listed = Assert.Single(await ApplicationsAsync(organizer, competition.Id));
         Assert.Equal(

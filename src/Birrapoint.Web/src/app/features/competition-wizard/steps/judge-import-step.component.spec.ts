@@ -288,6 +288,30 @@ describe('JudgeImportStepComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Omitidos: 1');
   });
 
+  it('names apart the addresses that already have an application (FR-220)', () => {
+    fakeJudgeImportApi.consolidate.mockReturnValue(
+      of({
+        created: [],
+        updated: [],
+        excluded: 0,
+        skipped: [
+          { email: 'ana@example.com', reason: 'duplicate-in-list' },
+          { email: 'lin@example.com', reason: 'has-application' },
+          { email: 'sol@example.com', reason: 'has-application' },
+        ],
+      }),
+    );
+    const fixture = uploadedFixture([rowFixture()]);
+
+    buttonWithText(fixture.nativeElement, 'Consolidar').click();
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent.replace(/\s+/g, ' ');
+    expect(text).toContain('Omitidos: 1 (correos duplicados en el archivo)');
+    expect(text).toContain('lin@example.com, sol@example.com');
+    expect(text).toContain('Solicitudes de jueces');
+  });
+
   it('does not mention omitted rows in the consolidate summary when nothing was skipped', () => {
     const fixture = uploadedFixture([rowFixture({ rowNumber: 1, status: 'Valid' })]);
 

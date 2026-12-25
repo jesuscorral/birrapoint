@@ -5,3 +5,5 @@ export const APPLICATION_STATUS_LABEL = {
   Rejected: 'Rechazada',
   Withdrawn: 'Retirada',
 } as const;
+
+export const SELECTION_CLOSED_MESSAGE = 'La selección de jueces está cerrada.';

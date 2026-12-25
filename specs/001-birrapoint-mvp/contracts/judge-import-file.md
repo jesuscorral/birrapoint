@@ -56,6 +56,9 @@ there is nothing for a revalidation pass to re-check.
   FR-058 — same policy/shape as the plain email-list judge registration's `skipped`). A competition
   is always its own scope — the same email already registered as a judge in a *different*
   competition is unaffected and gets its own independent `Judge` row here.
+- A row whose email has a `Pending` or `Rejected` application in this competition, and no judge, creates nothing and is
+  listed once in `skipped` (`reason: "has-application"`, FR-220): the organizer decides on the application. A `Withdrawn`
+  application does not count.
 - Consolidation enqueues `ProvisionJudgeAccount` (R-20) for every newly-created judge, and for an
   updated judge **only while that judge's invitation is still `Pending`** — once a password has
   already been issued or attempted (`Invitation.Status` is `Sent`/`Failed`, e.g. after a re-import

@@ -1,5 +1,6 @@
 using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Integration;
+using BirraPoint.Organization.JudgeApplications.Shared;
 using BirraPoint.Organization.Judges.Shared;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
@@ -30,7 +31,8 @@ internal sealed class Handler(
                 .ToListAsync(cancellationToken),
             StringComparer.OrdinalIgnoreCase);
 
-        var plan = JudgeRegistrationPlanner.Plan(request.Emails, existingEmails);
+        var applicationEmails = await dbContext.ApplicationEmailsAsync(competition.Id, request.Emails, cancellationToken);
+        var plan = JudgeRegistrationPlanner.Plan(request.Emails, existingEmails, applicationEmails);
 
         var createdJudges = new List<Judge>();
         foreach (var email in plan.ToCreate)

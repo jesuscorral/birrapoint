@@ -46,6 +46,10 @@ internal class JudgeApplication : Entity
 
     public DateTimeOffset? DecidedAt { get; private set; }
 
+    /// <summary>Whether the judges of the competition are already chosen: the evaluation has started (FR-221).</summary>
+    public static bool SelectionClosed(CompetitionState competitionState) =>
+        competitionState is not (CompetitionState.Draft or CompetitionState.Active);
+
     /// <summary>Sends a withdrawn application again; any other one already counts (FR-217).</summary>
     public void Resubmit(ApplicantAccount applicant, JudgeData data, DateTimeOffset now)
     {
@@ -87,7 +91,7 @@ internal class JudgeApplication : Entity
             throw new ArgumentOutOfRangeException(nameof(decision), decision, "A decision accepts or rejects.");
         }
 
-        if (competitionState is not (CompetitionState.Draft or CompetitionState.Active))
+        if (SelectionClosed(competitionState))
         {
             throw new OrganizationException(
                 OrganizationError.SelectionFrozen, "The judges are chosen: the evaluation of this competition has started.");

@@ -646,6 +646,47 @@ Terraform, so the code default applies), which keeps Neon compute awake while ro
 does not re-run `DropLegacyJobs`; once the check above returns 0, drop the leftover schema by hand:
 `DROP SCHEMA jobs CASCADE;`
 
+### Judge applications: before and after the release that adds them
+
+Human step, once. Migration `JudgeApplications` (Organization) allows one judge row per account and competition. When
+an account holds two, only the row with the latest `UpdatedAt` keeps it. The other row stays without an account: the
+judge no longer sees its tables. The queries below only read.
+
+1. **Before**, list the duplicates. Expect no rows:
+
+   ```sql
+   SELECT c."Name", c."State", j."Id", j."Email", j."UpdatedAt",
+          (SELECT count(*) FROM judging."TableJudges" t WHERE t."JudgeId" = j."Id" AND t."RemovedAt" IS NULL) AS seats,
+          (SELECT count(*) FROM judging."Evaluations" e WHERE e."JudgeId" = j."Id") AS evaluations
+   FROM organization."Judges" j
+   JOIN organization."Competitions" c ON c."Id" = j."CompetitionId"
+   WHERE (j."CompetitionId", j."KeycloakUserId") IN (
+       SELECT "CompetitionId", "KeycloakUserId" FROM organization."Judges"
+       WHERE "KeycloakUserId" IS NOT NULL
+       GROUP BY 1, 2 HAVING count(*) > 1)
+   ORDER BY c."Name", j."KeycloakUserId", j."UpdatedAt" DESC;
+   ```
+
+   The first row of each account is the one that keeps it. If it is not the one the judge is using (seats,
+   evaluations), the organizer must resolve it before the deploy: in `Draft` or `Active`, seat the judge with the row
+   that keeps the account. In `InEvaluation` seats cannot be moved, so do not deploy until that competition is
+   `Finalized`.
+2. **During** the deploy nothing else is needed: ECS stops the old task before starting the new one.
+3. **After**, check:
+
+   - The API started and `organization."__EFMigrationsHistory"` lists `..._JudgeApplications`.
+   - The query of step 1 returns no rows.
+   - In a `Draft` or `Active` competition, the entries of its judges show the Best of Show mark, seated or not.
+   - Messages of the removed `judging.table-judges-changed` event may stay unread in their old queue
+     (`UpdateBosFlagsOnTableJudgesChanged`), which no longer has a consumer. This is harmless: the migration
+     recalculated the flags. To count them:
+
+     ```sql
+     SELECT q.name, count(*) FROM transport.message_delivery d
+     JOIN transport.queue q ON q.id = d.queue_id
+     WHERE q.name LIKE 'UpdateBosFlagsOnTableJudgesChanged%' GROUP BY q.name;
+     ```
+
 ### Neon branch check before enabling messaging
 
 Human step, once, before the first deploy that runs the messaging transport (the PostgreSQL transport keeps one

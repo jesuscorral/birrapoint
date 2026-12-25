@@ -20,6 +20,8 @@ export interface JudgeProfileData {
 export interface OwnJudgeApplication {
   id: string;
   status: JudgeApplicationStatus;
+  // The competition no longer takes decisions.
+  selectionClosed: boolean;
   submittedAt: string;
   decidedAt?: string | null;
 }
@@ -35,7 +37,6 @@ export interface JudgeApplicationForm {
 export interface MyJudgeApplication extends OwnJudgeApplication {
   competitionName: string;
   competitionSlug: string;
-  selectionClosed: boolean;
 }
 
 export interface JudgeApplicationReview extends JudgeProfileData {

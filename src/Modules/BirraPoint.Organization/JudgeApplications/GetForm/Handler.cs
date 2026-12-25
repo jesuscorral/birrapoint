@@ -22,6 +22,7 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
         }
 
         var sub = currentUser.Sub;
+        var selectionClosed = JudgeApplication.SelectionClosed(competition.State);
         var profile = await dbContext.JudgeProfiles
             .AsNoTracking()
             .Where(p => p.KeycloakUserId == sub)
@@ -30,7 +31,7 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
         var application = await dbContext.JudgeApplications
             .AsNoTracking()
             .Where(a => a.CompetitionId == competition.Id && a.KeycloakUserId == sub)
-            .Select(a => new ApplicationResponse(a.Id, a.Status, a.SubmittedAt, a.DecidedAt))
+            .Select(a => new ApplicationResponse(a.Id, a.Status, selectionClosed, a.SubmittedAt, a.DecidedAt))
             .SingleOrDefaultAsync(cancellationToken);
 
         var registrationState = await dbContext.RegistrationStateAsync(competition, timeProvider, cancellationToken);

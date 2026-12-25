@@ -29,6 +29,25 @@ internal static class ApplicantJudges
             cancellationToken);
     }
 
+    /// <summary>Which of the addresses belong to a pending or rejected application: the organizer decides on those, so
+    /// adding the address by hand or by roster creates no judge (FR-220).</summary>
+    public static async Task<HashSet<string>> ApplicationEmailsAsync(
+        this OrganizationDbContext dbContext, Guid competitionId, IEnumerable<string> emails,
+        CancellationToken cancellationToken)
+    {
+        // Case-insensitive, evaluated in PostgreSQL; ILIKE ANY takes the default escape character (see LikePattern).
+        var patterns = emails.Select(LikePattern.Escape).ToArray();
+        var found = await dbContext.JudgeApplications
+            .AsNoTracking()
+            .Where(a => a.CompetitionId == competitionId
+                && (a.Status == JudgeApplicationStatus.Pending || a.Status == JudgeApplicationStatus.Rejected)
+                && patterns.Any(pattern => EF.Functions.ILike(a.Email, pattern)))
+            .Select(a => a.Email)
+            .ToListAsync(cancellationToken);
+
+        return new HashSet<string>(found, StringComparer.OrdinalIgnoreCase);
+    }
+
     /// <summary>Every record that would keep a rejected applicant among the judges, locked until the transaction
     /// ends: a table being saved with one of them waits, or is waited for (FR-221).</summary>
     public static async Task<IReadOnlyList<Judge>> LockRecordsAsync(

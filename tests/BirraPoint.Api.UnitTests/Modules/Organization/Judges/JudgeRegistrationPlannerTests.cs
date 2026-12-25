@@ -90,5 +90,17 @@ public sealed class JudgeRegistrationPlannerTests
         Assert.Equal("duplicate-in-list", plan.Skipped[1].Reason);
     }
 
+    [Fact]
+    public void AnAddressWithAnApplicationIsSkippedOnceAndAnExistingJudgeStaysAlreadyRegistered()
+    {
+        var plan = JudgeRegistrationPlanner.Plan(
+            ["Dan@Example.com", "dan@example.com", "eve@example.com"],
+            existingEmails: new HashSet<string>(["eve@example.com"], StringComparer.OrdinalIgnoreCase),
+            applicationEmails: new HashSet<string>(["dan@example.com", "eve@example.com"], StringComparer.OrdinalIgnoreCase));
+
+        Assert.Empty(plan.ToCreate);
+        Assert.Equal(["has-application", "duplicate-in-list", "already-registered"], plan.Skipped.Select(s => s.Reason));
+    }
+
     private static HashSet<string> EmptySet() => new(StringComparer.OrdinalIgnoreCase);
 }
