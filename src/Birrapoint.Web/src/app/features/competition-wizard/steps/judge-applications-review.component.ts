@@ -91,7 +91,7 @@ function tableNames(error: ApiError): string {
                     <td>{{ item.bjcpRank || '—' }}</td>
                     <td>{{ item.bjcpId || '—' }}</td>
                     <td>{{ item.preferredCategory || '—' }}</td>
-                    <td>{{ item.preferences || '—' }}</td>
+                    <td class="preferences">{{ item.preferences || '—' }}</td>
                     <td>
                       <span [class]="statusClass(item)">{{ statusLabel(item) }}</span>
                     </td>
@@ -172,6 +172,14 @@ function tableNames(error: ApiError): string {
       vertical-align: top;
       padding: var(--spacing-2) var(--spacing-3);
       border-bottom: 1px solid var(--color-bp-border);
+    }
+
+    /* Free text and addresses may have no spaces: without this one long word widens the table
+       and pushes the decision buttons out of view. */
+    tbody th,
+    td.preferences {
+      overflow-wrap: anywhere;
+      min-width: 10rem;
     }
 
     thead th {
