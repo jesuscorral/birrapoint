@@ -29,9 +29,9 @@
 ## Phase 5: End to end and polish
 
 - [X] T013 [P] (QA) `src/Birrapoint.Web/e2e/us54-judge-applications.spec.ts` for quickstart scenario 54, and the approved changes to existing files
-- [ ] T014 (FE) Check the pages in the browser: judge at 360 px, organizer at desktop width
+- [X] T014 (FE) Check the pages in the browser: judge at 360 px, organizer at desktop width
 - [X] T015 (DK) ADR-0054, notes in ADR-0051 and ADR-0045, `Docs/arquitectura_viva.md`, `Docs/modules.md`
-- [ ] T016 Gates: affected tests, one full integration run, lint, format, `build:budget`, `e2e:smoke`, the new spec, us4, us5, us12, us14, us49 and the axe sweep
+- [X] T016 Gates: affected tests, one full integration run, lint, format, `build:budget`, `e2e:smoke`, the new spec, us4, us5, us12, us14, us49 and the axe sweep
 
 ## Dependencies
 

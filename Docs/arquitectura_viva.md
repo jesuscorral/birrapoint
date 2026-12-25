@@ -429,8 +429,7 @@ E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`
 - **Publish/edit race**: clearing the registration dates at the same instant as publishing can leave a published
   competition without a window. It shows as closed; the organizer can set the dates again.
 - **SC-010 usability study** (judge scoring flow, human participants) was never run.
-- **App defects the E2E suite works around or skips**: #172 the Best-of-Show mark is not shown until reload (us5 BOS
-  test is `fixme`); #173 a table created before the board's initial load disappears (tests wait for
+- **App defects the E2E suite works around or skips**: #173 a table created before the board's initial load disappears (tests wait for
   the board load); #174 late provisioning resets the emailed temporary password (tests wait for
   provisioning before notifying).
 - **Hub authorization**: `CompetitionHub` join authorization is covered (ADR-0043).
