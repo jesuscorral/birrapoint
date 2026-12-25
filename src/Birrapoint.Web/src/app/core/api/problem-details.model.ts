@@ -40,6 +40,9 @@ export const BIRRAPOINT_ERROR_URNS = [
   'urn:birrapoint:already-applied',
   'urn:birrapoint:selection-frozen',
   'urn:birrapoint:judge-seated',
+  'urn:birrapoint:entry-limit-reached',
+  'urn:birrapoint:email-not-verified',
+  'urn:birrapoint:category-in-use',
 ] as const;
 
 export type BirraPointErrorUrn = (typeof BIRRAPOINT_ERROR_URNS)[number];

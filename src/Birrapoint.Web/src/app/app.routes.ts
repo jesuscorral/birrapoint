@@ -82,8 +82,7 @@ export const routes: Routes = [
         (m) => m.PublicCompetitionDetailComponent,
       ),
   },
-  // Registration pages of a competition, at their definitive addresses (FR-202). The beer one is
-  // provisional until its form exists.
+  // Registration pages of a competition, at their definitive addresses (FR-202).
   {
     path: 'concursos/:slug/juez',
     canActivate: [judgeRegistrationGuard],
@@ -96,8 +95,8 @@ export const routes: Routes = [
     path: 'concursos/:slug/cervezas',
     canActivate: [brewerRegistrationGuard],
     loadComponent: () =>
-      import('./features/registration/registration-placeholder.component').then(
-        (m) => m.RegistrationPlaceholderComponent,
+      import('./features/registration/beer-registration/beer-registration.component').then(
+        (m) => m.BeerRegistrationComponent,
       ),
   },
   {

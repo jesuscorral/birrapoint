@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
+import { ApiError } from '../../../core/api/api-error';
 import { CatalogApiService } from '../../../core/api/catalog-api.service';
 import type { StyleSummary } from '../../../core/api/catalog-api.service';
 import { CompetitionsApiService } from '../../../core/api/competitions-api.service';
@@ -666,5 +667,35 @@ describe('CategoriesStepComponent', () => {
     );
     expect(texts).toContain('+ Añadir categoría');
     expect(texts).toContain('Guardar borrador');
+  });
+
+  it('names the categories whose registered beers would be lost (FR-250)', () => {
+    fakeCatalogApi.getStyles.mockReturnValue(of([styleFixture()]));
+    fakeCompetitionsApi.getCategories.mockReturnValue(
+      of(
+        categoriesResponseFixture({
+          categories: [{ id: 'cat-1', name: 'A', displayOrder: 0, styleCodes: ['18A'] }],
+        }),
+      ),
+    );
+    fakeCompetitionsApi.setCategories.mockReturnValue(
+      throwError(
+        () =>
+          new ApiError({
+            status: 409,
+            title: 'Category in use',
+            urn: 'urn:birrapoint:category-in-use',
+            extensions: { categories: ['Lagers', 'IPAs'] },
+          }),
+      ),
+    );
+    const fixture = createComponent();
+
+    buttonWithText(fixture.nativeElement, 'Siguiente').click();
+    fixture.detectChanges();
+
+    const alert = fixture.nativeElement.querySelector('[role="alert"]') as HTMLElement;
+    expect(alert.textContent).toContain('tienen cervezas inscritas');
+    expect(alert.textContent).toContain('Lagers, IPAs');
   });
 });

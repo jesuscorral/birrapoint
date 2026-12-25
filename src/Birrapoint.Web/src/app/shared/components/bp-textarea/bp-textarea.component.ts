@@ -43,7 +43,7 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
           (input)="onInput($event)"
           (blur)="onBlur()"
           [attr.aria-invalid]="hasError()"
-          [attr.aria-describedby]="hint() ? id() + '-hint' : hasError() ? id() + '-error' : null"
+          [attr.aria-describedby]="hasError() ? id() + '-error' : hint() ? id() + '-hint' : null"
         ></textarea>
       </div>
       @if (hint() && !hasError()) {
