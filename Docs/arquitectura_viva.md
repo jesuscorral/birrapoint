@@ -287,13 +287,13 @@ registered by `<M>Module.AddServices` (ADR-0034, ADR-0044).
 | `IResultRecipients` (`ResultEntry`, `ResultRecipient`; results delivery only) | Organization | Organization |
 | `IStoredEvaluations` | Judging | Judging |
 | `ICompetitionFinalizationGuard`, `IEntryTableAssignments`, `IJudgeSeats` (consumer-owned ports, avoid a cycle) | Organization | Judging |
-| `IntegrationEvents/CompetitionFinalized`, `JudgeEmailChanged` | Organization | published by Organization; handled by Publication / Judging |
+| `IntegrationEvents/CompetitionFinalized`, `JudgeEmailChanged`, `JudgeOwnershipChanged` | Organization | published by Organization; handled by Publication / Judging / Judging and Organization |
 | `IntegrationEvents/EvaluationCorrected` | Judging | published by Judging; handled by Publication |
 
 Event flows (MassTransit outbox/inbox, ADR-0045; payloads and subscribers in `contracts/integration-events.md`):
 
 - **Finalize**: `ChangeCompetitionStateCommand` publishes `CompetitionFinalized`; Publication creates the `ResultsPipeline` and publishes `generate-pdfs` (chain above).
-- **BOS flags (FR-018, FR-226)**: no event. An entry is flagged while an accepted judge owns or collaborated on it,
+- **BOS flags (FR-018, FR-226)**: An entry is flagged while an accepted judge owns or collaborated on it,
   seated or not. Organization's `BosFlagRecalculator` runs in the transaction of an accept, a reject, a judge
   registration, a beer registration, both import consolidations and an email correction, under the competition row lock.
 - **Conflict of interest (FR-017, FR-248)**: a judge and a participant are compared by account when both have one, by
@@ -308,6 +308,10 @@ Event flows (MassTransit outbox/inbox, ADR-0045; payloads and subscribers in `co
 - **Judge email change (FR-082)**: `UpdateJudgeEmail` recomputes BOS flags in its own transaction and publishes
   `JudgeEmailChanged`; Judging's `AlertOrganizersOnJudgeConflict` sends `JudgeConflictDetected` after commit when the
   judge sits at a table with an entry they now own. Nobody is unseated.
+- **Judge or participant linked (FR-226, FR-248)**: linking a judge to an account (first visit, application, decision)
+  or a registration that links or re-addresses a participant publishes `JudgeOwnershipChanged` from a domain event.
+  Organization recomputes the competition's BOS flags under the row lock (registration and application also do it in
+  their own transaction); Judging alerts as above. Nobody is unseated.
 - **Correction after `Finalized` (FR-083)**: `CorrectEvaluationCommand` publishes `EvaluationCorrected`; Publication
   stages `RefreshResults` (regenerates that entry's PDF if a sheet exists, rebuilds the ZIP if an archive exists, no
   emails; ZIP built by `Dispatch/Shared/ResultsArchiveBuilder`).

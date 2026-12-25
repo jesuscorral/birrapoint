@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BirraPoint.Judging.Integration;
 
 /// <summary>
-/// FR-082: after a judge's email changed, finds the tables where the judge is seated and now owns a sample (FR-017)
+/// FR-082: after which beers a judge owns changed, finds the tables where the judge is seated and now owns a sample (FR-017)
 /// and tells the competition's organizers. Nothing is unseated: the organizer fixes the table. Reads current state, so
 /// a repeated or late event gives the same answer, and a judge or competition that no longer exists gives no alert.
 /// </summary>

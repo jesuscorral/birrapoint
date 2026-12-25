@@ -60,6 +60,18 @@ describe('BeerFormComponent', () => {
     expect(root.querySelector('#beer-1-malts')?.getAttribute('maxlength')).toBe('1000');
   });
 
+  it('warns that judges read the entry instructions, also next to an error', () => {
+    const root = create({}, { entryInstructions: 'Revisa las instrucciones.' })
+      .nativeElement as HTMLElement;
+
+    const field = root.querySelector('#beer-1-entryInstructions')!;
+    const described = field.getAttribute('aria-describedby')!.split(' ');
+    const texts = described.map((id) => root.querySelector(`#${id}`)?.textContent ?? '');
+
+    expect(texts.join(' ')).toContain('Los jueces leerán este texto');
+    expect(texts.join(' ')).toContain('Revisa las instrucciones.');
+  });
+
   it('links each error to its field and opens the optional part that has one', () => {
     const root = create(
       {},

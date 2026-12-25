@@ -204,6 +204,63 @@ describe('BeerRegistrationComponent', () => {
     expect(links.filter((link) => link.textContent?.includes('Estilo'))).toHaveLength(1);
   });
 
+  describe('a repeated send (FR-243)', () => {
+    const NOT_SAVED = 'Los cambios que hiciste después NO se han guardado';
+    const answer = (alreadyRegistered: boolean) =>
+      of({
+        entries: [{ id: 'e1', beerName: 'La Primera', status: 'Registered' }],
+        alreadyRegistered,
+      });
+    const status = () => root.querySelector('[role="status"]')!.textContent;
+
+    async function sendTwice(second: boolean, change: boolean, first = apiError(0, null)) {
+      api.register.mockReturnValueOnce(first).mockReturnValueOnce(answer(second));
+      await render();
+      fillValid();
+      await submit();
+      if (change) {
+        type(beerField(0, 'abvPercent').id, '6,1');
+      }
+      await submit();
+    }
+
+    it('says that later changes were not saved when the first version was registered', async () => {
+      await sendTwice(true, true);
+
+      expect(status()).toContain('primera versión');
+      expect(status()).toContain(NOT_SAVED);
+      expect(status()).toContain('organización del concurso');
+    });
+
+    it('confirms as usual when the edited form was stored now', async () => {
+      await sendTwice(false, true);
+
+      expect(status()).toContain('Se ha registrado 1 cerveza.');
+      expect(status()).not.toContain(NOT_SAVED);
+    });
+
+    it('confirms as usual when the repeated send had no changes', async () => {
+      await sendTwice(true, false);
+
+      expect(status()).not.toContain(NOT_SAVED);
+    });
+
+    it('does not count a send that was refused, which stored nothing', async () => {
+      await sendTwice(true, true, apiError(400, 'urn:birrapoint:validation'));
+
+      expect(status()).not.toContain(NOT_SAVED);
+    });
+  });
+
+  it('tells a brewer whose account has no email, instead of offering the form', async () => {
+    await render(form({ email: null }));
+
+    expect(root.querySelector('[role="status"]')?.textContent).toContain(
+      'Tu cuenta no tiene correo electrónico',
+    );
+    expect(root.querySelector('form')).toBeNull();
+  });
+
   it('refuses an alcohol content outside the limits', async () => {
     await render();
     fillValid();

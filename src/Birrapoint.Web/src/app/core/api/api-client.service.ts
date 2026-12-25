@@ -56,6 +56,13 @@ export class ApiClient {
     return this.http.post<T>(this.url(path), body, options).pipe(catchError(rethrowAsApiError));
   }
 
+  // The whole response, for callers that branch on the status of a successful write.
+  postForResponse<T>(path: string, body: unknown): Observable<HttpResponse<T>> {
+    return this.http
+      .post<T>(this.url(path), body, { observe: 'response' })
+      .pipe(catchError(rethrowAsApiError));
+  }
+
   put<T>(path: string, body: unknown, options?: ApiRequestOptions): Observable<T> {
     return this.http.put<T>(this.url(path), body, options).pipe(catchError(rethrowAsApiError));
   }

@@ -66,7 +66,7 @@ internal sealed class Handler(
 
         if (participant is null)
         {
-            participant = new Participant { CompetitionId = competition.Id, Name = string.Empty, Email = AccountEmail() };
+            participant = Participant.ForAccount(competition.Id, sub, AccountEmail());
             dbContext.Participants.Add(participant);
         }
         else if (!isNew)
@@ -87,8 +87,13 @@ internal sealed class Handler(
         // The participant raised the registration; its handler stages the confirmation email with this save (FR-244).
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        // An entry of an accepted judge is not valid for Best of Show from the start (FR-226).
-        await bosFlagRecalculator.RecalculateAsync(competition.Id, [.. entries.Select(e => e.Id)], cancellationToken);
+        // An entry of an accepted judge is not valid for Best of Show from the start (FR-226). Linking or re-addressing the
+        // participant changes whose the earlier entries are too (FR-248), so all of them are recomputed.
+        var participantEntryIds = await dbContext.BeerEntries
+            .Where(e => e.ParticipantId == participant.Id)
+            .Select(e => e.Id)
+            .ToListAsync(cancellationToken);
+        await bosFlagRecalculator.RecalculateAsync(competition.Id, participantEntryIds, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
@@ -207,7 +212,7 @@ internal sealed class Handler(
 
         if (!taken)
         {
-            participant.Email = current;
+            participant.ChangeEmail(current);
         }
     }
 

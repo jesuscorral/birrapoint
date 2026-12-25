@@ -114,6 +114,8 @@ const OPTIONAL_FIELDS: BeerField[] = [
             [id]="idPrefix() + '-' + field"
             [label]="labels[field]"
             [rows]="2"
+            [hint]="field === 'entryInstructions' ? judgesHint : ''"
+            [keepHint]="true"
             [maxLength]="limits()[field]"
             [value]="beer()[field]"
             [hasError]="!!errors()[field]"
@@ -209,6 +211,9 @@ export class BeerFormComponent {
   protected readonly labels = BEER_FIELD_LABELS;
   protected readonly dateFields = ['brewDate', 'bottlingDate'] as const;
   protected readonly ingredientFields = INGREDIENT_FIELDS;
+  // The only free text of an entry that judges read, so it could break the blind tasting.
+  protected readonly judgesHint =
+    'Los jueces leerán este texto: no incluyas tu nombre ni el de tu cervecera.';
   protected readonly open = signal(false);
 
   protected readonly category = computed(() =>

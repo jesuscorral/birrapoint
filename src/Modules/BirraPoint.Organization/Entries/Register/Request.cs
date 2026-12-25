@@ -48,6 +48,7 @@ internal sealed class Validator : AbstractValidator<Request>
         });
 
         RuleFor(c => c.Beers)
+            .Cascade(CascadeMode.Stop)
             .NotEmpty()
             .Must(beers => beers!.Count <= EntryRules.MaxBeersPerForm)
             .WithMessage($"A form takes at most {EntryRules.MaxBeersPerForm} beers.");

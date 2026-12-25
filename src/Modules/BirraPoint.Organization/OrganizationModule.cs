@@ -42,6 +42,7 @@ public sealed class OrganizationModule : IModule
         services.AddBirraPointConsumer<SendInvitationConsumer>();
         services.AddBirraPointConsumer<ProvisionJudgeAccountConsumer>();
         services.AddBirraPointConsumer<SendEntryConfirmationConsumer>();
+        services.AddBirraPointConsumer<RecalculateBosFlagsOnJudgeOwnershipChange>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

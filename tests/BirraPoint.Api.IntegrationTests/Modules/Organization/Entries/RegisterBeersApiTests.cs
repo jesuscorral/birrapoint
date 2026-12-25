@@ -150,6 +150,14 @@ public sealed class RegisterBeersApiTests(ApiFactory factory) : IClassFixture<Ap
             "beers[1].brewDate", "beers[1].collaboratorEmails", "beers[2].bottlingDate", "consent.version", "submissionId",
         ];
         Assert.Equal(expected.Order(StringComparer.Ordinal), fields.Order(StringComparer.Ordinal));
+
+        using var noBeers = await PostAsync(brewer, competition.Slug, new
+        {
+            submissionId = Guid.NewGuid(),
+            brewer = Brewer(),
+            consent = new { accepted = true, version = "old" },
+        });
+        Assert.Contains("beers", await AssertInvalidAsync(noBeers));
         Assert.Empty(await EntriesAsync(factory, competition.Id));
         Assert.Empty(await ParticipantsAsync(factory, competition.Id));
     }

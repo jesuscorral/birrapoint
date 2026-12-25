@@ -41,6 +41,8 @@ import {
 } from './registration-errors';
 import type { BrewerField, FieldError } from './registration-errors';
 
+const CHANGES_NOT_SAVED =
+  'Tus cervezas ya estaban registradas con la primera versión que enviaste. Los cambios que hiciste después NO se han guardado. Todavía no puedes editar una inscripción: ponte en contacto con la organización del concurso para corregirla.';
 const OUTDATED_TEXT =
   'El texto de privacidad ha cambiado. Recarga la página para leer la versión vigente antes de enviar (tendrás que escribir los datos de nuevo).';
 
@@ -84,7 +86,7 @@ const EMPTY_BREWER: Record<BrewerField, string> = {
         <h2>{{ form.competitionName }}</h2>
       }
       <!-- Always in the DOM and empty at first: a live region only announces later changes. -->
-      <p class="muted status" role="status">{{ status() }}</p>
+      <p class="muted status" [class.error]="changesNotSaved()" role="status">{{ status() }}</p>
 
       @if (phase() === 'notFound') {
         <p><a routerLink="/concursos" class="text-link">Ver concursos publicados</a></p>
@@ -102,7 +104,9 @@ const EMPTY_BREWER: Record<BrewerField, string> = {
                 <li>{{ entry.beerName }}</li>
               }
             </ul>
-            <p>Te enviaremos un correo de confirmación a {{ form.email }}.</p>
+            @if (!changesNotSaved()) {
+              <p>Te enviaremos un correo de confirmación a {{ form.email }}.</p>
+            }
             <button type="button" class="action" (click)="registerMore()">
               Inscribir más cervezas
             </button>
@@ -371,6 +375,9 @@ export class BeerRegistrationComponent implements OnInit {
   private nextKey = 1;
   // One id per attempt: kept for retries, so a registration cannot happen twice (FR-243).
   private submissionId: string | null = null;
+  // What was sent with that id and may have been stored.
+  private sent: string[] = [];
+  protected readonly changesNotSaved = signal(false);
 
   protected readonly outdatedText = computed(
     () => !!this.data() && this.data()!.consentVersion !== PRIVACY_TEXT_VERSION,
@@ -391,6 +398,9 @@ export class BeerRegistrationComponent implements OnInit {
       case 'notFound':
         return 'Este concurso ya no está disponible.';
       case 'done': {
+        if (this.changesNotSaved()) {
+          return CHANGES_NOT_SAVED;
+        }
         const count = this.registered().length;
         return count === 1 ? 'Se ha registrado 1 cerveza.' : `Se han registrado ${count} cervezas.`;
       }
@@ -479,17 +489,21 @@ export class BeerRegistrationComponent implements OnInit {
     this.clearErrors();
     this.sending.set(true);
     this.submissionId ??= crypto.randomUUID();
+    const content = {
+      brewer: this.brewerPayload(),
+      beers: this.beers().map((row) => toBeerPayload(row.draft)),
+      consent: { accepted: true as const, version: form.consentVersion },
+    };
+    const payload = JSON.stringify(content);
+    this.sent.push(payload);
     this.api
-      .register(this.slug, {
-        submissionId: this.submissionId,
-        brewer: this.brewerPayload(),
-        beers: this.beers().map((row) => toBeerPayload(row.draft)),
-        consent: { accepted: true, version: form.consentVersion },
-      })
+      .register(this.slug, { submissionId: this.submissionId, ...content })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: ({ entries }) => {
+        next: ({ entries, alreadyRegistered }) => {
+          this.changesNotSaved.set(alreadyRegistered && this.sent.some((s) => s !== payload));
           this.submissionId = null;
+          this.sent = [];
           this.sending.set(false);
           this.registered.set(entries);
           this.phase.set('done');
@@ -499,6 +513,10 @@ export class BeerRegistrationComponent implements OnInit {
         },
         error: (error: unknown) => {
           this.sending.set(false);
+          // A refusal stored nothing; without an answer the send may have been stored.
+          if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+            this.sent.pop();
+          }
           this.showRefusal(
             error instanceof ApiError ? error : new ApiError({ status: 0, title: '', urn: null }),
           );
@@ -522,6 +540,9 @@ export class BeerRegistrationComponent implements OnInit {
   }
 
   private blockedReason(form: EntryForm): string {
+    if (!form.email) {
+      return 'Tu cuenta no tiene correo electrónico. Añade uno a tu cuenta para poder inscribir cervezas.';
+    }
     if (form.registrationState !== 'Open') {
       return registrationMessage(form.registrationState, null, null);
     }
@@ -555,7 +576,7 @@ export class BeerRegistrationComponent implements OnInit {
       });
     }
     this.beers().forEach(({ draft }, index) => {
-      const errors = validateBeer(draft, form.categories, form.limits, form.email);
+      const errors = validateBeer(draft, form.categories, form.limits, form.email ?? '');
       for (const field of BEER_FIELDS) {
         const message = errors[field];
         if (message) {

@@ -22,6 +22,7 @@ public sealed class IntegrationEventAnonymityTests(ApiFactory factory) : Integra
     {
         ["organization.competition-finalized"] = ["competitionid"],
         ["organization.judge-email-changed"] = ["competitionid", "judgeid"],
+        ["organization.judge-ownership-changed"] = ["competitionid", "judgeid"],
         ["judging.evaluation-corrected"] = ["competitionid", "beerentryid", "evaluationid"],
     };
 
@@ -60,6 +61,13 @@ public sealed class IntegrationEventAnonymityTests(ApiFactory factory) : Integra
         Assert.Equal(HttpStatusCode.OK, (await UpdateTableAsync(organizer, competitionId, tableId, tableName, [judgeId], [entryId])).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await UpdateJudgeEmailAsync(organizer, competitionId, judgeId, secretEmail)).StatusCode);
         competitionIds.Add(competitionId);
+
+        // judge-ownership-changed, by the first visit of a judge the organizer added.
+        var visitorSub = $"judge-{Guid.NewGuid():N}";
+        await SeedJudgeAsync(services, competitionId, $"{visitorSub}@brew.example");
+        using var visitor = JudgeClient(held.Factory, visitorSub);
+        using var visit = await visitor.GetAsync(Urls.Rel("/api/v1/me/tables"), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, visit.StatusCode);
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (entityName, allowed) in AllowedKeys)

@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { map } from 'rxjs';
 import type { Observable } from 'rxjs';
 
 import { ApiClient } from './api-client.service';
@@ -28,7 +29,8 @@ export interface EntryForm {
   beersLeft: number;
   limits: BeerLimits;
   consentVersion: string;
-  email: string;
+  // null for an account without an email.
+  email: string | null;
   brewer: Partial<{ [K in keyof BrewerDetails]: string | null }>;
 }
 
@@ -43,6 +45,11 @@ export interface RegisterEntriesResponse {
   entries: { id: string; beerName: string; status: 'Registered' }[];
 }
 
+export interface Registration extends RegisterEntriesResponse {
+  // 200: an earlier send with the same submission id was stored, so nothing new was (FR-243).
+  alreadyRegistered: boolean;
+}
+
 @Injectable({ providedIn: 'root' })
 export class BrewerEntriesApiService {
   private readonly apiClient = inject(ApiClient);
@@ -51,8 +58,10 @@ export class BrewerEntriesApiService {
     return this.apiClient.get<EntryForm>(`${this.path(slug)}/entry-form`);
   }
 
-  register(slug: string, request: RegisterEntriesRequest): Observable<RegisterEntriesResponse> {
-    return this.apiClient.post<RegisterEntriesResponse>(`${this.path(slug)}/entries`, request);
+  register(slug: string, request: RegisterEntriesRequest): Observable<Registration> {
+    return this.apiClient
+      .postForResponse<RegisterEntriesResponse>(`${this.path(slug)}/entries`, request)
+      .pipe(map(({ status, body }) => ({ ...body!, alreadyRegistered: status === 200 })));
   }
 
   private path(slug: string): string {

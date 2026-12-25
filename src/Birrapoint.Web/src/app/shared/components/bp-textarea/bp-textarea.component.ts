@@ -43,10 +43,10 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
           (input)="onInput($event)"
           (blur)="onBlur()"
           [attr.aria-invalid]="hasError()"
-          [attr.aria-describedby]="hasError() ? id() + '-error' : hint() ? id() + '-hint' : null"
+          [attr.aria-describedby]="describedBy()"
         ></textarea>
       </div>
-      @if (hint() && !hasError()) {
+      @if (showHint()) {
         <span class="field__hint" [id]="id() + '-hint'">
           {{ hint() }}
         </span>
@@ -181,6 +181,8 @@ export class BpTextareaComponent implements ControlValueAccessor {
   readonly placeholder = input('');
   readonly required = input(false);
   readonly hint = input('');
+  // Keeps the hint under an error, for advice that must stay visible.
+  readonly keepHint = input(false);
   readonly hasError = input(false);
   readonly errorMessage = input('');
   readonly maxLength = input<number | null>(null);
@@ -205,6 +207,18 @@ export class BpTextareaComponent implements ControlValueAccessor {
 
   onBlur(): void {
     this.onTouched();
+  }
+
+  protected showHint(): boolean {
+    return !!this.hint() && (this.keepHint() || !this.hasError());
+  }
+
+  protected describedBy(): string | null {
+    const ids = [
+      this.hasError() ? `${this.id()}-error` : '',
+      this.showHint() ? `${this.id()}-hint` : '',
+    ];
+    return ids.filter(Boolean).join(' ') || null;
   }
 
   protected readonly textareaClasses = computed(() => {

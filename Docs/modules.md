@@ -52,8 +52,8 @@ Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/
 | Contracts exposed | `ICompetitionAccess`, `IConflictOfInterestChecker`, `IEntryDirectory`, `IJudgeDirectory`, `IResultRecipients` (`Integration/`) |
 | Publishing | `Competition.Publish` (from `ChangeState`, under an advisory lock) sets `Competitions.Slug` (unique; required past `Draft`) |
 | Contracts consumed | `IStyleCatalog` (Catalog); `ICompetitionFinalizationGuard`, `IEntryTableAssignments`, `IJudgeSeats` (defined in `Contracts/Organization`, implemented by Judging) |
-| Domain events (`DomainEvents/` handlers) | `CompetitionStateChanged` (push to organizers), `CompetitionFinalizedEvent` (publishes `CompetitionFinalized`), `JudgeEmailChangedEvent` (publishes `JudgeEmailChanged`), `JudgeAccountRequested` (publishes `ProvisionJudgeAccount`), `JudgeApplicationDecided` (publishes `SendApplicationDecision`), `InvitationSendQueued` (publishes `SendInvitation`), `BeerEntriesRegistered` (publishes `SendEntryConfirmation`) |
-| Events published | `CompetitionFinalized`, `JudgeEmailChanged` |
+| Domain events (`DomainEvents/` handlers) | `CompetitionStateChanged` (push to organizers), `CompetitionFinalizedEvent` (publishes `CompetitionFinalized`), `JudgeEmailChangedEvent` (publishes `JudgeEmailChanged`), `JudgeAccountRequested` (publishes `ProvisionJudgeAccount`), `JudgeApplicationDecided` (publishes `SendApplicationDecision`), `InvitationSendQueued` (publishes `SendInvitation`), `BeerEntriesRegistered` (publishes `SendEntryConfirmation`), `JudgeAccountLinked` and `ParticipantOwnershipChanged` (publish `JudgeOwnershipChanged`) |
+| Events published | `CompetitionFinalized`, `JudgeEmailChanged`, `JudgeOwnershipChanged` (also consumed by Organization: `RecalculateBosFlagsOnJudgeOwnershipChange`) |
 | Events handled | none |
 | Background messages (internal, ADR-0047) | `ProvisionJudgeAccount` (`organization.provision-judge-account`), `SendInvitation` (`organization.send-invitation`); consumers in `Judges/Jobs/`. `Invitation.SendQueuedAt` marks a queued send. `SendApplicationDecision` (`organization.send-application-decision`), consumer in `JudgeApplications/Jobs/`. `SendEntryConfirmation` (`organization.send-entry-confirmation`), consumer in `Entries/Jobs/`. |
 
@@ -74,7 +74,7 @@ Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/
 | Contracts consumed | `ICompetitionAccess`, `IConflictOfInterestChecker`, `IEntryDirectory`, `IJudgeDirectory` (Organization); `IStyleCatalog` (Catalog) |
 | Domain events (`DomainEvents/` handlers) | `JudgeRemoved`, `TableOrderFixed`, `EvaluationCompleted`, `TableClosed`, `DiscrepancyRaised`, `DiscrepancyResolved` (realtime pushes; the discrepancy pair fans out to the table and organizers in one handler), `EvaluationCorrectedEvent` (publishes `EvaluationCorrected`) |
 | Events published | `EvaluationCorrected` |
-| Events handled | `JudgeEmailChanged` by `AlertOrganizersOnJudgeConflict` |
+| Events handled | `JudgeEmailChanged` and `JudgeOwnershipChanged` by `AlertOrganizersOnJudgeConflict` |
 | Jobs | none |
 
 Judge-facing DTOs (`TastingOrder/Shared/Dtos/`) carry no entrant fields (blind anonymity, contract tests assert it).
