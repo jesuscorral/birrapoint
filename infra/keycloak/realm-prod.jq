@@ -6,7 +6,8 @@
 #    organizer out for good), doubling wait up to 15 min after 5 failures;
 #  - password policy: 12+ chars, not the username/email. No character-class rules on purpose: the
 #    API's temporary judge password is 24 random base64 characters and must always satisfy it;
-#  - verifyEmail: self-registration grants ORGANIZER, so the address must be proven (needs SMTP).
+#  - verifyEmail: anyone can self-register and then obtain a role (FR-198, ADR-0049), so the
+#    address must be proven (needs SMTP).
 .users |= map(select(.username != "organizer"))
 | .clients |= map(if .clientId == "birrapoint-api-admin" then .secret = "${API_ADMIN_CLIENT_SECRET}" else . end)
 | .bruteForceProtected = true

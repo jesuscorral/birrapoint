@@ -6,9 +6,9 @@ Tests come first and must fail before the code (Constitution III). Owners: BE ba
 
 ## Phase 1: Foundational
 
-- [ ] T001 [P] (IN) Failing assertions in `infra/keycloak/RealmProd.test.sh`: the default role has no BirraPoint role, and `BREWER` exists
-- [ ] T002 (IN) `BREWER` and the default role in `infra/keycloak/birrapoint-realm.json`; comments of `realm-prod.jq`
-- [ ] T003 [P] (IN) Neutral texts in `infra/keycloak/themes/birrapoint/login/messages/messages_{es,en}.properties`; check that `register.ftl` and `login.ftl` link to each other
+- [X] T001 [P] (IN) Failing assertions in `infra/keycloak/RealmProd.test.sh`: the default role has no BirraPoint role, and `BREWER` exists
+- [X] T002 (IN) `BREWER` and the default role in `infra/keycloak/birrapoint-realm.json`; comments of `realm-prod.jq`
+- [X] T003 [P] (IN) Neutral texts in `infra/keycloak/themes/birrapoint/login/messages/messages_{es,en}.properties`; check that `register.ftl` and `login.ftl` link to each other
 - [ ] T004 [P] (BE) Tests of `GrantRealmRoleAsync` (grants, repeats, keeps other roles, unknown role or user fails) in `tests/BuildingBlocks/BuildingBlocks.Keycloak.Admin.Tests/`
 - [ ] T005 (BE) `GrantRealmRoleAsync` in `src/BuildingBlocks/BuildingBlocks.Keycloak.Admin/` and in `TestHost/FakeKeycloakAdminClient.cs`
 - [ ] T006 [P] (QA) API tests of `POST /me/roles`: each role `204` for the caller's own subject, repeated `204`, other values and empty `400`, no token `401`, in `tests/BirraPoint.Api.IntegrationTests/Modules/Organization/Accounts/`
