@@ -36,11 +36,24 @@ jobs:
       - run: >-
           dotnet test tests/BirraPoint.Api.UnitTests --configuration Release --no-build
           --report-xunit-trx --results-directory "$RUNNER_TEMP/test-results/unit"
-      # Docker picks the host ports of the test containers from the range the kernel had when the daemon
-      # started (32768-60999), which is also where outgoing connections get theirs, and does not check
-      # that a port is free: "failed to bind host port ... address already in use". From here on the
-      # kernel uses the upper part and leaves the lower one to Docker.
-      - run: sudo sysctl -w net.ipv4.ip_local_port_range="40000 60999"
+      # Docker hands out the host ports of the test containers one after another from the start of the
+      # kernel's range (32768), which is also where outgoing connections get theirs, and does not check
+      # that a port is free: "failed to bind host port ... address already in use". Moving the kernel to
+      # the upper part separates them, but only if Docker already read the range, and the daemon may read
+      # it as late as the first published port. So: publish one, move the range, check the next one.
+      - name: Keep Docker's ports apart from those of outgoing connections
+        run: |
+          publish() { docker run -d --rm -p 5432 postgres:16 sleep 60; }
+          first=$(publish)
+          sudo sysctl -w net.ipv4.ip_local_port_range="40000 60999"
+          second=$(publish)
+          port=$(docker port "$second" 5432/tcp | head -n 1 | sed 's/.*://')
+          docker rm -f "$first" "$second" > /dev/null
+          echo "Docker publishes from port $port"
+          if [ "$port" -ge 40000 ]; then
+            echo "::error::Docker still takes its ports from the range of outgoing connections"
+            exit 1
+          fi
       # Testcontainers starts a real PostgreSQL through the runner's Docker daemon.
       - run: >-
           dotnet test tests/BirraPoint.Api.IntegrationTests --configuration Release --no-build
