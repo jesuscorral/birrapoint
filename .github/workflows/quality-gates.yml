@@ -36,6 +36,11 @@ jobs:
       - run: >-
           dotnet test tests/BirraPoint.Api.UnitTests --configuration Release --no-build
           --report-xunit-trx --results-directory "$RUNNER_TEMP/test-results/unit"
+      # Docker picks the host ports of the test containers from the range the kernel had when the daemon
+      # started (32768-60999), which is also where outgoing connections get theirs, and does not check
+      # that a port is free: "failed to bind host port ... address already in use". From here on the
+      # kernel uses the upper part and leaves the lower one to Docker.
+      - run: sudo sysctl -w net.ipv4.ip_local_port_range="40000 60999"
       # Testcontainers starts a real PostgreSQL through the runner's Docker daemon.
       - run: >-
           dotnet test tests/BirraPoint.Api.IntegrationTests --configuration Release --no-build
