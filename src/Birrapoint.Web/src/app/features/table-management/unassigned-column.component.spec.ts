@@ -6,7 +6,7 @@ import { UnassignedColumnComponent } from './unassigned-column.component';
 import type { JudgeListItem } from './table-management-api.service';
 
 function judgesFixture(): JudgeListItem[] {
-  return [{ id: 'j1', email: 'ada@example.com', displayName: 'Ada Lovelace' }];
+  return [{ id: 'j1', email: 'ada@example.com', displayName: 'Ada Lovelace', allergies: null }];
 }
 
 function beersFixture(): EntryListItem[] {

@@ -20,6 +20,7 @@ import type {
   JudgeDecision,
 } from '../../../core/api/judge-applications-api.service';
 import { BpButtonComponent } from '../../../shared/components/bp-button/bp-button.component';
+import { describeAllergies } from '../../../shared/judges/allergies';
 import { APPLICATION_STATUS_LABEL } from '../../../shared/competitions/judge-application-status';
 
 const STATUS_CLASS = {
@@ -75,6 +76,7 @@ function tableNames(error: ApiError): string {
                   <th scope="col">BJCP ID</th>
                   <th scope="col">Categoría preferida</th>
                   <th scope="col">Preferencias</th>
+                  <th scope="col">Alergias e intolerancias</th>
                   <th scope="col">Estado</th>
                   @if (!readOnly() && !frozen()) {
                     <th scope="col">Decisión</th>
@@ -92,6 +94,9 @@ function tableNames(error: ApiError): string {
                     <td>{{ item.bjcpId || '—' }}</td>
                     <td>{{ item.preferredCategory || '—' }}</td>
                     <td class="preferences">{{ item.preferences || '—' }}</td>
+                    <td class="preferences">
+                      {{ item.allergies ? describe(item.allergies) : 'No declaradas' }}
+                    </td>
                     <td>
                       <span [class]="statusClass(item)">{{ statusLabel(item) }}</span>
                     </td>
@@ -179,7 +184,7 @@ function tableNames(error: ApiError): string {
     tbody th,
     td.preferences {
       overflow-wrap: anywhere;
-      min-width: 10rem;
+      min-width: 8rem;
     }
 
     thead th {
@@ -260,6 +265,8 @@ export class JudgeApplicationsReviewComponent implements OnInit {
         error: () => this.loadFailed.set(true),
       });
   }
+
+  protected readonly describe = describeAllergies;
 
   protected statusLabel(item: JudgeApplicationReview): string {
     return APPLICATION_STATUS_LABEL[item.status];

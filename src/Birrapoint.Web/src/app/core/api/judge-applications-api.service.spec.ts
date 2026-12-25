@@ -5,7 +5,7 @@ import { ApiClient } from './api-client.service';
 import { JudgeApplicationsApiService } from './judge-applications-api.service';
 
 describe('JudgeApplicationsApiService', () => {
-  const client = { get: jest.fn(), post: jest.fn() };
+  const client = { get: jest.fn(), post: jest.fn(), put: jest.fn() };
 
   beforeEach(() => {
     client.get.mockReset().mockReturnValue(of(null));
@@ -20,6 +20,7 @@ describe('JudgeApplicationsApiService', () => {
       bjcpId: null,
       preferredCategory: null,
       preferences: null,
+      allergies: null,
     };
 
     api.getForm('copa dorada');
@@ -47,6 +48,16 @@ describe('JudgeApplicationsApiService', () => {
     expect(client.get).toHaveBeenCalledWith('/competitions/c1/judge-applications');
     expect(client.post).toHaveBeenCalledWith('/competitions/c1/judge-applications/a1/decision', {
       decision: 'Rejected',
+    });
+  });
+
+  it('replaces the declaration of an application (FR-255)', () => {
+    client.put.mockReturnValue(of(undefined));
+
+    TestBed.inject(JudgeApplicationsApiService).setAllergies('a1', null);
+
+    expect(client.put).toHaveBeenCalledWith('/me/judge-applications/a1/allergies', {
+      allergies: null,
     });
   });
 });

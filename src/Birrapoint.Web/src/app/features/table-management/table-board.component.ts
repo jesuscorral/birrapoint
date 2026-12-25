@@ -226,6 +226,7 @@ function parseTableId(containerId: string, prefix: string, unassignedId: string)
                 [table]="table"
                 [compact]="true"
                 [connectedJudgeListIds]="judgeDropListIds()"
+                [judgesWithAllergies]="judgesWithAllergies()"
                 [connectedBeerListIds]="beerDropListIds()"
                 [categoryColorMap]="categoryColorMap()"
                 [readOnly]="readOnly()"
@@ -511,6 +512,16 @@ export class TableBoardComponent implements OnInit {
 
   protected readonly selectedDetail = signal<DetailModalContent | null>(null);
 
+  // The tables' own judge lists carry no declaration, so it comes from the competition's judges.
+  protected readonly judgesWithAllergies = computed(
+    () =>
+      new Set(
+        this.judges()
+          .filter((judge) => judge.allergies)
+          .map((judge) => judge.id),
+      ),
+  );
+
   protected readonly unassignedJudges = computed(() => {
     const assignedIds = new Set(this.tables().flatMap((table) => table.judges.map((j) => j.id)));
     return this.judges()
@@ -718,6 +729,7 @@ export class TableBoardComponent implements OnInit {
       id: judge.id,
       displayName: judge.displayName,
       email: judge.email,
+      allergies: judge.allergies,
     });
   }
 

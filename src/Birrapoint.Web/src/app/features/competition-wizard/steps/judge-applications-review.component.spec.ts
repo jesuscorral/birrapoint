@@ -16,6 +16,7 @@ function item(overrides: Partial<JudgeApplicationReview> = {}): JudgeApplication
     bjcpId: 'E1234',
     preferredCategory: 'Lagers',
     preferences: 'Sábados',
+    allergies: null,
     status: 'Pending',
     submittedAt: '2027-01-02T10:00:00Z',
     decidedAt: null,
@@ -181,5 +182,16 @@ describe('JudgeApplicationsReviewComponent', () => {
     );
     expect(alert).not.toContain('retirado');
     expect(document.activeElement?.textContent).toContain('Ana García');
+  });
+
+  it('shows what was declared and never claims there are no allergies (FR-256, FR-258)', async () => {
+    await render([
+      item({ allergies: { allergens: ['Gluten'], other: 'Histamina' } }),
+      item({ id: 'a2', displayName: 'Luis' }),
+    ]);
+
+    expect(rows()[0].textContent).toContain('Cereales que contienen gluten, Otros: Histamina');
+    expect(rows()[1].textContent).toContain('No declaradas');
+    expect(element.textContent?.toLowerCase()).not.toContain('sin alergias');
   });
 });

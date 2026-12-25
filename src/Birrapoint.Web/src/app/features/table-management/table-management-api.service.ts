@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
 
 import { ApiClient } from '../../core/api/api-client.service';
+import type { AllergyDeclaration } from '../../shared/judges/allergies';
 
 export type TableState = 'Open' | 'Closed';
 
@@ -64,6 +65,8 @@ export interface JudgeListItem {
   id: string;
   email: string;
   displayName: string;
+  // Null when nothing was declared, which does not mean that there are no allergies (FR-258).
+  allergies: AllergyDeclaration | null;
 }
 
 // Full-desired-state body for POST/PUT — replaces the table's entire judge/entry set each call.

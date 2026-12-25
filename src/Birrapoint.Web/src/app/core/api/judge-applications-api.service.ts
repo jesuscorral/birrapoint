@@ -3,6 +3,7 @@ import type { Observable } from 'rxjs';
 
 import { ApiClient } from './api-client.service';
 
+import type { AllergyDeclaration, AllergyInput } from '../../shared/judges/allergies';
 import type { RegistrationState } from '../../shared/competitions/public-competition-format';
 
 // contracts/rest-api.md §Judge applications (FR-215 to FR-223).
@@ -15,6 +16,15 @@ export interface JudgeProfileData {
   bjcpId: string | null;
   preferredCategory: string | null;
   preferences: string | null;
+}
+
+export interface JudgeAccountProfile extends JudgeProfileData {
+  // Null when nothing was declared, which does not mean that there are no allergies (FR-258).
+  allergies: AllergyDeclaration | null;
+}
+
+export interface JudgeApplicationSubmission extends JudgeProfileData {
+  allergies: AllergyInput | null;
 }
 
 export interface OwnJudgeApplication {
@@ -30,16 +40,19 @@ export interface JudgeApplicationForm {
   competitionName: string;
   registrationState: RegistrationState;
   canApply: boolean;
-  profile: JudgeProfileData;
+  profile: JudgeAccountProfile;
+  allergiesConsentVersion: string;
   application?: OwnJudgeApplication | null;
 }
 
 export interface MyJudgeApplication extends OwnJudgeApplication {
   competitionName: string;
   competitionSlug: string;
+  allergies: AllergyDeclaration | null;
+  allergiesEditable: boolean;
 }
 
-export interface JudgeApplicationReview extends JudgeProfileData {
+export interface JudgeApplicationReview extends JudgeAccountProfile {
   id: string;
   displayName: string;
   email: string;
@@ -60,11 +73,11 @@ export class JudgeApplicationsApiService {
 
   submit(
     slug: string,
-    profile: JudgeProfileData,
+    application: JudgeApplicationSubmission,
   ): Observable<{ id: string; status: JudgeApplicationStatus }> {
     return this.apiClient.post(
       `/competitions/by-slug/${encodeURIComponent(slug)}/judge-applications`,
-      profile,
+      application,
     );
   }
 
@@ -74,6 +87,13 @@ export class JudgeApplicationsApiService {
 
   withdraw(applicationId: string): Observable<void> {
     return this.apiClient.post<void>(`/me/judge-applications/${applicationId}/withdraw`, {});
+  }
+
+  // Replaces the whole declaration; null clears it (FR-255).
+  setAllergies(applicationId: string, allergies: AllergyInput | null): Observable<void> {
+    return this.apiClient.put<void>(`/me/judge-applications/${applicationId}/allergies`, {
+      allergies,
+    });
   }
 
   list(competitionId: string): Observable<JudgeApplicationReview[]> {

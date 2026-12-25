@@ -18,17 +18,23 @@ function item(overrides: Partial<MyJudgeApplication> = {}): MyJudgeApplication {
     selectionClosed: false,
     submittedAt: '2027-01-02T10:00:00Z',
     decidedAt: null,
+    allergies: null,
+    allergiesEditable: true,
     ...overrides,
   };
 }
 
 describe('JudgeApplicationsComponent', () => {
-  let api: { listMine: jest.Mock; withdraw: jest.Mock };
+  let api: { listMine: jest.Mock; withdraw: jest.Mock; setAllergies: jest.Mock };
   let fixture: ComponentFixture<JudgeApplicationsComponent>;
   let element: HTMLElement;
 
   beforeEach(() => {
-    api = { listMine: jest.fn(), withdraw: jest.fn().mockReturnValue(of(undefined)) };
+    api = {
+      listMine: jest.fn(),
+      withdraw: jest.fn().mockReturnValue(of(undefined)),
+      setAllergies: jest.fn().mockReturnValue(of(undefined)),
+    };
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -124,5 +130,63 @@ describe('JudgeApplicationsComponent', () => {
 
     expect(element.textContent).toContain('Todavía no has enviado ninguna solicitud.');
     expect(element.querySelector('a[href="/concursos"]')).not.toBeNull();
+  });
+
+  const glutenItem = (overrides: Partial<MyJudgeApplication> = {}) =>
+    item({ allergies: { allergens: ['Gluten'], other: 'Histamina' }, ...overrides });
+
+  async function press(element: HTMLElement) {
+    element.click();
+    await settle();
+  }
+
+  const byId = <T extends HTMLElement>(id: string) => element.querySelector<T>(`#${id}`)!;
+
+  it('shows the declaration and saves a correction with consent (FR-255)', async () => {
+    await render([glutenItem({ status: 'Accepted' })]);
+    expect(element.querySelector('li')?.textContent).toContain(
+      'Cereales que contienen gluten, Otros: Histamina',
+    );
+
+    await press(button('Corregir alergias')!);
+    expect(byId<HTMLInputElement>('allergies-a1-consent').checked).toBe(false);
+    await press(byId('allergies-a1-Milk'));
+    await press(byId('allergies-a1-consent'));
+    await press(button('Guardar')!);
+
+    expect(api.setAllergies).toHaveBeenCalledWith('a1', {
+      allergens: ['Gluten', 'Milk'],
+      other: 'Histamina',
+      consent: { accepted: true, version: 'provisional-1' },
+    });
+    expect(element.querySelector('li')?.textContent).toContain('Leche (incluida la lactosa)');
+    expect(element.querySelector('[role="status"]')?.textContent).toContain('guardad');
+    expect(document.activeElement?.textContent).toContain('Copa Dorada');
+  });
+
+  it('clears the declaration when everything is unticked', async () => {
+    await render([glutenItem()]);
+
+    await press(button('Corregir alergias')!);
+    await press(byId('allergies-a1-Gluten'));
+    const other = byId<HTMLInputElement>('allergies-a1-other');
+    other.value = '';
+    other.dispatchEvent(new Event('input'));
+    await settle();
+    await press(button('Guardar')!);
+
+    expect(api.setAllergies).toHaveBeenCalledWith('a1', null);
+    expect(element.querySelector('li')?.textContent).toContain('No has declarado');
+  });
+
+  it.each([
+    ['Accepted', 'la evaluación ha empezado'],
+    ['Rejected', 'rechazada'],
+  ] as const)('says why a %s application cannot be changed', async (status, reason) => {
+    await render([glutenItem({ status, allergiesEditable: false })]);
+
+    expect(button('Corregir alergias')).toBeUndefined();
+    expect(element.querySelector('li')?.textContent).toContain('Histamina');
+    expect(element.querySelector('li')?.textContent).toContain(reason);
   });
 });

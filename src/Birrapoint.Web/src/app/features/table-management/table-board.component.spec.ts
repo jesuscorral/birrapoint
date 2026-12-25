@@ -78,8 +78,8 @@ function entriesFixture(): EntryListItem[] {
 
 function judgesFixture(): JudgeListItem[] {
   return [
-    { id: 'j1', email: 'ada@example.com', displayName: 'Ada Lovelace' },
-    { id: 'j2', email: 'grace@example.com', displayName: 'Grace Hopper' },
+    { id: 'j1', email: 'ada@example.com', displayName: 'Ada Lovelace', allergies: null },
+    { id: 'j2', email: 'grace@example.com', displayName: 'Grace Hopper', allergies: null },
   ];
 }
 
@@ -139,7 +139,7 @@ describe('TableBoardComponent', () => {
 
     // j1 is seated at Mesa 1 (table fixture); j2 is not on any table.
     expect(fixture.componentInstance['unassignedJudges']()).toEqual([
-      { id: 'j2', email: 'grace@example.com', displayName: 'Grace Hopper' },
+      { id: 'j2', email: 'grace@example.com', displayName: 'Grace Hopper', allergies: null },
     ]);
     // e1 is seated at Mesa 1; e2 has tastingTableId === null.
     expect(fixture.componentInstance['unassignedBeers']().map((e) => e.id)).toEqual(['e2']);
@@ -754,5 +754,51 @@ describe('TableBoardComponent', () => {
       ...fixture.nativeElement.querySelectorAll('.mesa-seats, .mesa-tokens, .unassigned-list'),
     ] as HTMLElement[];
     expect(lists.some((list) => list.classList.contains('cdk-drop-list-disabled'))).toBe(false);
+  });
+
+  describe('allergies (FR-257)', () => {
+    const declared = { allergens: ['Gluten' as const], other: 'Histamina' };
+
+    function renderDeclaring(judgeId: string) {
+      fakeApi.getJudges.mockReturnValue(
+        of(
+          judgesFixture().map((judge) =>
+            judge.id === judgeId ? { ...judge, allergies: declared } : judge,
+          ),
+        ),
+      );
+      return createComponent();
+    }
+
+    const seat = (fixture: ReturnType<typeof createComponent>, id: string) =>
+      fixture.nativeElement.querySelector(`[data-judge-id="${id}"]`) as HTMLElement;
+
+    it.each([
+      ['seated', 'j1', 'j2'],
+      ['unassigned', 'j2', 'j1'],
+    ])('marks a %s judge with text and in the accessible name', (_, marked, other) => {
+      const fixture = renderDeclaring(marked);
+
+      expect(seat(fixture, marked).textContent).toContain('Alergia');
+      expect(seat(fixture, marked).getAttribute('aria-label')).toContain(
+        'alergias o intolerancias declaradas',
+      );
+      expect(seat(fixture, other).textContent).not.toContain('Alergia');
+      expect(seat(fixture, other).getAttribute('aria-label')).not.toContain('alergias');
+    });
+
+    it('reads the declaration in the judge panel, and says nothing when there is none', () => {
+      const fixture = renderDeclaring('j1');
+
+      seat(fixture, 'j1').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      fixture.detectChanges();
+      let dialog = fixture.nativeElement.querySelector('[role="dialog"]') as HTMLElement;
+      expect(dialog.textContent).toContain('Cereales que contienen gluten, Otros: Histamina');
+
+      fixture.componentInstance['onJudgeClicked']('j2');
+      fixture.detectChanges();
+      dialog = fixture.nativeElement.querySelector('[role="dialog"]') as HTMLElement;
+      expect(dialog.textContent?.toLowerCase()).not.toContain('alergia');
+    });
   });
 });

@@ -22,6 +22,20 @@ import type {
   OwnJudgeApplication,
 } from '../../core/api/judge-applications-api.service';
 import { PublicCompetitionsApiService } from '../../core/api/public-competitions-api.service';
+import { AllergiesFieldComponent } from '../../shared/judges/allergies-field.component';
+import {
+  emptyAllergyDraft,
+  isDeclared,
+  toAllergyInput,
+  toDeclaration,
+} from '../../shared/judges/allergies';
+import type { AllergyErrors } from '../../shared/judges/allergies';
+import {
+  ALLERGY_CONSENT_VERSION,
+  CONSENT_OUTDATED_MESSAGE,
+  CONSENT_REQUIRED_MESSAGE,
+} from '../../shared/judges/allergy-consent-text';
+import { allergyErrorsFrom, allergyErrorTarget } from '../../shared/judges/allergy-errors';
 import { afterLiveRegionRendered } from '../../shared/a11y/after-live-region-rendered';
 import { BpButtonComponent } from '../../shared/components/bp-button/bp-button.component';
 import { BpConfirmDialogComponent } from '../../shared/components/bp-confirm-dialog/bp-confirm-dialog.component';
@@ -90,6 +104,7 @@ function toProfile(draft: Draft): JudgeProfileData {
     BpTextareaComponent,
     BpButtonComponent,
     BpConfirmDialogComponent,
+    AllergiesFieldComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { lang: 'es' },
@@ -188,6 +203,12 @@ function toProfile(draft: Draft): JudgeProfileData {
               [errorMessage]="fieldErrors().preferences ?? ''"
               (valueChange)="update('preferences', $event)"
             />
+            <app-allergies-field
+              idPrefix="judge-allergies"
+              [value]="allergies()"
+              [errors]="allergyErrors()"
+              (valueChange)="allergies.set($event)"
+            />
 
             <div role="alert">
               @if (actionError(); as message) {
@@ -278,6 +299,9 @@ export class JudgeApplicationComponent implements OnInit {
   protected readonly actionError = signal<string | null>(null);
   protected readonly fieldErrors = signal<Partial<Record<Field, string>>>({});
 
+  protected readonly allergies = signal(emptyAllergyDraft());
+  protected readonly allergyErrors = signal<AllergyErrors>({});
+
   private readonly rendered = signal(false);
   private readonly registrationStart = signal<string | null>(null);
 
@@ -325,6 +349,7 @@ export class JudgeApplicationComponent implements OnInit {
       .subscribe({
         next: (data) => {
           this.draft.set(toDraft(data.profile));
+          this.allergies.set(emptyAllergyDraft(data.profile.allergies));
           this.show(data);
         },
         error: (error: unknown) => {
@@ -378,20 +403,30 @@ export class JudgeApplicationComponent implements OnInit {
     if (this.busy()) {
       return;
     }
-    this.busy.set(true);
     this.actionError.set(null);
     this.alreadyApplied.set(false);
     this.fieldErrors.set({});
+    this.allergyErrors.set({});
+    if (!this.canSendAllergies()) {
+      return;
+    }
+    this.busy.set(true);
 
     const profile = toProfile(this.draft());
+    const declared = toDeclaration(this.allergies());
     this.api
-      .submit(this.slug, profile)
+      .submit(this.slug, {
+        ...profile,
+        allergies: toAllergyInput(this.allergies(), ALLERGY_CONSENT_VERSION),
+      })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: ({ id, status }) => {
           this.busy.set(false);
           this.reapplying.set(false);
-          this.form.update((data) => data && { ...data, profile });
+          this.form.update(
+            (data) => data && { ...data, profile: { ...profile, allergies: declared } },
+          );
           this.application.set({
             id,
             status,
@@ -437,6 +472,33 @@ export class JudgeApplicationComponent implements OnInit {
           }
         },
       });
+  }
+
+  // A declaration needs consent to the text this build shows (FR-253).
+  private canSendAllergies(): boolean {
+    const draft = this.allergies();
+    if (!isDeclared(draft)) {
+      return true;
+    }
+    if (this.form()?.allergiesConsentVersion !== ALLERGY_CONSENT_VERSION) {
+      this.actionError.set(CONSENT_OUTDATED_MESSAGE);
+      return false;
+    }
+    if (!draft.consent) {
+      this.showAllergyErrors({ consent: CONSENT_REQUIRED_MESSAGE });
+      return false;
+    }
+    return true;
+  }
+
+  private showAllergyErrors(errors: AllergyErrors): boolean {
+    const target = allergyErrorTarget(errors, 'judge-allergies');
+    if (!target) {
+      return false;
+    }
+    this.allergyErrors.set(errors);
+    this.focusAfterRender(target);
+    return true;
   }
 
   private show(data: JudgeApplicationForm): void {
@@ -488,14 +550,14 @@ export class JudgeApplicationComponent implements OnInit {
   }
 
   private showFieldErrors(error: unknown): boolean {
-    const keys = Object.keys((error instanceof ApiError && error.errors) || {}).map((key) =>
-      key.toLowerCase(),
-    );
+    const raw = Object.keys((error instanceof ApiError && error.errors) || {});
+    const allergiesShown = this.showAllergyErrors(allergyErrorsFrom(raw));
+    const keys = raw.map((key) => key.toLowerCase());
     const invalid = (Object.keys(FIELDS) as Field[]).filter((field) =>
       keys.some((key) => key.endsWith(field.toLowerCase())),
     );
     if (invalid.length === 0) {
-      return false;
+      return allergiesShown;
     }
     this.fieldErrors.set(
       Object.fromEntries(

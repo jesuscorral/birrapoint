@@ -66,7 +66,7 @@ describe('TableManagementApiService', () => {
 
   it('getJudges() gets the competition judges', async () => {
     const judges: JudgeListItem[] = [
-      { id: 'j1', email: 'ada@example.com', displayName: 'Ada Lovelace' },
+      { id: 'j1', email: 'ada@example.com', displayName: 'Ada Lovelace', allergies: null },
     ];
     const result = firstValueFrom(service.getJudges('c1'));
 
