@@ -23,5 +23,8 @@ internal static class BirraPointSecrets
         options.Secrets.Add(new DaprSecret("Keycloak--AdminClientSecret"));
         // Stored only when an SMTP password is configured (a relay without authentication has none).
         options.Secrets.Add(new DaprSecret("Smtp--Password", IsRequired: false));
+        // Stored only when payments are on; the two go together (FR-212).
+        options.Secrets.Add(new DaprSecret("Stripe--SecretKey", IsRequired: false));
+        options.Secrets.Add(new DaprSecret("Stripe--WebhookSecret", IsRequired: false));
     }
 }

@@ -755,3 +755,56 @@ run "api_skips_the_three_proxies_to_find_the_client_address" {
     error_message = "only the API reads ForwardedHeaders__ClientIpHops"
   }
 }
+
+# --- Payment secrets (US53, FR-212) -------------------------------------------------------------
+
+run "stripe_secrets_are_stored_and_are_no_plain_setting" {
+  command = apply
+
+  variables {
+    stripe_secret_key     = "not-a-real-key"
+    stripe_webhook_secret = "not-a-real-webhook-secret"
+  }
+
+  assert {
+    condition     = contains(module.secrets.secret_names, "Stripe--SecretKey") && contains(module.secrets.secret_names, "Stripe--WebhookSecret")
+    error_message = "both payment secrets must be in the secret store"
+  }
+  assert {
+    condition     = !strcontains(join("", [module.api.task_definition.container_definitions, module.web.task_definition.container_definitions, module.keycloak.task_definition.container_definitions]), "not-a-real-key") && !strcontains(join("", [module.api.task_definition.container_definitions, module.web.task_definition.container_definitions, module.keycloak.task_definition.container_definitions]), "not-a-real-webhook-secret")
+    error_message = "no container may receive a payment secret as a setting"
+  }
+  assert {
+    condition     = !strcontains(join("", [module.api.task_definition.container_definitions, module.web.task_definition.container_definitions, module.keycloak.task_definition.container_definitions]), "Stripe--")
+    error_message = "Keycloak must not be told to load a payment secret"
+  }
+}
+
+run "no_stripe_keys_means_payments_off" {
+  command = apply
+
+  assert {
+    condition     = !contains(module.secrets.secret_names, "Stripe--SecretKey") && !contains(module.secrets.secret_names, "Stripe--WebhookSecret")
+    error_message = "without payment keys no payment secret may exist"
+  }
+}
+
+run "stripe_secret_key_without_webhook_secret_is_rejected" {
+  command = plan
+
+  variables {
+    stripe_secret_key = "not-a-real-key"
+  }
+
+  expect_failures = [var.stripe_webhook_secret]
+}
+
+run "stripe_webhook_secret_without_secret_key_is_rejected" {
+  command = plan
+
+  variables {
+    stripe_webhook_secret = "not-a-real-webhook-secret"
+  }
+
+  expect_failures = [var.stripe_webhook_secret]
+}

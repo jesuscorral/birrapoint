@@ -1,0 +1,200 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using Stripe;
+
+namespace BuildingBlocks.Payments;
+
+/// <summary>
+/// In-memory provider for automated tests, with predictable ids and no network. It signs its notifications like the real
+/// one, so they are read through the real verification. It forgets everything when the process stops.
+/// </summary>
+internal sealed class SimulatedPaymentGateway(string webhookSecret, TimeProvider time) : IPaymentGateway, IPaymentSimulator
+{
+    public const string DefaultWebhookSecret = "whsec_simulated";
+
+    private readonly Lock gate = new();
+    private readonly Dictionary<string, bool> accounts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Page> pages = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Account, string Key), Page> pagesByKey = [];
+    private int notifications;
+
+    private enum PageState
+    {
+        Open,
+        Paid,
+        Expired,
+    }
+
+    public Task<ConnectedAccount> CreateConnectedAccountAsync(ConnectedAccountRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Run(() =>
+        {
+            var account = new ConnectedAccount(Id("acct", accounts.Count + 1));
+            accounts.Add(account.Id, false);
+            return account;
+        }, cancellationToken);
+    }
+
+    // Asking for the link stands for completing the onboarding: there is no page to fill in.
+    public Task<OnboardingLink> CreateOnboardingLinkAsync(OnboardingLinkRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Run(() =>
+        {
+            _ = CanCharge(request.ConnectedAccountId);
+            accounts[request.ConnectedAccountId] = true;
+            return new OnboardingLink(
+                new Uri($"https://payments.simulated.invalid/onboarding/{request.ConnectedAccountId}"),
+                time.GetUtcNow().AddMinutes(5));
+        }, cancellationToken);
+    }
+
+    public Task<ConnectedAccountStatus> GetAccountStatusAsync(string connectedAccountId, CancellationToken cancellationToken = default) =>
+        Run(() => Status(connectedAccountId), cancellationToken);
+
+    public Task<CheckoutSession> CreateCheckoutAsync(CheckoutRequest request, CancellationToken cancellationToken = default)
+    {
+        CheckoutRequestRules.Check(request);
+        return Run(() =>
+        {
+            var fingerprint = JsonSerializer.Serialize(request);
+            var key = (request.ConnectedAccountId, request.IdempotencyKey);
+            if (pagesByKey.TryGetValue(key, out var existing))
+            {
+                return string.Equals(existing.Fingerprint, fingerprint, StringComparison.Ordinal)
+                    ? existing.Session
+                    : throw Rejected("The idempotency key was used for another request.");
+            }
+
+            if (!CanCharge(request.ConnectedAccountId))
+            {
+                throw Rejected("The connected account cannot charge.");
+            }
+
+            var lifetime = request.ExpiresAt - time.GetUtcNow();
+            if (lifetime < CheckoutRequest.MinimumLifetime || lifetime > CheckoutRequest.MaximumLifetime)
+            {
+                throw Rejected("The expiry is out of range.");
+            }
+
+            var id = Id("cs", pages.Count + 1);
+            var session = new CheckoutSession(id, new Uri($"https://payments.simulated.invalid/checkout/{id}"), request.ExpiresAt);
+            var page = new Page(request, fingerprint, session);
+            pages.Add(id, page);
+            pagesByKey.Add(key, page);
+            return session;
+        }, cancellationToken);
+    }
+
+    public Task ExpireCheckoutAsync(string connectedAccountId, string checkoutId, CancellationToken cancellationToken = default) =>
+        Run(() =>
+        {
+            var page = Find(checkoutId);
+            if (!string.Equals(page.Request.ConnectedAccountId, connectedAccountId, StringComparison.Ordinal)
+                || page.State != PageState.Open)
+            {
+                throw Rejected("The page cannot be expired.");
+            }
+
+            page.State = PageState.Expired;
+            return true;
+        }, cancellationToken);
+
+    public PaymentNotification ReadWebhook(ReadOnlyMemory<byte> payload, string? signatureHeader) =>
+        WebhookReader.Read(payload, signatureHeader, webhookSecret, time);
+
+    public SignedNotification NotifyCheckoutCompleted(string checkoutId) =>
+        NotifyPage(checkoutId, "checkout.session.completed", PageState.Paid);
+
+    public SignedNotification NotifyCheckoutExpired(string checkoutId) =>
+        NotifyPage(checkoutId, "checkout.session.expired", PageState.Expired);
+
+    public SignedNotification NotifyAccountUpdated(string connectedAccountId)
+    {
+        lock (gate)
+        {
+            var status = Status(connectedAccountId);
+            return Sign("account.updated", connectedAccountId, new
+            {
+                id = connectedAccountId,
+                charges_enabled = status.ChargesEnabled,
+                details_submitted = status.DetailsSubmitted,
+            });
+        }
+    }
+
+    private SignedNotification NotifyPage(string checkoutId, string type, PageState state)
+    {
+        lock (gate)
+        {
+            var page = Find(checkoutId);
+            if (page.State != PageState.Open && page.State != state)
+            {
+                throw Rejected("A page cannot be both paid and expired.");
+            }
+
+            page.State = state;
+            var request = page.Request;
+            return Sign(type, request.ConnectedAccountId, new
+            {
+                id = checkoutId,
+                payment_status = state == PageState.Paid ? "paid" : "unpaid",
+                amount_total = request.AmountPerUnitCents * request.Quantity,
+                currency = CheckoutRequestRules.Currency(request),
+                metadata = request.Metadata,
+            });
+        }
+    }
+
+    private SignedNotification Sign(string type, string account, object data)
+    {
+        var json = JsonSerializer.Serialize(new { id = Id("evt", ++notifications), type, account, data = new { @object = data } });
+        var header = EventUtility.GenerateSignatureHeader(json, webhookSecret, time.GetUtcNow().ToUnixTimeSeconds());
+        return new SignedNotification(Encoding.UTF8.GetBytes(json), header);
+    }
+
+    private Task<T> Run<T>(Func<T> operation, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            lock (gate)
+            {
+                return Task.FromResult(operation());
+            }
+        }
+        catch (PaymentException exception)
+        {
+            return Task.FromException<T>(exception);
+        }
+    }
+
+    private bool CanCharge(string account) =>
+        accounts.TryGetValue(account, out var canCharge) ? canCharge : throw Rejected("Unknown connected account.");
+
+    private ConnectedAccountStatus Status(string account)
+    {
+        var canCharge = CanCharge(account);
+        return new ConnectedAccountStatus(account, canCharge, canCharge);
+    }
+
+    private Page Find(string checkoutId) =>
+        pages.TryGetValue(checkoutId, out var page) ? page : throw Rejected("Unknown payment page.");
+
+    private static string Id(string prefix, int number) => $"{prefix}_sim_{number.ToString(CultureInfo.InvariantCulture)}";
+
+    private static PaymentException Rejected(string message) => new(PaymentError.Rejected, message);
+
+    private sealed class Page(CheckoutRequest request, string fingerprint, CheckoutSession session)
+    {
+        public CheckoutRequest Request { get; } = request;
+
+        public string Fingerprint { get; } = fingerprint;
+
+        public CheckoutSession Session { get; } = session;
+
+        public PageState State { get; set; }
+    }
+}

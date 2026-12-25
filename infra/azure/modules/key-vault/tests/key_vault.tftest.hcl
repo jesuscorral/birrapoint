@@ -192,3 +192,39 @@ run "each_secret_holds_its_own_value" {
     error_message = "each secret must hold the value its name says"
   }
 }
+
+# US53, FR-212: the payment secrets are optional, and only the API reads them.
+run "stripe_secrets_are_stored_and_readable_only_by_the_api" {
+  command = plan
+
+  variables {
+    stripe_secret_key     = "not-a-real-key"
+    stripe_webhook_secret = "not-a-real-webhook-secret"
+  }
+
+  assert {
+    condition     = azurerm_key_vault_secret.app["Stripe--SecretKey"].value == "not-a-real-key" && azurerm_key_vault_secret.app["Stripe--WebhookSecret"].value == "not-a-real-webhook-secret"
+    error_message = "each payment secret must be stored under its name with its own value"
+  }
+  assert {
+    condition     = toset([for k, g in azurerm_role_assignment.app_key_vault_secrets_user : k if startswith(k, "api/")]) == toset(["api/ConnectionStrings--db", "api/ConnectionStrings--dbDirect", "api/Keycloak--AdminClientSecret", "api/Smtp--Password", "api/Stripe--SecretKey", "api/Stripe--WebhookSecret"])
+    error_message = "the API must be granted the payment secrets"
+  }
+  assert {
+    condition     = length([for k, g in azurerm_role_assignment.app_key_vault_secrets_user : k if startswith(k, "keycloak/Stripe")]) == 0 && !anytrue([for name in values(local.keycloak_secret_env) : startswith(name, "Stripe")])
+    error_message = "Keycloak must neither be granted nor load a payment secret"
+  }
+}
+
+run "no_stripe_secrets_by_default" {
+  command = plan
+
+  assert {
+    condition     = !contains(keys(azurerm_key_vault_secret.app), "Stripe--SecretKey") && !contains(keys(azurerm_key_vault_secret.app), "Stripe--WebhookSecret")
+    error_message = "Key Vault rejects empty values: without payment keys no payment secret may exist"
+  }
+  assert {
+    condition     = length([for k, g in azurerm_role_assignment.app_key_vault_secrets_user : k if strcontains(k, "Stripe")]) == 0
+    error_message = "without payment keys no grant may mention them"
+  }
+}

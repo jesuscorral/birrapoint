@@ -30,7 +30,7 @@
 | `postgres` (`db`, `keycloakdb`) | `postgres:16`, persistent volume | dynamic | `db` is the app database; `keycloakdb` is Keycloak's store (ADR-0013) |
 | `keycloak` | `quay.io/keycloak/keycloak:26.2` via `AddContainer` (ADR-0001) | :8081 | realm `birrapoint` imported from `infra/keycloak/` (`IGNORE_EXISTING`); login theme bind-mounted; seeded `organizer`/`organizer` account |
 | `mailpit` | CommunityToolkit integration | UI :8025, SMTP dynamic | invitation, result and Keycloak password-reset emails |
-| `api` | `BirraPoint.Host` | :5121 / :7075 | env: `Keycloak__*`, `Smtp__*`, `Frontend__BaseUrl`; migrates on startup in Development |
+| `api` | `BirraPoint.Host` | :5121 / :7075 | env: `Keycloak__*`, `Smtp__*`, `Frontend__BaseUrl`, plus `Stripe__SecretKey`/`Stripe__WebhookSecret` only when the matching AppHost user secrets are set; migrates on startup in Development |
 | `frontend` | `npm start` via `AddJavaScriptApp` | :4200 | serves `public/config.json` |
 
 **Troubleshooting.** "Can't log in / data gone" is almost always a Keycloak credential problem,
@@ -66,12 +66,12 @@ ADR-0021).
 | `-rg`, `-log`, `-cae` | resource group, Log Analytics (30 d), ACA environment | — | console logs → Log Analytics; OTLP export only if `OTEL_EXPORTER_OTLP_ENDPOINT` is set (none in cloud; unvalidated) |
 | `-kv` | Key Vault (RBAC, soft-delete 7 d, purged on destroy) + Dapr component `secretstore` | public, RBAC-only | all app secrets; `Key Vault Secrets User` granted **per secret** to the app that uses it |
 | `-web` | `birrapoint-web`: Angular build → `nginx-unprivileged` | external | writes `/config.json` from env at start; reverse-proxies `/api/` and `/hubs/` (WebSocket) to the API (ADR-0017); security headers; hashed assets cached 1 year |
-| `-api` | `birrapoint-api`: `aspnet:10.0`, non-root | **internal** | exactly 1 replica (SignalR without backplane, single background consumer); Dapr sidecar loads `ConnectionStrings:db` (Neon pooled), `ConnectionStrings:dbDirect` (direct, migrations only), `Keycloak:AdminClientSecret`, `Smtp:Password` |
+| `-api` | `birrapoint-api`: `aspnet:10.0`, non-root | **internal** | exactly 1 replica (SignalR without backplane, single background consumer); Dapr sidecar loads `ConnectionStrings:db` (Neon pooled), `ConnectionStrings:dbDirect` (direct, migrations only), `Keycloak:AdminClientSecret`, `Smtp:Password`, `Stripe:*` (optional) |
 | `-kc` | `birrapoint-keycloak`: optimized build + theme + production realm + Dapr secret loader | external | entrypoint loads its 5 secrets from the sidecar (≤180 s retry; exits if `API_ADMIN_CLIENT_SECRET` is missing), then `start --optimized --import-realm`; admin console disabled (`KC_FEATURES_DISABLED=admin`, `admin-api` stays on); readiness probe on `/health/live` (port 9000), liveness-only so it does not touch the DB (ADR-0025) |
 | `-neon` | Neon project (`kislerdm/neon` provider), PG 16 | — | databases `birrapoint` and `keycloak` on one branch, so a PITR restores both consistently; compute autoscaling minimum 0.25 CU; Free plan = 100 CU-h/month, idle estimate about 20 CU-h with the Keycloak image set to `KC_CACHE=local`, no background pool validation and a 6 h housekeeping interval (measured on Keycloak 26.2: image defaults never let compute suspend, about 182 CU-h); live events need the Launch plan (ADR-0025, budget in "Neon compute budget" of `Docs/deployment/<cloud>.md`) |
 
 **Secrets** never enter an image or the repo. Neon passwords come from the provider; the Keycloak
-bootstrap admin and API admin-client secrets from `random_password`; SMTP and the
+bootstrap admin and API admin-client secrets from `random_password`; SMTP, the optional Stripe pair (`stripe_secret_key`, `stripe_webhook_secret`; both or neither) and the
 mandatory read-only Docker Hub credentials (`dockerhub_username`/`dockerhub_token`, ADR-0027) from `terraform.tfvars` (gitignored). Everything except the Docker Hub
 pull token is written to the cloud's secret store (Key Vault on Azure, Secrets Manager on AWS) and read at startup through
 Dapr. The pull token is the exception: a Container Apps registry secret on Azure, a Secrets Manager secret read only by the ECS execution role on AWS. The production realm is derived at image build time from the local one: the seeded account
@@ -127,7 +127,7 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
 (ADR-0035, ADR-0037; today `BuildingBlocks.Audit`, `BuildingBlocks.DaprSecrets`,
 `BuildingBlocks.EmailSender`, `BuildingBlocks.Keycloak.Authentication` and
 `BuildingBlocks.Keycloak.Admin`, `BuildingBlocks.ProblemDetails` and
-`BuildingBlocks.Validation.MediatR`, `BuildingBlocks.Spreadsheet` and `BuildingBlocks.Identity`, each tested by its own
+`BuildingBlocks.Validation.MediatR`, `BuildingBlocks.Spreadsheet`, `BuildingBlocks.Identity` and `BuildingBlocks.Payments`, each tested by its own
 `tests/BuildingBlocks/BuildingBlocks.<X>.Tests`). Package versions are centralized in
 `Directory.Packages.props` (including `$(BirraPointTargetFramework)`).
 
@@ -135,8 +135,8 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
 
 - **Startup**: `AddDaprSecrets(BirraPointSecrets.Configure)` first (`BuildingBlocks.DaprSecrets`,
   ADR-0037; only when `Dapr:SecretStore` is set). `Extensions/BirraPointSecrets.cs` lists the
-  four store secrets (`ConnectionStrings--db`, `ConnectionStrings--dbDirect`,
-  `Keycloak--AdminClientSecret`, optional `Smtp--Password`; names match both clouds'
+  six store secrets (`ConnectionStrings--db`, `ConnectionStrings--dbDirect`,
+  `Keycloak--AdminClientSecret`, optional `Smtp--Password`, `Stripe--SecretKey`, `Stripe--WebhookSecret`; names match both clouds'
   `secrets.tf`); the block waits up to 60 s for the sidecar, retries store errors 15 × 10 s (a new
   role assignment may not have propagated), then fails startup; `--` maps to `:`. Migrations run on startup in
   Development or when `Database:MigrateOnStartup=true`, over `dbDirect` when present. Outside
@@ -230,6 +230,23 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   `SendWithAttachmentsAsync`), registered with `AddEmailSender(Smtp section)`; `SmtpOptions`
   (`Host`, `Port`, `UseStartTls`, `From`, `Username`/`Password`) validated on every send, optional SMTP
   auth/STARTTLS. BirraPoint supplies `BirraPoint <no-reply@birrapoint.local>` as the default `From`.
+- **Payments** (`BuildingBlocks.Payments`, ADR-0052; `Stripe.net`): registered with
+  `AddPayments(configuration, isProduction)`; **no module calls it yet** and there is no payment
+  endpoint. `IPaymentGateway` creates connected accounts and onboarding links, reads whether an account
+  can charge, creates (direct charge, idempotency key, cards only) and expires hosted payment pages, and verifies a
+  webhook over the raw bytes (5-minute tolerance, any API version) before reading it. Failures are a
+  `PaymentException`: `Rejected`, `ProviderUnavailable` (10 s per attempt, SDK retries),
+  `NotConfigured`, `InvalidNotification`.
+
+  | Mode | When |
+  |---|---|
+  | Disabled (calls fail with `NotConfigured`) | no keys (default) |
+  | Stripe | `Stripe:SecretKey` and `Stripe:WebhookSecret` |
+  | Simulated (also `IPaymentSimulator`, for tests) | `Payments:Provider=Simulated` |
+
+  The host logs `Payments mode: <mode>` at start. It does not start with an unknown provider, with the
+  simulated one in `Production`, or, in Stripe mode, with only one of the two keys, a secret key other than
+  `sk_live_`/`rk_live_` in `Production` (`sk_test_`/`rk_test_` elsewhere) or a webhook secret without `whsec_`.
 - **Realtime** (`Realtime/`): `CompetitionHub` at `/hubs/competition`, server → client only.
   `JoinCompetitionAsOrganizer` (role + ownership via `ICompetitionAccess.GetOwnedAsync`) and `JoinTable` (active `TableJudge`
   membership via Judging's `ITableMembership` and `IJudgeDirectory.FindJudgeIdsAsync`, by account or verified email), reading `Context.User`; no `DbSet` access. `IEventPublisher` emits after commit; enums serialize as
@@ -426,6 +443,8 @@ E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`
   in `Docs/deployment/{azure,aws}.md`. In Azure, a workload inside the Container Apps environment that skips
   nginx can choose its own client address.
 - **Online beer registration** is not built (#120): its page is provisional, and "Mis cervezas" lists nothing yet (#130).
+- **Payments unverified**: `BuildingBlocks.Payments` has only run against a stub HTTP handler, not
+  Stripe. The local `stripe listen` procedure (`quickstart.md`) has not been run.
 - **Publish/edit race**: clearing the registration dates at the same instant as publishing can leave a published
   competition without a window. It shows as closed; the organizer can set the dates again.
 - **SC-010 usability study** (judge scoring flow, human participants) was never run.
