@@ -39,7 +39,7 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
         return new Response(
             competition.Name,
             registrationState,
-            registrationState.TakesJudges() && application is null or { Status: JudgeApplicationStatus.Withdrawn },
+            registrationState.IsWindowOpen() && application is null or { Status: JudgeApplicationStatus.Withdrawn },
             profile ?? new ProfileResponse(null, null, null, null),
             application);
     }

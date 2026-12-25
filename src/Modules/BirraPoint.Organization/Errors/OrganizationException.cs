@@ -1,3 +1,4 @@
+using BirraPoint.Organization.Domain;
 using BuildingBlocks.ProblemDetails;
 
 namespace BirraPoint.Organization.Errors;
@@ -26,6 +27,12 @@ internal sealed class OrganizationException : Exception
         ErrorType = errorType;
         Extensions = extensions ?? new Dictionary<string, object?>(StringComparer.Ordinal);
     }
+
+    /// <summary>Registration refused because of the window, saying how it stands (FR-189).</summary>
+    public static OrganizationException RegistrationClosed(RegistrationState state, string detail) => new(
+        OrganizationError.RegistrationClosed,
+        detail,
+        new Dictionary<string, object?>(StringComparer.Ordinal) { ["registrationState"] = state.ToString() });
 
     /// <summary>Maps the exception to its catalogued ProblemDetails shape.</summary>
     internal static ProblemMapping ToProblem(OrganizationException exception)

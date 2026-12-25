@@ -1,6 +1,7 @@
+using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Import.Shared;
 
-namespace BirraPoint.Api.UnitTests.Modules.Organization.Import;
+namespace BirraPoint.Api.UnitTests.Modules.Organization.Domain;
 
 /// <summary>Blind-code generation is collision-safe within a competition-scoped batch.</summary>
 public sealed class BlindCodeGeneratorTests

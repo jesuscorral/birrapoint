@@ -1,5 +1,6 @@
 using BirraPoint.Common.Modules;
 using BirraPoint.Contracts.Catalog;
+using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Import.Shared.Dtos;
 using BirraPoint.Organization.Persistence;
 using FluentValidation;
@@ -50,18 +51,18 @@ internal sealed class Validator : AbstractValidator<Request>
 
         When(c => c.Row is not null, () =>
         {
-            RuleFor(c => c.Row.ParticipantName).NotEmpty().MaximumLength(200);
-            RuleFor(c => c.Row.ParticipantEmail).MaximumLength(320);
-            RuleFor(c => c.Row.AcceMemberNumber).MaximumLength(50);
-            RuleFor(c => c.Row.Phone).MaximumLength(30);
-            RuleFor(c => c.Row.AbvPercent).NotNull().InclusiveBetween(0, 99.99m);
+            RuleFor(c => c.Row.ParticipantName).NotEmpty().MaximumLength(EntryRules.FullNameMaxLength);
+            RuleFor(c => c.Row.ParticipantEmail).MaximumLength(EntryRules.EmailMaxLength);
+            RuleFor(c => c.Row.AcceMemberNumber).MaximumLength(EntryRules.AcceMemberNumberMaxLength);
+            RuleFor(c => c.Row.Phone).MaximumLength(EntryRules.PhoneMaxLength);
+            RuleFor(c => c.Row.AbvPercent).NotNull().InclusiveBetween(EntryRules.MinAbvPercent, EntryRules.MaxAbvPercent);
             RuleFor(c => c.Row.SubmittedAt).NotNull();
-            RuleFor(c => c.Row.Malts).MaximumLength(1000);
-            RuleFor(c => c.Row.Hops).MaximumLength(1000);
-            RuleFor(c => c.Row.Yeast).MaximumLength(1000);
-            RuleFor(c => c.Row.OtherIngredients).MaximumLength(1000);
-            RuleFor(c => c.Row.EntryInstructions).MaximumLength(1000);
-            RuleFor(c => c.Row.BeerName).MaximumLength(200);
+            RuleFor(c => c.Row.Malts).MaximumLength(EntryRules.TextMaxLength);
+            RuleFor(c => c.Row.Hops).MaximumLength(EntryRules.TextMaxLength);
+            RuleFor(c => c.Row.Yeast).MaximumLength(EntryRules.TextMaxLength);
+            RuleFor(c => c.Row.OtherIngredients).MaximumLength(EntryRules.TextMaxLength);
+            RuleFor(c => c.Row.EntryInstructions).MaximumLength(EntryRules.TextMaxLength);
+            RuleFor(c => c.Row.BeerName).MaximumLength(EntryRules.BeerNameMaxLength);
 
             RuleFor(c => c)
                 .MustAsync(async (command, cancellationToken) =>

@@ -102,12 +102,9 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
     private async Task EnsureRegistrationTakesJudgesAsync(Competition competition, CancellationToken cancellationToken)
     {
         var registrationState = await dbContext.RegistrationStateAsync(competition, timeProvider, cancellationToken);
-        if (!registrationState.TakesJudges())
+        if (!registrationState.IsWindowOpen())
         {
-            throw new OrganizationException(
-                OrganizationError.RegistrationClosed,
-                "Registration is not open to judges.",
-                new Dictionary<string, object?>(StringComparer.Ordinal) { ["registrationState"] = registrationState.ToString() });
+            throw OrganizationException.RegistrationClosed(registrationState, "Registration is not open to judges.");
         }
     }
 

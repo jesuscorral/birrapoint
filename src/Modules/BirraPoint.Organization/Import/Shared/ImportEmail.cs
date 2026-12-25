@@ -1,13 +1,11 @@
-using System.Text.RegularExpressions;
+using BirraPoint.Organization.Domain;
 
 namespace BirraPoint.Organization.Import.Shared;
 
 /// <summary>The email rule shared by the beer and judge imports: parsing and inline row edits must agree.</summary>
 internal static class ImportEmail
 {
-    internal const int MaxLength = 320;
+    internal const int MaxLength = EntryRules.EmailMaxLength;
 
-    private static readonly Regex Pattern = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
-
-    internal static bool IsWellFormed(string email) => Pattern.IsMatch(email);
+    internal static bool IsWellFormed(string email) => EntryRules.IsWellFormedEmail(email);
 }

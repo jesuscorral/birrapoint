@@ -19,4 +19,31 @@ internal class Participant : Entity
     public DateOnly? DateOfBirth { get; set; }
 
     public string? Phone { get; set; }
+
+    /// <summary>The account that registered; null for imported participants (FR-247).</summary>
+    public string? KeycloakUserId { get; private set; }
+
+    /// <summary>When the privacy text was accepted, and which version of it (FR-239).</summary>
+    public DateTimeOffset? ConsentAt { get; private set; }
+
+    public string? ConsentVersion { get; private set; }
+
+    /// <summary>Copies a registration form onto this competition's participant, linking it to the account that sent it
+    /// (FR-246, FR-247) and asking for the confirmation of its beers (FR-244).</summary>
+    public void RecordRegistration(
+        string keycloakUserId, BrewerDetails details, DateTimeOffset consentAt, string consentVersion, Guid submissionId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(keycloakUserId);
+        ArgumentNullException.ThrowIfNull(details);
+        ArgumentException.ThrowIfNullOrWhiteSpace(consentVersion);
+
+        KeycloakUserId = keycloakUserId;
+        Name = details.FullName;
+        AcceMemberNumber = details.AcceMemberNumber;
+        DateOfBirth = details.DateOfBirth;
+        Phone = details.Phone;
+        ConsentAt = consentAt;
+        ConsentVersion = consentVersion;
+        Raise(new BeerEntriesRegistered(Id, submissionId));
+    }
 }

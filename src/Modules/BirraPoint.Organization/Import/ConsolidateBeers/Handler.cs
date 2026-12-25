@@ -15,6 +15,7 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
     public async Task<Response?> Handle(Request request, CancellationToken cancellationToken)
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        // The same row lock a brewer's registration takes: both create participants and blind codes (FR-013, FR-241).
         var competition = await dbContext.LockOwnedCompetitionAsync(request.CompetitionId, currentUser.Sub, cancellationToken);
 
         if (competition is null)

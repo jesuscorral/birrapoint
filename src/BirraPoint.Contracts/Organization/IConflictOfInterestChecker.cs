@@ -1,9 +1,9 @@
 namespace BirraPoint.Contracts.Organization;
 
 /// <summary>
-/// Conflict-of-interest queries (FR-018). The rule itself (judge e-mail equals a participant or
-/// collaborator e-mail of the entry, case-insensitive) lives in Organization; tasting tables only ask
-/// questions about judge ids and entry ids within one competition.
+/// Conflict-of-interest queries (FR-017, FR-248). The rule itself (the judge is the participant of the entry, by account
+/// when both have one and by e-mail otherwise, or is named by e-mail as collaborator) lives in Organization; tasting
+/// tables only ask questions about judge ids and entry ids within one competition.
 /// </summary>
 public interface IConflictOfInterestChecker
 {

@@ -14,26 +14,37 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
 {
     public async Task<CompetitionCategoriesDto?> Handle(Request request, CancellationToken cancellationToken)
     {
-        var competition = await dbContext.Competitions
-            .FirstOrDefaultAsync(c => c.Id == request.CompetitionId && c.CreatedByUserId == currentUser.Sub, cancellationToken);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        // The same row lock a registration takes, so no beer can join a category while it is being removed.
+        var competition = await dbContext.LockOwnedCompetitionAsync(request.CompetitionId, currentUser.Sub, cancellationToken);
 
         if (competition is null)
         {
             return null;
         }
 
-        var categories = competition.SetCategories(
-            [.. request.Categories.Select(item => new CategoryDraft(item.Name, item.DisplayOrder, item.StyleCodes))]);
-
-        var existingCategories = await dbContext.CompetitionCategories
+        var current = await dbContext.CompetitionCategories
+            .Include(category => category.Styles)
             .Where(category => category.CompetitionId == competition.Id)
             .ToListAsync(cancellationToken);
 
-        dbContext.CompetitionCategories.RemoveRange(existingCategories);
+        var inUse = await dbContext.BeerEntries
+            .Where(e => e.CompetitionId == competition.Id && e.CompetitionCategoryId != null)
+            .Select(e => new { CategoryId = e.CompetitionCategoryId!.Value, e.StyleCode })
+            .Distinct()
+            .ToListAsync(cancellationToken);
 
-        dbContext.CompetitionCategories.AddRange(categories);
+        var categories = competition.SetCategories(
+            [.. request.Categories.Select(item => new CategoryDraft(item.Name, item.DisplayOrder, item.StyleCodes))],
+            current,
+            [.. inUse.Select(use => new CategoryStyleUse(use.CategoryId, use.StyleCode))]);
+
+        dbContext.CompetitionCategories.RemoveRange(current.Except(categories));
+        dbContext.CompetitionCategories.AddRange(categories.Except(current));
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return await CompetitionCategoryProjection.LoadAsync(dbContext, competition.Id, cancellationToken);
     }

@@ -3,6 +3,7 @@ using BirraPoint.Common.Modules;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Contracts.Organization.IntegrationEvents;
+using BirraPoint.Organization.Entries.Jobs;
 using BirraPoint.Organization.Errors;
 using BirraPoint.Organization.Identity;
 using BirraPoint.Organization.Integration;
@@ -40,6 +41,7 @@ public sealed class OrganizationModule : IModule
         // requested eagerly by RegisterJudges and ConsolidateJudgeImport (R-20/US14, FR-140).
         services.AddBirraPointConsumer<SendInvitationConsumer>();
         services.AddBirraPointConsumer<ProvisionJudgeAccountConsumer>();
+        services.AddBirraPointConsumer<SendEntryConfirmationConsumer>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -47,6 +49,7 @@ public sealed class OrganizationModule : IModule
         ArgumentNullException.ThrowIfNull(endpoints);
         Accounts.Setup.MapEndpoints(endpoints);
         Competitions.Setup.MapEndpoints(endpoints);
+        Entries.Setup.MapEndpoints(endpoints);
         Import.Setup.MapEndpoints(endpoints);
         JudgeApplications.Setup.MapEndpoints(endpoints);
         Judges.Setup.MapEndpoints(endpoints);
