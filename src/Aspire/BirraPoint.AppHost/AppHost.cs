@@ -122,6 +122,16 @@ var api = builder.AddProject<Projects.BirraPoint_Host>("api")
     .WithEnvironment("RateLimiting__NotifyJudges__PermitLimit", "1000")
     .WithExternalHttpEndpoints();
 
+// Payments are off unless these user secrets are set (FR-212). The parameters are declared only then: a declared
+// parameter without a value holds the API back and asks for it on the dashboard.
+foreach (var (parameter, variable) in new[] { ("stripe-secret-key", "Stripe__SecretKey"), ("stripe-webhook-secret", "Stripe__WebhookSecret") })
+{
+    if (!string.IsNullOrWhiteSpace(builder.Configuration[$"Parameters:{parameter}"]))
+    {
+        api.WithEnvironment(variable, builder.AddParameter(parameter, secret: true));
+    }
+}
+
 // Angular PWA via ng serve (fixed :4200, matching the SPA client redirect URIs). AddNodeApp's
 // 3rd arg is a *script path* run as `node <path>` — AddJavaScriptApp's is an npm script name
 // ("npm run start"), the actual AddNpmApp-equivalent semantics this resource needs.

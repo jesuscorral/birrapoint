@@ -18,6 +18,7 @@ using BuildingBlocks.Audit;
 using BuildingBlocks.DaprSecrets;
 using BuildingBlocks.EmailSender;
 using BuildingBlocks.Keycloak.Admin;
+using BuildingBlocks.Payments;
 using BuildingBlocks.Validation.MediatR;
 using Microsoft.AspNetCore.OpenApi;
 
@@ -84,6 +85,10 @@ builder.Services.AddAudit<AuditDbContext, CurrentUserAuditActor>();
 builder.Services.AddEmailSender(
     builder.Configuration.GetSection(SmtpOptions.DefaultSectionName),
     smtp => smtp.From = "BirraPoint <no-reply@birrapoint.local>");
+
+// Card payments (BuildingBlocks.Payments, ADR-0052): Stripe:SecretKey and Stripe:WebhookSecret, or off without them.
+// Test keys and the simulated provider are refused in production, live keys everywhere else (FR-212).
+builder.Services.AddPayments(builder.Configuration, builder.Environment.IsProduction());
 
 // CompetitionHub + emit-after-commit event dispatcher. Enum payload fields (e.g.
 // DispatchProgress's `status`) serialize as their name, not the default int, matching the

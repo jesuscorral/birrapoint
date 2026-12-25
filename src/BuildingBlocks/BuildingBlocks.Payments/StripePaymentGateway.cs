@@ -1,0 +1,159 @@
+using System.Net;
+using System.Text.Json;
+using Stripe;
+using Stripe.Checkout;
+
+namespace BuildingBlocks.Payments;
+
+/// <summary>Stripe Connect with direct charges and hosted Checkout.</summary>
+internal sealed class StripePaymentGateway : IPaymentGateway, IDisposable
+{
+    public const int NetworkRetries = 2;
+
+    private readonly string webhookSecret;
+    private readonly HttpClient httpClient;
+    private readonly TimeProvider time;
+    private readonly StripeClient client;
+
+    public StripePaymentGateway(string secretKey, string webhookSecret, HttpClient httpClient, TimeProvider time)
+    {
+        this.webhookSecret = webhookSecret;
+        this.httpClient = httpClient;
+        this.time = time;
+        // The SDK retries only what is safe to repeat: it sends an idempotency key with every write.
+        client = new StripeClient(
+            apiKey: secretKey,
+            httpClient: new SystemNetHttpClient(httpClient, NetworkRetries, enableTelemetry: false));
+    }
+
+    public async Task<ConnectedAccount> CreateConnectedAccountAsync(ConnectedAccountRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var options = new AccountCreateOptions
+        {
+            Country = request.Country,
+            Email = request.Email,
+            Controller = request.Controller is { } controller ? ToOptions(controller) : null,
+            Metadata = request.Metadata is { } metadata ? new Dictionary<string, string>(metadata, StringComparer.Ordinal) : null,
+        };
+
+        var account = await CallAsync(
+            () => new AccountService(client).CreateAsync(options, cancellationToken: cancellationToken), cancellationToken).ConfigureAwait(false);
+        return new ConnectedAccount(account.Id);
+    }
+
+    public async Task<OnboardingLink> CreateOnboardingLinkAsync(OnboardingLinkRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var options = new AccountLinkCreateOptions
+        {
+            Account = request.ConnectedAccountId,
+            RefreshUrl = request.RefreshUrl.AbsoluteUri,
+            ReturnUrl = request.ReturnUrl.AbsoluteUri,
+            Type = "account_onboarding",
+        };
+
+        var link = await CallAsync(
+            () => new AccountLinkService(client).CreateAsync(options, cancellationToken: cancellationToken), cancellationToken).ConfigureAwait(false);
+        return new OnboardingLink(new Uri(link.Url), Utc(link.ExpiresAt));
+    }
+
+    public async Task<ConnectedAccountStatus> GetAccountStatusAsync(string connectedAccountId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectedAccountId);
+
+        var account = await CallAsync(
+            () => new AccountService(client).GetAsync(connectedAccountId, cancellationToken: cancellationToken), cancellationToken).ConfigureAwait(false);
+        return new ConnectedAccountStatus(account.Id, account.ChargesEnabled, account.DetailsSubmitted);
+    }
+
+    public async Task<CheckoutSession> CreateCheckoutAsync(CheckoutRequest request, CancellationToken cancellationToken = default)
+    {
+        CheckoutRequestRules.Check(request);
+        var options = new SessionCreateOptions
+        {
+            Mode = "payment",
+            LineItems =
+            [
+                new SessionLineItemOptions
+                {
+                    PriceData = new SessionLineItemPriceDataOptions
+                    {
+                        Currency = CheckoutRequestRules.Currency(request),
+                        UnitAmount = request.AmountPerUnitCents,
+                        ProductData = new SessionLineItemPriceDataProductDataOptions { Name = request.Description },
+                    },
+                    Quantity = request.Quantity,
+                },
+            ],
+            Metadata = new Dictionary<string, string>(request.Metadata, StringComparer.Ordinal),
+            ExpiresAt = request.ExpiresAt.UtcDateTime,
+            SuccessUrl = request.SuccessUrl.AbsoluteUri,
+            CancelUrl = request.CancelUrl.AbsoluteUri,
+            PaymentIntentData = request.ApplicationFeeCents is > 0
+                ? new SessionPaymentIntentDataOptions { ApplicationFeeAmount = request.ApplicationFeeCents }
+                : null,
+        };
+        var requestOptions = new RequestOptions
+        {
+            StripeAccount = request.ConnectedAccountId,
+            IdempotencyKey = request.IdempotencyKey,
+        };
+
+        var session = await CallAsync(
+            () => new SessionService(client).CreateAsync(options, requestOptions, cancellationToken), cancellationToken).ConfigureAwait(false);
+        return new CheckoutSession(session.Id, new Uri(session.Url), Utc(session.ExpiresAt));
+    }
+
+    public async Task ExpireCheckoutAsync(string connectedAccountId, string checkoutId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectedAccountId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(checkoutId);
+        var requestOptions = new RequestOptions { StripeAccount = connectedAccountId };
+
+        await CallAsync(
+            () => new SessionService(client).ExpireAsync(checkoutId, options: null, requestOptions, cancellationToken), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public PaymentNotification ReadWebhook(ReadOnlyMemory<byte> payload, string? signatureHeader) =>
+        WebhookReader.Read(payload, signatureHeader, webhookSecret, time);
+
+    public void Dispose() => httpClient.Dispose();
+
+    private static DateTimeOffset Utc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
+
+    private static AccountControllerOptions ToOptions(ConnectedAccountController controller) => new()
+    {
+        StripeDashboard = controller.Dashboard is { } dashboard ? new AccountControllerStripeDashboardOptions { Type = dashboard } : null,
+        Fees = controller.FeesPayer is { } payer ? new AccountControllerFeesOptions { Payer = payer } : null,
+        Losses = controller.LossesPayments is { } losses ? new AccountControllerLossesOptions { Payments = losses } : null,
+        RequirementCollection = controller.RequirementCollection,
+    };
+
+    // The provider's exception is never chained: its message can quote the key or the request.
+    private static async Task<T> CallAsync<T>(Func<Task<T>> call, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            return await call().ConfigureAwait(false);
+        }
+        catch (StripeException exception)
+        {
+            var status = exception.HttpStatusCode;
+            var retryable = status is HttpStatusCode.TooManyRequests or HttpStatusCode.Conflict
+                || status >= HttpStatusCode.InternalServerError;
+            var code = exception.StripeError?.Code;
+            throw new PaymentException(
+                retryable ? PaymentError.ProviderUnavailable : PaymentError.Rejected,
+                $"The payment provider answered {(int)status}{(code is null ? string.Empty : $" ({code})")}.",
+                code);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException or Newtonsoft.Json.JsonException
+            || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            throw new PaymentException(PaymentError.ProviderUnavailable, "The payment provider could not be reached.");
+        }
+    }
+}

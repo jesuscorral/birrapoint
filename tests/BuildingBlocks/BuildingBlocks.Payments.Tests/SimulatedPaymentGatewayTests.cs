@@ -1,0 +1,123 @@
+namespace BuildingBlocks.Payments.Tests;
+
+/// <summary>The simulated provider answers predictably and goes through the real signature check (FR-210).</summary>
+public sealed class SimulatedPaymentGatewayTests
+{
+    private readonly SimulatedPaymentGateway gateway = new(SimulatedPaymentGateway.DefaultWebhookSecret, TimeProvider.System);
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private async Task<string> ReadyAccountAsync()
+    {
+        var account = await gateway.CreateConnectedAccountAsync(new ConnectedAccountRequest("ES"), Token);
+        await gateway.CreateOnboardingLinkAsync(
+            new OnboardingLinkRequest(account.Id, new Uri("https://a.example/r"), new Uri("https://a.example/b")), Token);
+        return account.Id;
+    }
+
+    private PaymentNotification Read(SignedNotification signed) => gateway.ReadWebhook(signed.Payload, signed.SignatureHeader);
+
+    [Fact]
+    public async Task AnAccountCanChargeOnceItsOnboardingWasStarted()
+    {
+        var account = await gateway.CreateConnectedAccountAsync(new ConnectedAccountRequest(), Token);
+        Assert.Equal("acct_sim_1", account.Id);
+        Assert.False((await gateway.GetAccountStatusAsync(account.Id, Token)).ChargesEnabled);
+
+        var link = await gateway.CreateOnboardingLinkAsync(
+            new OnboardingLinkRequest(account.Id, new Uri("https://a.example/r"), new Uri("https://a.example/b")), Token);
+
+        Assert.True(link.ExpiresAt > DateTimeOffset.UtcNow);
+        Assert.True((await gateway.GetAccountStatusAsync(account.Id, Token)).ChargesEnabled);
+        var notification = Read(gateway.NotifyAccountUpdated(account.Id));
+        Assert.Equal(PaymentNotificationType.AccountUpdated, notification.Type);
+        Assert.True(notification.Account!.ChargesEnabled);
+    }
+
+    [Fact]
+    public async Task TheSameKeyGivesTheSamePage()
+    {
+        var request = TestData.Checkout(await ReadyAccountAsync());
+
+        var first = await gateway.CreateCheckoutAsync(request, Token);
+        var again = await gateway.CreateCheckoutAsync(request, Token);
+        var other = await gateway.CreateCheckoutAsync(request with { IdempotencyKey = "payment-2" }, Token);
+
+        Assert.Equal("cs_sim_1", first.Id);
+        Assert.Equal(first, again);
+        Assert.Equal("cs_sim_2", other.Id);
+    }
+
+    [Fact]
+    public async Task TheSameKeyWithAnotherRequestIsRejected()
+    {
+        var request = TestData.Checkout(await ReadyAccountAsync());
+        await gateway.CreateCheckoutAsync(request, Token);
+
+        var exception = await Assert.ThrowsAsync<PaymentException>(
+            () => gateway.CreateCheckoutAsync(request with { Quantity = 3 }, Token));
+
+        Assert.Equal(PaymentError.Rejected, exception.Error);
+    }
+
+    [Theory]
+    [InlineData(29)]
+    [InlineData((24 * 60) + 1)]
+    public async Task AnExpiryOutsideTheProvidersRangeIsRejected(int minutes)
+    {
+        var request = TestData.Checkout(await ReadyAccountAsync(), expiresAt: DateTimeOffset.UtcNow.AddMinutes(minutes));
+
+        var exception = await Assert.ThrowsAsync<PaymentException>(() => gateway.CreateCheckoutAsync(request, Token));
+
+        Assert.Equal(PaymentError.Rejected, exception.Error);
+    }
+
+    [Fact]
+    public async Task AnAccountThatCannotChargeGetsNoPage()
+    {
+        var account = await gateway.CreateConnectedAccountAsync(new ConnectedAccountRequest(), Token);
+
+        await Assert.ThrowsAsync<PaymentException>(() => gateway.CreateCheckoutAsync(TestData.Checkout(account.Id), Token));
+        await Assert.ThrowsAsync<PaymentException>(() => gateway.GetAccountStatusAsync("acct_unknown", Token));
+    }
+
+    [Fact]
+    public async Task APaidPageIsNotifiedWithItsTotalAndCanNoLongerBeExpired()
+    {
+        var account = await ReadyAccountAsync();
+        var session = await gateway.CreateCheckoutAsync(TestData.Checkout(account), Token);
+
+        var notification = Read(gateway.NotifyCheckoutCompleted(session.Id));
+
+        Assert.Equal(PaymentNotificationType.CheckoutCompleted, notification.Type);
+        Assert.Equal(account, notification.ConnectedAccountId);
+        Assert.Equal(session.Id, notification.Checkout!.CheckoutId);
+        Assert.True(notification.Checkout.IsPaid);
+        Assert.Equal(2500, notification.Checkout.AmountTotalCents);
+        Assert.Equal("eur", notification.Checkout.Currency);
+        Assert.Equal("42", notification.Checkout.Metadata["payment"]);
+        await Assert.ThrowsAsync<PaymentException>(() => gateway.ExpireCheckoutAsync(account, session.Id, Token));
+    }
+
+    [Fact]
+    public async Task AnExpiredPageIsNotified()
+    {
+        var account = await ReadyAccountAsync();
+        var session = await gateway.CreateCheckoutAsync(TestData.Checkout(account), Token);
+
+        await gateway.ExpireCheckoutAsync(account, session.Id, Token);
+        var notification = Read(gateway.NotifyCheckoutExpired(session.Id));
+
+        Assert.Equal(PaymentNotificationType.CheckoutExpired, notification.Type);
+        Assert.False(notification.Checkout!.IsPaid);
+    }
+
+    [Fact]
+    public async Task APageIsOnlyExpiredThroughItsOwnAccount()
+    {
+        var session = await gateway.CreateCheckoutAsync(TestData.Checkout(await ReadyAccountAsync()), Token);
+        var other = await ReadyAccountAsync();
+
+        await Assert.ThrowsAsync<PaymentException>(() => gateway.ExpireCheckoutAsync(other, session.Id, Token));
+    }
+}

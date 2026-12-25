@@ -28,16 +28,20 @@ public sealed class BirraPointSecretsTests
     public void RequestsExactlyTheApiSecretsByTheirStoreNames()
     {
         Assert.Equal(
-            ["ConnectionStrings--db", "ConnectionStrings--dbDirect", "Keycloak--AdminClientSecret", "Smtp--Password"],
+            [
+                "ConnectionStrings--db", "ConnectionStrings--dbDirect", "Keycloak--AdminClientSecret", "Smtp--Password",
+                "Stripe--SecretKey", "Stripe--WebhookSecret",
+            ],
             Configured().Secrets.Select(secret => secret.Name));
     }
 
     [Fact]
-    public void OnlyTheSmtpPasswordIsOptional()
+    public void TheSmtpPasswordAndThePaymentSecretsAreOptional()
     {
         // Terraform stores Smtp--Password only when an SMTP password is configured (a relay
-        // without authentication has none); every other secret must exist or startup fails.
-        Assert.Equal(["Smtp--Password"], Configured().Secrets.Where(secret => !secret.IsRequired).Select(secret => secret.Name));
+        // without authentication has none), and the payment secrets only when payments are on (FR-212);
+        // every other secret must exist or startup fails.
+        Assert.Equal(["Smtp--Password", "Stripe--SecretKey", "Stripe--WebhookSecret"], Configured().Secrets.Where(secret => !secret.IsRequired).Select(secret => secret.Name));
     }
 
     [Fact]
