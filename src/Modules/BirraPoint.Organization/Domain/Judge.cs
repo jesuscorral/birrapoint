@@ -54,4 +54,37 @@ internal class Judge : Entity
     /// <summary>Asks for the judge's Keycloak account to be created (R-20). The account is provisioned in the background, after
     /// the registration commits (FR-140).</summary>
     public void RequestAccount() => Raise(new JudgeAccountRequested(CompetitionId, Id));
+
+    /// <summary>The judge an accepted application creates (FR-224). They already have an account, so there is nothing to
+    /// provision or invite.</summary>
+    public static Judge FromApplication(JudgeApplication application)
+    {
+        ArgumentNullException.ThrowIfNull(application);
+        var judge = new Judge
+        {
+            CompetitionId = application.CompetitionId,
+            Email = application.Email,
+            DisplayName = application.DisplayName,
+        };
+        judge.LinkTo(application);
+        return judge;
+    }
+
+    /// <summary>Ties a judge the organizer had added to the account that applied. What the application leaves empty
+    /// keeps its earlier value. A judge of another account is never handed over.</summary>
+    public void LinkTo(JudgeApplication application)
+    {
+        ArgumentNullException.ThrowIfNull(application);
+        if (KeycloakUserId is not null && !string.Equals(KeycloakUserId, application.KeycloakUserId, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("The judge belongs to another account.");
+        }
+
+        KeycloakUserId = application.KeycloakUserId;
+        DisplayName = application.DisplayName;
+        BjcpRank = application.BjcpRank ?? BjcpRank;
+        BjcpId = application.BjcpId ?? BjcpId;
+        PreferredCategory = application.PreferredCategory ?? PreferredCategory;
+        Preferences = application.Preferences ?? Preferences;
+    }
 }

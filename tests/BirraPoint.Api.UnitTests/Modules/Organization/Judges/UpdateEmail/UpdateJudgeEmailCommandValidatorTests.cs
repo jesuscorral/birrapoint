@@ -25,6 +25,8 @@ public sealed class UpdateJudgeEmailCommandValidatorTests
     {
         public string Sub => throw new InvalidOperationException("Not expected to be called.");
         public string? Email => throw new InvalidOperationException("Not expected to be called.");
+
+        public bool EmailVerified => true;
         public string? Name => throw new InvalidOperationException("Not expected to be called.");
         public string? GivenName => throw new InvalidOperationException("Not expected to be called.");
         public string? FamilyName => throw new InvalidOperationException("Not expected to be called.");

@@ -20,17 +20,19 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
             return null;
         }
 
-        return await dbContext.Judges
-            .AsNoTracking()
-            .Where(j => j.CompetitionId == request.CompetitionId)
-            .Join(
-                dbContext.Invitations.AsNoTracking(),
-                judge => judge.Id,
-                invitation => invitation.JudgeId,
-                (judge, invitation) => new JudgeProfileDto(
+        // Left join: a judge who applied has no invitation (FR-224).
+        return await (
+                from judge in dbContext.Judges.AsNoTracking()
+                where judge.CompetitionId == request.CompetitionId
+                join invitation in dbContext.Invitations.AsNoTracking() on judge.Id equals invitation.JudgeId into invitations
+                from invitation in invitations.DefaultIfEmpty()
+                select new JudgeProfileDto(
                     judge.Id, judge.Email, judge.DisplayName,
                     judge.BjcpRank, judge.BjcpId, judge.PreferredCategory, judge.Preferences,
-                    invitation.Status, invitation.Attempts, invitation.LastError, invitation.SentAt))
+                    invitation == null ? null : invitation.Status,
+                    invitation == null ? 0 : invitation.Attempts,
+                    invitation == null ? null : invitation.LastError,
+                    invitation == null ? null : invitation.SentAt))
             .ToListAsync(cancellationToken);
     }
 }

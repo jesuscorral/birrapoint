@@ -47,11 +47,13 @@ internal sealed class CompetitionHub(ICompetitionAccess competitions, ITableMemb
         var user = Context.User ?? throw new HubException(NotAuthorizedToJoinTable);
         var sub = user.FindFirst("sub")?.Value
             ?? throw new HubException(NotAuthorizedToJoinTable);
-        var email = user.FindFirst("email")?.Value;
+        var verifiedEmail = bool.TryParse(user.FindFirst("email_verified")?.Value, out var verified) && verified
+            ? user.FindFirst("email")?.Value
+            : null;
 
         // The Keycloak id is only backfilled once a REST call resolves the judge; a judge whose first authenticated
-        // action is opening this socket falls back to an e-mail match inside the directory (same rule as before).
-        var isActiveMember = await tableMembership.IsActiveMemberAsync(tableId, sub, email, Context.ConnectionAborted);
+        // action is opening this socket falls back to a verified e-mail match inside the directory.
+        var isActiveMember = await tableMembership.IsActiveMemberAsync(tableId, sub, verifiedEmail, Context.ConnectionAborted);
         if (!isActiveMember)
         {
             throw new HubException(NotAuthorizedToJoinTable);

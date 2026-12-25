@@ -33,7 +33,7 @@ public sealed class JudgingModule : IModule
         services.AddScoped<ICompetitionFinalizationGuard, CompetitionFinalizationGuard>();
         services.AddScoped<IEntryTableAssignments, EntryTableAssignments>();
         services.AddScoped<IStoredEvaluations, StoredEvaluations>();
-        services.AddScoped<IJudgeEngagement, JudgeEngagement>();
+        services.AddScoped<IJudgeSeats, JudgeSeats>();
         services.AddScoped<ITableMembership, TableMembership>();
 
         services.AddScoped<JudgeTableAccess>();

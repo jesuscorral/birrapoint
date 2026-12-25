@@ -14,7 +14,7 @@ namespace BirraPoint.Judging.Tables.Update;
 
 internal sealed class Handler(
     JudgingDbContext dbContext, ICurrentUser currentUser, ICompetitionAccess competitionAccess, IAuditWriter auditWriter,
-    IConflictOfInterestChecker conflictChecker, TableProjector tableProjector)
+    IConflictOfInterestChecker conflictChecker, IJudgeDirectory judgeDirectory, TableProjector tableProjector)
     : IRequestHandler<Request, TableMutationResult?>
 {
     public async Task<TableMutationResult?> Handle(Request request, CancellationToken cancellationToken)
@@ -63,12 +63,16 @@ internal sealed class Handler(
                 "Tables can only be edited while the competition is in Draft or Active state.");
         }
 
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await JudgeSeating.EnsureStillJudgesAsync(judgeDirectory, competition.Id, request.JudgeIds, cancellationToken);
+
         table.Rename(request.Name);
 
         var bosFlaggedEntryIds = await TableAssignmentApplier.ApplyAsync(
             dbContext, conflictChecker, table, request.JudgeIds, request.BeerEntryIds, cancellationToken);
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         var dto = await tableProjector.ProjectAsync(table.Id, cancellationToken);
 

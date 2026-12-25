@@ -13,4 +13,8 @@ internal enum OrganizationError
     JudgeAlreadyActive,
     InvalidStateTransition,
     PublicationIncomplete,
+    RegistrationClosed,
+    AlreadyApplied,
+    SelectionFrozen,
+    JudgeSeated,
 }

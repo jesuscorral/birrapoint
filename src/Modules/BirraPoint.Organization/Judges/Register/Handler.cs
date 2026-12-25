@@ -1,4 +1,5 @@
 using BirraPoint.Organization.Domain;
+using BirraPoint.Organization.Integration;
 using BirraPoint.Organization.Judges.Shared;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
@@ -9,13 +10,13 @@ using Microsoft.EntityFrameworkCore;
 namespace BirraPoint.Organization.Judges.Register;
 
 internal sealed class Handler(
-    OrganizationDbContext dbContext, ICurrentUser currentUser)
+    OrganizationDbContext dbContext, ICurrentUser currentUser, BosFlagRecalculator bosFlagRecalculator)
     : IRequestHandler<Request, Response?>
 {
     public async Task<Response?> Handle(Request request, CancellationToken cancellationToken)
     {
-        var competition = await dbContext.Competitions
-            .FirstOrDefaultAsync(c => c.Id == request.CompetitionId && c.CreatedByUserId == currentUser.Sub, cancellationToken);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var competition = await dbContext.LockOwnedCompetitionAsync(request.CompetitionId, currentUser.Sub, cancellationToken);
 
         if (competition is null)
         {
@@ -49,6 +50,11 @@ internal sealed class Handler(
         // The domain events stage one ProvisionJudgeAccount message per judge (Keycloak account, no email) in the same
         // transaction; SendInvitation is queued only by the explicit "Notify judges" action (R-20, FR-059, FR-140).
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        // A judge added here counts as accepted, so their entries leave Best of Show at once (FR-226).
+        await bosFlagRecalculator.RecalculateForJudgesAsync(competition.Id, [.. createdJudges.Select(j => j.Id)], cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return new Response(
             createdJudges.Select(j => new CreatedJudgeDto(j.Id, j.Email)).ToList(),

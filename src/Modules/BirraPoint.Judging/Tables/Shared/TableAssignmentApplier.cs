@@ -7,10 +7,10 @@ namespace BirraPoint.Judging.Tables.Shared;
 
 internal static class TableAssignmentApplier
 {
-    /// <summary>Validates COI, stages the table's judge/sample diff on <paramref name="dbContext"/> and
-    /// raises, through the aggregate, the change that makes Organization recompute the competition-wide BOS flags after delivery (FR-018). Does not save: the calling handler owns the unit of work and calls SaveChangesAsync.
-    /// Throws ConflictOfInterest before staging anything. Returns the entries owned by added judges
-    /// (now not valid for BOS).</summary>
+    /// <summary>Validates COI and stages the table's judge/sample diff on <paramref name="dbContext"/>. Does not save:
+    /// the calling handler owns the unit of work and calls SaveChangesAsync. Throws ConflictOfInterest before staging
+    /// anything. Returns the entries owned by added judges, so the organizer is warned that they are not valid for Best
+    /// of Show (FR-018).</summary>
     public static async Task<IReadOnlyList<Guid>> ApplyAsync(
         JudgingDbContext dbContext,
         IConflictOfInterestChecker conflictChecker,
@@ -41,10 +41,9 @@ internal static class TableAssignmentApplier
         dbContext.TableJudges.RemoveRange(change.RemovedJudges);
         dbContext.TableSamples.RemoveRange(change.RemovedSamples);
 
-        // --- BOS flag/unflag, competition-wide (FR-018): Organization owns the flag and recomputes it when it
-        // receives the event; the response only needs the entries the added judges own. ---
+        // The flag itself does not depend on seats (FR-226): the response only needs the entries the added judges own.
         var ownedEntriesByJudgeId = await conflictChecker.GetEntriesOwnedByJudgesAsync(
-            table.CompetitionId, change.AddedJudgeIds.Union(change.RemovedJudgeIds).ToList(), cancellationToken);
+            table.CompetitionId, change.AddedJudgeIds, cancellationToken);
 
         return EntriesOwnedByJudges(change.AddedJudgeIds, ownedEntriesByJudgeId).ToList();
     }

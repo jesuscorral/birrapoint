@@ -11,6 +11,9 @@ public interface ICurrentUser
 
     string? Email { get; }
 
+    /// <summary>JWT `email_verified` claim: whether the identity provider proved <see cref="Email"/>.</summary>
+    bool EmailVerified { get; }
+
     string? Name { get; }
 
     /// <summary>JWT `given_name` claim; lets callers populate a first name without splitting

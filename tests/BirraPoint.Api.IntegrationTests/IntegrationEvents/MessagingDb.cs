@@ -15,7 +15,6 @@ internal static class MessagingDb
 
     public const string CompetitionFinalized = "organization.competition-finalized";
     public const string JudgeEmailChanged = "organization.judge-email-changed";
-    public const string TableJudgesChanged = "judging.table-judges-changed";
     public const string EvaluationCorrected = "judging.evaluation-corrected";
 
     public static async Task<NpgsqlConnection> OpenAsync(string connectionString)

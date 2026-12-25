@@ -43,7 +43,7 @@ internal sealed class Validator : AbstractValidator<Request>
             .MustAsync((command, cancellationToken) =>
                 CommonTableValidationRules.AllJudgesBelongToCompetitionAsync(judgeDirectory, owned, command.CompetitionId, command.JudgeIds, cancellationToken))
             .WithName(nameof(Request.JudgeIds))
-            .WithMessage("One or more judges do not belong to this competition.")
+            .WithMessage(JudgeSeating.NotJudgesMessage)
             .WhenAsync((command, ct) => ShouldValidateAssignmentAsync(dbContext, owned, command.CompetitionId, command.TableId, ct));
 
         RuleFor(c => c)

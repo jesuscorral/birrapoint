@@ -1,3 +1,4 @@
+using BirraPoint.Common.Persistence;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Organization.Identity;
 using BirraPoint.Organization.Persistence;
@@ -6,12 +7,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Organization.Integration;
 
-internal sealed class JudgeDirectory(OrganizationDbContext dbContext, ICurrentUser currentUser, IJudgeResolver judgeResolver) : IJudgeDirectory
+internal sealed class JudgeDirectory(
+    OrganizationDbContext dbContext, ICurrentUser currentUser, IJudgeResolver judgeResolver, SharedTransaction sharedTransaction) : IJudgeDirectory
 {
     public async Task<IReadOnlyList<JudgeSummary>> GetSignedInJudgesAsync(CancellationToken cancellationToken = default)
     {
         var judges = await judgeResolver.ResolveAndBackfillAsync(
-            currentUser.Sub, currentUser.Email, currentUser.Name, cancellationToken);
+            currentUser.Sub, currentUser.Email, currentUser.EmailVerified, currentUser.Name, cancellationToken);
         return judges
             .Select(j => new JudgeSummary(j.Id, j.CompetitionId, j.Email, j.DisplayName, j.BjcpRank))
             .ToList();
@@ -50,19 +52,39 @@ internal sealed class JudgeDirectory(OrganizationDbContext dbContext, ICurrentUs
     }
 
     public async Task<IReadOnlyList<Guid>> FindJudgeIdsAsync(
-        string keycloakUserId, string? email, CancellationToken cancellationToken = default)
+        string keycloakUserId, string? verifiedEmail, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(keycloakUserId);
 
-        // keycloakUserId is required non-null so `KeycloakUserId == sub` can never degrade to an `IS NULL` check that
-        // would match any not-yet-backfilled judge; email is guarded the same way on the fallback clause. Anyone can
-        // self-register, so the email claim is only as trustworthy as the realm makes it: the production realm sets
-        // verifyEmail, which proves the address. The API itself does not check email_verified.
-        return await dbContext.Judges
+        var matched = await dbContext.Judges
             .AsNoTracking()
-            .Where(j => j.KeycloakUserId == keycloakUserId || (j.KeycloakUserId == null && email != null && j.Email == email))
-            .Select(j => j.Id)
+            .Where(JudgeIdentity.Matches(keycloakUserId, verifiedEmail))
             .ToListAsync(cancellationToken);
+        return [.. JudgeIdentity.Own(keycloakUserId, matched).Select(j => j.Id)];
+    }
+
+    public async Task<IReadOnlySet<Guid>> LockCompetitionJudgesAsync(
+        Guid competitionId, IReadOnlyCollection<Guid> judgeIds, CancellationToken cancellationToken = default)
+    {
+        if (judgeIds.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        // The caller's transaction (on the scope's shared connection) holds the lock until it commits, so a judge
+        // cannot be rejected between this read and the seat being saved.
+        sharedTransaction.Enlist(dbContext);
+        if (dbContext.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Judge rows can only be locked inside a transaction.");
+        }
+
+        var ids = judgeIds.Distinct().ToArray();
+        return (await dbContext.Database
+                .SqlQuery<Guid>(
+                    $"SELECT \"Id\" AS \"Value\" FROM organization.\"Judges\" WHERE \"CompetitionId\" = {competitionId} AND \"Id\" = ANY({ids}) ORDER BY \"Id\" FOR SHARE")
+                .ToListAsync(cancellationToken))
+            .ToHashSet();
     }
 
     public async Task<IReadOnlySet<Guid>> GetCompetitionJudgeIdsAsync(

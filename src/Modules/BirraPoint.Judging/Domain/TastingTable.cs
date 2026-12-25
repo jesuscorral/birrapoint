@@ -88,10 +88,6 @@ internal class TastingTable : Entity
         }
 
         var removedJudgeIds = judgeRowsToRemove.Select(row => row.JudgeId).ToList();
-        if (judgesToAdd.Count > 0 || removedJudgeIds.Count > 0)
-        {
-            Raise(new TableJudgesChangedEvent(CompetitionId, Id, judgesToAdd, removedJudgeIds));
-        }
 
         return new TableAssignmentChange(judgesToAdd, removedJudgeIds, judgeRowsToRemove, sampleRowsToRemove);
     }

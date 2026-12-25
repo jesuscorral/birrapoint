@@ -1,5 +1,6 @@
 using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Errors;
+using BirraPoint.Organization.Integration;
 using BirraPoint.Organization.Judges.Shared.Dtos;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
@@ -9,13 +10,13 @@ using Microsoft.EntityFrameworkCore;
 namespace BirraPoint.Organization.Import.ConsolidateJudges;
 
 internal sealed class Handler(
-    OrganizationDbContext dbContext, ICurrentUser currentUser)
+    OrganizationDbContext dbContext, ICurrentUser currentUser, BosFlagRecalculator bosFlagRecalculator)
     : IRequestHandler<Request, Response?>
 {
     public async Task<Response?> Handle(Request request, CancellationToken cancellationToken)
     {
-        var competition = await dbContext.Competitions
-            .FirstOrDefaultAsync(c => c.Id == request.CompetitionId && c.CreatedByUserId == currentUser.Sub, cancellationToken);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var competition = await dbContext.LockOwnedCompetitionAsync(request.CompetitionId, currentUser.Sub, cancellationToken);
 
         if (competition is null)
         {
@@ -73,6 +74,7 @@ internal sealed class Handler(
         {
             var email = row.Email!;
             var isFirstOccurrenceInBatch = seenEmailsInBatch.Add(email);
+            var appliedOnTheirOwn = false;
 
             if (judgesByEmail.TryGetValue(email, out var judge))
             {
@@ -86,6 +88,9 @@ internal sealed class Handler(
                 judge.PreferredCategory = row.PreferredCategory;
                 judge.Preferences = row.Preferences;
 
+                // A judge who applied has their own account and no invitation: the roster never invites them (FR-224).
+                appliedOnTheirOwn = judge.KeycloakUserId is not null && !judgeIdsWithInvitation.Contains(judge.Id);
+
                 if (isFirstOccurrenceInBatch)
                 {
                     updatedJudges.Add(new ConsolidatedJudgeDto(judge.Id, judge.Email));
@@ -96,7 +101,7 @@ internal sealed class Handler(
                     // guard is the actual fix — this only avoids a pointless DispatchJob row.
                     var invitationStillPending = !invitationStatusByJudgeId.TryGetValue(judge.Id, out var status)
                         || status == InvitationStatus.Pending;
-                    if (invitationStillPending)
+                    if (invitationStillPending && !appliedOnTheirOwn)
                     {
                         judgesToProvision.Add(judge);
                     }
@@ -124,7 +129,7 @@ internal sealed class Handler(
                 judgesToProvision.Add(judge);
             }
 
-            if (judgeIdsWithInvitation.Add(judge.Id))
+            if (!appliedOnTheirOwn && judgeIdsWithInvitation.Add(judge.Id))
             {
                 dbContext.Invitations.Add(new Invitation { JudgeId = judge.Id });
             }
@@ -141,6 +146,11 @@ internal sealed class Handler(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        // A judge added here counts as accepted, so their entries leave Best of Show at once (FR-226).
+        await bosFlagRecalculator.RecalculateForJudgesAsync(competition.Id, [.. createdJudges.Select(j => j.Id)], cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return new Response(createdJudges, updatedJudges, excludedCount, skippedJudges);
     }

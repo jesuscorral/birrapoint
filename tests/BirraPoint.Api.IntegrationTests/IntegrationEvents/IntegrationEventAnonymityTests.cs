@@ -6,7 +6,7 @@ namespace BirraPoint.Api.IntegrationTests.IntegrationEvents;
 
 /// <summary>
 /// Integration events carry identifiers only (integration-events.md, FR-085, SC-046, BR-01): the serialized MassTransit
-/// body of every message, and in particular the ones Judging consumes, has no entrant or personal field and no value
+/// body of every message, including the ones Judging consumes, has no entrant or personal field and no value
 /// taken from one. The bodies are read as stored in the shared outbox, before any delivery.
 /// </summary>
 public sealed class IntegrationEventAnonymityTests(ApiFactory factory) : IntegrationEventsTestBase(factory), IClassFixture<ApiFactory>
@@ -22,7 +22,6 @@ public sealed class IntegrationEventAnonymityTests(ApiFactory factory) : Integra
     {
         ["organization.competition-finalized"] = ["competitionid"],
         ["organization.judge-email-changed"] = ["competitionid", "judgeid"],
-        ["judging.table-judges-changed"] = ["competitionid", "tableid", "addedjudgeids", "removedjudgeids"],
         ["judging.evaluation-corrected"] = ["competitionid", "beerentryid", "evaluationid"],
     };
 
@@ -51,7 +50,7 @@ public sealed class IntegrationEventAnonymityTests(ApiFactory factory) : Integra
         Assert.Equal(HttpStatusCode.OK, (await CorrectEvaluationAsync(organizer, closed.CompetitionId, closed.Entries[0].EvaluationId)).StatusCode);
         competitionIds.Add(closed.CompetitionId);
 
-        // table-judges-changed and judge-email-changed.
+        // judge-email-changed, for a judge already seated.
         var competitionId = await CreateCompetitionAsync(organizer, "AnonymityTables");
         var participantId = await SeedParticipantAsync(services, competitionId, SecretParticipant, secretEmail);
         var entryId = await SeedEntryAsync(services, competitionId, participantId, SecretBeer);

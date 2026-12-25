@@ -1,12 +1,12 @@
 using BirraPoint.Common.Messaging;
 using BirraPoint.Common.Modules;
 using BirraPoint.Common.Persistence;
-using BirraPoint.Contracts.Judging.IntegrationEvents;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Contracts.Organization.IntegrationEvents;
 using BirraPoint.Organization.Errors;
 using BirraPoint.Organization.Identity;
 using BirraPoint.Organization.Integration;
+using BirraPoint.Organization.JudgeApplications.Jobs;
 using BirraPoint.Organization.Judges.Jobs;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.ProblemDetails;
@@ -17,7 +17,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BirraPoint.Organization;
 
 /// <summary>The Organization module: the roles of the sign-up paths, the competitions wizard and lifecycle, beer-entry and judge-roster import, judge
-/// registration and invitations, plus the module's public contract implementations and integration events.</summary>
+/// applications, registration and invitations, plus the module's public contract implementations and integration events.</summary>
 public sealed class OrganizationModule : IModule
 {
     /// <summary>Registers the module's public contract implementations (scoped: they use the module's scoped context).</summary>
@@ -34,8 +34,7 @@ public sealed class OrganizationModule : IModule
         services.AddScoped<IEntryDirectory, EntryDirectory>();
         services.AddScoped<IResultRecipients, ResultRecipients>();
         services.AddScoped<BosFlagRecalculator>();
-        services.AddScoped<BosFlagsOnTableJudgesChanged>();
-        services.AddBirraPointConsumer<UpdateBosFlagsOnTableJudgesChanged>();
+        services.AddBirraPointConsumer<SendApplicationDecisionConsumer>();
 
         // SendInvitation is queued only by the explicit "Notify judges" action and a resend; account provisioning is
         // requested eagerly by RegisterJudges and ConsolidateJudgeImport (R-20/US14, FR-140).
@@ -49,6 +48,7 @@ public sealed class OrganizationModule : IModule
         Accounts.Setup.MapEndpoints(endpoints);
         Competitions.Setup.MapEndpoints(endpoints);
         Import.Setup.MapEndpoints(endpoints);
+        JudgeApplications.Setup.MapEndpoints(endpoints);
         Judges.Setup.MapEndpoints(endpoints);
         PublicCompetitions.Setup.MapEndpoints(endpoints);
     }
