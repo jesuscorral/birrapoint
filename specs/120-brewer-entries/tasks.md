@@ -32,7 +32,7 @@
 - [X] T014 (FE) Check the form in the browser at 360 px
 - [X] T015 Rebase on #170 and the steps of the plan's section "After #170 is merged"
 - [X] T016 (DK) `Docs/arquitectura_viva.md`, `Docs/modules.md`, `import-file.md` if its limits text moves
-- [ ] T017 Gates: affected tests, one full integration run, lint, format, `build:budget`, `e2e:smoke`, the new spec, us2, us3, us5, us49 and the axe sweep
+- [X] T017 Gates: affected tests, one full integration run, lint, format, `build:budget`, `e2e:smoke`, the new spec, us2, us3, us5, us49 and the axe sweep
 
 ## Dependencies
 
