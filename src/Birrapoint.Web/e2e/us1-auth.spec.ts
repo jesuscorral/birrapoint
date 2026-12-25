@@ -65,11 +65,7 @@ test.describe('US1 — secure access with role-based entry', () => {
     await expect(page).toHaveURL(/\/organizer\/dashboard$/);
   });
 
-  // FR-002 (a judge lands on the judge workspace after the forced password change) does not hold
-  // yet: every app-provisioned judge also holds ORGANIZER through the realm default role, so the
-  // post-login landing is the role picker (/select-role) instead of /judge/tables. Remove the
-  // fixme once judges no longer hold ORGANIZER.
-  test.fixme('judge with a temporary credential is forced through password change with no deep-link bypass, then lands on /judge/tables', async ({
+  test('judge with a temporary credential is forced through password change with no deep-link bypass, then lands on /judge/tables', async ({
     page,
     context,
   }) => {

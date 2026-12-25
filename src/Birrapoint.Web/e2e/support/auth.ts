@@ -60,9 +60,8 @@ export async function loginAsOrganizer(
 /**
  * Judge login with a temporary credential: the forced password change, then the judge workspace.
  *
- * FR-002: an account holding both roles chooses its workspace on /select-role. App-provisioned
- * judges currently also hold ORGANIZER (realm default role), so the picker appears after the
- * password change and "Juez" is chosen here. Single-role accounts land on /judge/tables directly.
+ * FR-002: an account holding several roles chooses its workspace on /select-role, and "Juez" is
+ * chosen here. A judge-only account lands on /judge/tables directly.
  * Takes the password explicitly: the one captured at provisioning time is replaced by the one
  * delivered in the invitation email. `onRolePicker` runs while the picker is shown (the a11y sweep
  * scans it there).

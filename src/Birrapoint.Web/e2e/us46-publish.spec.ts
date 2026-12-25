@@ -1,6 +1,6 @@
 import { test, expect, Page, Locator } from '@playwright/test';
 import { goToLogin, submitKeycloakLogin } from './support/auth';
-import { BASE_URL } from './support/env';
+import { BASE_URL, KEYCLOAK_ORIGIN } from './support/env';
 import {
   createCompetition,
   defineCategory,
@@ -115,19 +115,12 @@ test.describe('US46-US48 — publish a competition and browse it signed out', ()
       await expect(visitor.getByText(CATEGORY_NAME)).toBeVisible();
       await expect(visitor.getByText(/21A/)).toBeVisible();
 
-      // --- Open window: both actions, and each only announces what is coming (FR-194) ---
+      // --- Open window: both actions, and each starts its sign-up path at the sign-in (FR-194) ---
       for (const action of ['Inscribirme como juez', 'Inscribir cervezas']) {
         await visitor.goto(publicUrl);
         await visitor.getByRole('button', { name: action }).click();
-        await expect(
-          visitor
-            .getByRole('status')
-            .or(visitor.getByRole('alert'))
-            .or(visitor.getByRole('dialog'))
-            .or(visitor.getByRole('alertdialog'))
-            .filter({ hasText: /disponible[^.]*pronto|pronto[^.]*disponible/i }),
-        ).toBeVisible();
-        await expect(visitor).toHaveURL(publicUrl);
+        await visitor.waitForURL(new RegExp(`^${KEYCLOAK_ORIGIN}/`));
+        await expect(visitor.locator('#kc-form-login')).toBeVisible();
       }
 
       // --- Closed window: moving the dates is allowed, and neither action remains ---
