@@ -38,7 +38,7 @@ Tests come first and must fail before the code (Constitution III). Owners: BE ba
 - [X] T017 [P] (QA) New `src/Birrapoint.Web/e2e/us49-signup-roles.spec.ts` for quickstart scenario 49, written before Phase 3 lands: roles in Keycloak per path, existing account, crafted link, sign-up without a button
 - [X] T018 (QA) Approved changes to the existing E2E files (plan, table), with the new pages in the axe sweep
 - [X] T019 Bring the local Keycloak up to date in the way the user chose (plan, Local environment)
-- [ ] T020 Gates: affected test classes, one full integration run, lint, format, `build:budget`, `RealmProd.test.sh`, `e2e:smoke` plus the new spec
+- [X] T020 Gates: affected test classes, one full integration run, lint, format, `build:budget`, `RealmProd.test.sh`, `e2e:smoke` plus the new spec
 - [X] T021 (DK) `Docs/deployment/keycloak-admin.md` (hardening text and how to change an existing realm), `Docs/deployment/{azure,aws}.md` if their checks change, `Docs/arquitectura_viva.md`, `Docs/modules.md`, `CLAUDE.md` (policies), note in ADR-0049
 
 ## Dependencies
