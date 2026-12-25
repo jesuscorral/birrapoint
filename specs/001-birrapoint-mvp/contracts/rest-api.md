@@ -133,6 +133,12 @@ entrant, brewer, organizer or entry data, internal ids or entry counts (FR-190).
 | `GET /public/competitions` | anonymous | Published competitions (`Active` and later). `200` → `[{ slug, name, venue, startDate, endDate, logoUrl, registrationStart, registrationEnd, registrationState }]`, `registrationState` one of `Upcoming`\|`Open`\|`Full`\|`Closed` (FR-189). Ordered `Open`, `Upcoming`, `Full`, `Closed`, then by `startDate`. `logoUrl` is `null` unless it is an `https` address. |
 | `GET /public/competitions/{slug}` | anonymous | The same fields plus `{ description, categories: [{ name, styles: [{ code, name }] }], entryLimit }`. Unknown slug → `404`, the same answer as for a competition that is not published (which has no slug). |
 
+## Accounts
+
+| Method & Path | Role | Description |
+|---|---|---|
+| `POST /me/roles` | any authenticated | Grants a role to the caller's own account (FR-197, ADR-0049). Body `{ role: "ORGANIZER" \| "JUDGE" \| "BREWER" }`, exact names. `204`, also when already held; other roles are kept. Any other value → `400 validation`. The role is in the next token, so the client must refresh it. |
+
 ## Planned: self-service registration (NOT IMPLEMENTED)
 
 Drafts for the children of issue #178 (ADR-0049 to ADR-0052). None of these endpoints exists yet. The spec of each child settles its
@@ -140,7 +146,6 @@ final shape and moves its rows to the sections above. Paths marked *anonymous* a
 
 | Method & Path | Role | Issue | Draft |
 |---|---|---|---|
-| `POST /me/roles` | any authenticated | #171 | Body `{ role: "ORGANIZER" \| "JUDGE" \| "BREWER" }`. Grants it to the caller's own account → `204`, also when already held. Any other value → `400`. |
 | `GET` / `PUT /me/judge-profile` | JUDGE | #170 | `{ bjcpRank?, bjcpId?, preferredCategory?, preferences?, allergies? }` (`allergies` with #114). |
 | `POST /competitions/by-slug/{slug}/judge-applications` | JUDGE | #170 | Body: the profile fields → `201` `{ id, status: "Pending" }`. `409 registration-closed`, `409 already-applied`. |
 | `GET /me/judge-applications` | JUDGE | #170 | `[{ id, competitionName, status: "Pending" \| "Accepted" \| "Rejected" \| "Withdrawn", decidedAt? }]`. |
