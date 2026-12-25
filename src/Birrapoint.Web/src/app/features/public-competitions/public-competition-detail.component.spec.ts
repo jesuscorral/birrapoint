@@ -50,10 +50,24 @@ describe('PublicCompetitionDetailComponent', () => {
     });
   });
 
+  afterEach(() => jest.useRealTimers());
+
   function render() {
     const fixture = TestBed.createComponent(PublicCompetitionDetailComponent);
     fixture.detectChanges();
     return fixture;
+  }
+
+  function press(fixture: ReturnType<typeof render>, label: string): void {
+    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === label)!
+      .click();
+    fixture.detectChanges();
+  }
+
+  function runTimers(fixture: ReturnType<typeof render>): void {
+    jest.runOnlyPendingTimers();
+    fixture.detectChanges();
   }
 
   const textOf = (element: Element) => element.textContent?.replace(/\s+/g, ' ') ?? '';
@@ -112,21 +126,66 @@ describe('PublicCompetitionDetailComponent', () => {
   it.each([JUDGE, BEERS])(
     '"%s" announces that it is coming soon without starting a sign-in (FR-194)',
     (label) => {
+      jest.useFakeTimers();
       const fixture = render();
       const element = fixture.nativeElement as HTMLElement;
       const status = element.querySelector('[role="status"]')!;
       expect(status.textContent?.trim()).toBe('');
 
-      Array.from(element.querySelectorAll('button'))
-        .find((button) => button.textContent?.trim() === label)!
-        .click();
-      fixture.detectChanges();
+      press(fixture, label);
+      runTimers(fixture);
 
       expect(status.textContent).toContain(SOON);
       expect(keycloak.login).not.toHaveBeenCalled();
       expect(keycloak.register).not.toHaveBeenCalled();
     },
   );
+
+  it.each([JUDGE, BEERS])(
+    'empties the live region and fills it again when "%s" follows an earlier press (FR-194)',
+    (second) => {
+      jest.useFakeTimers();
+      const fixture = render();
+      const status = (fixture.nativeElement as HTMLElement).querySelector('[role="status"]')!;
+      press(fixture, JUDGE);
+      runTimers(fixture);
+
+      press(fixture, second);
+      expect(status.textContent?.trim()).toBe('');
+      runTimers(fixture);
+
+      expect(status.textContent?.trim()).toBe(SOON);
+    },
+  );
+
+  it('restarts the wait on a rapid second press', () => {
+    jest.useFakeTimers();
+    const fixture = render();
+    const status = (fixture.nativeElement as HTMLElement).querySelector('[role="status"]')!;
+
+    press(fixture, JUDGE);
+    jest.advanceTimersByTime(60);
+    press(fixture, BEERS);
+    jest.advanceTimersByTime(60);
+    fixture.detectChanges();
+    expect(status.textContent?.trim()).toBe('');
+
+    jest.advanceTimersByTime(40);
+    fixture.detectChanges();
+    expect(status.textContent?.trim()).toBe(SOON);
+  });
+
+  it('drops the pending announcement once destroyed', () => {
+    jest.useFakeTimers();
+    const fixture = render();
+    const { notice } = fixture.componentInstance as unknown as { notice: () => string };
+
+    press(fixture, JUDGE);
+    fixture.destroy();
+    jest.runOnlyPendingTimers();
+
+    expect(notice()).toBe('');
+  });
 
   it('shows "not found" for an unknown or unpublished slug', () => {
     api.getBySlug.mockReturnValue(

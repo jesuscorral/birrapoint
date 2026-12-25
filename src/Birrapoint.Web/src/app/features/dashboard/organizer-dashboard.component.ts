@@ -116,7 +116,7 @@ const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
                     <a
                       class="break-all text-bp-cobre-700 underline"
                       [href]="'/concursos/' + slug"
-                      [attr.aria-label]="publicPageName(competition)"
+                      [attr.aria-label]="publicPageName(competition.name, slug)"
                     >
                       {{ publicUrl(slug) }}
                     </a>
@@ -477,8 +477,9 @@ export class OrganizerDashboardComponent {
     return `${window.location.origin}/concursos/${slug}`;
   }
 
-  protected publicPageName(competition: CompetitionSummary): string {
-    return `Página pública de ${competition.name}`;
+  // The accessible name has to contain the visible address (WCAG 2.5.3).
+  protected publicPageName(name: string, slug: string): string {
+    return `Página pública de ${name}: ${this.publicUrl(slug)}`;
   }
 
   // FR-186. The clipboard is missing outside secure contexts and can be refused; both end up in

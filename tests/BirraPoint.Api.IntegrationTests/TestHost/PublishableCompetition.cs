@@ -24,7 +24,7 @@ internal static class PublishableCompetition
             $"/api/v1/competitions/{competitionId}/state", new { target }, TestContext.Current.CancellationToken);
     }
 
-    private static async Task EnsureStyleCategoryAsync(HttpClient organizer, Guid competitionId)
+    public static async Task EnsureStyleCategoryAsync(HttpClient organizer, Guid competitionId)
     {
         var path = Urls.Rel($"/api/v1/competitions/{competitionId}/categories");
         using var existing = await organizer.GetAsync(path, TestContext.Current.CancellationToken);

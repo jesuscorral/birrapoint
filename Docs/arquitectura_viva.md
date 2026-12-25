@@ -331,7 +331,7 @@ Standalone components + Signals, zone-based change detection (ADR-0003), PWA (`n
 only), Tailwind CSS v4, Angular-lockstep packages pinned to 20.x (ADR-0002). UI text is Spain
 Spanish in the wizard, the judge screens and the public pages; the other organizer screens are still English
 apart from publishing and the public link.
-Initial bundle ≈ 202 kB gzip (budget 500 kB).
+Initial bundle ≈ 251 kB gzip (budget 500 kB).
 
 ### Core (`core/`)
 

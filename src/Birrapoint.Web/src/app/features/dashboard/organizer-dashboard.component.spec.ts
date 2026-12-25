@@ -330,6 +330,18 @@ describe('OrganizerDashboardComponent', () => {
       expect(link?.textContent).toContain(`${window.location.origin}/concursos/golden-ale-cup`);
     });
 
+    it('includes the visible address in the accessible name of the public link', () => {
+      fakeApi.list.mockReturnValue(of([published()]));
+      const fixture = createComponent();
+
+      const link = fixture.nativeElement.querySelector(
+        'a[href="/concursos/golden-ale-cup"]',
+      ) as HTMLAnchorElement;
+      const name = link.getAttribute('aria-label');
+      expect(name).toContain(link.textContent!.trim());
+      expect(name).toContain('Página pública de Golden Ale Cup');
+    });
+
     it('copies the public link and announces it', async () => {
       fakeApi.list.mockReturnValue(of([published()]));
       const fixture = createComponent();

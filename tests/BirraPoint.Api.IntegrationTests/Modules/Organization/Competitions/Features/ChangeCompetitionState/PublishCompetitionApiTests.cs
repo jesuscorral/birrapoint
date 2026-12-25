@@ -10,6 +10,8 @@ public sealed class PublishCompetitionApiTests(ApiFactory factory) : Competition
 {
     private static readonly string[] AllMissing = ["categories", "registrationEnd", "registrationStart"];
 
+    private const int ConcurrentPublications = 10;
+
     [Fact]
     public async Task PublishingAnIncompleteDraftReturns409ListingEveryMissingItemAndStaysDraft()
     {
@@ -65,6 +67,47 @@ public sealed class PublishCompetitionApiTests(ApiFactory factory) : Competition
         var firstSlug = (await GetAsync(client, first)).GetProperty("slug").GetString();
         var secondSlug = (await GetAsync(client, second)).GetProperty("slug").GetString();
         Assert.Equal($"{firstSlug}-2", secondSlug);
+    }
+
+    [Fact]
+    public async Task SameNamedCompetitionsPublishedAtOnceAllSucceedWithDifferentSlugs()
+    {
+        using var client = OrganizerClient($"organizer-{Guid.NewGuid():N}");
+        var name = UniqueName("Simultanea");
+        var ids = new List<Guid>();
+        for (var i = 0; i < ConcurrentPublications; i++)
+        {
+            ids.Add(await CreatePublishableAsync(client, name));
+        }
+
+        var responses = await PublishConcurrentlyAsync(client, ids);
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        var slugs = new List<string?>();
+        foreach (var id in ids)
+        {
+            slugs.Add((await GetAsync(client, id)).GetProperty("slug").GetString());
+        }
+
+        Assert.Equal(ConcurrentPublications, slugs.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task OneCompetitionPublishedByConcurrentRequestsSucceedsOnce()
+    {
+        using var client = OrganizerClient($"organizer-{Guid.NewGuid():N}");
+        var id = await CreatePublishableAsync(client, UniqueName("Repetida"));
+
+        var responses = await PublishConcurrentlyAsync(client, Enumerable.Repeat(id, ConcurrentPublications));
+
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
+        var losers = responses.Where(r => r.StatusCode != HttpStatusCode.OK).ToList();
+        foreach (var loser in losers)
+        {
+            Assert.Equal(HttpStatusCode.Conflict, loser.StatusCode);
+            var problem = await loser.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+            Assert.Equal("urn:birrapoint:invalid-state-transition", problem.GetProperty("type").GetString());
+        }
     }
 
     [Fact]
@@ -125,6 +168,26 @@ public sealed class PublishCompetitionApiTests(ApiFactory factory) : Competition
         HttpClient client, Guid id, string name, string? registrationStart, string? registrationEnd) =>
         client.PutAsJsonAsync(
             $"/api/v1/competitions/{id}", Payload(name, registrationStart, registrationEnd), TestContext.Current.CancellationToken);
+
+    private static async Task<Guid> CreatePublishableAsync(HttpClient client, string name)
+    {
+        var id = await CreateAsync(client, name, withWindow: true);
+        await PublishableCompetition.EnsureStyleCategoryAsync(client, id);
+        return id;
+    }
+
+    /// <summary>Holds every publication back until all are queued, then releases them together.</summary>
+    private static async Task<HttpResponseMessage[]> PublishConcurrentlyAsync(HttpClient client, IEnumerable<Guid> ids)
+    {
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tasks = ids.Select(async id =>
+        {
+            await start.Task;
+            return await PublishAsync(client, id);
+        }).ToList();
+        start.SetResult();
+        return await Task.WhenAll(tasks);
+    }
 
     /// <summary>Publishes without adding anything to the competition first.</summary>
     private static Task<HttpResponseMessage> PublishAsync(HttpClient client, Guid id) =>

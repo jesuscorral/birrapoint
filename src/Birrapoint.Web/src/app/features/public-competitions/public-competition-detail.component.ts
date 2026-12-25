@@ -23,6 +23,9 @@ import type { PublicCompetitionDetail } from './public-competitions-api.service'
 import { PublicPageComponent } from './public-page.component';
 import { PUBLIC_PAGE_STYLES } from './public-page.styles';
 
+// Longer than a frame, so the emptied live region is rendered before it is filled again.
+const NOTICE_DELAY_MS = 100;
+
 // US48: the page behind a competition's public link. A slug that does not exist and one of an
 // unpublished competition get the same 404, so both show the same "not found".
 @Component({
@@ -185,6 +188,8 @@ export class PublicCompetitionDetailComponent {
   protected readonly notice = signal('');
   protected readonly stateLabel = REGISTRATION_STATE_LABEL;
 
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined;
+
   // The entry limit counts beers, so a full competition still takes judges (FR-194).
   protected readonly canApplyAsJudge = computed(() => {
     const state = this.competition()?.registrationState;
@@ -222,6 +227,7 @@ export class PublicCompetitionDetailComponent {
   constructor() {
     const previousTitle = this.title.getTitle();
     this.destroyRef.onDestroy(() => this.title.setTitle(previousTitle));
+    this.destroyRef.onDestroy(() => clearTimeout(this.noticeTimer));
     this.load();
   }
 
@@ -249,6 +255,12 @@ export class PublicCompetitionDetailComponent {
   }
 
   protected onRegistrationAction(): void {
-    this.notice.set('La inscripción en línea estará disponible pronto.');
+    // A live region only announces changes, so every press empties it and fills it again (FR-194).
+    clearTimeout(this.noticeTimer);
+    this.notice.set('');
+    this.noticeTimer = setTimeout(
+      () => this.notice.set('La inscripción en línea estará disponible pronto.'),
+      NOTICE_DELAY_MS,
+    );
   }
 }
