@@ -10,9 +10,9 @@ namespace BirraPoint.Judging.Integration;
 internal sealed class TableMembership(JudgingDbContext dbContext, IJudgeDirectory judgeDirectory) : ITableMembership
 {
     public async Task<bool> IsActiveMemberAsync(
-        Guid tableId, string keycloakUserId, string? email, CancellationToken cancellationToken = default)
+        Guid tableId, string keycloakUserId, string? verifiedEmail, CancellationToken cancellationToken = default)
     {
-        var judgeIds = await judgeDirectory.FindJudgeIdsAsync(keycloakUserId, email, cancellationToken);
+        var judgeIds = await judgeDirectory.FindJudgeIdsAsync(keycloakUserId, verifiedEmail, cancellationToken);
         if (judgeIds.Count == 0)
         {
             return false;

@@ -89,7 +89,7 @@ public sealed class CreateTableApiTests(ApiFactory factory) : TablesApiTestBase(
     }
 
     [Fact]
-    public async Task CreateFlagsAllOfTheJudgesEntriesAsNotValidForBosWithoutADirectCollision()
+    public async Task CreateReportsAllOfTheJudgesEntriesAsNotValidForBosWithoutADirectCollision()
     {
         using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
         var competitionId = await CreateCompetitionAsync(organizer);
@@ -113,8 +113,6 @@ public sealed class CreateTableApiTests(ApiFactory factory) : TablesApiTestBase(
             .Select(e => e.GetGuid()).ToHashSet();
         Assert.Contains(elsewhereEntryId, bosFlagged);
         Assert.DoesNotContain(tableEntryId, bosFlagged); // no direct collision, so it wasn't rejected
-
-        await AssertNotValidForBosEventuallyAsync(elsewhereEntryId, expected: true);
     }
 
     [Fact]

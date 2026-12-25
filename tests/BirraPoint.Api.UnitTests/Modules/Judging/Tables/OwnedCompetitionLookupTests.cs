@@ -44,6 +44,8 @@ public class OwnedCompetitionLookupTests
 
         public string? Email => null;
 
+        public bool EmailVerified => true;
+
         public string? Name => null;
 
         public string? GivenName => null;

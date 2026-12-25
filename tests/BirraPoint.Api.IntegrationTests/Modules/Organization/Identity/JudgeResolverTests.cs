@@ -34,7 +34,7 @@ public sealed class JudgeResolverTests(PostgresFixture fixture) : IClassFixture<
         await using var db = NewContext();
         var resolver = new JudgeResolver(db.Organization);
 
-        var resolved = await resolver.ResolveAndBackfillAsync("kc-sub-1", email, "Real Name", TestContext.Current.CancellationToken);
+        var resolved = await resolver.ResolveAndBackfillAsync("kc-sub-1", email, emailVerified: true, "Real Name", TestContext.Current.CancellationToken);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(2, resolved.Count);
@@ -49,7 +49,7 @@ public sealed class JudgeResolverTests(PostgresFixture fixture) : IClassFixture<
     }
 
     [Fact]
-    public async Task ReplayIsIdempotentAndLeavesAnAlreadyBackfilledRowUntouched()
+    public async Task AnAlreadyLinkedRowIsNotGivenToAnotherAccountWithTheSameEmail()
     {
         var email = $"judge-{Guid.NewGuid():N}@example.test";
         var competition = NewCompetition();
@@ -63,16 +63,16 @@ public sealed class JudgeResolverTests(PostgresFixture fixture) : IClassFixture<
 
         await using (var first = NewContext())
         {
-            await new JudgeResolver(first.Organization).ResolveAndBackfillAsync("kc-sub-2", email, "First Name", TestContext.Current.CancellationToken);
+            await new JudgeResolver(first.Organization).ResolveAndBackfillAsync("kc-sub-2", email, emailVerified: true, "First Name", TestContext.Current.CancellationToken);
             await first.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        // Replay with a different sub/name — an already-backfilled row must not change.
+        // Another account with the same email: the record belongs to the first one (FR-225).
         await using var db = NewContext();
-        var resolved = await new JudgeResolver(db.Organization).ResolveAndBackfillAsync("kc-sub-other", email, "Other Name", TestContext.Current.CancellationToken);
-        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var resolved = await new JudgeResolver(db.Organization).ResolveAndBackfillAsync("kc-sub-other", email, emailVerified: true, "Other Name", TestContext.Current.CancellationToken);
 
-        var stored = Assert.Single(resolved);
+        Assert.Empty(resolved);
+        var stored = await db.Judges.AsNoTracking().SingleAsync(j => j.Id == judge.Id, TestContext.Current.CancellationToken);
         Assert.Equal("kc-sub-2", stored.KeycloakUserId);
         Assert.Equal("First Name", stored.DisplayName);
     }
@@ -83,7 +83,7 @@ public sealed class JudgeResolverTests(PostgresFixture fixture) : IClassFixture<
         await using var db = NewContext();
         var resolver = new JudgeResolver(db.Organization);
 
-        var resolved = await resolver.ResolveAndBackfillAsync("kc-sub-3", $"nobody-{Guid.NewGuid():N}@example.test", "Someone", TestContext.Current.CancellationToken);
+        var resolved = await resolver.ResolveAndBackfillAsync("kc-sub-3", $"nobody-{Guid.NewGuid():N}@example.test", emailVerified: true, "Someone", TestContext.Current.CancellationToken);
 
         Assert.Empty(resolved);
     }
@@ -102,12 +102,58 @@ public sealed class JudgeResolverTests(PostgresFixture fixture) : IClassFixture<
         }
 
         await using var db = NewContext();
-        var resolved = await new JudgeResolver(db.Organization).ResolveAndBackfillAsync("kc-sub-4", email, name: null, ct: TestContext.Current.CancellationToken);
+        var resolved = await new JudgeResolver(db.Organization).ResolveAndBackfillAsync("kc-sub-4", email, emailVerified: true, name: null, ct: TestContext.Current.CancellationToken);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var stored = Assert.Single(resolved);
         Assert.Equal("kc-sub-4", stored.KeycloakUserId);
         Assert.Equal("Default Local Part", stored.DisplayName);
+    }
+
+    [Fact]
+    public async Task AnUnverifiedEmailDoesNotClaimAJudgeWithoutAccount()
+    {
+        var email = $"judge-{Guid.NewGuid():N}@example.test";
+        var competition = NewCompetition();
+
+        await using (var seed = NewContext())
+        {
+            seed.AddRange(competition, NewJudge(competition.Id, email));
+            await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        await using var db = NewContext();
+        var resolved = await new JudgeResolver(db.Organization).ResolveAndBackfillAsync(
+            "kc-sub-unverified", email, emailVerified: false, "Someone", TestContext.Current.CancellationToken);
+
+        Assert.Empty(resolved);
+        await using var verify = NewContext();
+        var stored = await verify.Judges.AsNoTracking().SingleAsync(j => j.Email == email, TestContext.Current.CancellationToken);
+        Assert.Null(stored.KeycloakUserId);
+    }
+
+    [Fact]
+    public async Task AJudgeKnownByAccountIsFoundWhateverTheEmailAndNothingIsWritten()
+    {
+        var sub = $"kc-{Guid.NewGuid():N}";
+        var competition = NewCompetition();
+        var judge = NewJudge(competition.Id, $"judge-{Guid.NewGuid():N}@example.test");
+        judge.KeycloakUserId = sub;
+
+        await using (var seed = NewContext())
+        {
+            seed.AddRange(competition, judge);
+            await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        await using var db = NewContext();
+        var resolved = await new JudgeResolver(db.Organization).ResolveAndBackfillAsync(
+            sub, "changed@example.test", emailVerified: false, "Another Name", TestContext.Current.CancellationToken);
+
+        Assert.Equal(judge.Id, Assert.Single(resolved).Id);
+        await using var verify = NewContext();
+        var stored = await verify.Judges.AsNoTracking().SingleAsync(j => j.Id == judge.Id, TestContext.Current.CancellationToken);
+        Assert.Equal("Default Name", stored.DisplayName);
     }
 
     private static Competition NewCompetition() => OrganizationSeed.Competition(

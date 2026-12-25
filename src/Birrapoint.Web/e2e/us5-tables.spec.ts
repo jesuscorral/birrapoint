@@ -212,9 +212,9 @@ test.describe('US5 — table management: COI protection, BOS flagging, detail mo
     },
   );
 
-  // The flag is set by an asynchronous consumer after the assignment commits (FR-018); the board
-  // is expected to show it live, without a reload.
-  test.fixme('marks a judge-owned unassigned entry as Not Valid for BOS once the judge is seated', async ({
+  // The flag follows being a judge of the competition, not the seat (FR-226), so the board shows it
+  // without a reload.
+  test('marks a judge-owned unassigned entry as Not Valid for BOS once the judge is seated', async ({
     page,
   }) => {
     test.setTimeout(120_000);

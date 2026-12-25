@@ -196,7 +196,13 @@ async function scanSignUpPages(browser: Browser, slug: string): Promise<void> {
     await expect(
       page.getByRole('heading', { level: 1, name: 'Inscripción como juez' }),
     ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enviar solicitud' })).toBeVisible();
     await scan('/concursos/:slug/juez');
+
+    await page.goto('/judge/applications');
+    await expect(page.getByRole('heading', { level: 1, name: 'Mis solicitudes' })).toBeVisible();
+    await expect(page.getByText('Todavía no has enviado ninguna solicitud.')).toBeVisible();
+    await scan('/judge/applications');
   } finally {
     await context.close();
     await deleteUser(account.id);

@@ -2,10 +2,6 @@ using BirraPoint.Common.Domain;
 
 namespace BirraPoint.Judging.Domain;
 
-/// <summary>Judges were added to or taken off a table by an organizer edit (FR-017, FR-018).</summary>
-internal sealed record TableJudgesChangedEvent(
-    Guid CompetitionId, Guid TableId, IReadOnlyList<Guid> AddedJudgeIds, IReadOnlyList<Guid> RemovedJudgeIds) : IDomainEvent;
-
 /// <summary>A judge fixed the tasting order (FR-020); <paramref name="OrderedBeerEntryIds"/> is the sequence.</summary>
 internal sealed record TableOrderFixed(
     Guid CompetitionId, Guid TableId, Guid FixedByJudgeId, IReadOnlyList<Guid> OrderedBeerEntryIds) : IDomainEvent;

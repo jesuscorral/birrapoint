@@ -46,7 +46,7 @@ internal class BeerEntry : Entity
     /// <summary>Judge-facing — the one deliberate exception to BR-01/FR-019 alongside BlindCode/StyleCode.</summary>
     public string? EntryInstructions { get; set; }
 
-    /// <summary>Set per FR-018 when the owning/collaborating judge sits at any table.</summary>
+    /// <summary>True while an accepted judge owns or collaborated on the entry (FR-018, FR-226).</summary>
     public bool NotValidForBos { get; set; }
 
     public ICollection<EntryCollaborator> Collaborators { get; set; } = [];

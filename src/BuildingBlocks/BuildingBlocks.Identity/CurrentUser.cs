@@ -16,6 +16,8 @@ internal sealed class CurrentUser(IHttpContextAccessor httpContextAccessor) : IC
 
     public string? Email => Principal.FindFirst("email")?.Value;
 
+    public bool EmailVerified => bool.TryParse(Principal.FindFirst("email_verified")?.Value, out var verified) && verified;
+
     public string? Name => Principal.FindFirst("name")?.Value;
 
     public string? GivenName => Principal.FindFirst("given_name")?.Value;

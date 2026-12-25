@@ -43,6 +43,7 @@ function errorMessage(error: ApiError): string {
   template: `
     <bp-page-shell homeLink="/judge/tables">
       <h1>Mis mesas</h1>
+      <a routerLink="/judge/applications" class="applications-link">Mis solicitudes</a>
 
       @if (ejectionNotice(); as notice) {
         <p role="status" class="ejection-banner">
@@ -81,6 +82,14 @@ function errorMessage(error: ApiError): string {
     </bp-page-shell>
   `,
   styles: `
+    .applications-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      font-weight: 600;
+      color: var(--color-bp-cobre-700);
+    }
+
     .ejection-banner {
       background: #fef3c7;
       color: #92400e;

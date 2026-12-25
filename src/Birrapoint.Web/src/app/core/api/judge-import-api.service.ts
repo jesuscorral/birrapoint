@@ -44,13 +44,12 @@ export interface ConsolidatedJudge {
   email: string;
 }
 
-// Wire shape `skipped` on the consolidate response (contracts/rest-api.md §Judge Roster Import,
-// FR-058) — same JudgeSkipDto backend reuses from the plain email-list flow, but this endpoint
-// only ever populates the "duplicate-in-list" reason (an already-registered judge is upserted,
-// not skipped, here).
+// Wire shape `skipped` on the consolidate response (contracts/rest-api.md §Judge Roster Import):
+// a repeated email within the file (FR-058), or an address whose application the organizer still
+// has to decide on (FR-220). An already-registered judge is updated, not skipped.
 export interface JudgeImportSkip {
   email: string;
-  reason: 'duplicate-in-list';
+  reason: 'duplicate-in-list' | 'has-application';
 }
 
 export interface JudgeImportConsolidateResult {

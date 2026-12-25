@@ -492,7 +492,78 @@ namespace BirraPoint.Organization.Persistence.Migrations
                     b.HasIndex("CompetitionId", "Email")
                         .IsUnique();
 
+                    b.HasIndex("CompetitionId", "KeycloakUserId")
+                        .IsUnique()
+                        .HasFilter("\"KeycloakUserId\" IS NOT NULL");
+
                     b.ToTable("Judges", "organization");
+                });
+
+            modelBuilder.Entity("BirraPoint.Organization.Domain.JudgeApplication", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BjcpId")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("BjcpRank")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("CompetitionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)");
+
+                    b.Property<string>("KeycloakUserId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Preferences")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("PreferredCategory")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KeycloakUserId");
+
+                    b.HasIndex("CompetitionId", "KeycloakUserId")
+                        .IsUnique();
+
+                    b.ToTable("JudgeApplications", "organization");
                 });
 
             modelBuilder.Entity("BirraPoint.Organization.Domain.JudgeImportBatch", b =>
@@ -581,6 +652,47 @@ namespace BirraPoint.Organization.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("JudgeImportRows", "organization");
+                });
+
+            modelBuilder.Entity("BirraPoint.Organization.Domain.JudgeProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BjcpId")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("BjcpRank")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("KeycloakUserId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Preferences")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("PreferredCategory")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KeycloakUserId")
+                        .IsUnique();
+
+                    b.ToTable("JudgeProfiles", "organization");
                 });
 
             modelBuilder.Entity("BirraPoint.Organization.Domain.Organizer", b =>
@@ -759,6 +871,15 @@ namespace BirraPoint.Organization.Persistence.Migrations
                 });
 
             modelBuilder.Entity("BirraPoint.Organization.Domain.Judge", b =>
+                {
+                    b.HasOne("BirraPoint.Organization.Domain.Competition", null)
+                        .WithMany()
+                        .HasForeignKey("CompetitionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BirraPoint.Organization.Domain.JudgeApplication", b =>
                 {
                     b.HasOne("BirraPoint.Organization.Domain.Competition", null)
                         .WithMany()

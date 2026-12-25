@@ -27,7 +27,12 @@ internal sealed class Handler(
             return null;
         }
 
-        var invitation = await dbContext.Invitations.FirstAsync(i => i.JudgeId == judge.Id, cancellationToken);
+        // A judge who applied has an account already and was never invited: there is no invitation to send again.
+        var invitation = await dbContext.Invitations.FirstOrDefaultAsync(i => i.JudgeId == judge.Id, cancellationToken);
+        if (invitation is null)
+        {
+            return null;
+        }
 
         // Back to Pending and queued again; the attempt total keeps running across send/resend cycles. The domain event
         // stages the send message in this transaction (FR-140).

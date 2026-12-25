@@ -25,6 +25,7 @@ function errorMessage(error: ApiError): string {
 const SKIP_REASON_LABELS: Record<JudgeSkip['reason'], string> = {
   'duplicate-in-list': 'duplicate in the pasted list',
   'already-registered': 'already registered',
+  'has-application': 'has already applied; decide on the application in "Solicitudes de jueces"',
 };
 
 function skipReasonLabel(reason: JudgeSkip['reason']): string {
@@ -124,28 +125,34 @@ function splitEmails(raw: string): string[] {
               <tr [attr.data-judge-email]="judge.email">
                 <td>{{ judge.email }}</td>
                 <td>{{ judge.displayName }}</td>
-                <td>{{ judge.invitationStatus }}</td>
+                <td>{{ judge.invitationStatus ?? 'Solicitud propia' }}</td>
                 <td>{{ judge.attempts }}</td>
                 <td>{{ judge.lastError }}</td>
                 <td>
-                  <button type="button" [disabled]="isBusy(judge.id)" (click)="onResend(judge.id)">
-                    Resend invitation
-                  </button>
-                  @if (editingJudgeId() === judge.id) {
-                    <input type="email" [(ngModel)]="editEmailInput" name="editEmail" />
+                  @if (judge.invitationStatus) {
                     <button
                       type="button"
                       [disabled]="isBusy(judge.id)"
-                      (click)="onSaveEmail(judge.id)"
+                      (click)="onResend(judge.id)"
                     >
-                      Save
+                      Resend invitation
                     </button>
-                    <button type="button" (click)="onCancelEdit()">Cancel</button>
-                    @if (editError(); as message) {
-                      <p role="alert">{{ message }}</p>
+                    @if (editingJudgeId() === judge.id) {
+                      <input type="email" [(ngModel)]="editEmailInput" name="editEmail" />
+                      <button
+                        type="button"
+                        [disabled]="isBusy(judge.id)"
+                        (click)="onSaveEmail(judge.id)"
+                      >
+                        Save
+                      </button>
+                      <button type="button" (click)="onCancelEdit()">Cancel</button>
+                      @if (editError(); as message) {
+                        <p role="alert">{{ message }}</p>
+                      }
+                    } @else {
+                      <button type="button" (click)="onStartEdit(judge)">Edit email</button>
                     }
-                  } @else {
-                    <button type="button" (click)="onStartEdit(judge)">Edit email</button>
                   }
                 </td>
               </tr>

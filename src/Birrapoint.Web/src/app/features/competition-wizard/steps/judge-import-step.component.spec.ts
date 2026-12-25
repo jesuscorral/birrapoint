@@ -288,6 +288,30 @@ describe('JudgeImportStepComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Omitidos: 1');
   });
 
+  it('names apart the addresses that already have an application (FR-220)', () => {
+    fakeJudgeImportApi.consolidate.mockReturnValue(
+      of({
+        created: [],
+        updated: [],
+        excluded: 0,
+        skipped: [
+          { email: 'ana@example.com', reason: 'duplicate-in-list' },
+          { email: 'lin@example.com', reason: 'has-application' },
+          { email: 'sol@example.com', reason: 'has-application' },
+        ],
+      }),
+    );
+    const fixture = uploadedFixture([rowFixture()]);
+
+    buttonWithText(fixture.nativeElement, 'Consolidar').click();
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent.replace(/\s+/g, ' ');
+    expect(text).toContain('Omitidos: 1 (correos duplicados en el archivo)');
+    expect(text).toContain('lin@example.com, sol@example.com');
+    expect(text).toContain('Solicitudes de jueces');
+  });
+
   it('does not mention omitted rows in the consolidate summary when nothing was skipped', () => {
     const fixture = uploadedFixture([rowFixture({ rowNumber: 1, status: 'Valid' })]);
 
@@ -586,5 +610,17 @@ describe('JudgeImportStepComponent', () => {
       expect(fakeJudgeManagementApi.getJudges).toHaveBeenCalledTimes(3);
       expect(fixture.nativeElement.textContent).toContain('Enviada');
     });
+  });
+
+  it('marks judges who applied themselves, without invitation actions (FR-223)', () => {
+    fakeJudgeManagementApi.getJudges.mockReturnValue(
+      of([judgeProfileFixture({ invitationStatus: null, sentAt: null })]),
+    );
+
+    const fixture = createComponent();
+
+    const row = fixture.nativeElement.querySelector('tbody tr') as HTMLElement;
+    expect(row.textContent).toContain('Solicitud propia');
+    expect(row.querySelector('button')).toBeNull();
   });
 });

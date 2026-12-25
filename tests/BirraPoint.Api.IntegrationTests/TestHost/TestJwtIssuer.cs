@@ -30,12 +30,23 @@ internal static class TestJwtIssuer
         IssuerSigningKey = SigningKey,
     };
 
-    public static string IssueToken(string sub, string? email = null, params string[] roles)
+    public static string IssueToken(string sub, string? email = null, params string[] roles) =>
+        IssueToken(sub, email, emailVerified: true, name: null, roles);
+
+    /// <summary>A token with the account claims Keycloak adds: <c>email_verified</c> travels with every email, and
+    /// <c>name</c> only when given.</summary>
+    public static string IssueToken(string sub, string? email, bool emailVerified, string? name, string[] roles)
     {
         var claims = new List<Claim> { new("sub", sub) };
         if (email is not null)
         {
             claims.Add(new Claim("email", email));
+            claims.Add(new Claim("email_verified", emailVerified ? "true" : "false", ClaimValueTypes.Boolean));
+        }
+
+        if (name is not null)
+        {
+            claims.Add(new Claim("name", name));
         }
 
         var realmAccessJson = JsonSerializer.Serialize(new { roles });

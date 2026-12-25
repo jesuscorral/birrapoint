@@ -18,8 +18,8 @@ import { registrationMessage } from '../../shared/competitions/public-competitio
 import { BpPublicPageComponent } from '../../shared/components/bp-public-page/bp-public-page.component';
 import { PUBLIC_PAGE_STYLES } from '../../shared/components/bp-public-page/bp-public-page.styles';
 
-// Stands at the definitive address of a competition's judge and beer registration until their forms
-// exist (FR-202). Which of the two comes from the route data.
+// Stands at the definitive address of a competition's beer registration until its form exists
+// (FR-202).
 @Component({
   selector: 'app-registration-placeholder',
   imports: [RouterLink, BpPublicPageComponent],
@@ -27,7 +27,7 @@ import { PUBLIC_PAGE_STYLES } from '../../shared/components/bp-public-page/bp-pu
   host: { lang: 'es' },
   template: `
     <bp-public-page>
-      <h1>{{ title }}</h1>
+      <h1>Inscripción de cervezas</h1>
 
       <div [class.card]="competition()">
         @if (competition(); as item) {
@@ -55,24 +55,21 @@ export class RegistrationPlaceholderComponent implements OnInit {
   private readonly api = inject(PublicCompetitionsApiService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute).snapshot;
-  private readonly forBrewer = this.route.data['registration'] === 'brewer';
 
   protected readonly slug = this.route.paramMap.get('slug') ?? '';
-  protected readonly title = this.forBrewer ? 'Inscripción de cervezas' : 'Inscripción como juez';
   protected readonly competition = signal<PublicCompetitionDetail | null>(null);
   protected readonly notFound = signal(false);
   protected readonly failed = signal(false);
 
   private readonly rendered = signal(false);
 
-  // The entry limit counts beers, so a full competition still takes judges (FR-194).
   private readonly message = computed(() => {
     const item = this.competition();
     if (!item) {
       return '';
     }
     const state = item.registrationState;
-    return state === 'Open' || (state === 'Full' && !this.forBrewer)
+    return state === 'Open'
       ? 'El formulario estará disponible pronto.'
       : registrationMessage(state, item.registrationStart, item.registrationEnd);
   });

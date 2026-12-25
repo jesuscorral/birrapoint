@@ -18,39 +18,6 @@ public sealed class JudgingDomainEventsTests
     }
 
     [Fact]
-    public void AssigningJudgesRaisesTheChangeWithWhoWasAddedAndRemoved()
-    {
-        var competitionId = Guid.NewGuid();
-        var table = new TastingTable(competitionId, "T1");
-        var kept = Guid.NewGuid();
-        var leaving = Guid.NewGuid();
-        table.Assign([kept, leaving], []);
-        table.ClearDomainEvents();
-        var added = Guid.NewGuid();
-
-        table.Assign([kept, added], []);
-
-        var raised = Assert.IsType<TableJudgesChangedEvent>(Assert.Single(table.DomainEvents));
-        Assert.Equal(competitionId, raised.CompetitionId);
-        Assert.Equal(table.Id, raised.TableId);
-        Assert.Equal([added], raised.AddedJudgeIds);
-        Assert.Equal([leaving], raised.RemovedJudgeIds);
-    }
-
-    [Fact]
-    public void AssigningTheSameJudgesRaisesNothing()
-    {
-        var judge = Guid.NewGuid();
-        var table = new TastingTable(Guid.NewGuid(), "T1");
-        table.Assign([judge], []);
-        table.ClearDomainEvents();
-
-        table.Assign([judge], []);
-
-        Assert.Empty(table.DomainEvents);
-    }
-
-    [Fact]
     public void RemovingJudgesRaisesOneEventPerRemovedJudge()
     {
         var competitionId = Guid.NewGuid();

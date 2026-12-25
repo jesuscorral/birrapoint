@@ -95,7 +95,7 @@ After signing in, each person reaches the workspace of their role. With several 
 
 **Destinations**
 
-- **FR-202**: After the grant, an organizer MUST land on the organizer dashboard, and a judge or a brewer on the registration page of the competition they came from. Until #170 and #120 provide the forms, that page MUST name the competition and say that the form will be available soon.
+- **FR-202**: After the grant, an organizer MUST land on the organizer dashboard, and a judge or a brewer on the registration page of the competition they came from. Until #170 and #120 provide the forms, that page MUST name the competition and say that the form will be available soon. *(Amended: the judge registration page holds its form since FR-215.)*
 - **FR-203**: The brewer workspace MUST be accessible only with the `BREWER` role, and that role MUST NOT give access to any organizer or judge operation.
 - **FR-204**: A signed-in account without any role MUST see a welcome page that explains it has no access yet, with the actions to become an organizer, browse the published competitions and sign out.
 - **FR-205**: The pages added or changed here MUST be in Spanish, usable at 360 px wide, meet WCAG 2.1 AA and announce progress and errors to screen readers.

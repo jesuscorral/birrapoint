@@ -17,8 +17,8 @@ internal sealed class Handler(
 {
     public async Task<JudgeProfileDto?> Handle(Request request, CancellationToken cancellationToken)
     {
-        var competition = await dbContext.Competitions
-            .FirstOrDefaultAsync(c => c.Id == request.CompetitionId && c.CreatedByUserId == currentUser.Sub, cancellationToken);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var competition = await dbContext.LockOwnedCompetitionAsync(request.CompetitionId, currentUser.Sub, cancellationToken);
 
         if (competition is null)
         {
@@ -43,8 +43,6 @@ internal sealed class Handler(
         // FR-082: the new address may own entries the old one did not (and the reverse), which changes the
         // Best of Show flags (FR-018). They are recomputed here, in the same transaction as the email change,
         // from the entries owned before and after; the event lets Judging alert the organizers afterwards.
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-
         var ownedBefore = await conflictChecker.GetEntriesOwnedByJudgesAsync(competition.Id, [judge.Id], cancellationToken);
 
         var oldEmail = judge.Email;

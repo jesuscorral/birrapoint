@@ -401,4 +401,36 @@ describe('JudgeManagementComponent', () => {
       expect(fixture.nativeElement.textContent).toContain('Competition not found.');
     });
   });
+
+  it('marks judges who applied themselves, without invitation actions (FR-223)', () => {
+    fakeApi.getJudges.mockReturnValue(
+      of([{ ...judgesFixture()[0], invitationStatus: null, sentAt: null }]),
+    );
+
+    const fixture = createComponent();
+    fixture.detectChanges();
+
+    const row = fixture.nativeElement.querySelector('tr[data-judge-email]') as HTMLElement;
+    expect(row.textContent).toContain('Solicitud propia');
+    expect(row.querySelector('button')).toBeNull();
+  });
+
+  it('sends the organizer to the applications for an address that already applied (FR-220)', () => {
+    fakeApi.registerJudges.mockReturnValue(
+      of({ created: [], skipped: [{ email: 'lin@example.com', reason: 'has-application' }] }),
+    );
+    const fixture = createComponent();
+    fixture.detectChanges();
+    const textarea = fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement;
+    textarea.value = 'lin@example.com';
+    textarea.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    buttonWithText(fixture.nativeElement, 'Register judges').click();
+    fixture.detectChanges();
+
+    const report = fixture.nativeElement.querySelector('[aria-label="Registration report"]');
+    expect(report.textContent).toContain('lin@example.com');
+    expect(report.textContent).toContain('Solicitudes de jueces');
+  });
 });

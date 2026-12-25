@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using BirraPoint.Api.IntegrationTests.Modules.Organization.JudgeApplications;
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BuildingBlocks.Keycloak.Admin;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,6 +10,44 @@ namespace BirraPoint.Api.IntegrationTests.Modules.Organization.Judges.Features.R
 /// <summary>POST /competitions/{id}/judges: auth/ownership, created vs skipped split, account provisioning by the background consumer.</summary>
 public sealed class RegisterJudgesApiTests(ApiFactory factory) : JudgesApiTestBase(factory), IClassFixture<ApiFactory>
 {
+    [Fact]
+    public async Task RegisterSkipsAnAddressWithAnOpenOrRejectedApplication()
+    {
+        using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
+        var competition = await JudgeApplicationsApi.PublishAsync(organizer);
+        var pending = JudgeApplicationsApi.NewAccount();
+        var rejected = JudgeApplicationsApi.NewAccount();
+        var withdrawn = JudgeApplicationsApi.NewAccount();
+        using var pendingJudge = JudgeApplicationsApi.ClientFor(Factory, pending);
+        using var rejectedJudge = JudgeApplicationsApi.ClientFor(Factory, rejected);
+        using var withdrawnJudge = JudgeApplicationsApi.ClientFor(Factory, withdrawn);
+        await JudgeApplicationsApi.ApplyOkAsync(pendingJudge, competition.Slug);
+        var rejectedId = await JudgeApplicationsApi.ApplyOkAsync(rejectedJudge, competition.Slug);
+        await JudgeApplicationsApi.DecideOkAsync(organizer, competition.Id, rejectedId, "Rejected");
+        var withdrawnId = await JudgeApplicationsApi.ApplyOkAsync(withdrawnJudge, competition.Slug);
+        using var withdrawal = await JudgeApplicationsApi.WithdrawAsync(withdrawnJudge, withdrawnId);
+        Assert.True(withdrawal.IsSuccessStatusCode);
+
+        var response = await RegisterJudgesAsync(
+            organizer, competition.Id,
+            pending.Email.ToUpperInvariant(), pending.Email, rejected.Email, withdrawn.Email);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var body = await JudgeApplicationsApi.JsonAsync(response);
+        Assert.Equal(
+            [
+                (pending.Email.ToUpperInvariant(), "has-application"),
+                (pending.Email, "duplicate-in-list"),
+                (rejected.Email, "has-application"),
+            ],
+            body.GetProperty("skipped").EnumerateArray()
+                .Select(s => (s.GetProperty("email").GetString()!, s.GetProperty("reason").GetString()!)));
+        var created = Assert.Single(body.GetProperty("created").EnumerateArray());
+        Assert.Equal(withdrawn.Email, created.GetProperty("email").GetString());
+        var judge = Assert.Single(await JudgeApplicationsApi.JudgesAsync(organizer, competition.Id));
+        Assert.Equal(withdrawn.Email, judge.GetProperty("email").GetString());
+    }
+
     [Fact]
     public async Task RegisterWithoutABearerTokenIsRejectedWith401()
     {

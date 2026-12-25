@@ -5,24 +5,23 @@ using Microsoft.EntityFrameworkCore;
 namespace BirraPoint.Organization.Identity;
 
 /// <summary>
-/// Backfills a Judge row's Keycloak identity the first time its holder authenticates. Matches
-/// every Judge row across competitions sharing <paramref name="email"/> — the COI key
-/// (CompetitionId, Email) is not globally unique, so one person can judge several competitions.
-/// Takes the caller's claims as primitives so it stays a plain data operation with no request-scoped
-/// dependency.
+/// The caller's judge records, one per competition (FR-225). A judge who applied is found by account and nothing is
+/// written. A judge the organizer added, who has no account yet, is found by verified email and linked on this first
+/// visit. Takes the caller's claims as primitives so it stays a plain data operation with no request-scoped dependency.
 /// </summary>
 internal interface IJudgeResolver
 {
     Task<IReadOnlyList<Judge>> ResolveAndBackfillAsync(
-        string sub, string? email, string? name, CancellationToken ct = default);
+        string sub, string? email, bool emailVerified, string? name, CancellationToken ct = default);
 }
 
 internal sealed class JudgeResolver(OrganizationDbContext db) : IJudgeResolver
 {
     public async Task<IReadOnlyList<Judge>> ResolveAndBackfillAsync(
-        string sub, string? email, string? name, CancellationToken ct = default)
+        string sub, string? email, bool emailVerified, string? name, CancellationToken ct = default)
     {
-        var judges = await db.Judges.Where(judge => judge.Email == email).ToListAsync(ct);
+        var matched = await db.Judges.Where(JudgeIdentity.Matches(sub, emailVerified ? email : null)).ToListAsync(ct);
+        var judges = JudgeIdentity.Own(sub, matched);
 
         var changed = false;
         foreach (var judge in judges.Where(judge => judge.KeycloakUserId is null))

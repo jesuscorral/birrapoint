@@ -170,22 +170,4 @@ public abstract class TablesApiTestBase(ApiFactory factory)
         await db.SaveChangesAsync();
         return table.Id;
     }
-
-    private protected async Task<bool> GetNotValidForBosAsync(Guid beerEntryId)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetTestDb();
-        var entry = await db.BeerEntries.AsNoTracking().SingleAsync(e => e.Id == beerEntryId);
-        return entry.NotValidForBos;
-    }
-
-    /// <summary>The flag is recomputed by Organization when it receives the table event (SC-023): wait for
-    /// the persisted value. The response's <c>bosFlaggedEntryIds</c> stays an immediate assertion.</summary>
-    private protected Task AssertNotValidForBosEventuallyAsync(Guid beerEntryId, bool expected) =>
-        EventualAssert.EqualAsync(
-            expected, () => GetNotValidForBosAsync(beerEntryId), $"NotValidForBos of {beerEntryId} becomes {expected}");
-
-    /// <summary>For "the flag stays set" assertions: lets every pending table event be processed first, so the
-    /// check cannot pass before the reaction ran.</summary>
-    private protected Task AwaitBosEventsProcessedAsync() => EventualAssert.OutboxDrainedAsync(Factory.ConnectionString);
 }

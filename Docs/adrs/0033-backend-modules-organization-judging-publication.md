@@ -1,6 +1,6 @@
 # 0033 - Backend modules: Catalog, Organization, Judging, Publication
 
-**Status:** Accepted; folder layout and the single-project structure superseded by ADR-0044 (phase 2 detailed in ADR-0034; Catalog became a fourth module there; phase 3 done 2026-11-04)
+**Status:** Accepted; folder layout and the single-project structure superseded by ADR-0044 (phase 2 detailed in ADR-0034; Catalog became a fourth module there; phase 3 done 2026-11-04); `IJudgeEngagement` and `TableJudgesChanged` removed by [ADR-0054](0054-judge-applications-as-source-of-accepted-judges.md)
 **Date:** 2026-11-01
 
 ## Context

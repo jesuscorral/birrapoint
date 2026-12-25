@@ -41,6 +41,7 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
           [id]="id()"
           [placeholder]="placeholder()"
           [required]="required()"
+          [attr.maxlength]="maxLength()"
           [disabled]="disabled"
           [value]="value"
           [attr.min]="min()"
@@ -229,6 +230,7 @@ export class BpInputComponent implements ControlValueAccessor {
   readonly hint = input('');
   readonly hasError = input(false);
   readonly errorMessage = input('');
+  readonly maxLength = input<number | null>(null);
   readonly min = input<number | null>(null);
   readonly max = input<number | null>(null);
 

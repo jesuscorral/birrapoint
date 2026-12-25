@@ -6,7 +6,7 @@ import { ApiClient } from './api-client.service';
 export type InvitationStatus = 'Pending' | 'Sent' | 'Failed';
 
 // Wire shape `reason` on JudgeSkipDto (contracts/rest-api.md §Judges).
-export type JudgeSkipReason = 'duplicate-in-list' | 'already-registered';
+export type JudgeSkipReason = 'duplicate-in-list' | 'already-registered' | 'has-application';
 
 export interface CreatedJudge {
   id: string;
@@ -33,7 +33,8 @@ export interface JudgeProfile {
   bjcpId: string | null;
   preferredCategory: string | null;
   preferences: string | null;
-  invitationStatus: InvitationStatus;
+  // Null for a judge who applied themselves: nobody invited them.
+  invitationStatus: InvitationStatus | null;
   attempts: number;
   lastError: string | null;
   sentAt: string | null;

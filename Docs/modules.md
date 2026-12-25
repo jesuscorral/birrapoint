@@ -12,7 +12,7 @@ fallback (any authenticated user).
 | Module | Schema | Context | Aggregates (private setters) |
 |---|---|---|---|
 | Catalog | `catalog` | `CatalogDbContext` | none (read-only reference data) |
-| Organization | `organization` | `OrganizationDbContext` | `Competition` |
+| Organization | `organization` | `OrganizationDbContext` | `Competition`, `JudgeApplication`, `JudgeProfile` |
 | Judging | `judging` | `JudgingDbContext` | `Evaluation`, `TastingTable` (owns `TableJudge`, `TableSample`), `DiscrepancyAlert` |
 | Publication | `publication` | `PublicationDbContext` | none |
 
@@ -41,18 +41,20 @@ Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/
 | `Competitions` | `POST/GET /competitions`; `GET/PUT /competitions/{id}`; `POST /competitions/{id}/state`; `GET/PUT /competitions/{id}/categories`; `GET /competitions/{competitionId}/entries` | `ORGANIZER` |
 | `PublicCompetitions` | `GET /public/competitions`; `GET /public/competitions/{slug}` | anonymous, rate limited (`PublicRead`, ADR-0053) |
 | `Import` | `POST /competitions/{competitionId}/imports/beers`; `GET .../beers/{importId}`; `PUT .../beers/{importId}/rows/{rowNumber}`; `POST .../beers/{importId}/rows/{rowNumber}/exclude`; `POST .../beers/{importId}/revalidate`; `POST .../beers/{importId}/consolidate`; `POST .../imports/judges`; `GET .../judges/{importId}`; `PUT .../judges/{importId}/rows/{rowNumber}`; `POST .../judges/{importId}/rows/{rowNumber}/exclude`; `POST .../judges/{importId}/consolidate` | `ORGANIZER` |
+| `JudgeApplications` | `GET /competitions/by-slug/{slug}/judge-application`; `POST .../by-slug/{slug}/judge-applications`; `GET /me/judge-applications`; `POST /me/judge-applications/{id}/withdraw` | `JUDGE` |
+| `JudgeApplications` | `GET /competitions/{competitionId}/judge-applications`; `POST .../judge-applications/{applicationId}/decision` | `ORGANIZER` |
 | `Judges` | `POST/GET /competitions/{competitionId}/judges`; `PUT .../judges/{judgeId}`; `POST .../judges/{judgeId}/invitation`; `POST .../judges/notify` (rate limited, FR-065) | `ORGANIZER` |
 
 | Aspect | Detail |
 |---|---|
-| Tables | `organization.`: `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `Invitations`, `JudgeImportBatches`, `JudgeImportRows` |
+| Tables | `organization.`: `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `JudgeApplications`, `JudgeProfiles`, `Invitations`, `JudgeImportBatches`, `JudgeImportRows` |
 | Contracts exposed | `ICompetitionAccess`, `IConflictOfInterestChecker`, `IEntryDirectory`, `IJudgeDirectory`, `IResultRecipients` (`Integration/`) |
 | Publishing | `Competition.Publish` (from `ChangeState`, under an advisory lock) sets `Competitions.Slug` (unique; required past `Draft`) |
-| Contracts consumed | `IStyleCatalog` (Catalog); `ICompetitionFinalizationGuard`, `IEntryTableAssignments`, `IJudgeEngagement` (defined in `Contracts/Organization`, implemented by Judging) |
-| Domain events (`DomainEvents/` handlers) | `CompetitionStateChanged` (push to organizers), `CompetitionFinalizedEvent` (publishes `CompetitionFinalized`), `JudgeEmailChangedEvent` (publishes `JudgeEmailChanged`), `JudgeAccountRequested` (publishes `ProvisionJudgeAccount`), `InvitationSendQueued` (publishes `SendInvitation`) |
+| Contracts consumed | `IStyleCatalog` (Catalog); `ICompetitionFinalizationGuard`, `IEntryTableAssignments`, `IJudgeSeats` (defined in `Contracts/Organization`, implemented by Judging) |
+| Domain events (`DomainEvents/` handlers) | `CompetitionStateChanged` (push to organizers), `CompetitionFinalizedEvent` (publishes `CompetitionFinalized`), `JudgeEmailChangedEvent` (publishes `JudgeEmailChanged`), `JudgeAccountRequested` (publishes `ProvisionJudgeAccount`), `JudgeApplicationDecided` (publishes `SendApplicationDecision`), `InvitationSendQueued` (publishes `SendInvitation`) |
 | Events published | `CompetitionFinalized`, `JudgeEmailChanged` |
-| Events handled | `TableJudgesChanged` by `UpdateBosFlagsOnTableJudgesChanged` |
-| Background messages (internal, ADR-0047) | `ProvisionJudgeAccount` (`organization.provision-judge-account`), `SendInvitation` (`organization.send-invitation`); consumers in `Judges/Jobs/`. `Invitation.SendQueuedAt` marks a queued send. |
+| Events handled | none |
+| Background messages (internal, ADR-0047) | `ProvisionJudgeAccount` (`organization.provision-judge-account`), `SendInvitation` (`organization.send-invitation`); consumers in `Judges/Jobs/`. `Invitation.SendQueuedAt` marks a queued send. `SendApplicationDecision` (`organization.send-application-decision`), consumer in `JudgeApplications/Jobs/`. |
 
 ## Judging
 
@@ -67,10 +69,10 @@ Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/
 | Aspect | Detail |
 |---|---|
 | Tables | `judging.`: `TastingTables`, `TableJudges`, `TableSamples`, `Evaluations`, `DiscrepancyAlerts` |
-| Contracts exposed | `IStoredEvaluations`, `ITableMembership` (`Contracts/Judging`); `ICompetitionFinalizationGuard`, `IEntryTableAssignments`, `IJudgeEngagement` (`Contracts/Organization`, consumer-owned ports) (`Integration/`) |
+| Contracts exposed | `IStoredEvaluations`, `ITableMembership` (`Contracts/Judging`); `ICompetitionFinalizationGuard`, `IEntryTableAssignments`, `IJudgeSeats` (`Contracts/Organization`, consumer-owned ports) (`Integration/`) |
 | Contracts consumed | `ICompetitionAccess`, `IConflictOfInterestChecker`, `IEntryDirectory`, `IJudgeDirectory` (Organization); `IStyleCatalog` (Catalog) |
-| Domain events (`DomainEvents/` handlers) | `TableJudgesChangedEvent` (publishes `TableJudgesChanged`), `JudgeRemoved`, `TableOrderFixed`, `EvaluationCompleted`, `TableClosed`, `DiscrepancyRaised`, `DiscrepancyResolved` (realtime pushes; the discrepancy pair fans out to the table and organizers in one handler), `EvaluationCorrectedEvent` (publishes `EvaluationCorrected`) |
-| Events published | `TableJudgesChanged`, `EvaluationCorrected` |
+| Domain events (`DomainEvents/` handlers) | `JudgeRemoved`, `TableOrderFixed`, `EvaluationCompleted`, `TableClosed`, `DiscrepancyRaised`, `DiscrepancyResolved` (realtime pushes; the discrepancy pair fans out to the table and organizers in one handler), `EvaluationCorrectedEvent` (publishes `EvaluationCorrected`) |
+| Events published | `EvaluationCorrected` |
 | Events handled | `JudgeEmailChanged` by `AlertOrganizersOnJudgeConflict` |
 | Jobs | none |
 

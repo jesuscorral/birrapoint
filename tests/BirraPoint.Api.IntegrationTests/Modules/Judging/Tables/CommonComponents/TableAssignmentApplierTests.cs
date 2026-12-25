@@ -1,59 +1,23 @@
-using BirraPoint.Api.IntegrationTests.IntegrationEvents;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Common.Messaging;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Domain;
 using BirraPoint.Judging.Errors;
 using BirraPoint.Judging.Persistence;
 using BirraPoint.Judging.Tables.Shared;
 using BirraPoint.Organization.Domain;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BirraPoint.Api.IntegrationTests.Modules.Judging.Tables.CommonComponents;
 
 /// <summary>
 /// Drives <see cref="TableAssignmentApplier.ApplyAsync"/> directly against a real PostgreSQL
-/// Testcontainer (no EF InMemory). Covers the rules that used to live in the pure CoiDetector and
-/// BosFlagRules classes: conflict-of-interest detection (FR-017) and competition-wide
-/// NotValidForBos flag/unflag (FR-018), which Organization applies when it consumes the published
-/// TableJudgesChanged. The applier runs on the host's own scoped contexts, so its publish is staged in the shared
-/// outbox and leaves with the commit of the save, as in the handlers. Each test seeds its own competition, so tests
-/// are independent.
+/// Testcontainer (no EF InMemory): conflict-of-interest detection (FR-017) and the entries the response warns about
+/// (FR-018). The Best of Show flag itself does not depend on seats (FR-226). Each test seeds its own competition, so
+/// tests are independent.
 /// </summary>
-public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsyncLifetime
+public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
-    // The flag is recomputed when Organization consumes the table event (SC-023): the host runs the bus.
-    private readonly WebApplicationFactory<Program> _host = factory.WithWebHostBuilder(_ => { });
-
-    public ValueTask InitializeAsync()
-    {
-        _ = _host.Services; // starts the host and its bus
-        return ValueTask.CompletedTask;
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        await _host.DisposeAsync();
-        GC.SuppressFinalize(this);
-    }
-
-    // The first reaction of a freshly started host (cold consumers, a loaded CI runner) can take longer than the 1 s
-    // FR-089 target the default allowance bounds; the waits end as soon as the reaction has run, so this costs nothing when fast.
-    private static readonly TimeSpan ColdStartAllowance = EventualAssert.PipelineTimeout;
-
-    // Waits for this competition's own reaction only; rows other tests left on the server do not matter.
-    private Task AwaitReactionAsync(Guid competitionId) =>
-        EventualAssert.EqualAsync(
-            0L, () => MassTransitDb.InFlightForCompetitionAsync(factory.ConnectionString, competitionId),
-            $"every outbox row and delivery of competition {competitionId} processed", ColdStartAllowance);
-
-    private Task AssertFlagEventuallyAsync(Guid entryId, bool expected) =>
-        EventualAssert.EqualAsync(
-            expected, () => IsNotValidForBosAsync(entryId), $"NotValidForBos of {entryId} becomes {expected}", ColdStartAllowance);
-
     private const string StyleCode = "21A";
 
     private TestDb NewDb() => TestDb.Connect(factory.ConnectionString);
@@ -123,25 +87,11 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
         return table.Id;
     }
 
-    private async Task SeedActiveTableJudgeAsync(Guid tableId, Guid judgeId)
-    {
-        await using var db = NewDb();
-        db.TableJudges.Add(new TableJudge(tableId, judgeId));
-        await db.SaveChangesAsync();
-    }
-
-    private async Task SeedSubmittedEvaluationAsync(Guid tableId, Guid judgeId, Guid beerEntryId)
-    {
-        await using var db = NewDb();
-        db.Evaluations.Add(JudgingSeed.Evaluation(tableId, judgeId, beerEntryId));
-        await db.SaveChangesAsync();
-    }
-
     /// <summary>Loads the table fresh (judges + samples), applies the desired end state and saves —
     /// the Applier only stages changes; persisting them is the caller's job (as in the handlers).</summary>
     private async Task<IReadOnlyList<Guid>> ApplyAsync(Guid tableId, Guid[] judgeIds, Guid[] beerEntryIds)
     {
-        await using var scope = _host.Services.CreateAsyncScope();
+        await using var scope = factory.Services.CreateAsyncScope();
         var judging = scope.ServiceProvider.GetRequiredService<JudgingDbContext>();
         var table = await judging.TastingTables
             .Include(t => t.Judges)
@@ -187,7 +137,7 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
         var ownedEntryId = await SeedEntryAsync(competitionId, email);
         var tableId = await SeedTableAsync(competitionId);
 
-        await using (var scope = _host.Services.CreateAsyncScope())
+        await using (var scope = factory.Services.CreateAsyncScope())
         {
             var judging = scope.ServiceProvider.GetRequiredService<JudgingDbContext>();
             var table = await judging.TastingTables
@@ -195,17 +145,13 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
                 .Include(t => t.Samples)
                 .SingleAsync(t => t.Id == tableId, TestContext.Current.CancellationToken);
 
-            // Judge owns ownedEntryId (unassigned), so adding them would flag it for BOS.
+            // Judge owns ownedEntryId (unassigned), so the response would warn about it.
             await TableAssignmentApplier.ApplyAsync(
                 judging, scope.ServiceProvider.GetRequiredService<IConflictOfInterestChecker>(),
                 table, [judgeId], [], TestContext.Current.CancellationToken);
 
             Assert.True(judging.ChangeTracker.HasChanges());
         }
-
-        // Nothing was committed, so nothing was staged: no outbox row or delivery names this competition (checked at once,
-        // since a staged publish would only leave with a commit).
-        Assert.Equal(0, await MassTransitDb.InFlightForCompetitionAsync(factory.ConnectionString, competitionId));
 
         await AssertNothingPersistedAsync(tableId, ownedEntryId);
     }
@@ -324,10 +270,10 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
         await AssertNothingPersistedAsync(tableId, entryAId, entryBId);
     }
 
-    // ---------------------------------------------------------------- BOS flag (FR-018)
+    // ---------------------------------------------------------------- warned entries (FR-018)
 
     [Fact]
-    public async Task AddingAJudgeFlagsAllEntriesTheyOwnCompetitionWide()
+    public async Task AddingAJudgeReturnsAllEntriesTheyOwnCompetitionWide()
     {
         var competitionId = await SeedCompetitionAsync();
         var email = Email("judge");
@@ -352,15 +298,10 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
         Assert.Contains(ownedUnassignedEntryId, flagged);
         Assert.Contains(ownedAsCollaboratorEntryId, flagged);
         Assert.Contains(otherOwnedEntryId, flagged);
-        await AssertFlagEventuallyAsync(ownedUnassignedEntryId, expected: true);
-        await AssertFlagEventuallyAsync(ownedAsCollaboratorEntryId, expected: true);
-        await AssertFlagEventuallyAsync(otherOwnedEntryId, expected: true);
-        Assert.False(await IsNotValidForBosAsync(sampleEntryId));
-        Assert.False(await IsNotValidForBosAsync(otherTableEntryId));
     }
 
     [Fact]
-    public async Task FlaggingUnionsAcrossMultipleAddedJudgesAndDedups()
+    public async Task TheWarnedEntriesUnionAcrossAddedJudgesWithoutDuplicates()
     {
         var competitionId = await SeedCompetitionAsync();
         var emailA = Email("a");
@@ -380,7 +321,7 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
     }
 
     [Fact]
-    public async Task JudgeOwningNoEntriesFlagsNothing()
+    public async Task JudgeOwningNoEntriesWarnsAboutNothing()
     {
         var competitionId = await SeedCompetitionAsync();
         var judgeId = await SeedJudgeAsync(competitionId, Email("judge"));
@@ -390,81 +331,5 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
         var flagged = await ApplyAsync(tableId, [judgeId], [entryId]);
 
         Assert.Empty(flagged);
-        await AwaitReactionAsync(competitionId);
-        Assert.False(await IsNotValidForBosAsync(entryId));
-    }
-
-    // ---------------------------------------------------------------- BOS unflag (FR-018)
-
-    /// <summary>Judge owns an entry, is added to a table (flagging it); returns the ids for removal tests.</summary>
-    private async Task<(Guid CompetitionId, Guid JudgeId, Guid OwnedEntryId, Guid SampleEntryId, Guid TableId)>
-        SeedFlaggedJudgeOnTableAsync()
-    {
-        var competitionId = await SeedCompetitionAsync();
-        var email = Email("judge");
-        var judgeId = await SeedJudgeAsync(competitionId, email);
-        var ownedEntryId = await SeedEntryAsync(competitionId, email);
-        var sampleEntryId = await SeedEntryAsync(competitionId, Email("owner"));
-        var tableId = await SeedTableAsync(competitionId);
-
-        var flagged = await ApplyAsync(tableId, [judgeId], [sampleEntryId]);
-        Assert.Equal([ownedEntryId], flagged);
-        await AssertFlagEventuallyAsync(ownedEntryId, expected: true);
-
-        return (competitionId, judgeId, ownedEntryId, sampleEntryId, tableId);
-    }
-
-    [Fact]
-    public async Task RemovingAJudgeUnflagsTheirEntriesWhenNoOtherAssignmentAndNoEvaluation()
-    {
-        var s = await SeedFlaggedJudgeOnTableAsync();
-
-        var flagged = await ApplyAsync(s.TableId, [], [s.SampleEntryId]);
-
-        Assert.Empty(flagged);
-        await AssertFlagEventuallyAsync(s.OwnedEntryId, expected: false);
-    }
-
-    [Fact]
-    public async Task RemovingAJudgeDoesNotUnflagWhenStillAssignedToAnotherTable()
-    {
-        var s = await SeedFlaggedJudgeOnTableAsync();
-        var otherTableId = await SeedTableAsync(s.CompetitionId);
-        await SeedActiveTableJudgeAsync(otherTableId, s.JudgeId);
-
-        await ApplyAsync(s.TableId, [], [s.SampleEntryId]);
-
-        await AwaitReactionAsync(s.CompetitionId);
-        Assert.True(await IsNotValidForBosAsync(s.OwnedEntryId));
-    }
-
-    /// <summary>
-    /// The permanence rule (FR-018): once a judge has submitted any evaluation, the flag can never be
-    /// lifted — even after they lose every table assignment.
-    /// </summary>
-    [Fact]
-    public async Task RemovingAJudgeDoesNotUnflagOnceTheyHaveSubmittedAnyEvaluation()
-    {
-        var s = await SeedFlaggedJudgeOnTableAsync();
-        await SeedSubmittedEvaluationAsync(s.TableId, s.JudgeId, s.SampleEntryId);
-
-        await ApplyAsync(s.TableId, [], [s.SampleEntryId]);
-
-        await AwaitReactionAsync(s.CompetitionId);
-        Assert.True(await IsNotValidForBosAsync(s.OwnedEntryId));
-    }
-
-    [Fact]
-    public async Task RemovingAJudgeDoesNotUnflagWhenStillAssignedElsewhereAndHasEvaluated()
-    {
-        var s = await SeedFlaggedJudgeOnTableAsync();
-        var otherTableId = await SeedTableAsync(s.CompetitionId);
-        await SeedActiveTableJudgeAsync(otherTableId, s.JudgeId);
-        await SeedSubmittedEvaluationAsync(s.TableId, s.JudgeId, s.SampleEntryId);
-
-        await ApplyAsync(s.TableId, [], [s.SampleEntryId]);
-
-        await AwaitReactionAsync(s.CompetitionId);
-        Assert.True(await IsNotValidForBosAsync(s.OwnedEntryId));
     }
 }

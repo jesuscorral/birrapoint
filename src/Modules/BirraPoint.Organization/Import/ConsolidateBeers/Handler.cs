@@ -1,6 +1,7 @@
 using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Errors;
 using BirraPoint.Organization.Import.Shared;
+using BirraPoint.Organization.Integration;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
 using MediatR;
@@ -8,13 +9,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Organization.Import.ConsolidateBeers;
 
-internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser currentUser)
+internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser currentUser, BosFlagRecalculator bosFlagRecalculator)
     : IRequestHandler<Request, Response?>
 {
     public async Task<Response?> Handle(Request request, CancellationToken cancellationToken)
     {
-        var competition = await dbContext.Competitions
-            .FirstOrDefaultAsync(c => c.Id == request.CompetitionId && c.CreatedByUserId == currentUser.Sub, cancellationToken);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var competition = await dbContext.LockOwnedCompetitionAsync(request.CompetitionId, currentUser.Sub, cancellationToken);
 
         if (competition is null)
         {
@@ -120,6 +121,11 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
         batch.Status = BeerImportBatchStatus.Consolidated;
 
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        // An entry of an accepted judge is not valid for Best of Show from the start (FR-226).
+        await bosFlagRecalculator.RecalculateAsync(competition.Id, [.. createdEntries.Select(e => e.Id)], cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return new Response(createdEntries.Count, excludedCount, createdEntries);
     }

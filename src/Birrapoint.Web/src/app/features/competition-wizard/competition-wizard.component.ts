@@ -19,6 +19,7 @@ import { BasicsStepComponent } from './steps/basics-step.component';
 import { CategoriesStepComponent } from './steps/categories-step.component';
 import { DetailsStepComponent } from './steps/details-step.component';
 import { BeerImportStepComponent } from './steps/beer-import-step.component';
+import { JudgeApplicationsReviewComponent } from './steps/judge-applications-review.component';
 import { JudgeImportStepComponent } from './steps/judge-import-step.component';
 import { TablesStepComponent } from './steps/tables-step.component';
 
@@ -33,6 +34,7 @@ import { TablesStepComponent } from './steps/tables-step.component';
     DetailsStepComponent,
     CategoriesStepComponent,
     BeerImportStepComponent,
+    JudgeApplicationsReviewComponent,
     JudgeImportStepComponent,
     TablesStepComponent,
   ],
@@ -155,7 +157,13 @@ import { TablesStepComponent } from './steps/tables-step.component';
                 />
               }
               @case (5) {
+                <app-judge-applications-review
+                  [competitionId]="competitionId()!"
+                  [readOnly]="readOnly()"
+                  (changed)="judgeImport.reloadRoster()"
+                />
                 <app-judge-import-step
+                  #judgeImport
                   [competitionId]="competitionId()!"
                   [judgeImportId]="judgeImportId()"
                   [readOnly]="readOnly()"

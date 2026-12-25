@@ -130,7 +130,7 @@ public sealed class StartupMigrationTests(EmptyDatabaseApiFactory empty, SharedH
                     "publication" => "_ResultsPipelineAndDeliveries",
                     _ => null,
                 };
-                var laterMigrations = schema == "organization" ? 1 : 0;
+                var laterMigrations = schema == "organization" ? 2 : 0;
                 Assert.Equal((backgroundWorkMigration is null ? 2 : 3) + laterMigrations, applied.Count);
                 Assert.EndsWith("_DropLegacyOutbox", applied[1], StringComparison.Ordinal);
                 if (backgroundWorkMigration is not null)
@@ -138,10 +138,11 @@ public sealed class StartupMigrationTests(EmptyDatabaseApiFactory empty, SharedH
                     Assert.EndsWith(backgroundWorkMigration, applied[2], StringComparison.Ordinal);
                 }
 
-                // The public identifier of published competitions (FR-184).
+                // The public identifier of published competitions (FR-184), then judge applications (FR-215).
                 if (schema == "organization")
                 {
                     Assert.EndsWith("_CompetitionSlug", applied[3], StringComparison.Ordinal);
+                    Assert.EndsWith("_JudgeApplications", applied[4], StringComparison.Ordinal);
                 }
             }
             else

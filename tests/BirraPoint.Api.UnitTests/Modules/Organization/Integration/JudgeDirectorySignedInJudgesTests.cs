@@ -1,3 +1,4 @@
+using BirraPoint.Common.Persistence;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Identity;
@@ -27,7 +28,7 @@ public class JudgeDirectorySignedInJudgesTests
         };
         var second = new Judge { CompetitionId = Guid.NewGuid(), Email = "ana@judges.example", DisplayName = "Ana R." };
         await using var dbContext = UnusedDbContext();
-        var directory = new JudgeDirectory(dbContext, new FakeUser(), new FakeResolver([first, second]));
+        var directory = new JudgeDirectory(dbContext, new FakeUser(), new FakeResolver([first, second]), new SharedTransaction());
 
         var judges = await directory.GetSignedInJudgesAsync(TestContext.Current.CancellationToken);
 
@@ -43,7 +44,7 @@ public class JudgeDirectorySignedInJudgesTests
     public async Task ReturnsEmptyWhenTheCallerIsNotAJudge()
     {
         await using var dbContext = UnusedDbContext();
-        var directory = new JudgeDirectory(dbContext, new FakeUser(), new FakeResolver([]));
+        var directory = new JudgeDirectory(dbContext, new FakeUser(), new FakeResolver([]), new SharedTransaction());
 
         Assert.Empty(await directory.GetSignedInJudgesAsync(TestContext.Current.CancellationToken));
     }
@@ -53,6 +54,8 @@ public class JudgeDirectorySignedInJudgesTests
         public string Sub => "judge-sub";
 
         public string? Email => "ana@judges.example";
+
+        public bool EmailVerified => true;
 
         public string? Name => null;
 
@@ -66,6 +69,6 @@ public class JudgeDirectorySignedInJudgesTests
     private sealed class FakeResolver(IReadOnlyList<Judge> judges) : IJudgeResolver
     {
         public Task<IReadOnlyList<Judge>> ResolveAndBackfillAsync(
-            string sub, string? email, string? name, CancellationToken ct = default) => Task.FromResult(judges);
+            string sub, string? email, bool emailVerified, string? name, CancellationToken ct = default) => Task.FromResult(judges);
     }
 }

@@ -10,6 +10,7 @@ import { CompetitionsApiService } from '../../core/api/competitions-api.service'
 import type { CompetitionDetail } from '../../core/api/competitions-api.service';
 import { EntriesApiService } from '../../core/api/entries-api.service';
 import { BeerImportApiService } from '../../core/api/beer-import-api.service';
+import { JudgeApplicationsApiService } from '../../core/api/judge-applications-api.service';
 import { JudgeImportApiService } from '../../core/api/judge-import-api.service';
 import { JudgeManagementApiService } from '../../core/api/judge-management-api.service';
 import { TableManagementApiService } from '../table-management/table-management-api.service';
@@ -111,6 +112,7 @@ describe('CompetitionWizardComponent', () => {
         { provide: BeerImportApiService, useValue: fakeImportApi },
         { provide: EntriesApiService, useValue: fakeEntriesApi },
         { provide: JudgeImportApiService, useValue: fakeJudgeImportApi },
+        { provide: JudgeApplicationsApiService, useValue: { list: () => of([]) } },
         { provide: TableManagementApiService, useValue: fakeTableManagementApi },
         { provide: JudgeManagementApiService, useValue: fakeJudgeManagementApi },
         provideRouter([]),
@@ -406,6 +408,7 @@ describe('CompetitionWizardComponent', () => {
 
     expect(fixture.componentInstance['currentStep']()).toBe(5);
     expect(fixture.nativeElement.querySelector('app-judge-import-step')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('app-judge-applications-review')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('app-beer-import-step')).toBeFalsy();
   });
 

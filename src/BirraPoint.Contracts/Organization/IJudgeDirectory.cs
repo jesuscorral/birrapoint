@@ -4,8 +4,8 @@ namespace BirraPoint.Contracts.Organization;
 /// display data and competition membership.</summary>
 public interface IJudgeDirectory
 {
-    /// <summary>Every judge record of the signed-in user across competitions (matched by e-mail, Keycloak
-    /// identity backfilled on first use); empty when the caller is not a judge anywhere.</summary>
+    /// <summary>Every judge record of the signed-in user across competitions (matched by account; a judge added without
+    /// one by verified e-mail, the identity backfilled on first use); empty when the caller is not a judge anywhere.</summary>
     Task<IReadOnlyList<JudgeSummary>> GetSignedInJudgesAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Display names keyed by judge id; unknown ids are absent.</summary>
@@ -22,10 +22,13 @@ public interface IJudgeDirectory
         Guid competitionId, IReadOnlyCollection<Guid> judgeIds, CancellationToken cancellationToken = default);
 
     /// <summary>Ids of the judge records (one per competition) of the identity <paramref name="keycloakUserId"/>: matched
-    /// by Keycloak id, or, while the record has none yet, by <paramref name="email"/>. The Keycloak id is only backfilled
-    /// once a REST call resolves the judge, so a judge whose first action is opening a socket relies on the e-mail
-    /// fallback. A null <paramref name="email"/> never matches (it must not select every record without a Keycloak id).
-    /// Read-only: no backfill.</summary>
+    /// by Keycloak id, or, while the record has none yet, by <paramref name="verifiedEmail"/>. Pass the e-mail only when
+    /// the token proves it: anyone can self-register. A null value never matches by e-mail. Read-only: no backfill.</summary>
     Task<IReadOnlyList<Guid>> FindJudgeIdsAsync(
-        string keycloakUserId, string? email, CancellationToken cancellationToken = default);
+        string keycloakUserId, string? verifiedEmail, CancellationToken cancellationToken = default);
+
+    /// <summary>The subset of <paramref name="judgeIds"/> still judging <paramref name="competitionId"/>, locking those
+    /// rows against removal until the caller's open transaction ends. A judge being rejected is waited for.</summary>
+    Task<IReadOnlySet<Guid>> LockCompetitionJudgesAsync(
+        Guid competitionId, IReadOnlyCollection<Guid> judgeIds, CancellationToken cancellationToken = default);
 }

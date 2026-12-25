@@ -14,5 +14,9 @@ internal static class OrganizationErrorCatalog
             [OrganizationError.JudgeAlreadyActive] = ("urn:birrapoint:judge-already-active", StatusCodes.Status409Conflict, "Judge already active"),
             [OrganizationError.InvalidStateTransition] = ("urn:birrapoint:invalid-state-transition", StatusCodes.Status409Conflict, "Invalid state transition"),
             [OrganizationError.PublicationIncomplete] = ("urn:birrapoint:publication-incomplete", StatusCodes.Status409Conflict, "Publication incomplete"),
+            [OrganizationError.RegistrationClosed] = ("urn:birrapoint:registration-closed", StatusCodes.Status409Conflict, "Registration closed"),
+            [OrganizationError.AlreadyApplied] = ("urn:birrapoint:already-applied", StatusCodes.Status409Conflict, "Already applied"),
+            [OrganizationError.SelectionFrozen] = ("urn:birrapoint:selection-frozen", StatusCodes.Status409Conflict, "Selection frozen"),
+            [OrganizationError.JudgeSeated] = ("urn:birrapoint:judge-seated", StatusCodes.Status409Conflict, "Judge seated at a table"),
         };
 }

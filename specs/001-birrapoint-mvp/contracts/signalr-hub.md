@@ -10,7 +10,7 @@ below.
 | Method | Args | Authorization |
 |--------|------|---------------|
 | `JoinCompetitionAsOrganizer` | `competitionId` | caller has `ORGANIZER` role **and** owns the competition → joins group `competition:{id}:organizers`; else hub exception |
-| `JoinTable` | `tableId` | caller is a currently assigned (non-removed) judge of the table → joins group `table:{tableId}`; else hub exception |
+| `JoinTable` | `tableId` | caller is a currently assigned (non-removed) judge of the table (matched by account, or by verified email while the judge has no account) → joins group `table:{tableId}`; else hub exception |
 | `LeaveTable` / `LeaveCompetition` | ids | always allowed |
 
 Reconnection: clients re-join their groups on `onreconnected`; missed state is recovered by

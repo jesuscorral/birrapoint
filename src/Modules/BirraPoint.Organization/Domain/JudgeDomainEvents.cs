@@ -7,3 +7,6 @@ internal sealed record JudgeAccountRequested(Guid CompetitionId, Guid JudgeId) :
 
 /// <summary>An invitation email was queued for sending, by Notify or a resend (FR-140).</summary>
 internal sealed record InvitationSendQueued(Guid CompetitionId, Guid JudgeId, DateTimeOffset QueuedAt) : IDomainEvent;
+
+/// <summary>The organizer accepted or rejected an application, or changed that decision (FR-222).</summary>
+internal sealed record JudgeApplicationDecided(Guid ApplicationId, DateTimeOffset DecidedAt) : IDomainEvent;

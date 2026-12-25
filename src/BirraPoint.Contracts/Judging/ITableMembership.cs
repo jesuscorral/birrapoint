@@ -4,8 +4,8 @@ namespace BirraPoint.Contracts.Judging;
 public interface ITableMembership
 {
     /// <summary>True when a judge record of the identity (<paramref name="keycloakUserId"/>, with the
-    /// <paramref name="email"/> fallback until the Keycloak id is backfilled) holds an active (not removed) seat on
+    /// <paramref name="verifiedEmail"/> fallback until the Keycloak id is backfilled) holds an active (not removed) seat on
     /// the table. An unknown table is simply not a membership.</summary>
     Task<bool> IsActiveMemberAsync(
-        Guid tableId, string keycloakUserId, string? email, CancellationToken cancellationToken = default);
+        Guid tableId, string keycloakUserId, string? verifiedEmail, CancellationToken cancellationToken = default);
 }
