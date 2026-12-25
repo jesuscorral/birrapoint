@@ -187,6 +187,8 @@ export interface TableOption {
 
     .modal-panel dd {
       margin: 0;
+      /* A declaration or an address may be one long word. */
+      overflow-wrap: anywhere;
       color: var(--color-bp-text);
     }
 

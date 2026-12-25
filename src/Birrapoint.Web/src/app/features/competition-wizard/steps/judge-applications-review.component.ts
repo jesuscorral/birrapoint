@@ -184,7 +184,7 @@ function tableNames(error: ApiError): string {
     tbody th,
     td.preferences {
       overflow-wrap: anywhere;
-      min-width: 8rem;
+      min-width: 7.5rem;
     }
 
     thead th {

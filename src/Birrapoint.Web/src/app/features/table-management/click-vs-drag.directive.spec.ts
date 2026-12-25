@@ -71,12 +71,16 @@ describe('ClickVsDragDirective', () => {
     expect(fixture.componentInstance.clicks).toBe(0);
   });
 
-  it('emits on Enter keydown', () => {
+  // Left alone, the same key press also reaches whatever the opened panel focuses: it closes a
+  // panel that focuses "Close" and opens one that focuses a list.
+  it('emits on Enter keydown and keeps the key press from reaching the panel it opens', () => {
     const { fixture, element } = createHost();
+    const event = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
 
-    element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    element.dispatchEvent(event);
 
     expect(fixture.componentInstance.clicks).toBe(1);
+    expect(event.defaultPrevented).toBe(true);
   });
 
   it('emits on Space keydown and prevents the default scroll', () => {

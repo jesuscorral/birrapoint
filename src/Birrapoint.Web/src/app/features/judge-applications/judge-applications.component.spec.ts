@@ -189,4 +189,15 @@ describe('JudgeApplicationsComponent', () => {
     expect(element.querySelector('li')?.textContent).toContain('Histamina');
     expect(element.querySelector('li')?.textContent).toContain(reason);
   });
+
+  it('names the question once while correcting it', async () => {
+    await render([glutenItem()]);
+
+    await press(button('Corregir alergias')!);
+
+    const headings = [...element.querySelectorAll('li h3, li legend')].map((node) =>
+      node.textContent?.trim(),
+    );
+    expect(headings).toEqual(['Alergias e intolerancias']);
+  });
 });

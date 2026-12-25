@@ -89,7 +89,7 @@ import { formatInstantDate } from '../../shared/competitions/public-competition-
                     <p class="muted">Respondida el {{ formatDate(item.decidedAt) }}</p>
                   }
                   <div class="allergies">
-                    <h3>Alergias e intolerancias</h3>
+                    <!-- The editor's own legend names the question. -->
                     @if (editing()?.id === item.id) {
                       <form
                         novalidate
@@ -113,6 +113,7 @@ import { formatInstantDate } from '../../shared/competitions/public-competition-
                         </div>
                       </form>
                     } @else {
+                      <h3>Alergias e intolerancias</h3>
                       <p>
                         {{
                           item.allergies

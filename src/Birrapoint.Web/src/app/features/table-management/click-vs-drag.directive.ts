@@ -37,8 +37,10 @@ export class ClickVsDragDirective {
     window.addEventListener('pointerup', onPointerUp);
   }
 
-  @HostListener('keydown.enter')
-  onEnterActivate(): void {
+  @HostListener('keydown.enter', ['$event'])
+  onEnterActivate(event: Event): void {
+    // Otherwise the same key press also acts on whatever the opened panel focuses.
+    event.preventDefault();
     this.appClickVsDrag.emit();
   }
 
