@@ -24,7 +24,7 @@
 - [X] T009 [P] (QA) `src/Birrapoint.Web/e2e/us60-judge-allergies.spec.ts` for quickstart scenario 60, with axe on the form with the question answered
 - [X] T010 (FE) Check the judge's screens at 360 px and the organizer's at desktop width in the browser
 - [X] T011 (DK) `Docs/arquitectura_viva.md`, `Docs/modules.md`, note in ADR-0051
-- [ ] T012 Gates: affected tests, one full integration run, lint, format, `build:budget`, `e2e:smoke`, the new spec, us5, us14, us54 and the axe sweep
+- [X] T012 Gates: affected tests, one full integration run, lint, format, `build:budget`, `e2e:smoke`, the new spec, us5, us14, us54 and the axe sweep
 
 ## Dependencies
 
