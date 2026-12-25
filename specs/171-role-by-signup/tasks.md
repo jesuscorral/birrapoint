@@ -39,7 +39,7 @@ Tests come first and must fail before the code (Constitution III). Owners: BE ba
 - [ ] T018 (QA) Approved changes to the existing E2E files (plan, table), with the new pages in the axe sweep
 - [ ] T019 Bring the local Keycloak up to date in the way the user chose (plan, Local environment)
 - [ ] T020 Gates: affected test classes, one full integration run, lint, format, `build:budget`, `RealmProd.test.sh`, `e2e:smoke` plus the new spec
-- [ ] T021 (DK) `Docs/deployment/keycloak-admin.md` (hardening text and how to change an existing realm), `Docs/deployment/{azure,aws}.md` if their checks change, `Docs/arquitectura_viva.md`, `Docs/modules.md`, `CLAUDE.md` (policies), note in ADR-0049
+- [X] T021 (DK) `Docs/deployment/keycloak-admin.md` (hardening text and how to change an existing realm), `Docs/deployment/{azure,aws}.md` if their checks change, `Docs/arquitectura_viva.md`, `Docs/modules.md`, `CLAUDE.md` (policies), note in ADR-0049
 
 ## Dependencies
 
