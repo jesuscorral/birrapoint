@@ -162,12 +162,19 @@ other endpoint, hub event, integration event, email or audit entry contains it (
 
 ## Brewer registration
 
-Neither endpoint returns a blind code (FR-245).
+No endpoint here returns a blind code, a table or the Best of Show mark (FR-245, FR-265).
 
 | Method & Path | Role | Description |
 |---|---|---|
 | `GET /competitions/by-slug/{slug}/entry-form` | BREWER | What the form needs. `200` → `{ competitionName, registrationState, categories: [{ id, name, styles: [{ code, name }] }], placesLeft, beersLeft, limits, consentVersion, email, brewer: { fullName?, acceMemberNumber?, dateOfBirth?, phone? } }`. `placesLeft` is `null` without an entry limit; `beersLeft` is the brewer's own margin up to 10; `limits` is `{ fullName, acceMemberNumber, phone, beerName, malts, hops, yeast, otherIngredients, entryInstructions, collaboratorEmail, collaboratorsPerBeer, abvMin, abvMax }`: maximum lengths, collaborators per beer and the alcohol range. Only categories with at least one style are listed. Unknown or draft slug → `404`. |
 | `POST /competitions/by-slug/{slug}/entries` | BREWER | Body `{ submissionId, brewer: { fullName, acceMemberNumber?, dateOfBirth?, phone? }, beers: [1..10 of { beerName, categoryId, styleCode, abvPercent, brewDate?, bottlingDate?, malts?, hops?, yeast?, otherIngredients?, entryInstructions?, collaboratorEmails? }], consent: { accepted: true, version } }` → `201` `{ entries: [{ id, beerName, status: "Registered" }] }`. All or none. The same `submissionId` again from the same account → `200` with the stored entries, answered before the window and limits are checked. An accepted judge's beer is not valid for Best of Show from the start (FR-226). Unknown or draft slug → `404`. `409 registration-closed` when the window is not open, `409 entry-limit-reached` with `{ scope: "competition" \| "brewer", available }`, also with no place left (`available: 0`), `409 email-not-verified` when an imported participant has the account's address and the account has not verified it, or that participant already belongs to another account (never linked again). `400 validation` also covers a category or style no longer offered, a future brewing date, bottling before brewing, more than two decimals of alcohol, more than 5 collaborators and an outdated consent version; keys are camelCase paths: `brewer.fullName`, `beers[0].styleCode`, `beers[0].collaboratorEmails[1]`, `consent.accepted`. Payment (`checkoutUrl`) comes with #124. |
+| `GET /me/entries` | BREWER | The caller's beers, one item per competition, newest registration first: `[{ competitionId, competitionName, competitionSlug, canAdd, entries: [entry] }]`. `entry` is `{ id, beerName, categoryName?, styleCode, styleName, status: "Registered" \| "Withdrawn", lockedReason?, version, abvPercent, brewDate?, bottlingDate?, malts?, hops?, yeast?, otherIngredients?, entryInstructions?, collaboratorEmails, submittedAt }`. `lockedReason` is `null` while it can be changed, otherwise `"registration-closed"`, `"at-table"` or `"withdrawn"`. `canAdd` is true while registration is open with places left for the competition and the brewer. |
+| `GET /me/entries/{id}` | BREWER | `200` → `{ competitionName, competitionSlug, entry, categoryId?, categories, limits }`; `categories` and `limits` as in the entry form. |
+| `PUT /me/entries/{id}` | BREWER | Body: `version` and the fields of a beer as in the registration → `200` with the `entry`. Every field is replaced; the blind code stays. `409 entry-locked` with `reason`, `409 concurrent-edit` when `version` is not the current one, `400 validation` with the rules of the registration and keys such as `styleCode`. Audit-logged with the names of the changed fields only. |
+| `POST /me/entries/{id}/withdraw` | BREWER | `204`, also when already withdrawn. Final. `409 entry-locked` with `reason`. Audit-logged. |
+
+Under `/me/entries`, another brewer's or an unknown beer → `404`. Changes need the competition `Active`, its window open (also when full) and the
+beer at no table (FR-266). A withdrawn beer counts for no limit and appears in no other endpoint (FR-272).
 
 ## Planned: self-service registration (NOT IMPLEMENTED)
 
@@ -176,8 +183,6 @@ final shape and moves its rows to the sections above. Paths marked *anonymous* a
 
 | Method & Path | Role | Issue | Draft |
 |---|---|---|---|
-| `GET /me/entries` | BREWER | #130 | The caller's entries by competition: `status: "PendingPayment" \| "Registered" \| "Expired" \| "Withdrawn"`, `editable`, `rowVersion`. |
-| `PUT /me/entries/{id}` · `POST /me/entries/{id}/withdraw` | BREWER | #130 | `409 entry-locked` (window closed, or seated at a table), `409 concurrent-edit`. |
 | `POST /me/organizer/stripe/onboarding` · `GET /me/organizer/stripe` | ORGANIZER | #123 | `{ url }` · `{ connected, detailsSubmitted, chargesEnabled }`. |
 | `POST /me/payments/{id}/checkout` · `GET /me/payments/{id}` | BREWER | #124, #125 | Retry → `{ checkoutUrl }` of the session already open, `409 payment-expired` · `{ status: "Pending" \| "Paid" \| "Expired" }`. |
 | `POST /webhooks/stripe` | *anonymous*, signed | #123, #125 | Raw body and `Stripe-Signature`. Bad signature → `400 invalid-webhook-signature` without effects. Repeated or unknown event → `200` without effects. |
@@ -185,7 +190,7 @@ final shape and moves its rows to the sections above. Paths marked *anonymous* a
 `POST /competitions/{id}/state` to `Active` also answers `409 payment-account-required` when it has a price and no connected account (#124),
 and the public detail gains `pricePerBeerCents?`.
 
-Planned error types, all `409` unless noted: `entry-locked`, `concurrent-edit`, `payment-account-required`, `payment-expired`,
+Planned error types, all `409` unless noted: `payment-account-required`, `payment-expired`,
 `invalid-webhook-signature` (`400`).
 
 ## Error catalog
@@ -214,6 +219,8 @@ Planned error types, all `409` unless noted: `entry-locked`, `concurrent-edit`, 
 | `entry-limit-reached` | 409 | FR-237, FR-241 more beers than the competition or the brewer can add (`scope`, `available`) |
 | `email-not-verified` | 409 | FR-247 the address belongs to an imported participant and the account has not verified it |
 | `category-in-use` | 409 | FR-250 `PUT .../categories` that would lose a category or style with beers (`categories`: their names) |
+| `entry-locked` | 409 | FR-266 the beer can no longer be changed (`reason`) |
+| `concurrent-edit` | 409 | FR-268 the beer changed since it was loaded |
 | `rate-limited` | 429 | FR-065 per-organizer limit on `POST .../judges/notify`; FR-192 per-client limit on `/public/**`; FR-197 per-account limit on `POST /me/roles`; response carries `Retry-After` |
 
 Breaking changes to any of the above require a spec amendment and a `/api/v2` decision

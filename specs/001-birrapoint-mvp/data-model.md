@@ -199,7 +199,11 @@ One row per account: `KeycloakUserId` (unique), `FullName`, `AcceMemberNumber`, 
 | EntryInstructions | string(1000)? | "Instrucciones de entrada" — **judge-facing**, the one deliberate exception to BR-01/FR-019 alongside BlindCode/StyleCode |
 | NotValidForBos | bool | default false; true while an accepted judge owns or collaborated on the entry (FR-018, FR-226) |
 
-*(FR-242, FR-243, ADR-0052)* Also `Status` enum, only `Registered` for now, and `SubmissionId` Guid?, indexed: the form that registered it,
+*(FR-268, FR-271 to FR-273)* `Version` int, grows with each edit by the brewer. `Withdrawn` is final: the row stays, and no limit, list, table, conflict
+check, Best of Show mark or result includes it. A withdrawn beer loses `CompetitionCategoryId` if its category is removed. Seating a beer and
+withdrawing it lock its row, so it is never in both states.
+
+*(FR-242, FR-243, ADR-0052)* Also `Status` enum, `Registered` or `Withdrawn` for now, and `SubmissionId` Guid?, indexed: the form that registered it,
 `null` when imported.
 
 ### EntryCollaborator
