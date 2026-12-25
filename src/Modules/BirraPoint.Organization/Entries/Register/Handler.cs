@@ -1,5 +1,6 @@
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Organization.Domain;
+using BirraPoint.Organization.Entries.Shared;
 using BirraPoint.Organization.Errors;
 using BirraPoint.Organization.Integration;
 using BirraPoint.Organization.Persistence;
@@ -56,7 +57,8 @@ internal sealed class Handler(
             }
         }
 
-        var entryCount = await dbContext.BeerEntries.CountAsync(e => e.CompetitionId == competition.Id, cancellationToken);
+        var entryCount = await dbContext.BeerEntries.CountAsync(
+            e => e.CompetitionId == competition.Id && e.Status == BeerEntryStatus.Registered, cancellationToken);
         EnsureWindowOpen(competition, entryCount);
         await EnsureStylesOfferedAsync(competition.Id, request.Beers!, cancellationToken);
 
@@ -118,25 +120,12 @@ internal sealed class Handler(
     private async Task EnsureStylesOfferedAsync(
         Guid competitionId, IReadOnlyList<BeerBody> beers, CancellationToken cancellationToken)
     {
-        var offered = (await dbContext.CompetitionCategoryStyles
-                .AsNoTracking()
-                .Where(s => s.CompetitionId == competitionId)
-                .Select(s => new { s.CompetitionCategoryId, s.StyleCode })
-                .ToListAsync(cancellationToken))
-            .ToLookup(s => s.CompetitionCategoryId, s => s.StyleCode);
+        var offered = await dbContext.OfferedStylesAsync(competitionId, cancellationToken);
 
         var failures = new List<ValidationFailure>();
         for (var i = 0; i < beers.Count; i++)
         {
-            var categoryId = beers[i].CategoryId!.Value;
-            if (!offered.Contains(categoryId))
-            {
-                failures.Add(new ValidationFailure($"Beers[{i}].CategoryId", "This category is no longer offered."));
-            }
-            else if (!offered[categoryId].Contains(beers[i].StyleCode, StringComparer.Ordinal))
-            {
-                failures.Add(new ValidationFailure($"Beers[{i}].StyleCode", "This style is not allowed in the category."));
-            }
+            failures.AddRange(offered.Check(beers[i], $"Beers[{i}]."));
         }
 
         if (failures.Count > 0)
@@ -173,7 +162,8 @@ internal sealed class Handler(
         var inCompetition = competition.EntryLimit is { } limit ? Math.Max(0, limit - entryCount) : int.MaxValue;
         var own = participant is null
             ? 0
-            : await dbContext.BeerEntries.CountAsync(e => e.ParticipantId == participant.Id, cancellationToken);
+            : await dbContext.BeerEntries.CountAsync(
+                e => e.ParticipantId == participant.Id && e.Status == BeerEntryStatus.Registered, cancellationToken);
         var forBrewer = Math.Max(0, EntryRules.MaxBeersPerBrewer - own);
 
         var available = Math.Min(inCompetition, forBrewer);
@@ -241,27 +231,28 @@ internal sealed class Handler(
         var entries = new List<BeerEntry>(request.Beers!.Count);
         foreach (var beer in request.Beers)
         {
+            var data = BeerInput.From(beer, [currentUser.Email, participant.Email]);
             var entry = new BeerEntry
             {
                 CompetitionId = competitionId,
                 ParticipantId = participant.Id,
-                BeerName = beer.BeerName!.Trim(),
-                StyleCode = beer.StyleCode!,
+                BeerName = data.BeerName,
+                StyleCode = data.StyleCode,
                 BlindCode = BlindCodeGenerator.GenerateUnique(blindCodes, Random.Shared),
-                CompetitionCategoryId = beer.CategoryId,
+                CompetitionCategoryId = data.CategoryId,
                 SubmittedAt = now,
                 SubmissionId = request.SubmissionId,
-                AbvPercent = beer.AbvPercent!.Value,
-                BrewDate = beer.BrewDate,
-                BottlingDate = beer.BottlingDate,
-                Malts = Optional(beer.Malts),
-                Hops = Optional(beer.Hops),
-                Yeast = Optional(beer.Yeast),
-                OtherIngredients = Optional(beer.OtherIngredients),
-                EntryInstructions = Optional(beer.EntryInstructions),
+                AbvPercent = data.AbvPercent,
+                BrewDate = data.BrewDate,
+                BottlingDate = data.BottlingDate,
+                Malts = data.Malts,
+                Hops = data.Hops,
+                Yeast = data.Yeast,
+                OtherIngredients = data.OtherIngredients,
+                EntryInstructions = data.EntryInstructions,
             };
 
-            foreach (var email in EntryRules.NormalizeCollaborators(beer.CollaboratorEmails, [currentUser.Email, participant.Email]))
+            foreach (var email in data.CollaboratorEmails)
             {
                 entry.Collaborators.Add(new EntryCollaborator { BeerEntryId = entry.Id, Email = email });
             }

@@ -4,4 +4,5 @@ namespace BirraPoint.Organization.Domain;
 internal enum BeerEntryStatus
 {
     Registered,
+    Withdrawn,
 }

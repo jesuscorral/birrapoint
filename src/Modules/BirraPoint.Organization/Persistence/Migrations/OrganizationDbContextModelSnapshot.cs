@@ -100,6 +100,9 @@ namespace BirraPoint.Organization.Persistence.Migrations
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Yeast")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");

@@ -34,6 +34,12 @@ internal sealed class OrganizationException : Exception
         detail,
         new Dictionary<string, object?>(StringComparer.Ordinal) { ["registrationState"] = state.ToString() });
 
+    /// <summary>A beer the brewer can no longer change, and why (FR-266).</summary>
+    public static OrganizationException EntryLocked(string reason) => new(
+        OrganizationError.EntryLocked,
+        "This beer can no longer be changed.",
+        new Dictionary<string, object?>(StringComparer.Ordinal) { ["reason"] = reason });
+
     /// <summary>Maps the exception to its catalogued ProblemDetails shape.</summary>
     internal static ProblemMapping ToProblem(OrganizationException exception)
     {

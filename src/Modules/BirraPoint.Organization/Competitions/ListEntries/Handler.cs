@@ -1,5 +1,6 @@
 using BirraPoint.Contracts.Catalog;
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
 using MediatR;
@@ -24,7 +25,7 @@ internal sealed class Handler(
 
         var entries = await dbContext.BeerEntries
             .AsNoTracking()
-            .Where(e => e.CompetitionId == request.CompetitionId)
+            .Where(e => e.CompetitionId == request.CompetitionId && e.Status == BeerEntryStatus.Registered)
             .Select(e => new
             {
                 e.Id,

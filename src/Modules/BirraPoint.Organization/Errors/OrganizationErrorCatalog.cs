@@ -21,5 +21,7 @@ internal static class OrganizationErrorCatalog
             [OrganizationError.EntryLimitReached] = ("urn:birrapoint:entry-limit-reached", StatusCodes.Status409Conflict, "Entry limit reached"),
             [OrganizationError.EmailNotVerified] = ("urn:birrapoint:email-not-verified", StatusCodes.Status409Conflict, "Email not verified"),
             [OrganizationError.CategoryInUse] = ("urn:birrapoint:category-in-use", StatusCodes.Status409Conflict, "Category in use"),
+            [OrganizationError.EntryLocked] = ("urn:birrapoint:entry-locked", StatusCodes.Status409Conflict, "Entry locked"),
+            [OrganizationError.ConcurrentEdit] = ("urn:birrapoint:concurrent-edit", StatusCodes.Status409Conflict, "Concurrent edit"),
         };
 }

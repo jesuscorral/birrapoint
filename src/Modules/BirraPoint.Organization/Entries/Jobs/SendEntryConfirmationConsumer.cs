@@ -1,3 +1,4 @@
+using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.EmailSender;
 using MassTransit;
@@ -27,7 +28,8 @@ internal sealed class SendEntryConfirmationConsumer(OrganizationDbContext dbCont
             .SingleOrDefaultAsync(cancellationToken);
         var beers = await dbContext.BeerEntries
             .AsNoTracking()
-            .Where(e => e.ParticipantId == participantId && e.SubmissionId == submissionId)
+            .Where(e => e.ParticipantId == participantId && e.SubmissionId == submissionId
+                && e.Status == BeerEntryStatus.Registered)
             .OrderBy(e => e.Id)
             .Select(e => new { e.BeerName, e.StyleCode })
             .ToListAsync(cancellationToken);

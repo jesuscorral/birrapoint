@@ -27,7 +27,7 @@ internal sealed class Handler(OrganizationDbContext dbContext, TimeProvider time
                 c.EndRegistration,
                 c.State,
                 c.EntryLimit,
-                EntryCount = dbContext.BeerEntries.Count(e => e.CompetitionId == c.Id),
+                EntryCount = dbContext.BeerEntries.Count(e => e.CompetitionId == c.Id && e.Status == BeerEntryStatus.Registered),
             })
             .ToListAsync(cancellationToken);
 

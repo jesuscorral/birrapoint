@@ -1,6 +1,7 @@
 using BirraPoint.Contracts.Catalog;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Organization.Domain;
+using BirraPoint.Organization.Entries.Shared;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
 using MediatR;
@@ -25,17 +26,7 @@ internal sealed class Handler(
                 c.StartRegistration,
                 c.EndRegistration,
                 c.EntryLimit,
-                EntryCount = dbContext.BeerEntries.Count(e => e.CompetitionId == c.Id),
-                Categories = dbContext.CompetitionCategories
-                    .Where(category => category.CompetitionId == c.Id && category.Styles.Any())
-                    .OrderBy(category => category.DisplayOrder)
-                    .Select(category => new
-                    {
-                        category.Id,
-                        category.Name,
-                        StyleCodes = category.Styles.OrderBy(s => s.StyleCode).Select(s => s.StyleCode).ToList(),
-                    })
-                    .ToList(),
+                EntryCount = dbContext.BeerEntries.Count(e => e.CompetitionId == c.Id && e.Status == BeerEntryStatus.Registered),
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -51,8 +42,7 @@ internal sealed class Handler(
             .Select(p => new BrewerResponse(p.FullName, p.AcceMemberNumber, p.DateOfBirth, p.Phone))
             .SingleOrDefaultAsync(cancellationToken);
 
-        var styles = await styleCatalog.GetByCodesAsync(
-            [.. competition.Categories.SelectMany(c => c.StyleCodes)], cancellationToken);
+        var categories = await dbContext.CategoryOptionsAsync(styleCatalog, competition.Id, cancellationToken);
         var own = await OwnEntryCountAsync(competition.Id, cancellationToken);
 
         return new Response(
@@ -60,12 +50,7 @@ internal sealed class Handler(
             RegistrationWindow.StateOn(
                 RegistrationWindow.Today(timeProvider), competition.State, competition.StartRegistration,
                 competition.EndRegistration, competition.EntryLimit, competition.EntryCount),
-            [
-                .. competition.Categories.Select(category => new CategoryResponse(
-                    category.Id,
-                    category.Name,
-                    [.. category.StyleCodes.Select(code => new StyleResponse(code, styles.TryGetValue(code, out var style) ? style.Name : code))])),
-            ],
+            categories,
             competition.EntryLimit is { } limit ? Math.Max(0, limit - competition.EntryCount) : null,
             Math.Max(0, EntryRules.MaxBeersPerBrewer - own),
             LimitsResponse.Current,
@@ -89,6 +74,7 @@ internal sealed class Handler(
 #pragma warning restore CA1304, CA1311, CA1862, MA0011
 
         return await dbContext.BeerEntries
-            .CountAsync(e => participants.Any(p => p.Id == e.ParticipantId), cancellationToken);
+            .CountAsync(
+                e => e.Status == BeerEntryStatus.Registered && participants.Any(p => p.Id == e.ParticipantId), cancellationToken);
     }
 }
