@@ -12,6 +12,7 @@ internal sealed record JudgeProfileDto(
     string? BjcpId,
     string? PreferredCategory,
     string? Preferences,
+    AllergiesDto? Allergies,
     InvitationStatus? InvitationStatus,
     int Attempts,
     string? LastError,

@@ -42,6 +42,12 @@ internal class Judge : Entity
     /// `&lt;br&gt;`-style text (US14/FR-057/R-20).</summary>
     public string? Preferences { get; set; }
 
+    /// <summary>Health data: only the organizer of the competition reads it (FR-259).</summary>
+    public AllergyDeclaration? Allergies { get; private set; }
+
+    /// <summary>The judge's own correction (FR-255).</summary>
+    public void SetAllergies(AllergyDeclaration? allergies) => Allergies = allergies;
+
     /// <summary>Corrects the address of a judge who has not logged in yet (FR-082), the only way to change it after
     /// construction. The event goes out through the integration event, so Judging and the Best of Show flags react later.</summary>
     public void ChangeEmail(string email)
@@ -89,7 +95,8 @@ internal class Judge : Entity
     }
 
     /// <summary>Ties a judge the organizer had added to the account that applied. What the application leaves empty
-    /// keeps its earlier value. A judge of another account is never handed over.</summary>
+    /// keeps its earlier value, except the allergies, which are copied as they are: a cleared declaration must not come
+    /// back. A judge of another account is never handed over.</summary>
     public void LinkTo(JudgeApplication application)
     {
         ArgumentNullException.ThrowIfNull(application);
@@ -104,5 +111,6 @@ internal class Judge : Entity
         BjcpId = application.BjcpId ?? BjcpId;
         PreferredCategory = application.PreferredCategory ?? PreferredCategory;
         Preferences = application.Preferences ?? Preferences;
+        Allergies = application.Allergies;
     }
 }

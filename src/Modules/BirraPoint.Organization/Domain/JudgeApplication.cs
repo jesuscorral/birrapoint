@@ -40,6 +40,8 @@ internal class JudgeApplication : Entity
 
     public string? Preferences { get; private set; }
 
+    public AllergyDeclaration? Allergies { get; private set; }
+
     public JudgeApplicationStatus Status { get; private set; }
 
     public DateTimeOffset SubmittedAt { get; private set; }
@@ -60,6 +62,25 @@ internal class JudgeApplication : Entity
         }
 
         Send(applicant, data, now);
+    }
+
+    /// <summary>Corrects or clears the declaration of a pending or accepted application until the evaluation starts
+    /// (FR-255).</summary>
+    public void SetAllergies(AllergyDeclaration? allergies, CompetitionState competitionState)
+    {
+        if (SelectionClosed(competitionState))
+        {
+            throw new OrganizationException(
+                OrganizationError.SelectionFrozen, "The judges are chosen: the evaluation of this competition has started.");
+        }
+
+        if (Status is not (JudgeApplicationStatus.Pending or JudgeApplicationStatus.Accepted))
+        {
+            throw new OrganizationException(
+                OrganizationError.InvalidStateTransition, $"An application in status {Status} cannot be corrected.");
+        }
+
+        Allergies = allergies;
     }
 
     /// <summary>Only a pending application can be withdrawn (FR-219).</summary>
@@ -122,6 +143,7 @@ internal class JudgeApplication : Entity
         BjcpId = data.BjcpId;
         PreferredCategory = data.PreferredCategory;
         Preferences = data.Preferences;
+        Allergies = data.Allergies;
         Status = JudgeApplicationStatus.Pending;
         SubmittedAt = ToMicroseconds(now);
         DecidedAt = null;

@@ -86,6 +86,26 @@ internal sealed class HubTestClient : IAsyncDisposable
         }
     }
 
+    /// <summary>Every push received until none arrives for <paramref name="quiet"/>, as "target payload" text.</summary>
+    public async Task<IReadOnlyList<string>> DrainAsync(TimeSpan quiet)
+    {
+        var received = new List<string>();
+        while (true)
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            cts.CancelAfter(quiet);
+            try
+            {
+                var (target, arguments) = await _messages.Reader.ReadAsync(cts.Token);
+                received.Add($"{target} {string.Join(' ', arguments.Select(a => a.GetRawText()))}");
+            }
+            catch (OperationCanceledException) when (!TestContext.Current.CancellationToken.IsCancellationRequested)
+            {
+                return received;
+            }
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _lifetime.CancelAsync();

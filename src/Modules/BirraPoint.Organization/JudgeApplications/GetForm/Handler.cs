@@ -1,6 +1,7 @@
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.JudgeApplications.Shared;
+using BirraPoint.Organization.Judges.Shared.Dtos;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
 using MediatR;
@@ -26,7 +27,7 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
         var profile = await dbContext.JudgeProfiles
             .AsNoTracking()
             .Where(p => p.KeycloakUserId == sub)
-            .Select(p => new ProfileResponse(p.BjcpRank, p.BjcpId, p.PreferredCategory, p.Preferences))
+            .Select(p => new ProfileResponse(p.BjcpRank, p.BjcpId, p.PreferredCategory, p.Preferences, AllergiesDto.From(p.Allergies)))
             .SingleOrDefaultAsync(cancellationToken);
         var application = await dbContext.JudgeApplications
             .AsNoTracking()
@@ -40,7 +41,8 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
             competition.Name,
             registrationState,
             registrationState.IsWindowOpen() && application is null or { Status: JudgeApplicationStatus.Withdrawn },
-            profile ?? new ProfileResponse(null, null, null, null),
+            profile ?? new ProfileResponse(null, null, null, null, null),
+            AllergyConsentText.CurrentVersion,
             application);
     }
 }

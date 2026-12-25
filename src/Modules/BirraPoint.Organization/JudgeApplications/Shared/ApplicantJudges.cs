@@ -62,10 +62,16 @@ internal static class ApplicantJudges
             .Select(j => j.Id)
             .ToArrayAsync(cancellationToken);
 
-        return ids.Length == 0
-            ? []
-            : await dbContext.Judges
-                .FromSqlInterpolated($"SELECT * FROM organization.\"Judges\" WHERE \"Id\" = ANY({ids}) ORDER BY \"Id\" FOR UPDATE")
-                .ToListAsync(cancellationToken);
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+
+        // Lock first, read afterwards: EF cannot materialize a judge from FromSql, as it expects other column names for
+        // the allergy declaration than the ones mapped.
+        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM organization.\"Judges\" WHERE \"Id\" = ANY({ids}) ORDER BY \"Id\" FOR UPDATE",
+            cancellationToken);
+        return await dbContext.Judges.Where(j => ids.Contains(j.Id)).ToListAsync(cancellationToken);
     }
 }

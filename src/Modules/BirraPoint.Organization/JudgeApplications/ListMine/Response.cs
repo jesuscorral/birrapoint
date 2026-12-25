@@ -1,4 +1,5 @@
 using BirraPoint.Organization.Domain;
+using BirraPoint.Organization.Judges.Shared.Dtos;
 
 namespace BirraPoint.Organization.JudgeApplications.ListMine;
 
@@ -9,4 +10,6 @@ internal sealed record Response(
     JudgeApplicationStatus Status,
     bool SelectionClosed,
     DateTimeOffset SubmittedAt,
-    DateTimeOffset? DecidedAt);
+    DateTimeOffset? DecidedAt,
+    AllergiesDto? Allergies,
+    bool AllergiesEditable);

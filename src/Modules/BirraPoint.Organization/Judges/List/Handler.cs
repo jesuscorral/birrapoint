@@ -29,6 +29,7 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
                 select new JudgeProfileDto(
                     judge.Id, judge.Email, judge.DisplayName,
                     judge.BjcpRank, judge.BjcpId, judge.PreferredCategory, judge.Preferences,
+                    AllergiesDto.From(judge.Allergies),
                     invitation == null ? null : invitation.Status,
                     invitation == null ? 0 : invitation.Attempts,
                     invitation == null ? null : invitation.LastError,

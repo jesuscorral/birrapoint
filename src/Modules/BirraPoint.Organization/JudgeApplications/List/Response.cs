@@ -1,4 +1,5 @@
 using BirraPoint.Organization.Domain;
+using BirraPoint.Organization.Judges.Shared.Dtos;
 
 namespace BirraPoint.Organization.JudgeApplications.List;
 
@@ -10,6 +11,7 @@ internal sealed record Response(
     string? BjcpId,
     string? PreferredCategory,
     string? Preferences,
+    AllergiesDto? Allergies,
     JudgeApplicationStatus Status,
     DateTimeOffset SubmittedAt,
     DateTimeOffset? DecidedAt);

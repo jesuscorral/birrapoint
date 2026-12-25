@@ -51,9 +51,10 @@ internal sealed class Handler(
 
         await EnsureRegistrationTakesJudgesAsync(competition, cancellationToken);
 
-        var data = new JudgeData(
-            Clean(request.BjcpRank), Clean(request.BjcpId), Clean(request.PreferredCategory), Clean(request.Preferences));
         var now = timeProvider.GetUtcNow();
+        var data = new JudgeData(
+            Clean(request.BjcpRank), Clean(request.BjcpId), Clean(request.PreferredCategory), Clean(request.Preferences),
+            AllergiesBody.ToDeclaration(request.Allergies, now));
         if (application is null)
         {
             application = new JudgeApplication(competition.Id, applicant, data, now);
