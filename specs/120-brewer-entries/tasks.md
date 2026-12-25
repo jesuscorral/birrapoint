@@ -10,11 +10,11 @@
 
 ## Phase 2: User Stories 57 and 58 - Register (P1, P2)
 
-- [ ] T004 [P] [US57] (QA) Failing API tests: two beers, every invalid field, style outside its category, no consent, closed and upcoming window, both limits, same submission twice, all or nothing, one email, no blind code in the answer or the email, roles
-- [ ] T005 [P] [US57] (QA) Failing concurrency test: 20 forms for 5 places
-- [ ] T006 [P] [US58] (QA) Failing API tests: prefilled second competition, unchanged first one, one participant per account, link with an imported one (verified and not)
+- [X] T004 [P] [US57] (QA) Failing API tests: two beers, every invalid field, style outside its category, no consent, closed and upcoming window, both limits, same submission twice, all or nothing, one email, no blind code in the answer or the email, roles
+- [X] T005 [P] [US57] (QA) Failing concurrency test: 20 forms for 5 places
+- [X] T006 [P] [US58] (QA) Failing API tests: prefilled second competition, unchanged first one, one participant per account, link with an imported one (verified and not)
 - [X] T007 [US57] (BE) Slices `GetForm` and `Register`, email consumer, lock in the import consolidation
-- [ ] T008 [P] [US57] (FE) Jest tests, then the beer form component and the page: 1 to 10 beers, styles by category, errors next to their field, text kept after a refusal, one submission id per attempt, confirmation
+- [X] T008 [P] [US57] (FE) Jest tests, then the beer form component and the page: 1 to 10 beers, styles by category, errors next to their field, text kept after a refusal, one submission id per attempt, confirmation
 
 ## Phase 3: User Story 59 - Conflict of interest (P1)
 
@@ -24,14 +24,14 @@
 ## Phase 4: Categories with beers
 
 - [X] T011 (BE) Failing tests, then `SetCategories`: keeps existing ids, adds, refuses to lose a category or style in use
-- [ ] T012 [P] (FE) Message of that conflict in the categories step
+- [X] T012 [P] (FE) Message of that conflict in the categories step
 
 ## Phase 5: End to end and polish
 
-- [ ] T013 [P] (QA) `src/Birrapoint.Web/e2e/us57-brewer-entries.spec.ts` for quickstart scenario 57, and the approved change
-- [ ] T014 (FE) Check the form in the browser at 360 px
-- [ ] T015 Rebase on #170 and the steps of the plan's section "After #170 is merged"
-- [ ] T016 (DK) `Docs/arquitectura_viva.md`, `Docs/modules.md`, `import-file.md` if its limits text moves
+- [X] T013 [P] (QA) `src/Birrapoint.Web/e2e/us57-brewer-entries.spec.ts` for quickstart scenario 57, and the approved change
+- [X] T014 (FE) Check the form in the browser at 360 px
+- [X] T015 Rebase on #170 and the steps of the plan's section "After #170 is merged"
+- [X] T016 (DK) `Docs/arquitectura_viva.md`, `Docs/modules.md`, `import-file.md` if its limits text moves
 - [ ] T017 Gates: affected tests, one full integration run, lint, format, `build:budget`, `e2e:smoke`, the new spec, us2, us3, us5, us49 and the axe sweep
 
 ## Dependencies

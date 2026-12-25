@@ -10,8 +10,8 @@
 
 - **Functional scope complete**: user stories US1–US14 are implemented, each with unit,
   contract/integration and E2E coverage (`quickstart.md` scenarios). Publishing and the public competition
-  pages (US46–US48), the role granted by the sign-up path (US49–US51) and judge applications (US54–US56) are implemented
-  too; the beer registration form is not (a provisional page stands at its address).
+  pages (US46–US48), the role granted by the sign-up path (US49–US51), judge applications (US54–US56) and brewer beer
+  registration, free competitions only (US57–US59), are implemented too.
 - **MVP complete**; new work is tracked as GitHub issues and specified per feature under
   `specs/<issue-number>-<slug>/` (spec-driven from the issue). `specs/001-birrapoint-mvp/` stays as
   the baseline spec.
@@ -150,7 +150,7 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   `AddKeycloakJwtBearer` (`BuildingBlocks.Keycloak.Authentication`, ADR-0037): audience `birrapoint-api`
   validated (ADR-0009), an internal claims transformation maps `realm_access.roles` to role claims,
   startup fails when `Keycloak:Authority` or `ApiAudience` is blank; BirraPoint keeps
-  deny-by-default fallback policy + `ORGANIZER`/`JUDGE`/`BREWER` policies (no endpoint requires `BREWER` yet).
+  deny-by-default fallback policy + `ORGANIZER`/`JUDGE`/`BREWER` policies.
   The realm's default role holds no BirraPoint role: a new account gets one only by a sign-up path (ADR-0049). The only anonymous endpoints are `/alive`,
   `/health`, the two public competition reads and, in Development, OpenAPI (`AnonymousEndpointsTests` pins them). The hub reads the token from
   `?access_token=` on `/hubs/competition` only (ADR-0006). `AddCurrentUser()` (`BuildingBlocks.Identity`,
@@ -165,9 +165,9 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   registration order; the catch-all `500` (no message or stack) is registered last, and repeated calls
   append mappings without adding a second fallback. Each module owns its errors
   (ADR-0038): `src/Modules/BirraPoint.<M>/Errors/{<M>Error,<M>ErrorCatalog,<M>Exception}.cs`, mapped in `<M>Module.AddServices`
-  (Organization 10, Judging 9; Catalog and Publication none). The host keeps `Common/Errors/{HostError,
+  (Organization 13, Judging 9; Catalog and Publication none). The host keeps `Common/Errors/{HostError,
   HostErrorCatalog}.cs` (Validation, RateLimited), `ErrorHandlingExtensions` and the `429` writer. The
-  union of the catalogs is the 20 rows of `contracts/rest-api.md` (`ErrorCatalogTests`);
+  union of the catalogs is the 23 rows of `contracts/rest-api.md` (`ErrorCatalogTests`);
   `invalid-state-transition` is declared in both Organization and Judging with identical status and title;
   `ModuleBoundaryTests` forbids modules from referencing the host errors namespace.
 - **Rate limiting** (`Extensions/RateLimitingExtensions.cs`): three policies, in memory, so exact only because the
@@ -189,7 +189,8 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   returning `CellValue<T>` (value / present / error). Unreadable files throw `SpreadsheetFormatException`;
   `BeerWorkbookParser` and `JudgeWorkbookParser` map it to `invalid-import-file` and keep column names and
   row rules. The API no longer references ClosedXML directly. Email format is checked by one pattern,
-  `src/Modules/BirraPoint.Organization/Import/Shared/ImportEmail.cs`.
+  `EntryRules` (`src/Modules/BirraPoint.Organization/Domain/`), which also holds the entry and brewer limits shared by
+  the beer import and the registration form (FR-238).
 - **Audit** (`BuildingBlocks.Audit`, ADR-0035): `IAuditWriter.Record(...)` stages an `AuditLog` row
   (`{before, after}` jsonb) in the caller's transaction; actor = Keycloak `sub` via
   `Composition/CurrentUserAuditActor` (host wiring between the Identity and Audit blocks); registered with `AddAudit<AuditDbContext, CurrentUserAuditActor>()`.
@@ -267,7 +268,7 @@ Writes go through aggregates; reads project with `AsNoTracking()`. One data cont
 | Module | Features | Entities |
 |---|---|---|
 | **Catalog** | Catalog | `BjcpStyle` (global read-only reference data, no dependencies) |
-| **Organization** | Accounts, Competitions, PublicCompetitions, Import, JudgeApplications, Judges | `Organizer`, `Competition`, `CompetitionCategory`, `CompetitionCategoryStyle`, `Participant`, `BeerEntry`, `EntryCollaborator`, `Judge`, `JudgeApplication`, `JudgeProfile`, `Invitation`, import staging |
+| **Organization** | Accounts, Competitions, PublicCompetitions, Import, Entries, JudgeApplications, Judges | `Organizer`, `Competition`, `CompetitionCategory`, `CompetitionCategoryStyle`, `Participant`, `BrewerProfile`, `BeerEntry`, `EntryCollaborator`, `Judge`, `JudgeApplication`, `JudgeProfile`, `Invitation`, import staging |
 | **Judging** | Tables, TastingOrder, Evaluations, Monitoring | `TastingTable`, `TableJudge`, `TableSample`, `Evaluation`, `DiscrepancyAlert` |
 | **Publication** | Dispatch | `GeneratedScoreSheet`, `ResultsArchive` |
 
@@ -294,7 +295,14 @@ Event flows (MassTransit outbox/inbox, ADR-0045; payloads and subscribers in `co
 - **Finalize**: `ChangeCompetitionStateCommand` publishes `CompetitionFinalized`; Publication creates the `ResultsPipeline` and publishes `generate-pdfs` (chain above).
 - **BOS flags (FR-018, FR-226)**: no event. An entry is flagged while an accepted judge owns or collaborated on it,
   seated or not. Organization's `BosFlagRecalculator` runs in the transaction of an accept, a reject, a judge
-  registration, both import consolidations and an email correction, under the competition row lock.
+  registration, a beer registration, both import consolidations and an email correction, under the competition row lock.
+- **Conflict of interest (FR-017, FR-248)**: a judge and a participant are compared by account when both have one, by
+  email otherwise; collaborators by email. Best of Show uses the same rule.
+- **Beer registration (FR-240 to FR-244)**: all beers of a form or none, in one transaction under the competition row
+  lock (also taken by beer consolidation and category changes). A repeated `submissionId` returns the stored entries.
+  An imported participant with the account's email is linked only if the email is verified.
+  `Participant.RecordRegistration` raises `BeerEntriesRegistered`, whose handler publishes `SendEntryConfirmation`
+  through the outbox.
 - **Judge decision (FR-222)**: `JudgeApplication.Decide` raises `JudgeApplicationDecided`, whose handler publishes
   `SendApplicationDecision` through the outbox; the consumer emails only while the decision is the current one.
 - **Judge email change (FR-082)**: `UpdateJudgeEmail` recomputes BOS flags in its own transaction and publishes
@@ -310,7 +318,7 @@ Boundary rule: project references (a module never references another module) plu
 ### Domain
 
 Entities: `Organizer`, `Competition`, `CompetitionCategory`, `CompetitionCategoryStyle`,
-`BjcpStyle`, `Participant`, `BeerEntry`, `EntryCollaborator`, `Judge`, `JudgeApplication`, `JudgeProfile`, `Invitation`,
+`BjcpStyle`, `Participant`, `BrewerProfile`, `BeerEntry`, `EntryCollaborator`, `Judge`, `JudgeApplication`, `JudgeProfile`, `Invitation`,
 `TastingTable`, `TableJudge`, `TableSample`, `Evaluation`, `DiscrepancyAlert`,
 `GeneratedScoreSheet`, `ResultsArchive`, `AuditLog`. Slice-owned staging entities:
 `BeerImportBatch`/`BeerImportRow` and `JudgeImportBatch`/`JudgeImportRow` (`src/Modules/BirraPoint.Organization/Domain/`;
@@ -334,9 +342,10 @@ slices. Namespaces equal folders (IDE0130). Integration tests mirror the routes.
 |---|---|---|
 | **Catalog** | `GET /styles`, `GET /styles/{code}` (any authenticated) | list sorted by numeric category; detail = vital stats + guide text (FR-049) |
 | **Accounts** | `POST /me/roles` (any authenticated) | grants `ORGANIZER`, `JUDGE` or `BREWER` to the caller's own account, never removes one; nothing is stored in the database; other values `400`; a Keycloak failure is the generic `500` and safe to retry |
-| **Competitions** | `GET/POST /competitions`, `GET/PUT /competitions/{id}`, `POST /competitions/{id}/state`, `GET/PUT /competitions/{id}/categories`, `GET /competitions/{id}/entries` (`Competitions/ListEntries`, feeds the table wizard) (ORGANIZER) | new competitions are `Draft`; `Active` publishes (see Domain); `List`/`Get` return `slug`; edits only in `Draft`/`Active`; `CompetitionStateMachine` enforces FR-006 under a `FOR UPDATE` row lock (concurrent transitions: one wins, rest `409`); `Finalized` requires every table `Closed` (`409 tables-still-open`) and publishes `CompetitionFinalized` in the same transaction; emits `CompetitionStateChanged`. Categories (FR-052) are organizer-defined groups of BJCP styles, full-replace `PUT`, a style in at most one category |
+| **Competitions** | `GET/POST /competitions`, `GET/PUT /competitions/{id}`, `POST /competitions/{id}/state`, `GET/PUT /competitions/{id}/categories`, `GET /competitions/{id}/entries` (`Competitions/ListEntries`, feeds the table wizard) (ORGANIZER) | new competitions are `Draft`; `Active` publishes (see Domain); `List`/`Get` return `slug`; edits only in `Draft`/`Active`; `CompetitionStateMachine` enforces FR-006 under a `FOR UPDATE` row lock (concurrent transitions: one wins, rest `409`); `Finalized` requires every table `Closed` (`409 tables-still-open`) and publishes `CompetitionFinalized` in the same transaction; emits `CompetitionStateChanged`. Categories (FR-052) are organizer-defined groups of BJCP styles, full-replace `PUT`, a style in at most one category. A category that keeps its name keeps its id; losing a category or style that has beers is `409 category-in-use` (FR-250) |
 | **PublicCompetitions** | `GET /public/competitions`, `GET /public/competitions/{slug}` (anonymous) | published competitions only (`Active` and later); a draft and an unknown slug give the same `404`. No ids, person or entry data, or entry counts; `logoUrl` only if `https`. Style names from `IStyleCatalog`. Rate limited (`PublicRead`) |
 | **Import** | `/competitions/{id}/imports/beers` and `/imports/judges` (ADR-0032): upload, get, `PUT rows/{n}`, `POST rows/{n}/exclude`, `consolidate`; `revalidate` beers only (ORGANIZER) | Beers: ACCE spreadsheet format (ADR-0011, `contracts/import-file.md`). Row statuses `Valid`, `StyleMismatch`, `CategoryMismatch`, `CategoryStyleMismatch`, `Invalid`, `Excluded`. Judges: roster format (`contracts/judge-import-file.md`), rows `Valid`/`Invalid`/`Excluded`; consolidate upserts `Judge` + `Invitation(Pending)` and publishes `ProvisionJudgeAccount`. One active batch per competition and kind. Full-row edit; `revalidate` re-checks against current categories. Consolidate blocks on unresolved rows, is one-shot, dedupes participants by email (last import wins) and generates unique blind codes |
+| **Entries** | `GET /competitions/by-slug/{slug}/entry-form`, `POST …/by-slug/{slug}/entries` (BREWER) | free competitions; 1 to 10 beers per form and per brewer and competition; consent version stored; each beer is an ordinary entry (`Status = Registered`) with a blind code the brewer never sees; `BrewerProfile` pre-fills the next form and is copied to `Participant`. Errors `registration-closed`, `entry-limit-reached`, `email-not-verified` |
 | **JudgeApplications** | `GET /competitions/by-slug/{slug}/judge-application`, `POST …/judge-applications`, `GET /me/judge-applications`, `POST /me/judge-applications/{id}/withdraw` (JUDGE); `GET /competitions/{id}/judge-applications`, `POST …/{applicationId}/decision` (ORGANIZER) | one application per account and competition, applying while registration is `Open` or `Full`; data copied from `JudgeProfile`. A `Judge` row means accepted (ADR-0054): accepting creates or links it, rejecting deletes it unless seated (`409 judge-seated`, `IJudgeSeats`). Decisions frozen from `InEvaluation`, audited and emailed. Judge data is visible only to its owner and the competition's organizer (FR-227) |
 | **Judges** | `/competitions/{id}/judges`: list, register (paste list), `PUT {judgeId}` (email), `POST {judgeId}/invitation` (resend), `POST notify` (ORGANIZER) | the list includes judges who applied (null invitation status; resend `404`); adding by email or roster skips an address with a pending or rejected application (`has-application`, ADR-0054); registration and roster import (US14, `Import/`) create `Judge` + `Invitation(Pending)` and `Judge.RequestAccount()` publishes `ProvisionJudgeAccount` (account created, no email, R-20). Emails go out only on explicit **Notify** (all `Pending`, FR-059) or per-judge resend (`Invitation.Resend()`), both publishing `SendInvitation`. Notify locks the competition row (`FOR UPDATE`) and queues only `Pending` invitations with no `SendQueuedAt`, so overlapping calls never double-send; it no longer reads `DispatchJobs`. `UpdateJudgeEmail` is rejected once the judge has logged in (`409 judge-already-active`) |
 | **Tables** | `/competitions/{id}/tables`: list, create, `PUT {tableId}` (full desired state; also the only live judge-removal surface, ADR-0030)  (ORGANIZER) | `TableAssignmentApplier` validates conflict of interest over the whole submitted set before any write (`409 conflict-of-interest`, FR-017) and returns the entries the added judges own, to warn the organizer. It locks the judges' rows before saving, so a rejected judge is never seated (ADR-0054). Stats per table: mean real ABV, style count/list. Slices `Tables/Create`, `Tables/List`, `Tables/Update`; shared `TableAssignmentApplier`, `LiveEditRules`, `LiveJudgeRemoval` in `Tables/Shared/`. In `InEvaluation`, `UpdateTable` accepts only a pure judge removal (`LiveEditRules`: name and samples unchanged, judges a subset of active ones; anything else `409 invalid-state-transition`); `LiveJudgeRemoval` soft-removes under a table row lock, keeps submitted evaluations, re-reconciles open discrepancies, audits `JudgeRemoved`, emits `JudgeRemoved` + `DiscrepancyResolved` after commit |
@@ -382,7 +391,7 @@ Initial bundle ≈ 251 kB gzip (budget 500 kB).
   fixed "Cambiar rol" (several roles only), "Ajustes" and "Cerrar sesión" actions.
 - **`api/`**: `ApiClient` (`get/post/put/delete/getBlob` → `ApiError` from ProblemDetails; the closed
   URN list in `problem-details.model.ts`) and the shared API services (competitions, public competitions, catalog,
-  entries, tables, monitoring, dispatch, import, judge management, judge applications).
+  entries, brewer entries, tables, monitoring, dispatch, import, judge management, judge applications).
 - **`realtime/`**: `CompetitionHubService` — token via `accessTokenFactory`, automatic
   reconnect, re-joins tracked groups on reconnect, typed `on<K>()` streams. Features re-fetch
   state after reconnect.
@@ -401,7 +410,7 @@ Initial bundle ≈ 251 kB gzip (budget 500 kB).
 | `/auth/return` | `features/auth/auth-return` (lazy, no guard) | end of every sign-up path: activating, confirm, retry, invalid link, not signed in |
 | `/concursos` · `/concursos/:slug` | `features/public-competitions` (lazy, no guard) | anonymous listing and detail, mobile first, linked from the welcome page. The judge and beer registration buttons start the sign-up path |
 | `/concursos/:slug/juez` | `features/registration` (lazy) | judge application form, pre-filled from the profile, or the application's status with withdraw (`JUDGE`, otherwise redirect to `/concursos/:slug`) |
-| `/concursos/:slug/cervezas` | `features/registration` (lazy) | provisional page: competition name and "available soon" or the registration state (`BREWER`, same redirect) |
+| `/concursos/:slug/cervezas` | `features/registration/beer-registration` (lazy) | brewer details pre-filled from the profile, 1 to 10 beers, privacy consent, confirmation; one submission id per attempt, typed data kept after a refusal (`BREWER`, same redirect). The beer fields are `shared/entries/beer-form` |
 | `/judge/applications` | `features/judge-applications` (lazy) | "Mis solicitudes", linked from "Mis mesas" (`JUDGE`) |
 | `/brewer/entries` | `features/brewer` (lazy) | "Mis cervezas", empty state (`BREWER`) |
 | `/select-role` | `features/auth/role-select` | picker among the roles held |
@@ -442,7 +451,13 @@ E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`
 - **Proxy hop count unverified** (ADR-0053): 3 is deduced from platform documentation. Run the post-deploy check
   in `Docs/deployment/{azure,aws}.md`. In Azure, a workload inside the Container Apps environment that skips
   nginx can choose its own client address.
-- **Online beer registration** is not built (#120): its page is provisional, and "Mis cervezas" lists nothing yet (#130).
+- **"Mis cervezas"** lists nothing yet (#130): a registered beer can only be corrected by the organizer.
+- **Privacy text is provisional** (`features/registration/beer-registration/privacy-text.ts`, consent version
+  `provisional-1`). The final legal text is needed before production; changing it needs a new version in the PWA and in
+  `PrivacyText`.
+- **Beer registration has no rate limit of its own**: only the maximum of 10 beers per brewer and competition bounds it.
+- **Beer import beside registration** (until #180): consolidation ignores the entry limit and overwrites the name and
+  details of a registered participant with the same email.
 - **Payments unverified**: `BuildingBlocks.Payments` has only run against a stub HTTP handler, not
   Stripe. The local `stripe listen` procedure (`quickstart.md`) has not been run.
 - **Publish/edit race**: clearing the registration dates at the same instant as publishing can leave a published
