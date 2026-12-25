@@ -28,6 +28,7 @@ describe('CompetitionsApiService', () => {
     registrationStart: null,
     registrationEnd: null,
     state: 'Draft',
+    slug: null,
   };
 
   beforeEach(() => {
@@ -98,6 +99,7 @@ describe('CompetitionsApiService', () => {
         startDate: '2026-08-01',
         endDate: '2026-08-02',
         state: 'Draft',
+        slug: null,
       },
     ];
     const result = firstValueFrom(service.list());

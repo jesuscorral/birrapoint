@@ -55,6 +55,8 @@ public abstract class DispatchApiTestBase(ApiFactory factory)
             venue = "Centro de Convenciones",
             startDate = "2026-08-01",
             endDate = "2026-08-03",
+            registrationStart = PublishableCompetition.RegistrationStart,
+            registrationEnd = PublishableCompetition.RegistrationEnd,
         });
         var created = await response.Content.ReadFromJsonAsync<JsonElement>();
         return (created.GetProperty("id").GetGuid(), name);
@@ -64,7 +66,7 @@ public abstract class DispatchApiTestBase(ApiFactory factory)
 
     private protected static async Task<HttpResponseMessage> TransitionToActiveAndInEvaluationAsync(HttpClient organizer, Guid competitionId)
     {
-        await organizer.PostAsJsonAsync($"/api/v1/competitions/{competitionId}/state", new { target = "Active" });
+        await PublishableCompetition.TransitionStateAsync(organizer, competitionId, "Active");
         return await organizer.PostAsJsonAsync($"/api/v1/competitions/{competitionId}/state", new { target = "InEvaluation" });
     }
 

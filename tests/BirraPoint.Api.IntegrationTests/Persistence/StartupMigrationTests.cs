@@ -130,11 +130,18 @@ public sealed class StartupMigrationTests(EmptyDatabaseApiFactory empty, SharedH
                     "publication" => "_ResultsPipelineAndDeliveries",
                     _ => null,
                 };
-                Assert.Equal(backgroundWorkMigration is null ? 2 : 3, applied.Count);
+                var laterMigrations = schema == "organization" ? 1 : 0;
+                Assert.Equal((backgroundWorkMigration is null ? 2 : 3) + laterMigrations, applied.Count);
                 Assert.EndsWith("_DropLegacyOutbox", applied[1], StringComparison.Ordinal);
                 if (backgroundWorkMigration is not null)
                 {
                     Assert.EndsWith(backgroundWorkMigration, applied[2], StringComparison.Ordinal);
+                }
+
+                // The public identifier of published competitions (FR-184).
+                if (schema == "organization")
+                {
+                    Assert.EndsWith("_CompetitionSlug", applied[3], StringComparison.Ordinal);
                 }
             }
             else

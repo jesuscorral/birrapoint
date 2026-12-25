@@ -11,10 +11,11 @@ import {
   goToWizardStep,
   WIZARD_STEPS,
   notifyJudges,
+  setRegistrationWindow,
 } from '../support/organizer-wizard';
 import { addTable, dropBeerOnTable, pointerDrag } from '../support/board';
 
-// SC-009: WCAG 2.1 AA sweep (Constitution Principle VIII) across every organizer and
+// SC-009: WCAG 2.1 AA sweep (Constitution Principle VIII) across every public, organizer and
 // judge-facing route in src/app/app.routes.ts. One continuous, realistic journey — reusing the
 // exact login/setup helpers other US* specs already use — rather than 12 independent tests each
 // re-paying full Keycloak+import+table setup, since axe-core's own check is cheap relative to
@@ -22,7 +23,8 @@ import { addTable, dropBeerOnTable, pointerDrag } from '../support/board';
 //   /organizer/dashboard, /organizer/competitions/new, /organizer/competitions/:id,
 //   /organizer/competitions/:id/import, /organizer/competitions/:id/judges,
 //   /organizer/competitions/:id/tables, /organizer/competitions/:id/monitor,
-//   /organizer/competitions/:id/dispatch, /judge/tables, /judge/tables/:tableId,
+//   /organizer/competitions/:id/dispatch, /concursos, /concursos/:slug, /judge/tables,
+//   /judge/tables/:tableId,
 //   /judge/tables/:tableId/samples/:beerEntryId, /judge/tables/:tableId/discrepancies.
 
 const ORGANIZER_USERNAME = 'organizer';
@@ -298,9 +300,35 @@ test.describe('WCAG 2.1 AA sweep — every organizer and judge route', () => {
     await scanOrganizer('/organizer/competitions/:id/tables (assigned)');
 
     // --- Draft -> Active -> InEvaluation, via the real dashboard advance-state control ---
+    // An open window, so the public detail is scanned with its registration actions.
+    await setRegistrationWindow(page, competitionId, '2026-01-01', '2099-12-31');
     await page.goto('/organizer/dashboard');
-    await advanceCompetitionState(page, competitionName, 'Activate');
+    await advanceCompetitionState(page, competitionName, 'Publicar');
     await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText('Active');
+
+    // --- /concursos and /concursos/:slug, signed out ---
+    if (mode === 'full') {
+      const visitorContext = await browser.newContext();
+      const visitorPage = await visitorContext.newPage();
+      try {
+        await visitorPage.goto('/concursos');
+        const competitionLink = visitorPage.getByRole('link', { name: competitionName });
+        await expect(competitionLink).toBeVisible();
+        await test.step('/concursos', async () => {
+          await assertNoA11yViolations(visitorPage, '/concursos');
+        });
+
+        await competitionLink.click();
+        await visitorPage.waitForURL(/\/concursos\/[^/]+$/);
+        await expect(visitorPage.getByRole('heading', { name: competitionName })).toBeVisible();
+        await test.step('/concursos/:slug', async () => {
+          await assertNoA11yViolations(visitorPage, '/concursos/:slug');
+        });
+      } finally {
+        await visitorContext.close();
+      }
+    }
+
     await advanceCompetitionState(page, competitionName, 'Start evaluation');
     await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText(
       'InEvaluation',

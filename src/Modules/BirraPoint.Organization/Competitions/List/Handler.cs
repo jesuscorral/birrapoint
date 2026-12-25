@@ -14,6 +14,6 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
             .AsNoTracking()
             .Where(c => c.CreatedByUserId == currentUser.Sub)
             .OrderByDescending(c => c.CreatedAt)
-            .Select(c => new CompetitionSummaryDto(c.Id, c.Name, c.Venue, c.StartDate, c.EndDate, c.State))
+            .Select(c => new CompetitionSummaryDto(c.Id, c.Name, c.Venue, c.StartDate, c.EndDate, c.State, c.Slug))
             .ToListAsync(cancellationToken);
 }

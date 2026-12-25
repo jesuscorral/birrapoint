@@ -740,3 +740,18 @@ run "no_health_probe_hits_the_api_or_the_db_check" {
     error_message = "the API container must define no healthCheck at all (no curl in the image; /health or /health/ready would keep Neon awake)"
   }
 }
+
+# FR-192: the anonymous rate limit partitions by visitor address, so the API must skip the three
+# proxies (CloudFront, ALB, nginx) when it reads X-Forwarded-For.
+run "api_skips_the_three_proxies_to_find_the_client_address" {
+  command = apply
+
+  assert {
+    condition     = [for e in [for c in jsondecode(module.api.task_definition.container_definitions) : c if c.name == "api"][0].environment : e.value if e.name == "ForwardedHeaders__ClientIpHops"] == ["3"]
+    error_message = "the API must receive ForwardedHeaders__ClientIpHops=3"
+  }
+  assert {
+    condition     = length([for e in concat([for c in jsondecode(module.web.task_definition.container_definitions) : c if c.name == "web"][0].environment, [for c in jsondecode(module.keycloak.task_definition.container_definitions) : c if c.name == "keycloak"][0].environment) : e if e.name == "ForwardedHeaders__ClientIpHops"]) == 0
+    error_message = "only the API reads ForwardedHeaders__ClientIpHops"
+  }
+}

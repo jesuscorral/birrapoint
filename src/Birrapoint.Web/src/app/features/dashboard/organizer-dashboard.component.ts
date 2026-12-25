@@ -1,10 +1,19 @@
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import type { ElementRef } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { ApiError } from '../../core/api/api-error';
 import { CompetitionsApiService } from '../../core/api/competitions-api.service';
 import type { CompetitionState, CompetitionSummary } from '../../core/api/competitions-api.service';
+import { describeMissingForPublication } from '../../core/api/publication-missing';
 import { BpPageShellComponent } from '../../core/layout/bp-page-shell/bp-page-shell.component';
 
 function toGenericApiError(error: unknown): ApiError {
@@ -28,7 +37,7 @@ const NEXT_STATE: Record<CompetitionState, CompetitionState | null> = {
 
 // Describes what the transition does, not just "Advance" (FR-051).
 const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
-  Draft: 'Activate',
+  Draft: 'Publicar',
   Active: 'Start evaluation',
   InEvaluation: 'Finalize',
   Finalized: null,
@@ -60,10 +69,10 @@ const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
         <p role="alert">{{ message }}</p>
       }
       @if (advanceError(); as message) {
-        <p role="alert">{{ message }}</p>
+        <p #advanceOutcome role="alert" tabindex="-1">{{ message }}</p>
       }
       @if (advanceSuccessMessage(); as message) {
-        <p role="status">{{ message }}</p>
+        <p #advanceOutcome role="status" tabindex="-1">{{ message }}</p>
       }
 
       <a routerLink="/organizer/competitions/new" class="new-competition-action">New competition</a>
@@ -99,6 +108,38 @@ const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
                     {{ label }}
                   </button>
                 }
+                @if (competition.slug; as slug) {
+                  <div
+                    class="public-link flex basis-full flex-wrap items-center gap-3 pl-4 text-sm"
+                    lang="es"
+                  >
+                    <a
+                      class="break-all text-bp-cobre-700 underline"
+                      [href]="'/concursos/' + slug"
+                      [attr.aria-label]="publicPageName(competition.name, slug)"
+                    >
+                      {{ publicUrl(slug) }}
+                    </a>
+                    <button
+                      type="button"
+                      class="min-h-10 cursor-pointer rounded-md border border-bp-border-strong bg-bp-surface px-4 font-semibold"
+                      [attr.aria-label]="'Copiar enlace público de ' + competition.name"
+                      (click)="onCopyLink(competition.id, slug)"
+                    >
+                      Copiar enlace
+                    </button>
+                    <!-- Always present, so the change is announced. -->
+                    <span
+                      class="font-semibold"
+                      [class.text-bp-exito-600]="!copyFeedback()?.failed"
+                      [class.text-bp-danger-600]="copyFeedback()?.failed"
+                      role="status"
+                      >{{
+                        copyFeedback()?.id === competition.id ? copyFeedback()?.message : ''
+                      }}</span
+                    >
+                  </div>
+                }
               </li>
             }
           </ul>
@@ -122,6 +163,12 @@ const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
               This moves "{{ target.name }}" to {{ nextState(target.state) }} and cannot be undone.
               Continue?
             </p>
+            @if (target.state === 'Draft') {
+              <p lang="es">
+                La competición será visible públicamente: cualquier persona podrá verla sin iniciar
+                sesión.
+              </p>
+            }
             <button type="button" [disabled]="advancing()" (click)="onConfirmAdvance()">
               Confirm
             </button>
@@ -195,12 +242,15 @@ const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
 
     .competition-list-row {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: var(--spacing-3);
     }
 
+    /* Basis 0: a long name wraps inside the card instead of pushing the button to the next line. */
     .competition-list-item {
-      flex: 1 1 auto;
+      flex: 1 1 0;
+      min-width: 0;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -352,7 +402,7 @@ const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
       margin-bottom: var(--spacing-4);
     }
 
-    [role='status'] {
+    p[role='status'] {
       color: var(--color-bp-exito-600);
       background: var(--color-bp-exito-50);
       border: 1px solid #c6ddd0;
@@ -372,8 +422,26 @@ export class OrganizerDashboardComponent {
   protected readonly advanceError = signal<string | null>(null);
   protected readonly advanceSuccessMessage = signal<string | null>(null);
 
+  protected readonly copyFeedback = signal<{
+    id: string;
+    message: string;
+    failed: boolean;
+  } | null>(null);
+
+  // The error or success message of an advance renders at the top of the page, possibly far above
+  // the button that was pressed. Runs once it is rendered, after the dialog has given focus back.
+  private readonly advanceOutcome = viewChild<ElementRef<HTMLElement>>('advanceOutcome');
+
   constructor() {
     this.loadCompetitions();
+    effect(() => {
+      const element = this.advanceOutcome()?.nativeElement;
+      if (element) {
+        const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        element.focus({ preventScroll: true });
+        element.scrollIntoView?.({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+      }
+    });
   }
 
   private loadCompetitions(): void {
@@ -403,6 +471,31 @@ export class OrganizerDashboardComponent {
       commands: ['/organizer', 'competitions', competition.id],
       queryParams: competition.state === 'Active' ? { step: 6 } : {},
     };
+  }
+
+  protected publicUrl(slug: string): string {
+    return `${window.location.origin}/concursos/${slug}`;
+  }
+
+  // The accessible name has to contain the visible address (WCAG 2.5.3).
+  protected publicPageName(name: string, slug: string): string {
+    return `Página pública de ${name}: ${this.publicUrl(slug)}`;
+  }
+
+  // FR-186. The clipboard is missing outside secure contexts and can be refused; both end up in
+  // the same message, and the link stays on screen to be copied by hand.
+  protected async onCopyLink(id: string, slug: string): Promise<void> {
+    this.copyFeedback.set(null);
+    try {
+      await navigator.clipboard.writeText(this.publicUrl(slug));
+      this.copyFeedback.set({ id, message: 'Enlace copiado', failed: false });
+    } catch {
+      this.copyFeedback.set({
+        id,
+        message: 'No se ha podido copiar el enlace. Cópialo a mano.',
+        failed: true,
+      });
+    }
   }
 
   protected badgeClass(state: CompetitionSummary['state']): string {
@@ -448,13 +541,20 @@ export class OrganizerDashboardComponent {
       error: (error: unknown) => {
         this.advancing.set(false);
         this.confirmingAdvance.set(null);
-        this.handleAdvanceError(error);
+        this.handleAdvanceError(error, target.name);
       },
     });
   }
 
-  private handleAdvanceError(error: unknown): void {
+  private handleAdvanceError(error: unknown, name: string): void {
     const apiError = toGenericApiError(error);
+
+    if (apiError.urn === 'urn:birrapoint:publication-incomplete') {
+      this.advanceError.set(
+        `No se puede publicar "${name}". Falta: ${describeMissingForPublication(apiError)}.`,
+      );
+      return;
+    }
 
     if (apiError.urn === 'urn:birrapoint:tables-still-open') {
       const openTableIds = apiError.extensions['openTableIds'];

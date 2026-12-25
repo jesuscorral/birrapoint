@@ -31,6 +31,8 @@ export interface CompetitionDetail {
   registrationStart: string | null;
   registrationEnd: string | null;
   state: CompetitionState;
+  // Public identifier; null while Draft, permanent once published (FR-184).
+  slug: string | null;
 }
 
 // Response shape for GET /competitions (contracts/rest-api.md §Competitions, US13) — the
@@ -42,6 +44,7 @@ export interface CompetitionSummary {
   startDate: string;
   endDate: string;
   state: CompetitionState;
+  slug: string | null;
 }
 
 // GET/PUT /competitions/{id}/categories (contracts/rest-api.md §Competitions — wizard step 3).

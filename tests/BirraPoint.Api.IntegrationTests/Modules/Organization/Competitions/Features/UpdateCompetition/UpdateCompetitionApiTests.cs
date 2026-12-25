@@ -49,7 +49,7 @@ public sealed class UpdateCompetitionApiTests(ApiFactory factory) : Competitions
         using var client = OrganizerClient($"organizer-{Guid.NewGuid():N}");
 
         var id = await CreateCompetitionAsync(client, "Locked");
-        await client.PostAsJsonAsync($"/api/v1/competitions/{id}/state", new { target = "Active" }, cancellationToken: TestContext.Current.CancellationToken);
+        await PublishableCompetition.TransitionStateAsync(client, id, "Active");
         await client.PostAsJsonAsync($"/api/v1/competitions/{id}/state", new { target = "InEvaluation" }, cancellationToken: TestContext.Current.CancellationToken);
 
         var response = await client.PutAsJsonAsync($"/api/v1/competitions/{id}", ValidCreatePayload("ShouldFail"), cancellationToken: TestContext.Current.CancellationToken);

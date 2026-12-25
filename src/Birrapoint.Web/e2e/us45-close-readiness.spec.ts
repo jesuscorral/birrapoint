@@ -9,6 +9,7 @@ import {
   defineCategory,
   importEntries,
   notifyJudges,
+  setRegistrationWindow,
 } from './support/organizer-wizard';
 import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 
@@ -177,8 +178,9 @@ test.describe('US45 — close-table readiness', () => {
       await expect(judgeSeat(judges, judge.email)).toBeVisible();
     }
 
+    await setRegistrationWindow(page, competitionId);
     await page.goto('/organizer/dashboard');
-    await advanceCompetitionState(page, competitionName, 'Activate', 'Active');
+    await advanceCompetitionState(page, competitionName, 'Publicar', 'Active');
     await advanceCompetitionState(page, competitionName, 'Start evaluation', 'InEvaluation');
 
     const contextA = await browser.newContext();

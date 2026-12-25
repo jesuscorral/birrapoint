@@ -30,6 +30,7 @@ function detailFixture(overrides: Partial<CompetitionDetail> = {}): CompetitionD
     registrationStart: null,
     registrationEnd: null,
     state: 'Draft',
+    slug: null,
     ...overrides,
   };
 }

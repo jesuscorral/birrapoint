@@ -9,6 +9,7 @@ import {
   defineCategory,
   importEntries,
   notifyJudges,
+  setRegistrationWindow,
 } from './support/organizer-wizard';
 import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 
@@ -78,7 +79,7 @@ function mesaCard(page: Page, name: string): Locator {
 // so the organizer must advance the just-created competition out of Draft before the two judge
 // sessions below can reach the table's order view. The real advance-state control ships on
 // the organizer dashboard (FR-051) — this goes through it exactly as an organizer would: navigate
-// to the dashboard, click the row's "Activate" action, confirm the resulting alertdialog. Mirrors
+// to the dashboard, click the row's "Publicar" action, confirm the resulting alertdialog. Mirrors
 // us13-dashboard.spec.ts's own advanceCompetitionState helper; kept separate (rather than a shared
 // support module) since this one only ever performs the single Draft -> Active transition and
 // locates the row by the competition id (via its still-Draft href) rather than by name, since this
@@ -94,7 +95,7 @@ async function activateCompetition(page: Page, competitionId: string): Promise<v
   const row = page
     .locator('li.competition-list-row')
     .filter({ has: page.locator(`a[href^="/organizer/competitions/${competitionId}"]`) });
-  await row.getByRole('button', { name: 'Activate', exact: true }).click();
+  await row.getByRole('button', { name: 'Publicar', exact: true }).click();
 
   const dialog = page.getByRole('alertdialog', { name: 'Confirm advance competition state' });
   await expect(dialog).toBeVisible();
@@ -223,6 +224,7 @@ test.describe('US6 — blind table dynamics: shared fixed order', () => {
 
     // --- Draft -> Active, so /me/tables surfaces this table to both judges and POST .../order is
     // accepted (409 invalid-state-transition otherwise) ---
+    await setRegistrationWindow(page, competitionId);
     await activateCompetition(page, competitionId);
 
     // --- Two independent judge sessions (separate browser contexts -> separate Keycloak SSO

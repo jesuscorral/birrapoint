@@ -191,6 +191,9 @@ module "api" {
     { name = "Smtp__UseStartTls", value = tostring(var.smtp_use_starttls) },
     { name = "Smtp__From", value = "BirraPoint <${var.smtp_from_address}>" },
     { name = "Frontend__BaseUrl", value = local.web_url },
+    # Proxies that append to X-Forwarded-For before the request reaches the API: web ingress,
+    # nginx, API internal ingress. The anonymous rate limit keys on the visitor's address (FR-192).
+    { name = "ForwardedHeaders__ClientIpHops", value = "3" },
   ]
 }
 

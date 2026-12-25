@@ -45,6 +45,8 @@ public abstract class TablesApiTestBase(ApiFactory factory)
             venue = "Centro de Convenciones",
             startDate = "2026-08-01",
             endDate = "2026-08-03",
+            registrationStart = PublishableCompetition.RegistrationStart,
+            registrationEnd = PublishableCompetition.RegistrationEnd,
         });
         var created = await response.Content.ReadFromJsonAsync<JsonElement>();
         return created.GetProperty("id").GetGuid();

@@ -28,6 +28,8 @@ public abstract class CompetitionsApiTestBase(ApiFactory factory)
         venue = "Centro de Convenciones",
         startDate = "2026-08-01",
         endDate = "2026-08-03",
+        registrationStart = PublishableCompetition.RegistrationStart,
+        registrationEnd = PublishableCompetition.RegistrationEnd,
     };
 
     private protected static async Task<Guid> CreateCompetitionAsync(HttpClient client, string namePrefix = "Copa")

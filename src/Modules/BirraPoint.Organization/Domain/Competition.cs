@@ -68,19 +68,46 @@ internal class Competition : Entity
     /// </summary>
     public Guid? OrganizerId { get; private set; }
 
+    /// <summary>Public identifier (FR-184): null while Draft, set by <see cref="Publish"/> and never changed afterwards.</summary>
+    public string? Slug { get; private set; }
+
     /// <summary>
-    /// Moves to the next state (FR-006). Finalizing also needs every tasting table closed; <paramref name="openTableIds"/> are
+    /// The only way from Draft to Active (FR-183, FR-184): needs a registration window and a category with at least one
+    /// style, and gives the competition its public identifier. <paramref name="hasCategoryWithStyles"/> and
+    /// <paramref name="slug"/> are resolved by the caller, which knows the categories and the slugs already taken.
+    /// </summary>
+    public void Publish(bool hasCategoryWithStyles, string slug)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(slug);
+
+        if (State != CompetitionState.Draft)
+        {
+            throw InvalidTransition(CompetitionState.Active);
+        }
+
+        var missing = MissingRegistrationDates(StartRegistration, EndRegistration);
+        if (!hasCategoryWithStyles)
+        {
+            missing.Add("categories");
+        }
+
+        EnsureNothingMissing(missing);
+
+        Slug = slug;
+        MoveTo(CompetitionState.Active);
+    }
+
+    /// <summary>
+    /// Moves a published competition to the next state (FR-006); leaving Draft is <see cref="Publish"/>. Finalizing also needs every tasting table closed; <paramref name="openTableIds"/> are
     /// the tables still open, loaded by the caller when finalizing (it is ignored for the other transitions).
     /// </summary>
     public void ChangeState(CompetitionState target, IReadOnlyCollection<Guid> openTableIds)
     {
         ArgumentNullException.ThrowIfNull(openTableIds);
 
-        if (!ForwardTransitions.TryGetValue(State, out var next) || next != target)
+        if (target == CompetitionState.Active || !ForwardTransitions.TryGetValue(State, out var next) || next != target)
         {
-            throw new OrganizationException(
-                OrganizationError.InvalidStateTransition,
-                $"Cannot transition from {State} to {target}.");
+            throw InvalidTransition(target);
         }
 
         if (target == CompetitionState.Finalized && openTableIds.Count > 0)
@@ -91,8 +118,7 @@ internal class Competition : Entity
                 new Dictionary<string, object?>(StringComparer.Ordinal) { ["openTableIds"] = openTableIds });
         }
 
-        State = target;
-        Raise(new CompetitionStateChanged(Id, target));
+        MoveTo(target);
         if (target == CompetitionState.Finalized)
         {
             Raise(new CompetitionFinalizedEvent(Id));
@@ -109,6 +135,12 @@ internal class Competition : Entity
             throw new OrganizationException(
                 OrganizationError.InvalidStateTransition,
                 $"Competition cannot be edited while in state {State}.");
+        }
+
+        // A published competition keeps its registration window (FR-185).
+        if (State == CompetitionState.Active)
+        {
+            EnsureNothingMissing(MissingRegistrationDates(details.StartRegistration, details.EndRegistration));
         }
 
         Apply(details);
@@ -153,6 +185,42 @@ internal class Competition : Entity
         }
 
         return built;
+    }
+
+    private static List<string> MissingRegistrationDates(DateOnly? start, DateOnly? end)
+    {
+        var missing = new List<string>();
+        if (start is null)
+        {
+            missing.Add("registrationStart");
+        }
+
+        if (end is null)
+        {
+            missing.Add("registrationEnd");
+        }
+
+        return missing;
+    }
+
+    private static void EnsureNothingMissing(List<string> missing)
+    {
+        if (missing.Count > 0)
+        {
+            throw new OrganizationException(
+                OrganizationError.PublicationIncomplete,
+                "The competition lacks data a published competition needs.",
+                new Dictionary<string, object?>(StringComparer.Ordinal) { ["missing"] = missing });
+        }
+    }
+
+    private OrganizationException InvalidTransition(CompetitionState target) =>
+        new(OrganizationError.InvalidStateTransition, $"Cannot transition from {State} to {target}.");
+
+    private void MoveTo(CompetitionState target)
+    {
+        State = target;
+        Raise(new CompetitionStateChanged(Id, target));
     }
 
     private bool IsSetupEditable => State is CompetitionState.Draft or CompetitionState.Active;

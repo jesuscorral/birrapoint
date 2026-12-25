@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import Keycloak from 'keycloak-js';
 import { WelcomeComponent } from './welcome.component';
 import { BpButtonComponent } from '../../../shared/components/bp-button/bp-button.component';
@@ -15,20 +15,13 @@ describe('WelcomeComponent', () => {
 
     await TestBed.configureTestingModule({
       imports: [WelcomeComponent, BpButtonComponent],
-      providers: [
-        {
-          provide: Router,
-          useValue: {
-            navigate: jest.fn(),
-          },
-        },
-        { provide: Keycloak, useValue: keycloak },
-      ],
+      providers: [provideRouter([]), { provide: Keycloak, useValue: keycloak }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(WelcomeComponent);
     component = fixture.componentInstance;
     router = TestBed.inject(Router);
+    jest.spyOn(router, 'navigate').mockResolvedValue(true);
   });
 
   it('should create', () => {
@@ -112,6 +105,13 @@ describe('WelcomeComponent', () => {
   });
 
   describe('Navigation', () => {
+    it('links to the published competitions (FR-193)', () => {
+      fixture.detectChanges();
+
+      const link = fixture.nativeElement.querySelector('a[href="/concursos"]');
+      expect(link?.textContent).toContain('Ver concursos publicados');
+    });
+
     it('should navigate to /auth/handoff when login button is clicked', () => {
       fixture.detectChanges();
 

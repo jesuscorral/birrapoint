@@ -78,6 +78,16 @@ export const options = {
       vus: 10,
       duration: '30s',
     },
+    // GET /public/competitions is limited per client address (120 a minute, FR-192): a fixed arrival rate
+    // under that limit, never a closed loop of VUs, or the run would measure 429s.
+    publicReads: {
+      executor: 'constant-arrival-rate',
+      exec: 'publicReads',
+      rate: 1,
+      timeUnit: '1s',
+      duration: '30s',
+      preAllocatedVUs: 2,
+    },
     writes: {
       executor: 'constant-vus',
       exec: 'writes',
@@ -160,6 +170,15 @@ export function reads() {
     responseCallback: http.expectedStatuses(200),
   });
   check(samplesRes, { 'GET /me/tables/{tableId}/samples -> 200': (r) => r.status === 200 });
+}
+
+export function publicReads() {
+  // GET /public/competitions — anonymous read (contracts/rest-api.md §Public competitions).
+  const res = http.get(`${API_BASE_URL}/public/competitions`, {
+    tags: { endpoint: 'read', name: 'GET /public/competitions' },
+    responseCallback: http.expectedStatuses(200),
+  });
+  check(res, { 'GET /public/competitions -> 200': (r) => r.status === 200 });
 }
 
 export function writes() {

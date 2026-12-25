@@ -1,0 +1,40 @@
+import { Injectable, inject } from '@angular/core';
+import type { Observable } from 'rxjs';
+
+import { ApiClient } from '../../core/api/api-client.service';
+
+// Anonymous reads (contracts/rest-api.md §Public competitions, FR-187, FR-188).
+export type RegistrationState = 'Upcoming' | 'Open' | 'Full' | 'Closed';
+
+export interface PublicCompetitionSummary {
+  slug: string;
+  name: string;
+  venue: string;
+  startDate: string;
+  endDate: string;
+  logoUrl: string | null;
+  registrationStart: string | null;
+  registrationEnd: string | null;
+  registrationState: RegistrationState;
+}
+
+export interface PublicCompetitionDetail extends PublicCompetitionSummary {
+  description: string | null;
+  categories: { name: string; styles: { code: string; name: string }[] }[];
+  entryLimit: number | null;
+}
+
+@Injectable({ providedIn: 'root' })
+export class PublicCompetitionsApiService {
+  private readonly apiClient = inject(ApiClient);
+
+  list(): Observable<PublicCompetitionSummary[]> {
+    return this.apiClient.get<PublicCompetitionSummary[]>('/public/competitions');
+  }
+
+  getBySlug(slug: string): Observable<PublicCompetitionDetail> {
+    return this.apiClient.get<PublicCompetitionDetail>(
+      `/public/competitions/${encodeURIComponent(slug)}`,
+    );
+  }
+}

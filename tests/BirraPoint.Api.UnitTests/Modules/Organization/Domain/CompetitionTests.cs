@@ -28,7 +28,14 @@ public sealed class CompetitionTests
                 break;
             }
 
-            competition.ChangeState(step, none);
+            if (step == CompetitionState.Active)
+            {
+                competition.Publish(hasCategoryWithStyles: true, "spring-open");
+            }
+            else
+            {
+                competition.ChangeState(step, none);
+            }
         }
 
         Assert.Equal(state, competition.State);
@@ -59,7 +66,6 @@ public sealed class CompetitionTests
     // ---- ChangeState (FR-006) -------------------------------------------------------------------------
 
     [Theory]
-    [InlineData(CompetitionState.Draft, CompetitionState.Active)]
     [InlineData(CompetitionState.Active, CompetitionState.InEvaluation)]
     public void ChangeStateAllowsTheNextStateForward(CompetitionState from, CompetitionState to)
     {
@@ -71,6 +77,7 @@ public sealed class CompetitionTests
     }
 
     [Theory]
+    [InlineData(CompetitionState.Draft, CompetitionState.Active)] // only Publish leaves Draft (FR-183)
     [InlineData(CompetitionState.Draft, CompetitionState.InEvaluation)]
     [InlineData(CompetitionState.Draft, CompetitionState.Finalized)]
     [InlineData(CompetitionState.Active, CompetitionState.Finalized)]
@@ -137,6 +144,64 @@ public sealed class CompetitionTests
         Assert.Equal(CompetitionState.InEvaluation, competition.State);
     }
 
+    // ---- Publish (FR-183, FR-184) ---------------------------------------------------------------------
+
+    [Fact]
+    public void PublishActivatesADraftAndGivesItsSlug()
+    {
+        var competition = InState(CompetitionState.Draft);
+
+        competition.Publish(hasCategoryWithStyles: true, "spring-open");
+
+        Assert.Equal(CompetitionState.Active, competition.State);
+        Assert.Equal("spring-open", competition.Slug);
+    }
+
+    [Fact]
+    public void PublishListsEveryMissingItemAndChangesNothing()
+    {
+        var competition = new Competition(
+            Details() with { StartRegistration = null, EndRegistration = null }, "organizer-sub", null);
+
+        var exception = Assert.Throws<OrganizationException>(() => competition.Publish(hasCategoryWithStyles: false, "spring-open"));
+
+        Assert.Equal(OrganizationError.PublicationIncomplete, exception.ErrorType);
+        Assert.Equal(
+            ["registrationStart", "registrationEnd", "categories"],
+            Assert.IsAssignableFrom<IEnumerable<string>>(exception.Extensions["missing"]));
+        Assert.Equal(CompetitionState.Draft, competition.State);
+        Assert.Null(competition.Slug);
+        Assert.Empty(competition.DomainEvents);
+    }
+
+    [Theory]
+    [InlineData(CompetitionState.Active)]
+    [InlineData(CompetitionState.InEvaluation)]
+    [InlineData(CompetitionState.Finalized)]
+    public void PublishIsRejectedOnceTheCompetitionLeftDraft(CompetitionState state)
+    {
+        var competition = InState(state);
+
+        var exception = Assert.Throws<OrganizationException>(() => competition.Publish(hasCategoryWithStyles: true, "other"));
+
+        Assert.Equal(OrganizationError.InvalidStateTransition, exception.ErrorType);
+        Assert.Equal("spring-open", competition.Slug);
+    }
+
+    [Fact]
+    public void APublishedCompetitionCannotLoseARegistrationDate()
+    {
+        var competition = InState(CompetitionState.Active);
+
+        var exception = Assert.Throws<OrganizationException>(
+            () => competition.Update(Details("Renamed") with { EndRegistration = null }));
+
+        Assert.Equal(OrganizationError.PublicationIncomplete, exception.ErrorType);
+        Assert.Equal(["registrationEnd"], Assert.IsAssignableFrom<IEnumerable<string>>(exception.Extensions["missing"]));
+        Assert.Equal("Spring Open", competition.Name);
+        Assert.Equal(new DateOnly(2026, 4, 1), competition.EndRegistration);
+    }
+
     // ---- Update (wizard edit gate) --------------------------------------------------------------------
 
     [Theory]
@@ -145,8 +210,9 @@ public sealed class CompetitionTests
     public void UpdateReplacesTheDetailsWhileSetupIsStillEditable(CompetitionState state)
     {
         var competition = InState(state);
+        var window = state == CompetitionState.Draft ? ((DateOnly?)null, (DateOnly?)null) : (new DateOnly(2026, 9, 1), new DateOnly(2026, 9, 2));
         var changed = new CompetitionDetails(
-            "Autumn Open", "Fairground", new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 3), null, null, null, null, null);
+            "Autumn Open", "Fairground", new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 3), null, null, null, window.Item1, window.Item2);
 
         competition.Update(changed);
 
@@ -157,8 +223,8 @@ public sealed class CompetitionTests
         Assert.Null(competition.Description);
         Assert.Null(competition.LogoUrl);
         Assert.Null(competition.EntryLimit);
-        Assert.Null(competition.StartRegistration);
-        Assert.Null(competition.EndRegistration);
+        Assert.Equal(window.Item1, competition.StartRegistration);
+        Assert.Equal(window.Item2, competition.EndRegistration);
         Assert.Equal(state, competition.State);
         Assert.Equal("organizer-sub", competition.CreatedByUserId);
     }

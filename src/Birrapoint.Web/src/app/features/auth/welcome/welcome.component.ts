@@ -1,5 +1,5 @@
 import { Component, inject } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import Keycloak from 'keycloak-js';
 import { BpButtonComponent } from '../../../shared/components/bp-button/bp-button.component';
@@ -7,7 +7,7 @@ import { BpButtonComponent } from '../../../shared/components/bp-button/bp-butto
 @Component({
   selector: 'app-welcome',
   standalone: true,
-  imports: [CommonModule, BpButtonComponent],
+  imports: [CommonModule, RouterLink, BpButtonComponent],
   template: `
     <div class="auth">
       <!-- Panel de marca -->
@@ -192,6 +192,13 @@ import { BpButtonComponent } from '../../../shared/components/bp-button/bp-butto
               </span>
             </div>
           </div>
+
+          <a
+            routerLink="/concursos"
+            class="mt-5 flex min-h-11 items-center justify-center font-semibold text-bp-cobre-700 underline"
+          >
+            Ver concursos publicados
+          </a>
 
           <p class="form-foot">
             ¿Problemas para acceder? <a href="mailto:support@birrapoint.local">Escríbenos</a>

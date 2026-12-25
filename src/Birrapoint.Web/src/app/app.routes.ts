@@ -58,6 +58,21 @@ export const routes: Routes = [
     canActivate: [homeRedirectGuard],
     component: WelcomeComponent,
   },
+  // Anonymous pages (US47, US48): no guard, and lazy so they add nothing to the initial download.
+  {
+    path: 'concursos',
+    loadComponent: () =>
+      import('./features/public-competitions/public-competition-list.component').then(
+        (m) => m.PublicCompetitionListComponent,
+      ),
+  },
+  {
+    path: 'concursos/:slug',
+    loadComponent: () =>
+      import('./features/public-competitions/public-competition-detail.component').then(
+        (m) => m.PublicCompetitionDetailComponent,
+      ),
+  },
   {
     path: 'organizer',
     canActivate: [organizerGuard],

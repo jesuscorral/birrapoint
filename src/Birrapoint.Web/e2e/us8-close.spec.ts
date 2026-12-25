@@ -10,6 +10,7 @@ import {
   defineCategory,
   importEntries,
   notifyJudges,
+  setRegistrationWindow,
 } from './support/organizer-wizard';
 import { captureBearerToken } from './support/api';
 import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
@@ -248,8 +249,9 @@ test.describe('US8 — table closing and score immutability', () => {
 
       // --- Draft -> Active -> InEvaluation: POST .../evaluations requires InEvaluation specifically
       // (not just Active), per contracts/rest-api.md's Judge workspace table ---
+      await setRegistrationWindow(page, competitionId);
       await page.goto('/organizer/dashboard');
-      await advanceCompetitionState(page, competitionName, 'Activate');
+      await advanceCompetitionState(page, competitionName, 'Publicar');
       await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText('Active');
       await advanceCompetitionState(page, competitionName, 'Start evaluation');
       await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText(

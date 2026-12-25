@@ -242,6 +242,9 @@ module "api" {
     Smtp__UseStartTls                         = tostring(var.smtp_use_starttls)
     Smtp__From                                = "BirraPoint <${var.smtp_from_address}>"
     Frontend__BaseUrl                         = local.web_url
+    # Proxies that append to X-Forwarded-For before the request reaches the API: CloudFront, ALB,
+    # nginx. The anonymous rate limit keys on the visitor's address (FR-192).
+    ForwardedHeaders__ClientIpHops = "3"
   }
 }
 

@@ -17,6 +17,7 @@ import type {
   CompetitionDetail,
   CompetitionPayload,
 } from '../../../core/api/competitions-api.service';
+import { describeMissingForPublication } from '../../../core/api/publication-missing';
 import { BpButtonComponent } from '../../../shared/components/bp-button/bp-button.component';
 import { BpStepActionsComponent } from '../../../shared/components/bp-step-actions/bp-step-actions.component';
 import { BpInputComponent } from '../../../shared/components/bp-input/bp-input.component';
@@ -253,6 +254,10 @@ export class DetailsStepComponent {
     const error = this.apiError();
     if (!error || error.errors) {
       return null;
+    }
+    // FR-185: a published competition cannot lose its registration window.
+    if (error.urn === 'urn:birrapoint:publication-incomplete') {
+      return `Una competición publicada necesita ${describeMissingForPublication(error)}.`;
     }
     return error.detail ?? error.title;
   }

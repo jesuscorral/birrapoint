@@ -65,7 +65,7 @@ public sealed class SetCompetitionCategoriesApiTests(ApiFactory factory) : Compe
         using var client = OrganizerClient($"organizer-{Guid.NewGuid():N}");
         var competitionId = await CreateCompetitionAsync(client, "Locked");
 
-        await client.PostAsJsonAsync($"/api/v1/competitions/{competitionId}/state", new { target = "Active" }, cancellationToken: TestContext.Current.CancellationToken);
+        await PublishableCompetition.TransitionStateAsync(client, competitionId, "Active");
         await client.PostAsJsonAsync($"/api/v1/competitions/{competitionId}/state", new { target = "InEvaluation" }, cancellationToken: TestContext.Current.CancellationToken);
         await client.PostAsJsonAsync($"/api/v1/competitions/{competitionId}/state", new { target = "Finalized" }, cancellationToken: TestContext.Current.CancellationToken);
 

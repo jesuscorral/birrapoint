@@ -25,10 +25,20 @@ export const keycloakInitOptions: KeycloakInitOptions = {
   pkceMethod: 'S256',
 };
 
+// The public pages (/concursos) must open for anyone at once (FR-193): without a silent-check
+// session, check-sso sends the whole page to Keycloak and back, and the login iframe and the
+// third-party cookie probe wait for Keycloak before the app starts. Nothing there needs an
+// identity, so none of it runs. keycloak.login()/register() still work after this init.
+export function buildKeycloakInitOptions(pathname: string): KeycloakInitOptions {
+  return /^\/concursos(\/|$)/.test(pathname)
+    ? { pkceMethod: 'S256', checkLoginIframe: false }
+    : keycloakInitOptions;
+}
+
 export function provideAppKeycloak(config: AppConfig): EnvironmentProviders {
   return provideKeycloak({
     config: buildKeycloakConfig(config),
-    initOptions: keycloakInitOptions,
+    initOptions: buildKeycloakInitOptions(window.location.pathname),
     // Silent token refresh (R-11) driven by user activity, logs out on prolonged inactivity.
     features: [withAutoRefreshToken()],
     // keycloak-angular 20.1.0 doesn't mark these `providedIn: 'root'`, so withAutoRefreshToken's

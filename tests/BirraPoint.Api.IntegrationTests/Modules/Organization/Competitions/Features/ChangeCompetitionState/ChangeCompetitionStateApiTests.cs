@@ -16,7 +16,7 @@ public sealed class ChangeCompetitionStateApiTests(ApiFactory factory) : Competi
 
         var id = await CreateCompetitionAsync(client, "Lifecycle");
 
-        var toActive = await client.PostAsJsonAsync($"/api/v1/competitions/{id}/state", new { target = "Active" }, cancellationToken: TestContext.Current.CancellationToken);
+        var toActive = await PublishableCompetition.TransitionStateAsync(client, id, "Active");
         Assert.Equal(HttpStatusCode.OK, toActive.StatusCode);
 
         var toInEvaluation = await client.PostAsJsonAsync($"/api/v1/competitions/{id}/state", new { target = "InEvaluation" }, cancellationToken: TestContext.Current.CancellationToken);
@@ -49,7 +49,7 @@ public sealed class ChangeCompetitionStateApiTests(ApiFactory factory) : Competi
         using var client = OrganizerClient($"organizer-{Guid.NewGuid():N}");
 
         var id = await CreateCompetitionAsync(client, "Backward");
-        await client.PostAsJsonAsync($"/api/v1/competitions/{id}/state", new { target = "Active" }, cancellationToken: TestContext.Current.CancellationToken);
+        await PublishableCompetition.TransitionStateAsync(client, id, "Active");
 
         var response = await client.PostAsJsonAsync($"/api/v1/competitions/{id}/state", new { target = "Draft" }, cancellationToken: TestContext.Current.CancellationToken);
 
