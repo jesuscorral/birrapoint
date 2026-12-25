@@ -147,6 +147,14 @@ describe('BpPageShellComponent', () => {
       expect(buttonWithText(header, 'Cambiar rol')).toBeUndefined();
     });
 
+    it('renders "Cambiar rol" for a judge who is also a brewer', () => {
+      fakeKeycloak.tokenParsed = { realm_access: { roles: ['JUDGE', 'BREWER'] } };
+      const fixture = TestBed.createComponent(DefaultsHostComponent);
+      fixture.detectChanges();
+
+      expect(buttonWithText(fixture.nativeElement, 'Cambiar rol')).toBeDefined();
+    });
+
     it('renders "Cambiar rol" for a dual-role account, clearing the active role and navigating to /select-role', () => {
       fakeKeycloak.tokenParsed = { realm_access: { roles: ['ORGANIZER', 'JUDGE'] } };
       TestBed.inject(ActiveRoleService).setActiveRole('JUDGE');

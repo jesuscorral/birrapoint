@@ -161,7 +161,8 @@ tests/perf/      k6 API budgets (api-budgets.js)
 - Angular 20 standalone + Signals. Organizer screens desktop-first; judge flows mobile/tablet.
 - Offline (R-08): Dexie `drafts` (save ≤ 300 ms) + `outbox`; replay on `online`, app start, after
   submit. No Background Sync API. IndexedDB never source of truth.
-- Auth: `keycloak-angular` + PKCE; roles guard `/organizer/**`, `/judge/**`.
+- Auth: `keycloak-angular` + PKCE; roles guard `/organizer/**`, `/judge/**`, `/brewer/**`
+  and the `/concursos/:slug/{juez,cervezas}` pages.
 
 ## Non-negotiable invariants
 
@@ -178,7 +179,7 @@ tests/perf/      k6 API budgets (api-budgets.js)
 6. **Scoring**: caps Aroma 12 / Appearance 3 / Flavor 20 / Mouthfeel 5 / Overall 10; total
    computed (≤ 50); comments ≥ 20 chars/section; totals > 7 apart → discrepancy, blocks table
    close. Evaluating requires `InEvaluation`, fixed order, strictly sequential samples.
-7. **Security**: Keycloak-only identity; deny-by-default authorization + `ORGANIZER`/`JUDGE`
+7. **Security**: Keycloak-only identity; deny-by-default authorization + `ORGANIZER`/`JUDGE`/`BREWER`
    policies; validate at API boundary; parameterized EF only; secrets via env locally, Key Vault
    (Azure) or Secrets Manager (AWS) + Dapr in the cloud (ADR-0021/0023); never log sensitive data.
 8. **Accessibility**: WCAG 2.1 AA on judge flows; keyboard alternative for every drag & drop;

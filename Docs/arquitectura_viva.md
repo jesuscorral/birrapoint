@@ -4,13 +4,14 @@
 > step 6). It describes what exists, not how it got there: history lives in git and PRs, decisions
 > with trade-offs in `Docs/adrs/`, the approved design in `specs/001-birrapoint-mvp/`.
 
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-25
 
 ## Status
 
 - **Functional scope complete**: user stories US1–US14 are implemented, each with unit,
   contract/integration and E2E coverage (`quickstart.md` scenarios). Publishing and the public competition
-  pages (US46–US48) are implemented too; online registration is not (the buttons only say it is coming).
+  pages (US46–US48) and the role granted by the sign-up path (US49–US51) are implemented too; the judge and beer
+  registration forms are not (provisional pages stand at their addresses).
 - **MVP complete**; new work is tracked as GitHub issues and specified per feature under
   `specs/<issue-number>-<slug>/` (spec-driven from the issue). `specs/001-birrapoint-mvp/` stays as
   the baseline spec.
@@ -149,7 +150,8 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   `AddKeycloakJwtBearer` (`BuildingBlocks.Keycloak.Authentication`, ADR-0037): audience `birrapoint-api`
   validated (ADR-0009), an internal claims transformation maps `realm_access.roles` to role claims,
   startup fails when `Keycloak:Authority` or `ApiAudience` is blank; BirraPoint keeps
-  deny-by-default fallback policy + `ORGANIZER`/`JUDGE` policies. The only anonymous endpoints are `/alive`,
+  deny-by-default fallback policy + `ORGANIZER`/`JUDGE`/`BREWER` policies (no endpoint requires `BREWER` yet).
+  The realm's default role holds no BirraPoint role: a new account gets one only by a sign-up path (ADR-0049). The only anonymous endpoints are `/alive`,
   `/health`, the two public competition reads and, in Development, OpenAPI (`AnonymousEndpointsTests` pins them). The hub reads the token from
   `?access_token=` on `/hubs/competition` only (ADR-0006). `AddCurrentUser()` (`BuildingBlocks.Identity`,
   ADR-0037) registers the claims-only `ICurrentUser` (sub, email, name, given/family name, roles). The
@@ -168,13 +170,15 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   union of the catalogs is the 16 rows of `contracts/rest-api.md` (`ErrorCatalogTests`);
   `invalid-state-transition` is declared in both Organization and Judging with identical status and title;
   `ModuleBoundaryTests` forbids modules from referencing the host errors namespace.
-- **Rate limiting** (`Extensions/RateLimitingExtensions.cs`): two policies, in memory, so exact only because the
+- **Rate limiting** (`Extensions/RateLimitingExtensions.cs`): three policies, in memory, so exact only because the
   API runs as one replica (Azure and AWS). Rejection: `429` `urn:birrapoint:rate-limited` + integer `Retry-After`.
   `PublicRead` (ADR-0053) covers `/public/**`: fixed window per client address (IPv6 by /64), config
   `RateLimiting:PublicRead` (default 120 per 60 s).
   `NotifyJudges` (ADR-0029) covers `POST /competitions/{id}/judges/notify`: fixed window per JWT `sub`; config
   `RateLimiting:NotifyJudges:PermitLimit` (default 2, `AppHost` sets 1000 locally for shared-organizer
   E2E) and `WindowSeconds` (default 30).
+  `GrantRole` (FR-197) covers `POST /me/roles`: fixed window per JWT `sub`; config `RateLimiting:GrantRole`
+  (default 10 per 60 s).
 - **Validation** (`BuildingBlocks.Validation.MediatR`, ADR-0037): `AddMediatRWithValidation` registers
   MediatR 12.5 and an internal `ValidationBehavior` that runs every FluentValidation validator before the
   handler. `MapValidation(o => { o.Type; o.Title; })` (both required) registers the `400` with camelCase
@@ -216,6 +220,7 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
 - **Keycloak Admin** (`BuildingBlocks.Keycloak.Admin`, ADR-0037; registered with `AddKeycloakAdmin`
   from `Common/Keycloak/BirraPointKeycloak.cs`, which supplies the `JUDGE` role and the dev
   placeholder): client-credentials as `birrapoint-api-admin`.
+  `GrantRealmRoleAsync(userId, realmRole)` adds a role to an existing account (`Accounts/GrantRole`).
   `EnsureUserWithTemporaryPasswordAsync(email, realmRole)` finds or creates the user, grants the role, and
   resets a temporary password (`UPDATE_PASSWORD` required action) only for accounts that never
   completed first login; returns `null` otherwise. `KeycloakAdminOptions`
@@ -245,7 +250,7 @@ Writes go through aggregates; reads project with `AsNoTracking()`. One data cont
 | Module | Features | Entities |
 |---|---|---|
 | **Catalog** | Catalog | `BjcpStyle` (global read-only reference data, no dependencies) |
-| **Organization** | Competitions, PublicCompetitions, Import, Judges | `Organizer`, `Competition`, `CompetitionCategory`, `CompetitionCategoryStyle`, `Participant`, `BeerEntry`, `EntryCollaborator`, `Judge`, `Invitation`, import staging |
+| **Organization** | Accounts, Competitions, PublicCompetitions, Import, Judges | `Organizer`, `Competition`, `CompetitionCategory`, `CompetitionCategoryStyle`, `Participant`, `BeerEntry`, `EntryCollaborator`, `Judge`, `Invitation`, import staging |
 | **Judging** | Tables, TastingOrder, Evaluations, Monitoring | `TastingTable`, `TableJudge`, `TableSample`, `Evaluation`, `DiscrepancyAlert` |
 | **Publication** | Dispatch | `GeneratedScoreSheet`, `ResultsArchive` |
 
@@ -309,6 +314,7 @@ slices. Namespaces equal folders (IDE0130). Integration tests mirror the routes.
 | Slice | Endpoints (role) | Notes |
 |---|---|---|
 | **Catalog** | `GET /styles`, `GET /styles/{code}` (any authenticated) | list sorted by numeric category; detail = vital stats + guide text (FR-049) |
+| **Accounts** | `POST /me/roles` (any authenticated) | grants `ORGANIZER`, `JUDGE` or `BREWER` to the caller's own account, never removes one; nothing is stored in the database; other values `400`; a Keycloak failure is the generic `500` and safe to retry |
 | **Competitions** | `GET/POST /competitions`, `GET/PUT /competitions/{id}`, `POST /competitions/{id}/state`, `GET/PUT /competitions/{id}/categories`, `GET /competitions/{id}/entries` (`Competitions/ListEntries`, feeds the table wizard) (ORGANIZER) | new competitions are `Draft`; `Active` publishes (see Domain); `List`/`Get` return `slug`; edits only in `Draft`/`Active`; `CompetitionStateMachine` enforces FR-006 under a `FOR UPDATE` row lock (concurrent transitions: one wins, rest `409`); `Finalized` requires every table `Closed` (`409 tables-still-open`) and publishes `CompetitionFinalized` in the same transaction; emits `CompetitionStateChanged`. Categories (FR-052) are organizer-defined groups of BJCP styles, full-replace `PUT`, a style in at most one category |
 | **PublicCompetitions** | `GET /public/competitions`, `GET /public/competitions/{slug}` (anonymous) | published competitions only (`Active` and later); a draft and an unknown slug give the same `404`. No ids, person or entry data, or entry counts; `logoUrl` only if `https`. Style names from `IStyleCatalog`. Rate limited (`PublicRead`) |
 | **Import** | `/competitions/{id}/imports/beers` and `/imports/judges` (ADR-0032): upload, get, `PUT rows/{n}`, `POST rows/{n}/exclude`, `consolidate`; `revalidate` beers only (ORGANIZER) | Beers: ACCE spreadsheet format (ADR-0011, `contracts/import-file.md`). Row statuses `Valid`, `StyleMismatch`, `CategoryMismatch`, `CategoryStyleMismatch`, `Invalid`, `Excluded`. Judges: roster format (`contracts/judge-import-file.md`), rows `Valid`/`Invalid`/`Excluded`; consolidate upserts `Judge` + `Invitation(Pending)` and publishes `ProvisionJudgeAccount`. One active batch per competition and kind. Full-row edit; `revalidate` re-checks against current categories. Consolidate blocks on unresolved rows, is one-shot, dedupes participants by email (last import wins) and generates unique blind codes |
@@ -339,17 +345,24 @@ Initial bundle ≈ 251 kB gzip (budget 500 kB).
   provides `APP_CONFIG`. Cached by the service worker (`freshness`) so an installed PWA boots
   offline.
 - **`auth/`**: `keycloak-angular` with `check-sso` + PKCE S256 and auto token refresh (ADR-0012).
-  A full load of `/concursos` skips `check-sso` and the login iframe, so anonymous pages need no round trip to
+  A full load of `/concursos` or `/concursos/:slug` skips `check-sso` and the login iframe, so anonymous pages need
+  no round trip to
   Keycloak (their brand link is a plain `href`, which reloads and checks again). The bearer interceptor only
   matches `${apiBaseUrl}/api`. Guards: `organizerGuard`,
-  `judgeGuard`, `homeRedirectGuard`, `roleSelectGuard`, `settingsGuard`. Dual-role accounts pick
-  a role at `/select-role`; `ActiveRoleService` keeps the choice per tab (signal, mirrored to
+  `judgeGuard`, `brewerGuard`, `judgeRegistrationGuard`, `brewerRegistrationGuard` (role held, whichever is
+  active), `homeRedirectGuard`, `roleSelectGuard`, `settingsGuard`. Accounts with several roles pick
+  one of those they hold at `/select-role`; `ActiveRoleService` keeps the choice per tab (signal, mirrored to
   `sessionStorage`) — UX only, the backend still enforces real roles. Logout clears it.
+- **Sign-up path** (`core/auth/signup-path.service.ts`, ADR-0049): a button records the path in `sessionStorage` and
+  leaves for Keycloak (organizer: `register()`; judge and brewer: `login()`, also when already signed in), returning to
+  `/auth/return?intent=…&competition=<slug>`. That page grants at once if this tab started the path, otherwise asks for
+  one confirmation; then `POST /me/roles`, forced token refresh, the granted role becomes the active one, and it goes
+  to the destination. The recorded path is removed only after a successful grant.
 - **`layout/bp-page-shell`** (ADR-0014): topbar + `<main>` shell used by every screen, with the
-  fixed "Cambiar rol" (dual-role only), "Ajustes" and "Cerrar sesión" actions.
+  fixed "Cambiar rol" (several roles only), "Ajustes" and "Cerrar sesión" actions.
 - **`api/`**: `ApiClient` (`get/post/put/delete/getBlob` → `ApiError` from ProblemDetails; the closed
-  URN list in `problem-details.model.ts`) and the shared API services (competitions, catalog, entries,
-  tables, monitoring, dispatch, import, judge management).
+  URN list in `problem-details.model.ts`) and the shared API services (competitions, public competitions, catalog,
+  entries, tables, monitoring, dispatch, import, judge management).
 - **`realtime/`**: `CompetitionHubService` — token via `accessTokenFactory`, automatic
   reconnect, re-joins tracked groups on reconnect, typed `on<K>()` streams. Features re-fetch
   state after reconnect.
@@ -364,9 +377,12 @@ Initial bundle ≈ 251 kB gzip (budget 500 kB).
 
 | Route | Component (feature) | Purpose |
 |---|---|---|
-| `/` · `/auth/handoff` | `features/auth/welcome`, `keycloak-handoff` | public landing (authenticated callers are redirected to their workspace); explicit sign-in / create organizer account, Keycloak-hosted |
-| `/concursos` · `/concursos/:slug` | `features/public-competitions` (lazy, no guard) | anonymous listing and detail, mobile first, linked from the welcome page. The judge and beer registration buttons only announce that online registration is coming |
-| `/select-role` | `features/auth/role-select` | dual-role picker |
+| `/` · `/auth/handoff` | `features/auth/welcome`, `keycloak-handoff` | public landing (callers with a role are redirected to their workspace); sign in or create an organizer account, Keycloak-hosted. A signed-in account without a role sees a variant: become organizer, browse competitions, sign out |
+| `/auth/return` | `features/auth/auth-return` (lazy, no guard) | end of every sign-up path: activating, confirm, retry, invalid link, not signed in |
+| `/concursos` · `/concursos/:slug` | `features/public-competitions` (lazy, no guard) | anonymous listing and detail, mobile first, linked from the welcome page. The judge and beer registration buttons start the sign-up path |
+| `/concursos/:slug/juez` · `/concursos/:slug/cervezas` | `features/registration` (lazy) | provisional pages: competition name and "available soon" or the registration state. Need `JUDGE` / `BREWER`, otherwise redirect to `/concursos/:slug` |
+| `/brewer/entries` | `features/brewer` (lazy) | "Mis cervezas", empty state (`BREWER`) |
+| `/select-role` | `features/auth/role-select` | picker among the roles held |
 | `/settings` | `features/settings` | profile from `keycloak-js` (no backend) |
 | `/organizer/dashboard` | `features/dashboard` | own competitions with state badge, advance-state action with confirm (FR-051; the first one is "Publicar" and names what is missing), public link with copy button; routes `Draft`/`Active` to the wizard, `InEvaluation`/`Finalized` to the monitor |
 | `/organizer/competitions/new` · `/:id` | `features/competition-wizard` | 6 steps: basics → details → categories/styles → entry import → judge roster → table board. `?step=N` in the URL; unsaved-changes guard between steps; read-only ("Modo consulta") in `InEvaluation`/`Finalized` |
@@ -380,7 +396,7 @@ Initial bundle ≈ 251 kB gzip (budget 500 kB).
 | `/judge/tables/:tableId/discrepancies` | `features/discrepancy` | open alerts with totals comparison and adjustment form (online-only) |
 
 Shared primitives live in `shared/components/` (`bp-button`, `bp-input`, `bp-alert`, `bp-topbar`,
-`bp-textarea`, `bp-checkbox`, `bp-step-actions`, `bp-file-dropzone`). Design tokens and guidance: `Docs/design/`.
+`bp-textarea`, `bp-checkbox`, `bp-step-actions`, `bp-file-dropzone`, `bp-public-page`). Design tokens and guidance: `Docs/design/`.
 
 ## Testing and quality gates
 
@@ -390,7 +406,7 @@ Shared primitives live in `shared/components/` (`bp-button`, `bp-input`, `bp-ale
 | Backend integration | `dotnet test tests/BirraPoint.Api.IntegrationTests` | `WebApplicationFactory` + one Testcontainers PostgreSQL per run (`TestHost/SharedPostgres`), each test class on its own database cloned from a migrated template; `TestJwtIssuer` signs test tokens with real `realm_access` claims; contract tests assert blind DTO field absence |
 | Frontend unit | `cd src/Birrapoint.Web && npx jest` | jest-preset-angular, jsdom, `fake-indexeddb`; hand-rolled fakes, no mocking library |
 | E2E + a11y (full) | `cd src/Birrapoint.Web && npm run e2e:stack -- <playwright args>` | Playwright (Chromium) per story + `e2e/a11y/routes.a11y.spec.ts` axe sweep (organizer, judge and `/select-role` routes). `scripts/e2e-stack.mjs` starts the AppHost only if nothing answers on :4200, waits for PWA, API, Keycloak and Mailpit, runs Playwright and stops only what it started (log: `e2e-logs/apphost.log`). Cold stack start 61-154 s; full run with `--workers=2` 726-852 s wall. Config uses `workers: 2` locally |
-| E2E smoke | `npm run e2e:smoke` (excludes `@quarantine`; runs in CI on PR, `main` and release; the full suite runs nightly, ADR-0048; CI smoke job 5.6-6.3 min on ubuntu-latest, stack ready in about 98 s) | Tests tagged `@smoke` (10): journeys J1-J5 (organizer and judge login, import, tables, offline, discrepancy, close, dispatch, organizer isolation) plus the judge-route a11y test. 356-388 s wall |
+| E2E smoke | `npm run e2e:smoke` (excludes `@quarantine`; runs in CI on PR, `main` and release; the full suite runs nightly, ADR-0048; CI smoke job 5.6-6.3 min on ubuntu-latest, stack ready in about 98 s) | Tests tagged `@smoke` (11): the brewer sign-up path and journeys J1-J5 (organizer and judge login, import, tables, offline, discrepancy, close, dispatch, organizer isolation) plus the judge-route a11y test. 356-388 s wall |
 | E2E on a running stack | `npm run e2e` | Same suite, no stack handling; if the stack is not running every test fails on its first navigation |
 | E2E script tests | `npm run test:scripts` | `node:test` for `scripts/e2e-stack.mjs` (args, stop command per platform, readiness summary, defaults) |
 
@@ -404,12 +420,12 @@ E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`
 - **Proxy hop count unverified** (ADR-0053): 3 is deduced from platform documentation. Run the post-deploy check
   in `Docs/deployment/{azure,aws}.md`. In Azure, a workload inside the Container Apps environment that skips
   nginx can choose its own client address.
-- **Online registration** is not built: the public buttons only announce it (#170, #120, #171).
+- **Online registration forms** are not built: the judge (#170) and beer (#120) pages are provisional, and "Mis
+  cervezas" lists nothing yet (#130).
 - **Publish/edit race**: clearing the registration dates at the same instant as publishing can leave a published
   competition without a window. It shows as closed; the organizer can set the dates again.
 - **SC-010 usability study** (judge scoring flow, human participants) was never run.
-- **App defects the E2E suite works around or skips**: #171 judges also get the `ORGANIZER` role
-  (us1 judge-role test is `fixme`); #172 the Best-of-Show mark is not shown until reload (us5 BOS
+- **App defects the E2E suite works around or skips**: #172 the Best-of-Show mark is not shown until reload (us5 BOS
   test is `fixme`); #173 a table created before the board's initial load disappears (tests wait for
   the board load); #174 late provisioning resets the emailed temporary password (tests wait for
   provisioning before notifying).

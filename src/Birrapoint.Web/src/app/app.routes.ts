@@ -1,7 +1,15 @@
 import { Routes } from '@angular/router';
 
 import { homeRedirectGuard } from './core/auth/home-redirect.guard';
-import { judgeGuard, organizerGuard, roleSelectGuard, settingsGuard } from './core/auth/role.guard';
+import {
+  brewerGuard,
+  brewerRegistrationGuard,
+  judgeGuard,
+  judgeRegistrationGuard,
+  organizerGuard,
+  roleSelectGuard,
+  settingsGuard,
+} from './core/auth/role.guard';
 import { CompetitionMonitorComponent } from './features/dashboard/competition-monitor.component';
 import { CompetitionWizardComponent } from './features/competition-wizard/competition-wizard.component';
 import { DiscrepancyAlertComponent } from './features/discrepancy/discrepancy-alert.component';
@@ -24,23 +32,26 @@ export const routes: Routes = [
     component: KeycloakHandoffComponent,
     data: { label: 'Acceso seguro' },
   },
-  // Reached via resolveRoleLandingUrlTree (role-landing.ts) whenever a dual-role (ORGANIZER +
-  // JUDGE) caller has no ActiveRoleService choice yet this session, and via the "switch role"
-  // actions on the organizer/judge shells. roleSelectGuard bounces anyone who isn't actually a
-  // dual-role caller (an anonymous visitor via a bookmarked/shared link, browser Back after
-  // logout, a single-role caller typing the URL) to their own real landing — this route's copy
-  // ("Tu cuenta tiene acceso como organizador y como juez") would otherwise be shown, wrongly, to
-  // any of those.
+  // Where every sign-up path comes back to (ADR-0049). No guard: it handles a missing session.
+  {
+    path: 'auth/return',
+    loadComponent: () =>
+      import('./features/auth/auth-return/auth-return.component').then(
+        (m) => m.AuthReturnComponent,
+      ),
+    data: { label: 'Activar acceso' },
+  },
+  // Reached via resolveRoleLandingUrlTree (role-landing.ts) whenever a caller with several roles has
+  // no ActiveRoleService choice yet this session, and via the "switch role" action of the shells.
+  // roleSelectGuard sends anyone with fewer than two roles to their own landing.
   {
     path: 'select-role',
     canActivate: [roleSelectGuard],
     component: RoleSelectComponent,
     data: { label: 'Elegir rol' },
   },
-  // Role-agnostic identity screen (Keycloak profile + realm roles) — reachable from both
-  // /organizer/** and /judge/** shells via BpPageShellComponent's fixed "Ajustes" action, so it
-  // lives at the top level rather than duplicated under each role prefix. settingsGuard allows
-  // either role.
+  // Role-agnostic identity screen (Keycloak profile + realm roles) — reachable from every
+  // workspace via BpPageShellComponent's fixed "Ajustes" action, so it lives at the top level.
   {
     path: 'settings',
     canActivate: [settingsGuard],
@@ -48,10 +59,8 @@ export const routes: Routes = [
     data: { label: 'Ajustes' },
   },
   // Root: public login/register landing (WelcomeComponent) for unauthenticated callers.
-  // homeRedirectGuard redirects an authenticated caller to their role-specific workspace when
-  // recognized (ORGANIZER -> /organizer/dashboard, JUDGE -> /judge/tables); an authenticated
-  // caller with neither role falls through and sees the same landing (shouldn't happen given the
-  // backend's deny-by-default policy).
+  // homeRedirectGuard redirects an authenticated caller to their workspace; one without any role
+  // stays and sees the variant that offers to become an organizer (FR-204).
   {
     path: '',
     pathMatch: 'full',
@@ -72,6 +81,39 @@ export const routes: Routes = [
       import('./features/public-competitions/public-competition-detail.component').then(
         (m) => m.PublicCompetitionDetailComponent,
       ),
+  },
+  // Registration pages of a competition, at their definitive addresses (FR-202).
+  {
+    path: 'concursos/:slug/juez',
+    canActivate: [judgeRegistrationGuard],
+    loadComponent: () =>
+      import('./features/registration/registration-placeholder.component').then(
+        (m) => m.RegistrationPlaceholderComponent,
+      ),
+    data: { registration: 'judge' },
+  },
+  {
+    path: 'concursos/:slug/cervezas',
+    canActivate: [brewerRegistrationGuard],
+    loadComponent: () =>
+      import('./features/registration/registration-placeholder.component').then(
+        (m) => m.RegistrationPlaceholderComponent,
+      ),
+    data: { registration: 'brewer' },
+  },
+  {
+    path: 'brewer',
+    canActivate: [brewerGuard],
+    children: [
+      {
+        path: 'entries',
+        loadComponent: () =>
+          import('./features/brewer/brewer-entries.component').then(
+            (m) => m.BrewerEntriesComponent,
+          ),
+      },
+      { path: '', pathMatch: 'full', redirectTo: 'entries' },
+    ],
   },
   {
     path: 'organizer',

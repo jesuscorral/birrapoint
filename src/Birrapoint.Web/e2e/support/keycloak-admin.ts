@@ -1,5 +1,5 @@
-// Test-only helper around Keycloak's Admin REST API, used to provision/clean up a JUDGE user for
-// us1-auth.spec.ts. Deliberately NOT editing infra/keycloak/birrapoint-realm.json: Keycloak only
+// Test-only helper around Keycloak's Admin REST API, used to provision/clean up accounts and to
+// read or grant their realm roles. Deliberately NOT editing infra/keycloak/birrapoint-realm.json: Keycloak only
 // imports that file once at container start, so seeding a fixed judge credential there would make
 // the first test run pass and every rerun after it flaky (the temp password would already be
 // consumed/changed). Values below mirror src/Birrapoint.Web/public/config.json and the
@@ -151,8 +151,8 @@ export interface ProvisionedOrganizer {
 
 /**
  * Creates a second organizer with a permanent password (no forced change), for specs that need two
- * distinct organizers (ownership isolation, FR-050). The ORGANIZER realm role is explicitly
- * assigned when it is still assignable; the realm default role already carries it.
+ * distinct organizers (ownership isolation, FR-050). The realm default role carries no BirraPoint
+ * role (FR-195), so ORGANIZER is assigned explicitly.
  */
 export async function createOrganizerUser(email: string): Promise<ProvisionedOrganizer> {
   const token = await getAdminToken();
@@ -298,6 +298,114 @@ export async function keycloakProvisioningFinished(email: string): Promise<boole
   return initialCredentialDate !== undefined
     ? credentialDate !== null && credentialDate !== initialCredentialDate
     : credentialDate !== null;
+}
+
+export type BirraPointRole = 'ORGANIZER' | 'JUDGE' | 'BREWER';
+
+const BIRRAPOINT_ROLES: readonly string[] = ['ORGANIZER', 'JUDGE', 'BREWER'];
+
+async function findUserId(email: string, headers: HeadersInit): Promise<string | null> {
+  const response = await fetch(
+    `${KEYCLOAK_URL}/admin/realms/${REALM}/users?email=${encodeURIComponent(email)}&exact=true`,
+    { headers },
+  );
+  if (!response.ok) {
+    throw new Error(
+      `Keycloak user lookup by email failed: ${response.status} ${await response.text()}`,
+    );
+  }
+  return ((await response.json()) as { id: string }[])[0]?.id ?? null;
+}
+
+/**
+ * The BirraPoint roles the account effectively holds, sorted. Effective, not only assigned: a role
+ * inherited from the realm default role would be invisible in the assigned mappings (FR-195).
+ */
+export async function getBirraPointRoles(email: string): Promise<string[]> {
+  const headers = { Authorization: `Bearer ${await getAdminToken()}` };
+  const id = await findUserId(email, headers);
+  if (!id) {
+    throw new Error(`No Keycloak user found with email ${email}`);
+  }
+  const response = await fetch(
+    `${KEYCLOAK_URL}/admin/realms/${REALM}/users/${id}/role-mappings/realm/composite`,
+    { headers },
+  );
+  if (!response.ok) {
+    throw new Error(
+      `Keycloak effective role lookup failed: ${response.status} ${await response.text()}`,
+    );
+  }
+  return ((await response.json()) as KeycloakRole[])
+    .map((role) => role.name)
+    .filter((name) => BIRRAPOINT_ROLES.includes(name))
+    .sort((a, b) => a.localeCompare(b));
+}
+
+/** Assigns one BirraPoint realm role to an account that does not hold it yet. */
+export async function grantRealmRole(userId: string, roleName: BirraPointRole): Promise<void> {
+  const headers = { Authorization: `Bearer ${await getAdminToken()}` };
+  const mappings = `${KEYCLOAK_URL}/admin/realms/${REALM}/users/${userId}/role-mappings/realm`;
+
+  // Same "available roles" lookup as createJudgeUser, for the same permission reason.
+  const available = await fetch(`${mappings}/available`, { headers });
+  if (!available.ok) {
+    throw new Error(
+      `Keycloak available-roles lookup failed: ${available.status} ${await available.text()}`,
+    );
+  }
+  const role = ((await available.json()) as KeycloakRole[]).find((r) => r.name === roleName);
+  if (!role) {
+    throw new Error(`${roleName} realm role not found among roles available to the user`);
+  }
+
+  const assigned = await fetch(mappings, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify([role]),
+  });
+  if (!assigned.ok) {
+    throw new Error(
+      `Keycloak ${roleName} role assignment failed: ${assigned.status} ${await assigned.text()}`,
+    );
+  }
+}
+
+/** Creates an account with a permanent password and no BirraPoint role. */
+export async function createUserWithoutRole(
+  email: string,
+): Promise<{ id: string; email: string; password: string }> {
+  const headers = { Authorization: `Bearer ${await getAdminToken()}` };
+  const password = `User-${crypto.randomUUID()}`;
+  const response = await fetch(`${KEYCLOAK_URL}/admin/realms/${REALM}/users`, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      username: email,
+      email,
+      firstName: 'Test',
+      lastName: 'User',
+      enabled: true,
+      emailVerified: true,
+      credentials: [{ type: 'password', value: password, temporary: false }],
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(`Keycloak user creation failed: ${response.status} ${await response.text()}`);
+  }
+  const location = response.headers.get('Location');
+  if (!location) {
+    throw new Error('Keycloak user creation response is missing the Location header');
+  }
+  return { id: location.substring(location.lastIndexOf('/') + 1), email, password };
+}
+
+/** Deletes the account with that email, if there is one. For accounts created through the UI. */
+export async function deleteUserByEmail(email: string): Promise<void> {
+  const id = await findUserId(email, { Authorization: `Bearer ${await getAdminToken()}` });
+  if (id) {
+    await deleteUser(id);
+  }
 }
 
 export async function deleteUser(id: string): Promise<void> {

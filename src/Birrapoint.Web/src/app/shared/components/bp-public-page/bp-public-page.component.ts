@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
 // plain `href` on purpose: these pages start the app without checking the Keycloak session, and a
 // full load of `/` checks it again.
 @Component({
-  selector: 'app-public-page',
+  selector: 'bp-public-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="public-header">
@@ -55,4 +55,4 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
     }
   `,
 })
-export class PublicPageComponent {}
+export class BpPublicPageComponent {}

@@ -31,6 +31,9 @@ internal sealed class TestOnlyAuthorizationEndpointsStartupFilter : IStartupFilt
             endpoints.MapGet("/__test/organizer-only", () => Results.Ok())
                 .RequireAuthorization("ORGANIZER");
 
+            endpoints.MapGet("/__test/brewer-only", () => Results.Ok())
+                .RequireAuthorization(BirraPoint.Common.Security.Policies.Brewer);
+
             endpoints.MapGet("/__test/organizer-only/competitions/{id:guid}",
                 async (Guid id, HttpContext httpContext, OrganizationDbContext db) =>
                 {

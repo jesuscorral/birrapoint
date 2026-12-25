@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 
-import { ApiClient } from '../../core/api/api-client.service';
+import { ApiClient } from './api-client.service';
 import { PublicCompetitionsApiService } from './public-competitions-api.service';
 
 describe('PublicCompetitionsApiService', () => {

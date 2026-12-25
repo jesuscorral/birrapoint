@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BirraPoint.Api.IntegrationTests.Auth;
 
 /// <summary>
-/// Proves the deny-by-default fallback policy (401), the ORGANIZER role policy (403), and
+/// Proves the deny-by-default fallback policy (401), the ORGANIZER and BREWER role policies (403, FR-203), and
 /// the owner-scoped 404 convention (no cross-owner existence leak, rest-api.md §Error catalog)
 /// over real HTTP. No real ORGANIZER + owner-scoped REST endpoint exists on this branch yet, so
 /// <see cref="TestOnlyAuthorizationEndpointsStartupFilter"/> supplies a diagnostic-only stand-in
@@ -68,6 +68,38 @@ public sealed class AuthPolicyTests(ApiFactory factory) : IClassFixture<ApiFacto
         var response = await client.GetAsync(Urls.Rel($"/__test/organizer-only/competitions/{competitionId}"), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("BREWER", HttpStatusCode.OK)]
+    [InlineData("ORGANIZER", HttpStatusCode.Forbidden)]
+    [InlineData("JUDGE", HttpStatusCode.Forbidden)]
+    [InlineData(null, HttpStatusCode.Forbidden)]
+    public async Task BrewerOnlyEndpointAdmitsOnlyTheBrewerRole(string? role, HttpStatusCode expected)
+    {
+        using var client = TestClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", TestJwtIssuer.IssueToken(sub: "kc-policy-caller", roles: role is null ? [] : [role]));
+
+        var response = await client.GetAsync(Urls.Rel("/__test/brewer-only"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("GET", "/api/v1/competitions")]
+    [InlineData("POST", "/api/v1/competitions")]
+    [InlineData("GET", "/api/v1/me/tables")]
+    public async Task BrewerTokenOnOrganizerAndJudgeOperationsIsForbiddenWith403(string method, string path)
+    {
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", TestJwtIssuer.IssueToken(sub: "kc-brewer-1", roles: ["BREWER"]));
+        using var request = new HttpRequestMessage(new HttpMethod(method), Urls.Rel(path));
+
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     private HttpClient TestClient() =>

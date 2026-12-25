@@ -1,4 +1,4 @@
-import type { RegistrationState } from './public-competitions-api.service';
+export type RegistrationState = 'Upcoming' | 'Open' | 'Full' | 'Closed';
 
 export const REGISTRATION_STATE_LABEL: Record<RegistrationState, string> = {
   Upcoming: 'Próximamente',
@@ -27,4 +27,26 @@ export function formatDateRange(start: string, end: string): string {
 
 export function formatRegistrationWindow(start: string | null, end: string | null): string {
   return start && end ? `${formatDate(start)} – ${formatDate(end)}` : NO_REGISTRATION_DATES;
+}
+
+// Why registration is, or is not, possible (FR-189).
+export function registrationMessage(
+  state: RegistrationState,
+  start: string | null,
+  end: string | null,
+): string {
+  switch (state) {
+    case 'Open':
+      return end
+        ? `La inscripción está abierta hasta el ${formatDate(end)}.`
+        : 'La inscripción está abierta.';
+    case 'Upcoming':
+      return start
+        ? `La inscripción se abre el ${formatDate(start)}.`
+        : 'La inscripción todavía no está abierta.';
+    case 'Full':
+      return 'No se admiten más cervezas.';
+    default:
+      return 'La inscripción está cerrada.';
+  }
 }

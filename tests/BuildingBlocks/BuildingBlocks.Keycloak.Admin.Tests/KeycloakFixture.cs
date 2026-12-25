@@ -20,6 +20,7 @@ public sealed class KeycloakFixture : IAsyncLifetime
     internal const string ClientId = "block-admin";
     internal const string ClientSecret = "block-admin-secret";
     internal const string GrantableRole = "BLOCK_ROLE";
+    internal const string OtherGrantableRole = "BLOCK_OTHER_ROLE";
 
     private readonly KeycloakContainer _container = new KeycloakBuilder("quay.io/keycloak/keycloak:26.2")
         .WithRealm(Path.Combine(AppContext.BaseDirectory, "blocktest-realm.json"))
@@ -55,6 +56,18 @@ public sealed class KeycloakFixture : IAsyncLifetime
 
     internal async Task<JsonObject?> FindUserAsync(string email) =>
         (await GetAsync<JsonArray>($"users?email={Uri.EscapeDataString(email)}&exact=true"))?.OfType<JsonObject>().FirstOrDefault();
+
+    /// <summary>An account holding none of the block's roles, as a self-registered one does.</summary>
+    internal async Task<string> CreateUserWithoutRolesAsync()
+    {
+        var email = NewEmail();
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{AdminBase}/users")
+        {
+            Content = JsonContent.Create(new JsonObject { ["username"] = email, ["email"] = email, ["enabled"] = true }),
+        };
+        using var response = await SendAsync(request);
+        return response.Headers.Location!.Segments[^1];
+    }
 
     internal async Task<IReadOnlyList<string>> RealmRolesOfAsync(string userId) =>
         (await GetAsync<JsonArray>($"users/{userId}/role-mappings/realm"))!

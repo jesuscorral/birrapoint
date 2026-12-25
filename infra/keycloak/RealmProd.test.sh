@@ -35,7 +35,7 @@ for part in ("length(12)", "notUsername", "notEmail"):
 # The API's temporary password is 24 random base64 chars: no character-class rule may be required.
 for bad in ("upperCase", "lowerCase", "digits", "specialChars"):
     check(bad not in policy, "passwordPolicy must not require " + bad + " (temp password is random base64)")
-check(prod.get("verifyEmail") is True, "verifyEmail must be true (self-registration grants ORGANIZER)")
+check(prod.get("verifyEmail") is True, "verifyEmail must be true (anyone can self-register: the address must be proven)")
 check(prod.get("registrationAllowed") is True, "registration must stay enabled")
 check(not [u for u in prod["users"] if u["username"] == "organizer"], "seed organizer must be removed")
 check([u for u in prod["users"] if u.get("serviceAccountClientId") == "birrapoint-api-admin"], "service-account user must stay")
@@ -43,6 +43,20 @@ text = open(sys.argv[1]).read()
 check("dev-only-secret" not in text, "dev secret leaked into production realm")
 api = [c for c in prod["clients"] if c["clientId"] == "birrapoint-api-admin"][0]
 check(api["secret"] == "${API_ADMIN_CLIENT_SECRET}", "api admin secret must come only from API_ADMIN_CLIENT_SECRET")
+# A new account holds no BirraPoint role until a sign-up path grants one (FR-195, ADR-0049).
+app_roles = {"ORGANIZER", "JUDGE", "BREWER"}
+problems = []
+for name, realm in (("dev", dev), ("prod", prod)):
+    roles = {r["name"]: r for r in realm["roles"]["realm"]}
+    if "BREWER" not in roles:
+        problems.append(name + ": realm role BREWER is missing")
+    default = roles[realm["defaultRole"]["name"]]
+    granted = app_roles & set(default.get("composites", {}).get("realm", []))
+    if granted:
+        problems.append(name + ": the default role must not grant " + ", ".join(sorted(granted)))
+check(not problems, "; ".join(problems))
+seed = [u for u in dev["users"] if u["username"] == "organizer"]
+check(seed and "ORGANIZER" in seed[0].get("realmRoles", []), "dev seed organizer must hold ORGANIZER explicitly")
 # The local-dev realm must stay as is (Aspire/E2E log in with the seeded organizer, no email checks).
 check(not dev.get("verifyEmail") and not dev.get("bruteForceProtected") and "passwordPolicy" not in dev, "dev realm must not be hardened")
 PY

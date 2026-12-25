@@ -1,7 +1,13 @@
 import path from 'node:path';
 import { test, expect, Browser, Page, Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { createJudgeUser, deleteUser, ProvisionedJudge } from '../support/keycloak-admin';
+import {
+  createJudgeUser,
+  createUserWithoutRole,
+  deleteUser,
+  grantRealmRole,
+  ProvisionedJudge,
+} from '../support/keycloak-admin';
 import { goToLogin, submitKeycloakLogin, loginAsJudge } from '../support/auth';
 import { waitForMailpitMessageTo, fetchMailpitMessageDetail } from '../support/mailpit';
 import {
@@ -25,7 +31,9 @@ import { addTable, dropBeerOnTable, pointerDrag } from '../support/board';
 //   /organizer/competitions/:id/tables, /organizer/competitions/:id/monitor,
 //   /organizer/competitions/:id/dispatch, /concursos, /concursos/:slug, /judge/tables,
 //   /judge/tables/:tableId,
-//   /judge/tables/:tableId/samples/:beerEntryId, /judge/tables/:tableId/discrepancies.
+//   /judge/tables/:tableId/samples/:beerEntryId, /judge/tables/:tableId/discrepancies,
+//   / (account without a role), /auth/return (confirmation), /concursos/:slug/juez,
+//   /concursos/:slug/cervezas, /brewer/entries.
 
 const ORGANIZER_USERNAME = 'organizer';
 const ORGANIZER_PASSWORD = 'organizer';
@@ -149,6 +157,52 @@ async function submitEvaluationForNextSample(judgePage: Page): Promise<void> {
   expect(submitResponse.status()).toBe(201);
 }
 
+// The pages of the sign-up paths, walked with one account that starts without any role: the adapted
+// welcome page, the confirmation of a return link opened by hand, both registration pages and the
+// brewer's entries.
+async function scanSignUpPages(browser: Browser, slug: string): Promise<void> {
+  const account = await createUserWithoutRole(
+    `a11y-signup-${uniqueJudgeEmailSuffix()}@birrapoint.local`,
+  );
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const scan = (label: string): Promise<void> =>
+    test.step(label, () => assertNoA11yViolations(page, label));
+
+  const confirmReturnLink = async (intent: 'judge' | 'brewer'): Promise<void> => {
+    await page.goto(`/auth/return?intent=${intent}&competition=${slug}`);
+    await expect(page.getByRole('button', { name: 'Confirmar' })).toBeVisible();
+    await scan(`/auth/return (confirmation, ${intent})`);
+    await page.getByRole('button', { name: 'Confirmar' }).click();
+  };
+
+  try {
+    await goToLogin(page);
+    await submitKeycloakLogin(page, account.email, account.password);
+    await expect(page.getByText('Tu cuenta todavía no tiene acceso')).toBeVisible();
+    await scan('/ (account without a role)');
+
+    await confirmReturnLink('brewer');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Inscripción de cervezas' }),
+    ).toBeVisible();
+    await scan('/concursos/:slug/cervezas');
+
+    await page.goto('/brewer/entries');
+    await expect(page.getByRole('heading', { level: 1, name: 'Mis cervezas' })).toBeVisible();
+    await scan('/brewer/entries');
+
+    await confirmReturnLink('judge');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Inscripción como juez' }),
+    ).toBeVisible();
+    await scan('/concursos/:slug/juez');
+  } finally {
+    await context.close();
+    await deleteUser(account.id);
+  }
+}
+
 test.describe('WCAG 2.1 AA sweep — every organizer and judge route', () => {
   let judgeA: ProvisionedJudge;
   let judgeB: ProvisionedJudge;
@@ -161,6 +215,8 @@ test.describe('WCAG 2.1 AA sweep — every organizer and judge route', () => {
     const suffix = uniqueJudgeEmailSuffix();
     judgeA = await createJudgeUser(`a11y-judge-a-${suffix}@birrapoint.local`);
     judgeB = await createJudgeUser(`a11y-judge-b-${suffix}@birrapoint.local`);
+    // A second role for the judge who signs in, so the sweep reaches /select-role.
+    await grantRealmRole(judgeA.id, 'ORGANIZER');
   });
 
   test.afterAll(async () => {
@@ -324,6 +380,9 @@ test.describe('WCAG 2.1 AA sweep — every organizer and judge route', () => {
         await test.step('/concursos/:slug', async () => {
           await assertNoA11yViolations(visitorPage, '/concursos/:slug');
         });
+
+        const slug = new URL(visitorPage.url()).pathname.split('/').pop()!;
+        await scanSignUpPages(browser, slug);
       } finally {
         await visitorContext.close();
       }
@@ -356,8 +415,8 @@ test.describe('WCAG 2.1 AA sweep — every organizer and judge route', () => {
           selectRoleScanned = true;
         }
       });
-      // The picker only appears while this judge holds two roles. If that changes, give the sweep a
-      // two-role account instead of losing the /select-role scan without notice.
+      // The picker only appears while this judge holds two roles (granted in beforeAll). Fail
+      // rather than lose the /select-role scan without notice.
       if (mode === 'full') expect(selectRoleScanned, '/select-role was not scanned').toBe(true);
 
       // --- /judge/tables ---

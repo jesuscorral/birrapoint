@@ -4,17 +4,15 @@ import Keycloak from 'keycloak-js';
 import type { KeycloakProfile } from 'keycloak-js';
 
 import { ActiveRoleService } from '../../core/auth/active-role.service';
+import type { AppRole } from '../../core/auth/active-role.service';
+import { effectiveRole, heldAppRoles, landingPathFor } from '../../core/auth/role-landing';
 import { BpPageShellComponent } from '../../core/layout/bp-page-shell/bp-page-shell.component';
 
-// The two realm roles BirraPoint assigns meaning to — the same pair core/auth's route guards
-// branch on (role.guard.ts, role-landing.ts). Keycloak also grants every user its own plumbing
-// roles (`default-roles-<realm>`, `offline_access`, `uma_authorization`), which are an
-// implementation detail of the identity provider rather than facts about the person, so the
-// account screen filters to this list. An allowlist rather than a denylist deliberately:
-// `default-roles-<realm>` is named after the realm, and a denylist would leak any built-in
-// Keycloak adds in a future version. Doubles as a stable display order, since the token's own
-// role order is arbitrary.
-const APP_REALM_ROLES = ['ORGANIZER', 'JUDGE'] as const;
+const BACK_LABELS: Record<AppRole, string> = {
+  ORGANIZER: 'Volver a competiciones',
+  JUDGE: 'Volver a mis mesas',
+  BREWER: 'Volver a mis cervezas',
+};
 
 // A settings page for the identity data the app actually has access to. Identity is
 // Keycloak-only (constitution Principle VII — no custom login/user-data backend), so every field
@@ -23,8 +21,7 @@ const APP_REALM_ROLES = ['ORGANIZER', 'JUDGE'] as const;
 // attributes configured in this realm (infra/keycloak/birrapoint-realm.json), so this is the
 // complete, honest set of "everything we have" about the user — not a generic attributes dump.
 //
-// Session 2026-09-20: now reachable from both /organizer/** and /judge/** (top-level /settings,
-// settingsGuard) — the "back" link/label adapts to the caller's effective workspace instead of
+// Reachable from every workspace (top-level /settings, settingsGuard) — the "back" link/label adapts to the caller's effective workspace instead of
 // always pointing at the organizer dashboard.
 @Component({
   selector: 'app-user-settings',
@@ -185,8 +182,7 @@ export class UserSettingsComponent {
   }
 
   protected rolesLabel(): string {
-    const granted = this.keycloak.tokenParsed?.realm_access?.roles ?? [];
-    const appRoles = APP_REALM_ROLES.filter((role) => granted.includes(role));
+    const appRoles = heldAppRoles(this.keycloak.tokenParsed?.realm_access?.roles ?? []);
     return appRoles.length > 0 ? appRoles.join(', ') : '—';
   }
 
@@ -195,25 +191,17 @@ export class UserSettingsComponent {
     return timestamp ? new Date(timestamp).toLocaleDateString() : null;
   }
 
-  // A single-role account always goes back to its one workspace. A dual-role account goes back
-  // to whichever it's currently using (ActiveRoleService). A dual-role account that hasn't chosen
-  // yet this session (e.g. it deep-linked straight to /settings) goes back to the role picker
-  // instead of guessing — landing on /organizer/dashboard would just bounce it to /select-role
-  // via organizerGuard anyway.
+  // Back to the workspace in use. With several roles and no choice yet (a direct link to
+  // /settings), back to the role picker instead of guessing.
   protected backLink(): { href: string; label: string } {
-    const roles = this.keycloak.tokenParsed?.realm_access?.roles ?? [];
-    const hasOrganizer = roles.includes('ORGANIZER');
-    const hasJudge = roles.includes('JUDGE');
-    const active = this.activeRole.getActiveRole();
+    const held = heldAppRoles(this.keycloak.tokenParsed?.realm_access?.roles ?? []);
+    const role = effectiveRole(held, this.activeRole.getActiveRole());
 
-    if (hasOrganizer && hasJudge && active === null) {
-      return { href: '/select-role', label: 'Elegir rol' };
+    if (role) {
+      return { href: landingPathFor(role), label: BACK_LABELS[role] };
     }
-
-    const effectiveJudge = hasJudge && (!hasOrganizer || active === 'JUDGE');
-
-    return effectiveJudge
-      ? { href: '/judge/tables', label: 'Volver a mis mesas' }
-      : { href: '/organizer/dashboard', label: 'Volver a competiciones' };
+    return held.length > 1
+      ? { href: '/select-role', label: 'Elegir rol' }
+      : { href: '/', label: 'Volver al inicio' };
   }
 }

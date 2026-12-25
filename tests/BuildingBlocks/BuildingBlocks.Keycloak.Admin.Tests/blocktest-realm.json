@@ -12,6 +12,10 @@
         "description": "Realm role the admin client grants; deliberately not part of the default roles"
       },
       {
+        "name": "BLOCK_OTHER_ROLE",
+        "description": "Second grantable role, to prove a grant keeps the roles already held"
+      },
+      {
         "name": "default-roles-blocktest",
         "description": "Default roles for new users",
         "composite": true,

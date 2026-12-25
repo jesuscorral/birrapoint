@@ -396,8 +396,9 @@ terraform -chdir=infra/azure/environments/prod output -raw keycloak_admin_passwo
 az containerapp revision list -g birrapoint-prod-rg -n birrapoint-prod-api -o table   # repeat for -web, -kc
 ```
 
-1. Open `web_url`, self-register an organizer from the login page (no seeded account exists in production: the
-   image strips the local-dev `organizer`/`organizer` user), and send one judge invitation to check SMTP.
+1. Open `web_url` and create an organizer with the welcome page's "Crear cuenta de organizador" button (no seeded
+   account exists in production: the image strips the local-dev `organizer`/`organizer` user; registering from the
+   plain sign-in screen grants no role). Then send one judge invitation to check SMTP.
 2. Replace the temporary bootstrap Keycloak admin with a permanent one and delete it. The production image has no
    admin console (Admin REST API only): follow [`keycloak-admin.md`](keycloak-admin.md).
 3. Check that `verifyEmail` works: the self-registration in step 1 must send a verification e-mail (the production

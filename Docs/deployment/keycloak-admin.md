@@ -7,12 +7,12 @@ hardened; this page lists what that means for operators.
 
 - **No admin console UI.** The `admin` feature is disabled at build time (`KC_FEATURES_DISABLED=admin`):
   `<keycloak_url>/admin/` and `/admin/master/console/` answer 404. The **Admin REST API stays on**
-  (`admin-api` feature): the API's service account `birrapoint-api-admin` provisions judges through it,
-  and operators use it for the steps below.
+  (`admin-api` feature): the API's service account `birrapoint-api-admin` provisions judges and grants
+  the sign-up path roles through it, and operators use it for the steps below.
 - **Realm (`realm-prod.jq`, applied to `birrapoint-realm.json`)**: brute-force detection with temporary
   lockout (5 failures, 1 min doubling to 15 min, never permanent); password policy
-  `length(12) and notUsername and notEmail`; `verifyEmail=true` (self-registration grants ORGANIZER);
-  no seeded `organizer` account; the API admin client secret comes only from `API_ADMIN_CLIENT_SECRET`.
+  `length(12) and notUsername and notEmail`; `verifyEmail=true` (anyone can self-register and then obtain
+  `ORGANIZER`, `JUDGE` or `BREWER` by a sign-up path, so the address must be proven, ADR-0049); no seeded `organizer` account; the API admin client secret comes only from `API_ADMIN_CLIENT_SECRET`.
   The password policy deliberately has no character-class rules: the temporary judge password the API
   generates (`BuildingBlocks.Keycloak.Admin` `KeycloakAdminClient.GenerateTemporaryPassword`, 24 random base64 characters) does not
   always contain digits or symbols. Adding class rules requires changing that generator first.
@@ -23,7 +23,8 @@ hardened; this page lists what that means for operators.
   (after the Dapr secrets are loaded), instead of running with a client nobody can authenticate as.
 - **Existing environments**: the realm is imported on the first start only (`IGNORE_EXISTING`). The
   realm hardening reaches a new environment only. For a running one, change the realm settings
-  through the Admin REST API (below), or wipe and re-create it.
+  through the Admin REST API (below), or wipe and re-create it. A realm imported while `ORGANIZER` was
+  still a default role needs [the role update](#move-an-existing-realm-to-sign-up-path-roles).
 
 ## Replace the temporary bootstrap admin
 
@@ -86,3 +87,33 @@ Use the same `Kc` helper: for example `Kc Get 'birrapoint'` reads the realm and
 Rotating the API admin client secret: `Kc Get 'birrapoint/clients?clientId=birrapoint-api-admin'`, then
 `Kc Put "birrapoint/clients/$cid" ...` with the new `secret`, matching the Key Vault / Secrets
 Manager value.
+
+## Move an existing realm to sign-up path roles
+
+A new account holds no BirraPoint role: a sign-up path grants `ORGANIZER`, `JUDGE` or `BREWER`
+([ADR-0049](../adrs/0049-role-by-sign-up-path.md)). An existing realm needs the `BREWER` role, and
+`ORGANIZER` removed from `default-roles-birrapoint`. Without `BREWER` the brewer path fails; with the old
+default every new account is still an organizer.
+
+This needs a realm administrator. The API's service account `birrapoint-api-admin` cannot do it.
+
+**Effect on accounts**: those holding `ORGANIZER` only through the default role (every self-registered
+one, judges created by an organizer included) lose it from their next token. Their data is kept. To get it
+back they sign out, press "Crear cuenta de organizador" on the welcome page and sign in with the same
+account (an account left without any role can also press "Ser organizador"). Tell them beforehand.
+
+With `$kc`, `Get-KcToken` and `Kc` from [the first section](#replace-the-temporary-bootstrap-admin):
+
+```powershell
+$tok = Get-KcToken 'birrapoint-admin' (Read-Host 'Admin password')
+
+# 1. Create BREWER (409 Conflict means it already exists).
+Kc Post 'birrapoint/roles' @{ name = 'BREWER'; description = 'Brewer who enters beers in competitions' }
+
+# 2. Take ORGANIZER out of the default role.
+Kc Delete 'birrapoint/roles/default-roles-birrapoint/composites' @(Kc Get 'birrapoint/roles/ORGANIZER')
+
+# Verify: no ORGANIZER, JUDGE or BREWER in the list, and BREWER exists.
+(Kc Get 'birrapoint/roles/default-roles-birrapoint/composites').name
+(Kc Get 'birrapoint/roles/BREWER').name
+```

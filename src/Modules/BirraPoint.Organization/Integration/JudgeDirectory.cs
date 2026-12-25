@@ -55,9 +55,9 @@ internal sealed class JudgeDirectory(OrganizationDbContext dbContext, ICurrentUs
         ArgumentException.ThrowIfNullOrEmpty(keycloakUserId);
 
         // keycloakUserId is required non-null so `KeycloakUserId == sub` can never degrade to an `IS NULL` check that
-        // would match any not-yet-backfilled judge; email is guarded the same way on the fallback clause. The realm
-        // disables self-registration (registrationAllowed: false), so judge emails are admin-provisioned, not
-        // attacker-chosen.
+        // would match any not-yet-backfilled judge; email is guarded the same way on the fallback clause. Anyone can
+        // self-register, so the email claim is only as trustworthy as the realm makes it: the production realm sets
+        // verifyEmail, which proves the address. The API itself does not check email_verified.
         return await dbContext.Judges
             .AsNoTracking()
             .Where(j => j.KeycloakUserId == keycloakUserId || (j.KeycloakUserId == null && email != null && j.Email == email))

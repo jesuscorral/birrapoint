@@ -110,3 +110,35 @@ describe('isActiveRole', () => {
     expect(result).toEqual({ organizer: false, judge: true });
   });
 });
+
+describe('landing with any set of held roles (FR-002)', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    TestBed.configureTestingModule({});
+  });
+
+  const landing = (roles: string[]) =>
+    TestBed.runInInjectionContext(() => resolveRoleLandingUrlTree(authData(roles)))?.toString();
+
+  it('sends a brewer to their own entries', () => {
+    expect(landing(['BREWER'])).toBe('/brewer/entries');
+  });
+
+  it.each([[['JUDGE', 'BREWER']], [['ORGANIZER', 'BREWER']], [['ORGANIZER', 'JUDGE', 'BREWER']]])(
+    'offers the choice to %p and then follows it',
+    (roles) => {
+      expect(landing(roles)).toBe('/select-role');
+
+      TestBed.inject(ActiveRoleService).setActiveRole('BREWER');
+
+      expect(landing(roles)).toBe('/brewer/entries');
+    },
+  );
+
+  it('ignores an active role the account does not hold', () => {
+    TestBed.inject(ActiveRoleService).setActiveRole('BREWER');
+
+    expect(landing(['ORGANIZER', 'JUDGE'])).toBe('/select-role');
+    expect(landing(['JUDGE'])).toBe('/judge/tables');
+  });
+});

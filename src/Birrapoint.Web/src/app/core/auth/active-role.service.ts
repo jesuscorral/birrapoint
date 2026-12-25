@@ -1,23 +1,26 @@
 import { Injectable, signal } from '@angular/core';
 
-export type AppRole = 'ORGANIZER' | 'JUDGE';
+// The realm roles BirraPoint gives meaning to, in the order screens list them.
+export const APP_ROLES = ['ORGANIZER', 'JUDGE', 'BREWER'] as const;
+
+export type AppRole = (typeof APP_ROLES)[number];
 
 const STORAGE_KEY = 'birrapoint.activeRole';
 
 function readStoredRole(): AppRole | null {
   try {
     const stored = sessionStorage.getItem(STORAGE_KEY);
-    return stored === 'ORGANIZER' || stored === 'JUDGE' ? stored : null;
+    return APP_ROLES.find((role) => role === stored) ?? null;
   } catch {
     // Private browsing / storage disabled: no persisted choice to seed from.
     return null;
   }
 }
 
-// Session-scoped UI partition for an account holding both ORGANIZER and JUDGE realm roles —
+// Session-scoped UI partition for an account holding several application roles —
 // which workspace the login/role-select flow sends them to. Never a security boundary: every
 // backend endpoint still enforces the caller's real Keycloak role regardless of this value
-// (Principle VII) — this only decides which frontend routes/landing a dual-role caller sees.
+// (Principle VII) — this only decides which frontend routes/landing such a caller sees.
 //
 // The in-memory signal is the source of truth for this tab's lifetime — exactly the scope this
 // choice is meant to have. sessionStorage is only a best-effort mirror so the choice survives a

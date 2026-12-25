@@ -3,6 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import Keycloak from 'keycloak-js';
 
 import { ActiveRoleService } from '../../auth/active-role.service';
+import { heldAppRoles } from '../../auth/role-landing';
 import { BpTopbarComponent } from '../../../shared/components/bp-topbar/bp-topbar.component';
 
 // FR-061: shared page chrome (topbar + main landmark + gutter rules) extracted from the
@@ -35,7 +36,7 @@ import { BpTopbarComponent } from '../../../shared/components/bp-topbar/bp-topba
            specific actions (if any) render first, the identity actions below always trail last. -->
       <ng-content select="[bpTopbarActions]"></ng-content>
 
-      @if (hasDualRole()) {
+      @if (hasSeveralRoles()) {
         <button type="button" class="topbar-action topbar-action--button" (click)="onSwitchRole()">
           Cambiar rol
         </button>
@@ -138,11 +139,9 @@ export class BpPageShellComponent {
   readonly homeLink = input('/organizer/dashboard');
   readonly title = input('');
 
-  // "Cambiar rol" only makes sense for an account that actually holds both realm roles — a
-  // single-role account never picked a role to begin with, so there's nothing to switch away from.
-  protected hasDualRole(): boolean {
-    const roles = this.keycloak.tokenParsed?.realm_access?.roles ?? [];
-    return roles.includes('ORGANIZER') && roles.includes('JUDGE');
+  // "Cambiar rol" only makes sense for an account that holds several application roles.
+  protected hasSeveralRoles(): boolean {
+    return heldAppRoles(this.keycloak.tokenParsed?.realm_access?.roles ?? []).length > 1;
   }
 
   // Clears the session's chosen workspace and sends the caller back to the picker — does not log

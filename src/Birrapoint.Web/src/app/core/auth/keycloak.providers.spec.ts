@@ -31,7 +31,14 @@ describe('keycloak config', () => {
     },
   );
 
-  it.each(['/', '/organizer/dashboard', '/concursosx'])('keeps check-sso on %s', (path) => {
+  it.each([
+    '/',
+    '/organizer/dashboard',
+    '/concursosx',
+    '/auth/return',
+    '/concursos/golden-ale-cup/juez',
+    '/concursos/golden-ale-cup/cervezas',
+  ])('keeps check-sso on %s', (path) => {
     expect(buildKeycloakInitOptions(path)).toEqual(keycloakInitOptions);
   });
 });
