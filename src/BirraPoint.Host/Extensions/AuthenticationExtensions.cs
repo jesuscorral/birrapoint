@@ -10,7 +10,7 @@ internal static class AuthenticationExtensions
     /// <summary>
     /// JWT bearer auth against Keycloak: deny-by-default fallback policy (Principle VII —
     /// every endpoint requires authentication unless explicitly marked AllowAnonymous), plus
-    /// ORGANIZER/JUDGE role policies backed by the realm-roles claims transformation of <c>BuildingBlocks.Keycloak.Authentication</c>.
+    /// ORGANIZER/JUDGE/BREWER role policies backed by the realm-roles claims transformation of <c>BuildingBlocks.Keycloak.Authentication</c>.
     /// </summary>
     public static IServiceCollection AddKeycloakAuthentication(
         this IServiceCollection services, IConfiguration configuration, bool isDevelopment)
@@ -32,7 +32,8 @@ internal static class AuthenticationExtensions
         services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
             .AddPolicy(Policies.Organizer, policy => policy.RequireRole(Policies.Organizer))
-            .AddPolicy(Policies.Judge, policy => policy.RequireRole(Policies.Judge));
+            .AddPolicy(Policies.Judge, policy => policy.RequireRole(Policies.Judge))
+            .AddPolicy(Policies.Brewer, policy => policy.RequireRole(Policies.Brewer));
 
         return services;
     }

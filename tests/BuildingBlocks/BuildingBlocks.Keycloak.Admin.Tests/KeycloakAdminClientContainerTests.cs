@@ -113,6 +113,49 @@ public sealed class KeycloakAdminClientContainerTests(KeycloakFixture keycloak) 
     }
 
     [Fact]
+    public async Task GrantRealmRoleGrantsItAndRepeatingSucceeds()
+    {
+        var userId = await keycloak.CreateUserWithoutRolesAsync();
+        var client = keycloak.CreateClient();
+
+        await client.GrantRealmRoleAsync(userId, KeycloakFixture.GrantableRole, Ct);
+        await client.GrantRealmRoleAsync(userId, KeycloakFixture.GrantableRole, Ct);
+
+        Assert.Single(await keycloak.RealmRolesOfAsync(userId), role => role == KeycloakFixture.GrantableRole);
+    }
+
+    [Fact]
+    public async Task GrantRealmRoleKeepsTheRolesAlreadyHeld()
+    {
+        var userId = await keycloak.CreateUserWithoutRolesAsync();
+        var client = keycloak.CreateClient();
+        await client.GrantRealmRoleAsync(userId, KeycloakFixture.GrantableRole, Ct);
+        var before = await keycloak.RealmRolesOfAsync(userId);
+
+        await client.GrantRealmRoleAsync(userId, KeycloakFixture.OtherGrantableRole, Ct);
+
+        Assert.Equal(
+            before.Append(KeycloakFixture.OtherGrantableRole).Order(StringComparer.Ordinal),
+            (await keycloak.RealmRolesOfAsync(userId)).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task GrantRealmRoleOfAnUnknownRoleThrowsNamingTheRole()
+    {
+        var userId = await keycloak.CreateUserWithoutRolesAsync();
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => keycloak.CreateClient().GrantRealmRoleAsync(userId, "NO_SUCH_ROLE", Ct));
+
+        Assert.Contains("NO_SUCH_ROLE", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GrantRealmRoleToAnUnknownUserThrows() =>
+        await Assert.ThrowsAsync<HttpRequestException>(
+            () => keycloak.CreateClient().GrantRealmRoleAsync(Guid.NewGuid().ToString(), KeycloakFixture.GrantableRole, Ct));
+
+    [Fact]
     public async Task WrongClientSecretIsRejected()
     {
         var client = keycloak.CreateClient(secret: "not-the-secret");

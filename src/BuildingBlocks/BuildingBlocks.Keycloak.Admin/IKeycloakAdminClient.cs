@@ -1,6 +1,6 @@
 namespace BuildingBlocks.Keycloak.Admin;
 
-/// <summary>User provisioning via the Keycloak Admin REST API: kept to the two calls hosts need, not a general SDK.</summary>
+/// <summary>User provisioning via the Keycloak Admin REST API: kept to the calls hosts need, not a general SDK.</summary>
 public interface IKeycloakAdminClient
 {
     /// <summary>
@@ -17,6 +17,15 @@ public interface IKeycloakAdminClient
     /// <param name="realmRole">The realm role granted to the user; it must exist in the realm.</param>
     /// <param name="cancellationToken">Cancels the Keycloak calls.</param>
     Task<string?> EnsureUserWithTemporaryPasswordAsync(string email, string realmRole, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Grants <paramref name="realmRole"/> to an existing user. Idempotent, and never removes a role. Fails if the
+    /// user or the role does not exist.
+    /// </summary>
+    /// <param name="userId">The Keycloak user id (the <c>sub</c> of the user's tokens).</param>
+    /// <param name="realmRole">The realm role to grant.</param>
+    /// <param name="cancellationToken">Cancels the Keycloak calls.</param>
+    Task GrantRealmRoleAsync(string userId, string realmRole, CancellationToken cancellationToken);
 
     /// <summary>No-op if no Keycloak account exists yet for <paramref name="oldEmail"/>.</summary>
     Task UpdateUserEmailAsync(string oldEmail, string newEmail, CancellationToken cancellationToken);

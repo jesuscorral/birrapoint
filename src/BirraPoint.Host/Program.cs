@@ -47,7 +47,7 @@ builder.Services.AddBirraPointDbContext<AuditDbContext>();
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("db", tags: ["ready"]);
 
-// JWT bearer against Keycloak, deny-by-default fallback policy, ORGANIZER/JUDGE role policies,
+// JWT bearer against Keycloak, deny-by-default fallback policy, ORGANIZER/JUDGE/BREWER role policies,
 // audience validation pinned to Keycloak:ApiAudience via the birrapoint-spa audience mapper (ADR-0009).
 builder.Services.AddKeycloakAuthentication(builder.Configuration, builder.Environment.IsDevelopment());
 

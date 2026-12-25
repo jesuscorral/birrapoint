@@ -60,6 +60,12 @@ internal sealed class KeycloakAdminClient : IKeycloakAdminClient
         return temporaryPassword;
     }
 
+    public async Task GrantRealmRoleAsync(string userId, string realmRole, CancellationToken cancellationToken)
+    {
+        var token = await GetAdminAccessTokenAsync(cancellationToken).ConfigureAwait(false);
+        await EnsureRealmRoleAsync(userId, realmRole, token, cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task UpdateUserEmailAsync(string oldEmail, string newEmail, CancellationToken cancellationToken)
     {
         var token = await GetAdminAccessTokenAsync(cancellationToken).ConfigureAwait(false);
@@ -145,7 +151,7 @@ internal sealed class KeycloakAdminClient : IKeycloakAdminClient
     private async Task EnsureRealmRoleAsync(string userId, string realmRole, string token, CancellationToken cancellationToken)
     {
         using var availableRolesRequest = new HttpRequestMessage(
-            HttpMethod.Get, $"{AdminRealmBaseUrl}/users/{userId}/role-mappings/realm/available");
+            HttpMethod.Get, $"{AdminRealmBaseUrl}/users/{Uri.EscapeDataString(userId)}/role-mappings/realm/available");
         availableRolesRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         using var availableRolesResponse = await _httpClient.SendAsync(availableRolesRequest, cancellationToken).ConfigureAwait(false);
@@ -171,7 +177,7 @@ internal sealed class KeycloakAdminClient : IKeycloakAdminClient
         }
 
         using var assignRoleRequest = new HttpRequestMessage(
-            HttpMethod.Post, $"{AdminRealmBaseUrl}/users/{userId}/role-mappings/realm")
+            HttpMethod.Post, $"{AdminRealmBaseUrl}/users/{Uri.EscapeDataString(userId)}/role-mappings/realm")
         {
             Content = JsonContent.Create(new JsonArray(role.DeepClone())),
         };
@@ -184,7 +190,7 @@ internal sealed class KeycloakAdminClient : IKeycloakAdminClient
     private async Task<bool> UserHasRealmRoleAssignedAsync(string userId, string realmRole, string token, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(
-            HttpMethod.Get, $"{AdminRealmBaseUrl}/users/{userId}/role-mappings/realm");
+            HttpMethod.Get, $"{AdminRealmBaseUrl}/users/{Uri.EscapeDataString(userId)}/role-mappings/realm");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);

@@ -13,6 +13,7 @@ internal sealed class FakeKeycloakAdminClient : IKeycloakAdminClient
     private readonly ConcurrentDictionary<string, byte> _activeAccounts = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly ConcurrentDictionary<string, int> _ensureCallCounts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, ConcurrentQueue<string>> _grantedRoles = new(StringComparer.Ordinal);
 
     /// <summary>Registered singleton — used by regression tests to assert a judge's password was (not) reset again.</summary>
     public int PasswordResetCallCount(string email) => _passwordResetCallCounts.GetValueOrDefault(email);
@@ -23,6 +24,16 @@ internal sealed class FakeKeycloakAdminClient : IKeycloakAdminClient
 
     /// <summary>The realm role last requested for <paramref name="email"/>, or <see langword="null"/> if never provisioned.</summary>
     public string? RequestedRole(string email) => _requestedRoles.GetValueOrDefault(email);
+
+    /// <summary>Every realm role the host asked Keycloak to grant to <paramref name="userId"/>, in order.</summary>
+    public IReadOnlyList<string> GrantedRoles(string userId) =>
+        _grantedRoles.TryGetValue(userId, out var roles) ? [.. roles] : [];
+
+    public Task GrantRealmRoleAsync(string userId, string realmRole, CancellationToken cancellationToken)
+    {
+        _grantedRoles.GetOrAdd(userId, _ => new ConcurrentQueue<string>()).Enqueue(realmRole);
+        return Task.CompletedTask;
+    }
 
     /// <summary>
     /// Test seam: marks <paramref name="email"/> as an already-active Keycloak account (its own

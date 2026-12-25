@@ -9,6 +9,9 @@ public static class Policies
     /// <summary>Realm role <c>JUDGE</c>.</summary>
     public const string Judge = "JUDGE";
 
+    /// <summary>Realm role <c>BREWER</c>.</summary>
+    public const string Brewer = "BREWER";
+
     /// <summary>Rate-limit policy of the notify-judges endpoint (FR-065).</summary>
     public const string NotifyJudgesRateLimit = "NotifyJudges";
 

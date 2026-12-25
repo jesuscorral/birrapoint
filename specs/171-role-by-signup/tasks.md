@@ -9,11 +9,11 @@ Tests come first and must fail before the code (Constitution III). Owners: BE ba
 - [X] T001 [P] (IN) Failing assertions in `infra/keycloak/RealmProd.test.sh`: the default role has no BirraPoint role, and `BREWER` exists
 - [X] T002 (IN) `BREWER` and the default role in `infra/keycloak/birrapoint-realm.json`; comments of `realm-prod.jq`
 - [X] T003 [P] (IN) Neutral texts in `infra/keycloak/themes/birrapoint/login/messages/messages_{es,en}.properties`; check that `register.ftl` and `login.ftl` link to each other
-- [ ] T004 [P] (BE) Tests of `GrantRealmRoleAsync` (grants, repeats, keeps other roles, unknown role or user fails) in `tests/BuildingBlocks/BuildingBlocks.Keycloak.Admin.Tests/`
-- [ ] T005 (BE) `GrantRealmRoleAsync` in `src/BuildingBlocks/BuildingBlocks.Keycloak.Admin/` and in `TestHost/FakeKeycloakAdminClient.cs`
+- [X] T004 [P] (BE) Tests of `GrantRealmRoleAsync` (grants, repeats, keeps other roles, unknown role or user fails) in `tests/BuildingBlocks/BuildingBlocks.Keycloak.Admin.Tests/`
+- [X] T005 (BE) `GrantRealmRoleAsync` in `src/BuildingBlocks/BuildingBlocks.Keycloak.Admin/` and in `TestHost/FakeKeycloakAdminClient.cs`
 - [X] T006 [P] (QA) API tests of `POST /me/roles`: each role `204` for the caller's own subject, repeated `204`, other values and empty `400`, no token `401`, in `tests/BirraPoint.Api.IntegrationTests/Modules/Organization/Accounts/`
 - [X] T007 [P] (QA) Tests in `tests/BirraPoint.Api.IntegrationTests/Auth/`: the `BREWER` policy, and a brewer gets `403` on organizer and judge endpoints
-- [ ] T008 (BE) `Policies.Brewer`, its policy in `AuthenticationExtensions.cs`, and `Accounts/{Setup.cs,GrantRole/}` in `src/Modules/BirraPoint.Organization/`
+- [X] T008 (BE) `Policies.Brewer`, its policy in `AuthenticationExtensions.cs`, and `Accounts/{Setup.cs,GrantRole/}` in `src/Modules/BirraPoint.Organization/`
 
 ## Phase 2: User Story 51 - Right workspace (P2, needed by the others)
 

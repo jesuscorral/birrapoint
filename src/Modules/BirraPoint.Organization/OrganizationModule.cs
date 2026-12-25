@@ -16,7 +16,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BirraPoint.Organization;
 
-/// <summary>The Organization module: the competitions wizard and lifecycle, beer-entry and judge-roster import, judge
+/// <summary>The Organization module: the roles of the sign-up paths, the competitions wizard and lifecycle, beer-entry and judge-roster import, judge
 /// registration and invitations, plus the module's public contract implementations and integration events.</summary>
 public sealed class OrganizationModule : IModule
 {
@@ -46,6 +46,7 @@ public sealed class OrganizationModule : IModule
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
+        Accounts.Setup.MapEndpoints(endpoints);
         Competitions.Setup.MapEndpoints(endpoints);
         Import.Setup.MapEndpoints(endpoints);
         Judges.Setup.MapEndpoints(endpoints);
