@@ -79,7 +79,7 @@ Both run the same `terraform apply` against the same HCP Terraform state, with t
   the `/etc/hosts` entries Service Connect writes. The image derives `NGINX_LOCAL_RESOLVERS` from
   `/etc/resolv.conf` (`NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1`), which on Fargate is the VPC resolver.
 - **Secrets** (Neon credentials, Keycloak bootstrap admin password, API admin-client secret, SMTP
-  password) live in **Secrets Manager** (and in Terraform's state in HCP; the generated ones come
+  password, and the optional [payment secrets](#payment-secrets-optional)) live in **Secrets Manager** (and in Terraform's state in HCP; the generated ones come
   from `random_password`), `recovery_window_in_days = 0`. No task receives a secret as a setting
   (ADR-0021):
   - the **API** and **Keycloak** tasks each run a `daprd` sidecar (`daprio/daprd`, pinned) with the
@@ -90,7 +90,8 @@ Both run the same `terraform apply` against the same HCP Terraform state, with t
     ARNs only (`app_secret_names` in `infra/aws/modules/secrets/main.tf`; no wildcards). The **web** reads no secret and
     has no task role;
   - the API loads `ConnectionStrings--db`, `ConnectionStrings--dbDirect`,
-    `Keycloak--AdminClientSecret` and (optional) `Smtp--Password` at startup; Keycloak's entrypoint
+    `Keycloak--AdminClientSecret` and (optional) `Smtp--Password`, `Stripe--SecretKey` and
+    `Stripe--WebhookSecret` at startup; Keycloak's entrypoint
     loads the secrets listed in `DAPR_SECRETS` into its environment (same names and code as Azure).
 - **Neon** is identical to the Azure root (`infra/shared/modules/neon`): one project per deployment, databases
   `birrapoint` and `keycloak`, 6 h point-in-time recovery on the free plan.
@@ -168,8 +169,8 @@ Non-secret inputs and secrets are kept apart.
 | Where | What | In git |
 |---|---|---|
 | `infra/aws/environments/<env>/<env>.tfvars` | Every non-secret input: `region`, `image_namespace`, `smtp_host`, `smtp_port`, `smtp_username`, `smtp_from_address`, Neon and sizing settings, `messaging_poll_interval`, `messaging_outbox_query_delay`, `messaging_maintenance_interval` | yes; shared by a local apply and `deploy-aws.yml` |
-| `infra/aws/environments/<env>/terraform.tfvars` | **Secrets only**: `smtp_password`, `dockerhub_username`, `dockerhub_token` | no (git-ignored, loaded automatically) |
-| `TF_VAR_<name>` environment variables | The same three secrets, instead of the file (e.g. `TF_VAR_smtp_password`); also `TF_VAR_neon_org_id` | no |
+| `infra/aws/environments/<env>/terraform.tfvars` | **Secrets only**: `smtp_password`, `dockerhub_username`, `dockerhub_token`; optional `stripe_secret_key`, `stripe_webhook_secret` | no (git-ignored, loaded automatically) |
+| `TF_VAR_<name>` environment variables | The same secrets, instead of the file (e.g. `TF_VAR_smtp_password`); also `TF_VAR_neon_org_id` | no |
 | Environment variables | `NEON_API_KEY` (never in a file), the AWS credential chain, `TF_CLOUD_ORGANIZATION`, `TF_WORKSPACE` | no |
 
 Create the git-ignored file next to `prod.tfvars`:
@@ -194,6 +195,33 @@ smtp_port         = 587
 smtp_username     = "<smtp user>"
 smtp_from_address = "<verified sender>"
 ```
+
+### Payment secrets (optional)
+
+Payments stay off without them, and nothing in the product uses them yet. Leave them unset until the
+Stripe webhook endpoint exists (#125).
+
+| Terraform variable | GitHub `aws-production` environment secret | Stored in Secrets Manager as |
+|---|---|---|
+| `stripe_secret_key` | `STRIPE_SECRET_KEY` | `Stripe--SecretKey` |
+| `stripe_webhook_secret` | `STRIPE_WEBHOOK_SECRET` | `Stripe--WebhookSecret` |
+
+- **Both or neither.** With only one, the plan fails and names the missing one.
+- **Live keys only.** The deployed API runs as `Production`, whatever the environment name, and does
+  not start with a test key. Terraform does not check this. Live keys belong to this deployment only,
+  never to a developer machine.
+- **Same values everywhere.** A local apply reads `terraform.tfvars` or `TF_VAR_*`; `deploy-aws.yml` reads the
+  GitHub secrets. An apply without the values deletes the stored secrets and turns payments off.
+- **Set them** with `gh secret set STRIPE_SECRET_KEY --env aws-production` and
+  `gh secret set STRIPE_WEBHOOK_SECRET --env aws-production` (values prompted).
+
+**Turn on, rotate or turn off** (to turn off, delete both values and skip steps 1 and 5):
+
+1. Create the key or signing secret in the Stripe Dashboard.
+2. Update the GitHub secret, and `terraform.tfvars` or `TF_VAR_*` for local applies.
+3. Apply (`gh workflow run deploy-aws.yml -f version=X.Y.Z`).
+4. Restart the API, which reads secrets once at startup: `aws ecs update-service --cluster <ecs_cluster_name> --service <name> --force-new-deployment` for the `api` entry of `terraform output ecs_service_names`.
+5. When rotating, revoke the old value in Stripe.
 
 ## Layout
 
@@ -234,6 +262,7 @@ Values marked secret go to the `aws-production` environment (step 4).
 | env secret | `TF_API_TOKEN` | HCP Terraform team token |
 | env secret | `NEON_API_KEY` | Neon API key |
 | env secret | `SMTP_PASSWORD` | SMTP relay password |
+| env secret (optional) | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | [Payment secrets](#payment-secrets-optional), both or neither |
 | secret (repository) | `DOCKERHUB_USERNAME` | Docker Hub user (already set for `ci.yml`) |
 | secret (repository) | `DOCKERHUB_READ_TOKEN` | Read-only Docker Hub token |
 | env variable | `TF_CLOUD_ORGANIZATION`, `TF_WORKSPACE` | HCP organization and the **AWS** workspace |
