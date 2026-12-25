@@ -51,7 +51,8 @@ interface BeerRow {
 
 interface Failure {
   message: string;
-  items: { id: string; label: string; message: string }[];
+  // `beer` is the row an item belongs to: its number changes when an earlier one is removed.
+  items: { id: string; label: string; message: string; beer?: number }[];
   // The server refused something that belongs to no field of the form.
   unknown: boolean;
 }
@@ -123,7 +124,7 @@ const EMPTY_BREWER: Record<BrewerField, string> = {
                       @for (item of problem.items; track item.id) {
                         <li>
                           <button type="button" class="summary-link" (click)="focus(item.id)">
-                            {{ item.label }}: {{ item.message }}
+                            {{ beerPrefix(item.beer) }}{{ item.label }}: {{ item.message }}
                           </button>
                         </li>
                       }
@@ -290,6 +291,27 @@ const EMPTY_BREWER: Record<BrewerField, string> = {
         margin: 0;
       }
 
+      .summary ul {
+        display: grid;
+        gap: var(--spacing-2);
+        padding: 0;
+        margin-top: var(--spacing-2);
+        list-style: none;
+      }
+
+      .card p + p,
+      .card p + ul {
+        margin-top: var(--spacing-3);
+      }
+
+      form > p {
+        margin-bottom: var(--spacing-4);
+      }
+
+      .consent {
+        margin-top: var(--spacing-4);
+      }
+
       .summary-link {
         min-height: 44px;
         padding: 0;
@@ -420,7 +442,12 @@ export class BeerRegistrationComponent implements OnInit {
     this.focusLater(`beer-${row.key}-beerName`);
   }
 
+  protected beerPrefix(key: number | undefined): string {
+    return key === undefined ? '' : `Cerveza ${this.beers().findIndex((r) => r.key === key) + 1}, `;
+  }
+
   protected removeBeer(index: number): void {
+    this.forgetErrors(this.beers()[index]!.key);
     this.beers.update((rows) => rows.filter((_, i) => i !== index));
     const neighbour = this.beers()[Math.max(0, index - 1)]!;
     this.focusLater(`beer-${neighbour.key}-beerName`);
@@ -601,8 +628,9 @@ export class BeerRegistrationComponent implements OnInit {
           beerErrors[row.key] = { ...beerErrors[row.key], [item.field]: item.message };
           items.push({
             id: `beer-${row.key}-${item.field}`,
-            label: `Cerveza ${item.index + 1}, ${BEER_FIELD_LABELS[item.field]}`,
+            label: BEER_FIELD_LABELS[item.field],
             message: item.message,
+            beer: row.key,
           });
         }
       }
@@ -616,6 +644,19 @@ export class BeerRegistrationComponent implements OnInit {
       unknown: unplaced,
     });
     afterNextRender(() => this.summary()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  // A removed beer takes its errors with it; with nothing left to fix, the refusal goes too.
+  private forgetErrors(key: number): void {
+    this.beerErrors.update((errors) => ({ ...errors, [key]: undefined }));
+    const problem = this.failure();
+    if (!problem) {
+      return;
+    }
+    const items = problem.items.filter((item) => item.beer !== key);
+    if (items.length !== problem.items.length) {
+      this.failure.set(items.length || problem.unknown ? { ...problem, items } : null);
+    }
   }
 
   private focusLater(id: string): void {

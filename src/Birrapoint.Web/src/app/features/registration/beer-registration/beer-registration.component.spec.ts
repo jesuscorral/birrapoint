@@ -189,6 +189,21 @@ describe('BeerRegistrationComponent', () => {
     expect(summary().textContent).toContain('Cerveza 1');
   });
 
+  it('drops the errors of a removed beer from the summary and renumbers the others', async () => {
+    await render();
+    button('Añadir otra cerveza')!.click();
+    await settle();
+    await submit();
+
+    button('Quitar cerveza 1')!.click();
+    await settle();
+
+    expect(summary().textContent).toContain('Cerveza 1, Nombre de la cerveza');
+    expect(summary().textContent).not.toContain('Cerveza 2');
+    const links = [...summary().querySelectorAll('button')];
+    expect(links.filter((link) => link.textContent?.includes('Estilo'))).toHaveLength(1);
+  });
+
   it('refuses an alcohol content outside the limits', async () => {
     await render();
     fillValid();
