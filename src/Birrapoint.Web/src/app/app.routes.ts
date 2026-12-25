@@ -82,15 +82,15 @@ export const routes: Routes = [
         (m) => m.PublicCompetitionDetailComponent,
       ),
   },
-  // Registration pages of a competition, at their definitive addresses (FR-202).
+  // Registration pages of a competition, at their definitive addresses (FR-202). The beer one is
+  // provisional until its form exists.
   {
     path: 'concursos/:slug/juez',
     canActivate: [judgeRegistrationGuard],
     loadComponent: () =>
-      import('./features/registration/registration-placeholder.component').then(
-        (m) => m.RegistrationPlaceholderComponent,
+      import('./features/registration/judge-application.component').then(
+        (m) => m.JudgeApplicationComponent,
       ),
-    data: { registration: 'judge' },
   },
   {
     path: 'concursos/:slug/cervezas',
@@ -99,7 +99,6 @@ export const routes: Routes = [
       import('./features/registration/registration-placeholder.component').then(
         (m) => m.RegistrationPlaceholderComponent,
       ),
-    data: { registration: 'brewer' },
   },
   {
     path: 'brewer',
@@ -133,6 +132,13 @@ export const routes: Routes = [
     path: 'judge',
     canActivate: [judgeGuard],
     children: [
+      {
+        path: 'applications',
+        loadComponent: () =>
+          import('./features/judge-applications/judge-applications.component').then(
+            (m) => m.JudgeApplicationsComponent,
+          ),
+      },
       { path: 'tables', component: JudgeTablesListComponent },
       { path: 'tables/:tableId', component: JudgeTableOrderComponent },
       {

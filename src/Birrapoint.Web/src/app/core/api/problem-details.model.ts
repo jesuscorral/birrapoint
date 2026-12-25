@@ -36,6 +36,10 @@ export const BIRRAPOINT_ERROR_URNS = [
   'urn:birrapoint:tables-still-open',
   'urn:birrapoint:judge-already-active',
   'urn:birrapoint:publication-incomplete',
+  'urn:birrapoint:registration-closed',
+  'urn:birrapoint:already-applied',
+  'urn:birrapoint:selection-frozen',
+  'urn:birrapoint:judge-seated',
 ] as const;
 
 export type BirraPointErrorUrn = (typeof BIRRAPOINT_ERROR_URNS)[number];

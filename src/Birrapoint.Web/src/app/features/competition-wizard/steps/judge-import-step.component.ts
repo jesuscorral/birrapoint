@@ -214,23 +214,26 @@ function toEditRequest(draft: RowDraft): EditJudgeImportRowRequest {
                   <td>{{ judge.email }}</td>
                   <td>{{ judge.displayName }}</td>
                   <td>
-                    <span
-                      class="status-badge"
-                      [class]="invitationStatusClass(judge.invitationStatus)"
-                    >
-                      {{ invitationStatusLabel(judge.invitationStatus) }}
-                    </span>
+                    @if (judge.invitationStatus; as status) {
+                      <span class="status-badge" [class]="invitationStatusClass(status)">
+                        {{ invitationStatusLabel(status) }}
+                      </span>
+                    } @else {
+                      <span class="status-badge">Solicitud propia</span>
+                    }
                   </td>
                   <td>
-                    <bp-button
-                      type="button"
-                      label="Notificar"
-                      variant="ghost"
-                      [ariaLabel]="'Notificar a ' + judge.email"
-                      [loading]="busyJudgeId() === judge.id"
-                      [disabled]="busyJudgeId() === judge.id"
-                      (clicked)="onResendJudge(judge.id)"
-                    ></bp-button>
+                    @if (judge.invitationStatus) {
+                      <bp-button
+                        type="button"
+                        label="Notificar"
+                        variant="ghost"
+                        [ariaLabel]="'Notificar a ' + judge.email"
+                        [loading]="busyJudgeId() === judge.id"
+                        [disabled]="busyJudgeId() === judge.id"
+                        (clicked)="onResendJudge(judge.id)"
+                      ></bp-button>
+                    }
                   </td>
                 </tr>
               }
@@ -666,16 +669,7 @@ export class JudgeImportStepComponent implements OnInit {
   ngOnInit(): void {
     if (this.readOnly()) {
       this.loading.set(true);
-      this.judgeManagementApi.getJudges(this.competitionId()).subscribe({
-        next: (judges) => {
-          this.loading.set(false);
-          this.registeredJudges.set(judges);
-        },
-        error: (error: unknown) => {
-          this.loading.set(false);
-          this.loadError.set(toGenericApiError(error));
-        },
-      });
+      this.loadRegisteredJudges();
       return;
     }
 
@@ -856,6 +850,28 @@ export class JudgeImportStepComponent implements OnInit {
       error: (error: unknown) => {
         this.consolidating.set(false);
         this.consolidateError.set(toGenericApiError(error));
+      },
+    });
+  }
+
+  // Accepting or rejecting an application changes the roster this step lists.
+  reloadRoster(): void {
+    if (this.readOnly()) {
+      this.loadRegisteredJudges();
+    } else {
+      this.loadConsolidatedJudges();
+    }
+  }
+
+  private loadRegisteredJudges(): void {
+    this.judgeManagementApi.getJudges(this.competitionId()).subscribe({
+      next: (judges) => {
+        this.loading.set(false);
+        this.registeredJudges.set(judges);
+      },
+      error: (error: unknown) => {
+        this.loading.set(false);
+        this.loadError.set(toGenericApiError(error));
       },
     });
   }

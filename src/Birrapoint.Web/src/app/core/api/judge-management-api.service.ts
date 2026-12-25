@@ -33,7 +33,8 @@ export interface JudgeProfile {
   bjcpId: string | null;
   preferredCategory: string | null;
   preferences: string | null;
-  invitationStatus: InvitationStatus;
+  // Null for a judge who applied themselves: nobody invited them.
+  invitationStatus: InvitationStatus | null;
   attempts: number;
   lastError: string | null;
   sentAt: string | null;

@@ -587,4 +587,16 @@ describe('JudgeImportStepComponent', () => {
       expect(fixture.nativeElement.textContent).toContain('Enviada');
     });
   });
+
+  it('marks judges who applied themselves, without invitation actions (FR-223)', () => {
+    fakeJudgeManagementApi.getJudges.mockReturnValue(
+      of([judgeProfileFixture({ invitationStatus: null, sentAt: null })]),
+    );
+
+    const fixture = createComponent();
+
+    const row = fixture.nativeElement.querySelector('tbody tr') as HTMLElement;
+    expect(row.textContent).toContain('Solicitud propia');
+    expect(row.querySelector('button')).toBeNull();
+  });
 });

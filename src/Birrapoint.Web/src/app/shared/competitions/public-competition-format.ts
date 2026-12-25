@@ -15,6 +15,17 @@ const DATE_FORMAT = new Intl.DateTimeFormat('es-ES', {
   timeZone: 'UTC',
 });
 
+// The API sends instants in UTC; the day shown is the viewer's own.
+const INSTANT_FORMAT = new Intl.DateTimeFormat('es-ES', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+});
+
+export function formatInstantDate(isoInstant: string): string {
+  return INSTANT_FORMAT.format(new Date(isoInstant));
+}
+
 export const NO_REGISTRATION_DATES = 'Sin fechas de inscripción';
 
 export function formatDate(isoDate: string): string {

@@ -36,6 +36,7 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
           [id]="id()"
           [placeholder]="placeholder()"
           [required]="required()"
+          [attr.maxlength]="maxLength()"
           [disabled]="disabled"
           [rows]="rows()"
           [value]="value"
@@ -182,6 +183,7 @@ export class BpTextareaComponent implements ControlValueAccessor {
   readonly hint = input('');
   readonly hasError = input(false);
   readonly errorMessage = input('');
+  readonly maxLength = input<number | null>(null);
   readonly rows = input(4);
 
   // Written imperatively by ControlValueAccessor.writeValue()/setDisabledState() (Reactive Forms

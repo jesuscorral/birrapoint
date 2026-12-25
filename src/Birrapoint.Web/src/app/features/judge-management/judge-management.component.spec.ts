@@ -401,4 +401,17 @@ describe('JudgeManagementComponent', () => {
       expect(fixture.nativeElement.textContent).toContain('Competition not found.');
     });
   });
+
+  it('marks judges who applied themselves, without invitation actions (FR-223)', () => {
+    fakeApi.getJudges.mockReturnValue(
+      of([{ ...judgesFixture()[0], invitationStatus: null, sentAt: null }]),
+    );
+
+    const fixture = createComponent();
+    fixture.detectChanges();
+
+    const row = fixture.nativeElement.querySelector('tr[data-judge-email]') as HTMLElement;
+    expect(row.textContent).toContain('Solicitud propia');
+    expect(row.querySelector('button')).toBeNull();
+  });
 });

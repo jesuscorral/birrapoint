@@ -153,4 +153,11 @@ describe('JudgeTablesListComponent', () => {
       expect(fixture.nativeElement.querySelector('[role="status"]')).toBeNull();
     });
   });
+
+  it('links to the judge applications (FR-218)', () => {
+    const fixture = createComponent();
+
+    const link = fixture.nativeElement.querySelector('a[href="/judge/applications"]');
+    expect(link?.textContent?.trim()).toBe('Mis solicitudes');
+  });
 });
