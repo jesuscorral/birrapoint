@@ -170,6 +170,13 @@ instead of `Valid`. This check runs at initial parse, at the full-row edit, and 
 | DateOfBirth | DateOnly? | |
 | Phone | string(30)? | |
 
+*(FR-239, FR-247)* Also `KeycloakUserId` string(255)?, **unique (CompetitionId, KeycloakUserId)** when set; `ConsentAt` DateTimeOffset? and
+`ConsentVersion` string(20)?. The three are `null` for imported participants.
+
+### BrewerProfile *(FR-246, ADR-0051)*
+
+One row per account: `KeycloakUserId` (unique), `FullName`, `AcceMemberNumber`, `DateOfBirth`, `Phone`, with the limits of `Participant`.
+
 ### BeerEntry *(sample)*
 
 | Field | Type | Constraints |
@@ -191,6 +198,9 @@ instead of `Valid`. This check runs at initial parse, at the full-row edit, and 
 | OtherIngredients | string(1000)? | "Otros ingredientes" — stored verbatim |
 | EntryInstructions | string(1000)? | "Instrucciones de entrada" — **judge-facing**, the one deliberate exception to BR-01/FR-019 alongside BlindCode/StyleCode |
 | NotValidForBos | bool | default false; true while an accepted judge owns or collaborated on the entry (FR-018, FR-226) |
+
+*(FR-242, FR-243, ADR-0052)* Also `Status` enum, only `Registered` for now, and `SubmissionId` Guid?, indexed: the form that registered it,
+`null` when imported.
 
 ### EntryCollaborator
 

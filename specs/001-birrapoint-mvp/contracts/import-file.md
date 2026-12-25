@@ -67,10 +67,9 @@ otherwise. Editing an `Excluded` row is rejected with `400 invalid-import-file`.
 style/allow-list resolution above for every row currently `Valid`/`CategoryMismatch`/
 `StyleMismatch`/`CategoryStyleMismatch` (skips `Invalid` — its cause is unrelated to categories —
 and `Excluded`, which is terminal), against the competition's **current** categories and style
-assignments. Exists because `PUT /competitions/{id}/categories` (FR-052) is a full-replace: it
-deletes and recreates `CompetitionCategory`/`CompetitionCategoryStyle` rows, so an already-resolved
-`competitionCategoryId` on a staged row can go stale (point at a deleted id) even when a
-same-named category still exists. Per row: the currently-resolved category/style are kept if still
+assignments. Exists because `PUT /competitions/{id}/categories` (FR-052)
+changes them after the rows were staged: a category that keeps its name keeps its id (FR-250), but
+one that is removed or renamed leaves a staged `competitionCategoryId` pointing at a deleted id. Per row: the currently-resolved category/style are kept if still
 valid, otherwise re-matched from the row's original raw `Categoria`/`Estilo` cell text; the pair is
 then re-checked against the allow-list. Lets the organizer fix a category/style-assignment problem
 in wizard step 3 and pick the import back up without re-uploading the file — the frontend calls

@@ -25,7 +25,7 @@ Conventions: `404` for resources outside the caller's scope (never reveal existe
 | `PUT /competitions/{id}` | ORGANIZER | Update wizard data. Allowed in `Draft`/`Active` only → else `409 invalid-state-transition`. While `Active`, clearing `registrationStart` or `registrationEnd` → `409 publication-incomplete` (FR-185). |
 | `POST /competitions/{id}/state` | ORGANIZER | Body: `{ target: "Active" \| "InEvaluation" \| "Finalized" }`. Forward-only, skip-free (FR-006) → `409 invalid-state-transition` otherwise. `Finalized` additionally requires all tables closed → `409 tables-still-open` (lists open table ids). On success `200 { state }`; `Finalized` enqueues the dispatch pipeline (FR-036). Already implemented; the organizer dashboard's advance-state action (FR-051) is its first UI consumer. `Active` publishes the competition (FR-182/FR-184): it assigns the slug and needs a registration window and a category with at least one style → `409 publication-incomplete` `{ missing: ["registrationStart" \| "registrationEnd" \| "categories"] }` otherwise, listing every missing item (FR-183). |
 | `GET /competitions/{id}/categories` | ORGANIZER | Organizer-defined categories grouping the BJCP styles allowed for this competition (FR-052, wizard step 3). `200` → `{ categories: [{ id, name, displayOrder, styleCodes: [] }] }`, ordered by `displayOrder`. `404` if not found/not owned. |
-| `PUT /competitions/{id}/categories` | ORGANIZER | Full replace of the competition's categories (same "PUT replaces everything" convention as `PUT /competitions/{id}`). Body: `{ categories: [{ name, displayOrder, styleCodes: [] }] }` → `200` same shape as GET, with server-generated `id`s. A style code may appear in **at most one** category per competition (DB-enforced unique index, also validated at the API boundary) — not every BJCP style needs to be assigned to a category; an unassigned style is simply not allowed in this competition. `400` on: empty `categories`, no style assigned anywhere in the payload, duplicate category name, duplicate/unknown style code. `404` if not found/not owned. `409 invalid-state-transition` outside `Draft`/`Active` (same gate as `PUT /competitions/{id}`). |
+| `PUT /competitions/{id}/categories` | ORGANIZER | Full replace of the competition's categories (same "PUT replaces everything" convention as `PUT /competitions/{id}`). Body: `{ categories: [{ name, displayOrder, styleCodes: [] }] }` → `200` same shape as GET, with server-generated `id`s; a category that keeps its name keeps its `id` (FR-250). Removing a category or style that has beers → `409 category-in-use`. A style code may appear in **at most one** category per competition (DB-enforced unique index, also validated at the API boundary) — not every BJCP style needs to be assigned to a category; an unassigned style is simply not allowed in this competition. `400` on: empty `categories`, no style assigned anywhere in the payload, duplicate category name, duplicate/unknown style code. `404` if not found/not owned. `409 invalid-state-transition` outside `Draft`/`Active` (same gate as `PUT /competitions/{id}`). |
 
 ## Beer Entry Import
 
@@ -154,6 +154,15 @@ email and no account, even when the application was still pending. A decision is
 | `GET /competitions/{id}/judge-applications` | ORGANIZER | `[{ id, displayName, email, bjcpRank, bjcpId, preferredCategory, preferences, status, submittedAt, decidedAt }]`. |
 | `POST /competitions/{id}/judge-applications/{applicationId}/decision` | ORGANIZER | Body `{ decision: "Accepted" \| "Rejected" }` → `204`; repeating the current decision changes nothing and sends no email. `409 selection-frozen` from `InEvaluation` on, `409 judge-seated` with `tables: [{ id, name }]`, `409 invalid-state-transition` when withdrawn, or when accepting an address that an accepted judge of another account already uses (nothing changes; the `detail` says so). |
 
+## Brewer registration
+
+Neither endpoint returns a blind code (FR-245).
+
+| Method & Path | Role | Description |
+|---|---|---|
+| `GET /competitions/by-slug/{slug}/entry-form` | BREWER | What the form needs. `200` → `{ competitionName, registrationState, categories: [{ id, name, styles: [{ code, name }] }], placesLeft, beersLeft, limits, consentVersion, email, brewer: { fullName?, acceMemberNumber?, dateOfBirth?, phone? } }`. `placesLeft` is `null` without an entry limit; `beersLeft` is the brewer's own margin up to 10; `limits` is `{ fullName, acceMemberNumber, phone, beerName, malts, hops, yeast, otherIngredients, entryInstructions, collaboratorEmail, collaboratorsPerBeer, abvMin, abvMax }`: maximum lengths, collaborators per beer and the alcohol range. Unknown slug → `404`. |
+| `POST /competitions/by-slug/{slug}/entries` | BREWER | Body `{ submissionId, brewer: { fullName, acceMemberNumber?, dateOfBirth?, phone? }, beers: [1..10 of { beerName, categoryId, styleCode, abvPercent, brewDate?, bottlingDate?, malts?, hops?, yeast?, otherIngredients?, entryInstructions?, collaboratorEmails? }], consent: { accepted: true, version } }` → `201` `{ entries: [{ id, beerName, status: "Registered" }] }`. All or none. The same `submissionId` again → `200` with the same entries. `409 registration-closed` when the window is not open, `409 entry-limit-reached` with `{ scope: "competition" \| "brewer", available }`, also with no place left (`available: 0`), `409 email-not-verified`. `400 validation` keys are camelCase paths: `brewer.fullName`, `beers[0].styleCode`, `beers[0].collaboratorEmails[1]`, `consent.accepted`. Payment (`checkoutUrl`) comes with #124. |
+
 ## Planned: self-service registration (NOT IMPLEMENTED)
 
 Drafts for the children of issue #178 (ADR-0049 to ADR-0052). None of these endpoints exists yet. The spec of each child settles its
@@ -161,8 +170,6 @@ final shape and moves its rows to the sections above. Paths marked *anonymous* a
 
 | Method & Path | Role | Issue | Draft |
 |---|---|---|---|
-| `GET` / `PUT /me/brewer-profile` | BREWER | #120 | `{ fullName, acceMemberNumber?, dateOfBirth?, phone? }`. |
-| `POST /competitions/by-slug/{slug}/entries` | BREWER | #120, #124 | Body `{ brewer, beers: [1..10], consent }` → `201` `{ entries: [{ id, beerName, status }], checkoutUrl? }`. Never a blind code. `409 registration-closed`, `409 entry-limit-reached`. |
 | `GET /me/entries` | BREWER | #130 | The caller's entries by competition: `status: "PendingPayment" \| "Registered" \| "Expired" \| "Withdrawn"`, `editable`, `rowVersion`. |
 | `PUT /me/entries/{id}` · `POST /me/entries/{id}/withdraw` | BREWER | #130 | `409 entry-locked` (window closed, or seated at a table), `409 concurrent-edit`. |
 | `POST /me/organizer/stripe/onboarding` · `GET /me/organizer/stripe` | ORGANIZER | #123 | `{ url }` · `{ connected, detailsSubmitted, chargesEnabled }`. |
@@ -172,7 +179,7 @@ final shape and moves its rows to the sections above. Paths marked *anonymous* a
 `POST /competitions/{id}/state` to `Active` also answers `409 payment-account-required` when it has a price and no connected account (#124),
 and the public detail gains `pricePerBeerCents?`.
 
-Planned error types, all `409` unless noted: `entry-limit-reached`, `entry-locked`, `concurrent-edit`, `payment-account-required`, `payment-expired`,
+Planned error types, all `409` unless noted: `entry-locked`, `concurrent-edit`, `payment-account-required`, `payment-expired`,
 `invalid-webhook-signature` (`400`).
 
 ## Error catalog
@@ -194,10 +201,13 @@ Planned error types, all `409` unless noted: `entry-limit-reached`, `entry-locke
 | `tables-still-open` | 409 | FR-036 finalize precondition |
 | `judge-already-active` | 409 | judge email correction after first login |
 | `publication-incomplete` | 409 | FR-183 publish precondition; FR-185 edit of a published competition (`missing`) |
-| `registration-closed` | 409 | FR-215 application outside the registration window (`registrationState`) |
+| `registration-closed` | 409 | FR-215 application, FR-235 beer registration, when registration does not take them (`registrationState`) |
 | `already-applied` | 409 | FR-217 second application |
 | `selection-frozen` | 409 | FR-220 decision from `InEvaluation` on |
 | `judge-seated` | 409 | FR-221 rejecting a judge who sits at a table (`tables`) |
+| `entry-limit-reached` | 409 | FR-237, FR-241 more beers than the competition or the brewer can add (`scope`, `available`) |
+| `email-not-verified` | 409 | FR-247 the address belongs to an imported participant and the account has not verified it |
+| `category-in-use` | 409 | FR-250 `PUT .../categories` that would lose a category or style with beers (`categories`: their names) |
 | `rate-limited` | 429 | FR-065 per-organizer limit on `POST .../judges/notify`; FR-192 per-client limit on `/public/**`; FR-197 per-account limit on `POST /me/roles`; response carries `Retry-After` |
 
 Breaking changes to any of the above require a spec amendment and a `/api/v2` decision
