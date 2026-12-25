@@ -209,6 +209,34 @@ variable "smtp_password" {
   sensitive   = true
 }
 
+# --- Payments (FR-212, ADR-0052) ----------------------------------------------------------------
+# Optional together: without them payments are off. Both rules sit on stripe_webhook_secret because
+# two variables cannot validate each other (Terraform reports a cycle); neither prints a value.
+
+variable "stripe_secret_key" {
+  description = "Stripe API secret key. Set together with stripe_webhook_secret, or neither."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "stripe_webhook_secret" {
+  description = "Stripe webhook signing secret. Set together with stripe_secret_key, or neither."
+  type        = string
+  default     = ""
+  sensitive   = true
+
+  validation {
+    condition     = var.stripe_webhook_secret != "" || var.stripe_secret_key == ""
+    error_message = "stripe_webhook_secret is missing: stripe_secret_key is set, and payments need both (or neither)."
+  }
+
+  validation {
+    condition     = var.stripe_secret_key != "" || var.stripe_webhook_secret == ""
+    error_message = "stripe_secret_key is missing: stripe_webhook_secret is set, and payments need both (or neither)."
+  }
+}
+
 variable "smtp_use_starttls" {
   description = "Upgrade the SMTP connection with STARTTLS."
   type        = bool

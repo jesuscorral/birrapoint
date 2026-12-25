@@ -179,3 +179,43 @@ run "role_names_follow_the_convention" {
     error_message = "roles must be birrapoint-prod-ecs-exec/-api-task/-kc-task"
   }
 }
+
+# US53, FR-212: the payment secrets are optional, and only the API reads them.
+run "stripe_secrets_are_stored_and_readable_only_by_the_api" {
+  command = apply
+
+  variables {
+    stripe_secret_key     = "not-a-real-key"
+    stripe_webhook_secret = "not-a-real-webhook-secret"
+  }
+
+  assert {
+    condition     = nonsensitive(aws_secretsmanager_secret_version.app["Stripe--SecretKey"].secret_string) == "not-a-real-key" && nonsensitive(aws_secretsmanager_secret_version.app["Stripe--WebhookSecret"].secret_string) == "not-a-real-webhook-secret"
+    error_message = "each payment secret must be stored under its name with its own value"
+  }
+  assert {
+    condition     = toset(jsondecode(aws_iam_role_policy.task_secrets["api"].policy).Statement[0].Resource) == toset([for n in ["ConnectionStrings--db", "ConnectionStrings--dbDirect", "Keycloak--AdminClientSecret", "Smtp--Password", "Stripe--SecretKey", "Stripe--WebhookSecret"] : aws_secretsmanager_secret.app[n].arn])
+    error_message = "the API role must reference the payment secrets"
+  }
+  assert {
+    condition     = toset(local.app_secret_names.keycloak) == toset(["keycloak-db-password", "keycloak-bootstrap-admin-password", "Keycloak--AdminClientSecret", "Smtp--Password"]) && !anytrue([for name in values(output.keycloak_secret_env) : startswith(name, "Stripe")])
+    error_message = "Keycloak must neither be granted nor load a payment secret"
+  }
+  assert {
+    condition     = !strcontains(aws_iam_role_policy.execution.policy, aws_secretsmanager_secret.app["Stripe--SecretKey"].arn) && !strcontains(aws_iam_role_policy.execution.policy, aws_secretsmanager_secret.app["Stripe--WebhookSecret"].arn)
+    error_message = "the ECS execution role must not read the payment secrets"
+  }
+}
+
+run "no_stripe_secrets_by_default" {
+  command = apply
+
+  assert {
+    condition     = !contains(keys(aws_secretsmanager_secret.app), "Stripe--SecretKey") && !contains(keys(aws_secretsmanager_secret.app), "Stripe--WebhookSecret")
+    error_message = "without payment keys no payment secret may exist"
+  }
+  assert {
+    condition     = !anytrue([for n in local.app_secret_names.api : startswith(n, "Stripe")])
+    error_message = "without payment keys the API role must not mention them"
+  }
+}

@@ -525,7 +525,9 @@ run "each_vault_secret_receives_its_own_source" {
   command = plan
 
   variables {
-    smtp_password = "smtp-source"
+    smtp_password         = "smtp-source"
+    stripe_secret_key     = "stripe-key-source"
+    stripe_webhook_secret = "stripe-webhook-source"
   }
 
   # Distinct known values per source: a swap between two inputs of the key_vault module (for
@@ -582,6 +584,10 @@ run "each_vault_secret_receives_its_own_source" {
     condition     = nonsensitive(module.key_vault.secret_values["Smtp--Password"]) == "smtp-source"
     error_message = "Smtp--Password must hold smtp_password"
   }
+  assert {
+    condition     = nonsensitive(module.key_vault.secret_values["Stripe--SecretKey"]) == "stripe-key-source" && nonsensitive(module.key_vault.secret_values["Stripe--WebhookSecret"]) == "stripe-webhook-source"
+    error_message = "each payment secret must hold its own variable"
+  }
 }
 
 # FR-192: the anonymous rate limit partitions by visitor address, so the API must skip the three
@@ -597,4 +603,83 @@ run "api_skips_the_three_proxies_to_find_the_client_address" {
     condition     = length([for e in concat(module.web.container.env, module.keycloak.container.env) : e if e.name == "ForwardedHeaders__ClientIpHops"]) == 0
     error_message = "only the API reads ForwardedHeaders__ClientIpHops"
   }
+}
+
+# --- Payment secrets (US53, FR-212) -------------------------------------------------------------
+
+# The overrides make every container setting known during the plan, so all of them can be checked.
+run "stripe_secrets_are_stored_and_are_no_plain_setting" {
+  command = plan
+
+  override_module {
+    target = module.platform
+    outputs = {
+      resource_group_name            = "birrapoint-prod-rg"
+      location                       = "northeurope"
+      container_app_environment_id   = "/subscriptions/00000000-0000-0000-0000-000000000004/resourceGroups/birrapoint-prod-rg/providers/Microsoft.App/managedEnvironments/birrapoint-prod-cae"
+      default_domain                 = "test.northeurope.azurecontainerapps.io"
+      log_analytics_workspace_name   = "birrapoint-prod-log"
+      container_app_environment_name = "birrapoint-prod-cae"
+    }
+  }
+  override_module {
+    target = module.neon
+    outputs = {
+      project_id             = "neon-project"
+      project_name           = "birrapoint-prod-neon"
+      api_db_pooled          = "neon-pooled"
+      api_db_direct          = "neon-direct"
+      keycloak_jdbc_url      = "jdbc:postgresql://example/keycloak"
+      keycloak_role_name     = "keycloak"
+      keycloak_role_password = "neon-keycloak-role"
+      org_id                 = null
+    }
+  }
+
+  variables {
+    stripe_secret_key     = "not-a-real-key"
+    stripe_webhook_secret = "not-a-real-webhook-secret"
+  }
+
+  assert {
+    condition     = contains(module.key_vault.secret_names, "Stripe--SecretKey") && contains(module.key_vault.secret_names, "Stripe--WebhookSecret")
+    error_message = "both payment secrets must be in the secret store"
+  }
+  assert {
+    condition     = !strcontains(jsonencode([for c in [module.api.container, module.web.container, module.keycloak.container] : [for e in c.env : e.value]]), "not-a-real-key") && !strcontains(jsonencode([for c in [module.api.container, module.web.container, module.keycloak.container] : [for e in c.env : e.value]]), "not-a-real-webhook-secret")
+    error_message = "no container may receive a payment secret as a setting"
+  }
+  assert {
+    condition     = !strcontains(jsonencode([for c in [module.api.container, module.web.container, module.keycloak.container] : [for e in c.env : e.value]]), "Stripe--")
+    error_message = "Keycloak must not be told to load a payment secret"
+  }
+}
+
+run "no_stripe_keys_means_payments_off" {
+  command = plan
+
+  assert {
+    condition     = !contains(module.key_vault.secret_names, "Stripe--SecretKey") && !contains(module.key_vault.secret_names, "Stripe--WebhookSecret")
+    error_message = "without payment keys no payment secret may exist"
+  }
+}
+
+run "stripe_secret_key_without_webhook_secret_is_rejected" {
+  command = plan
+
+  variables {
+    stripe_secret_key = "not-a-real-key"
+  }
+
+  expect_failures = [var.stripe_webhook_secret]
+}
+
+run "stripe_webhook_secret_without_secret_key_is_rejected" {
+  command = plan
+
+  variables {
+    stripe_webhook_secret = "not-a-real-webhook-secret"
+  }
+
+  expect_failures = [var.stripe_webhook_secret]
 }
