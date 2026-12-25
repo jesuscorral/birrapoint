@@ -22,6 +22,14 @@ Every self-registered account gets `ORGANIZER`, because the realm's default role
 - If the grant fails, the account is left without a role. The return page must offer a retry, and pressing any of the buttons again also repairs it.
 - `verifyEmail` in production makes working SMTP a requirement for judges and brewers too, not only for organizers.
 
+## Implementation note (2026-12-25)
+
+- The organizer path uses `keycloak-js` `register()`. The judge and brewer paths use `login()`: the sign-in screen
+  comes first and links to registration.
+- The endpoint lives in the Organization module, `Accounts/GrantRole`.
+- The path kept in `sessionStorage` is removed only after a successful grant, so a retry or a reload in the same tab
+  does not ask for confirmation again.
+
 ## Alternatives considered
 
 - **A Keycloak extension** that assigns the role during registration: a Java artefact to build and upgrade, and it does not cover existing accounts.

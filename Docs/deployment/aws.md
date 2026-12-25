@@ -418,8 +418,9 @@ aws ecs wait services-stable --cluster birrapoint-prod-ecs --services birrapoint
 CloudFront may need up to ~15 minutes after the apply before the new `*.cloudfront.net` domain answers everywhere; a
 `403` or DNS error right after the apply is usually that.
 
-1. Open `web_url`, self-register an organizer from the login page (no seeded account exists in production), and send
-   one judge invitation to check SMTP.
+1. Open `web_url` and create an organizer with the welcome page's "Crear cuenta de organizador" button (no seeded
+   account exists in production; registering from the plain sign-in screen grants no role). Then send one judge
+   invitation to check SMTP.
 2. Replace the temporary bootstrap Keycloak admin with a permanent one and delete it. The production image has no
    admin console (Admin REST API only): follow [`keycloak-admin.md`](keycloak-admin.md).
 3. Check that `verifyEmail` works: the self-registration in step 1 must send a verification e-mail (the production

@@ -26,7 +26,7 @@ Out of scope: Best of Show and tie-breaks (only a `NotValidForBos` flag is recor
 |---|---|
 | Backend | .NET 10 / C# 14, ASP.NET Core Minimal APIs, vertical slices + MediatR, EF Core + PostgreSQL 16, SignalR, QuestPDF, MailKit |
 | Frontend | Angular 20 (standalone + Signals), PWA, Dexie (IndexedDB) offline engine, Tailwind CSS |
-| Identity | Keycloak (OIDC, Authorization Code + PKCE), roles `ORGANIZER` / `JUDGE` |
+| Identity | Keycloak (OIDC, Authorization Code + PKCE), roles `ORGANIZER` / `JUDGE` / `BREWER`, granted by the sign-up path |
 | Local | .NET Aspire (PostgreSQL, Keycloak, Mailpit, API, PWA) |
 | Cloud | Azure Container Apps, Key Vault + Dapr, Neon PostgreSQL, Terraform, images on Docker Hub, GitHub Actions |
 | Testing | xUnit + Testcontainers, Jest, Playwright + axe-core, k6 |

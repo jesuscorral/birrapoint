@@ -37,6 +37,7 @@ Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/
 
 | Area | Routes | Policy |
 |---|---|---|
+| `Accounts` | `POST /me/roles` (grants `ORGANIZER`, `JUDGE` or `BREWER` to the caller's own account in Keycloak; idempotent, stores nothing; ADR-0049) | fallback (any authenticated user) |
 | `Competitions` | `POST/GET /competitions`; `GET/PUT /competitions/{id}`; `POST /competitions/{id}/state`; `GET/PUT /competitions/{id}/categories`; `GET /competitions/{competitionId}/entries` | `ORGANIZER` |
 | `PublicCompetitions` | `GET /public/competitions`; `GET /public/competitions/{slug}` | anonymous, rate limited (`PublicRead`, ADR-0053) |
 | `Import` | `POST /competitions/{competitionId}/imports/beers`; `GET .../beers/{importId}`; `PUT .../beers/{importId}/rows/{rowNumber}`; `POST .../beers/{importId}/rows/{rowNumber}/exclude`; `POST .../beers/{importId}/revalidate`; `POST .../beers/{importId}/consolidate`; `POST .../imports/judges`; `GET .../judges/{importId}`; `PUT .../judges/{importId}/rows/{rowNumber}`; `POST .../judges/{importId}/rows/{rowNumber}/exclude`; `POST .../judges/{importId}/consolidate` | `ORGANIZER` |
