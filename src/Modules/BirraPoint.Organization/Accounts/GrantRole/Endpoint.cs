@@ -1,3 +1,4 @@
+using BirraPoint.Common.Security;
 using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -16,8 +17,10 @@ internal static class Endpoint
             await sender.Send(new Request(request.Role), cancellationToken);
             return Results.NoContent();
         })
+        .RequireRateLimiting(Policies.GrantRoleRateLimit)
         .WithName("GrantOwnRole")
         .Produces(StatusCodes.Status204NoContent)
-        .Produces(StatusCodes.Status400BadRequest);
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status429TooManyRequests);
     }
 }

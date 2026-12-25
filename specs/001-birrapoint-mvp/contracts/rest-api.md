@@ -137,7 +137,7 @@ entrant, brewer, organizer or entry data, internal ids or entry counts (FR-190).
 
 | Method & Path | Role | Description |
 |---|---|---|
-| `POST /me/roles` | any authenticated | Grants a role to the caller's own account (FR-197, ADR-0049). Body `{ role: "ORGANIZER" \| "JUDGE" \| "BREWER" }`, exact names. `204`, also when already held; other roles are kept. Any other value → `400 validation`. The role is in the next token, so the client must refresh it. |
+| `POST /me/roles` | any authenticated | Grants a role to the caller's own account (FR-197, ADR-0049). Body `{ role: "ORGANIZER" \| "JUDGE" \| "BREWER" }`, exact names. `204`, also when already held; other roles are kept. Any other value → `400 validation`. The role is in the next token, so the client must refresh it. Limited per account (10 per minute by default): `429 rate-limited` with `Retry-After`. |
 
 ## Planned: self-service registration (NOT IMPLEMENTED)
 
@@ -186,7 +186,7 @@ Planned error types, all `409` unless noted: `registration-closed`, `already-app
 | `tables-still-open` | 409 | FR-036 finalize precondition |
 | `judge-already-active` | 409 | judge email correction after first login |
 | `publication-incomplete` | 409 | FR-183 publish precondition; FR-185 edit of a published competition (`missing`) |
-| `rate-limited` | 429 | FR-065 per-organizer limit on `POST .../judges/notify`; FR-192 per-client limit on `/public/**`; response carries `Retry-After` |
+| `rate-limited` | 429 | FR-065 per-organizer limit on `POST .../judges/notify`; FR-192 per-client limit on `/public/**`; FR-197 per-account limit on `POST /me/roles`; response carries `Retry-After` |
 
 Breaking changes to any of the above require a spec amendment and a `/api/v2` decision
 (Constitution Principle VI).

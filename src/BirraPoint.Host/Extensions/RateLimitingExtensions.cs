@@ -10,14 +10,32 @@ using Microsoft.Extensions.Options;
 
 namespace BirraPoint.Host.Extensions;
 
+/// <summary>The fixed window of a limit partitioned per account.</summary>
+internal interface IPerAccountRateLimitOptions
+{
+    int PermitLimit { get; }
+
+    int WindowSeconds { get; }
+}
+
 /// <summary>Bound from <c>RateLimiting:NotifyJudges</c> (FR-065).</summary>
-internal sealed class NotifyJudgesRateLimitOptions
+internal sealed class NotifyJudgesRateLimitOptions : IPerAccountRateLimitOptions
 {
     public const string SectionName = "RateLimiting:NotifyJudges";
 
     public int PermitLimit { get; set; } = RateLimitingExtensions.DefaultPermitLimit;
 
     public int WindowSeconds { get; set; } = (int)RateLimitingExtensions.DefaultWindow.TotalSeconds;
+}
+
+/// <summary>Bound from <c>RateLimiting:GrantRole</c> (FR-197).</summary>
+internal sealed class GrantRoleRateLimitOptions : IPerAccountRateLimitOptions
+{
+    public const string SectionName = "RateLimiting:GrantRole";
+
+    public int PermitLimit { get; set; } = 10;
+
+    public int WindowSeconds { get; set; } = 60;
 }
 
 /// <summary>Bound from <c>RateLimiting:PublicRead</c> (FR-192).</summary>
@@ -43,39 +61,27 @@ internal static class RateLimitingExtensions
             .Validate(o => o.PermitLimit > 0 && o.WindowSeconds > 0,
                 "RateLimiting:NotifyJudges PermitLimit and WindowSeconds must be positive.");
 
+        services.AddOptions<GrantRoleRateLimitOptions>()
+            .BindConfiguration(GrantRoleRateLimitOptions.SectionName)
+            .Validate(o => o.PermitLimit > 0 && o.WindowSeconds > 0,
+                "RateLimiting:GrantRole PermitLimit and WindowSeconds must be positive.");
+
         services.AddOptions<PublicReadRateLimitOptions>()
             .BindConfiguration(PublicReadRateLimitOptions.SectionName)
             .Validate(o => o.PermitLimit > 0 && o.WindowSeconds > 0,
                 "RateLimiting:PublicRead PermitLimit and WindowSeconds must be positive.");
 
         // Only the endpoints that name a policy are limited.
-        // The NotifyJudges window is partitioned per organizer (JWT `sub`) so one organizer can never
-        // throttle another. The endpoint requires ORGANIZER, so `sub` is always present there;
+        // The NotifyJudges (FR-065) and GrantRole (FR-197) windows are partitioned per account (JWT `sub`), so one
+        // account can never throttle another. Both endpoints require authentication, so `sub` is always present there;
         // a request without one is not throttled (it is rejected by authorization anyway).
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.OnRejected = WriteRateLimitedProblemAsync;
 
-            options.AddPolicy(NotifyJudgesPolicy, context =>
-            {
-                var sub = context.User.FindFirst("sub")?.Value;
-                if (string.IsNullOrEmpty(sub))
-                {
-                    return RateLimitPartition.GetNoLimiter(string.Empty);
-                }
-
-                var settings = context.RequestServices.GetRequiredService<IOptions<NotifyJudgesRateLimitOptions>>().Value;
-                return RateLimitPartition.GetFixedWindowLimiter(
-                    sub,
-                    _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = settings.PermitLimit,
-                        Window = TimeSpan.FromSeconds(settings.WindowSeconds),
-                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-                        QueueLimit = 0,
-                    });
-            });
+            options.AddPolicy(NotifyJudgesPolicy, PerAccountPartition<NotifyJudgesRateLimitOptions>);
+            options.AddPolicy(Policies.GrantRoleRateLimit, PerAccountPartition<GrantRoleRateLimitOptions>);
 
             // Anonymous callers have no identity, so the window is partitioned per client address (FR-192).
             options.AddPolicy(Policies.PublicReadRateLimit, context =>
@@ -93,6 +99,27 @@ internal static class RateLimitingExtensions
         });
 
         return services;
+    }
+
+    private static RateLimitPartition<string> PerAccountPartition<TOptions>(HttpContext context)
+        where TOptions : class, IPerAccountRateLimitOptions
+    {
+        var sub = context.User.FindFirst("sub")?.Value;
+        if (string.IsNullOrEmpty(sub))
+        {
+            return RateLimitPartition.GetNoLimiter(string.Empty);
+        }
+
+        var settings = context.RequestServices.GetRequiredService<IOptions<TOptions>>().Value;
+        return RateLimitPartition.GetFixedWindowLimiter(
+            sub,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = settings.PermitLimit,
+                Window = TimeSpan.FromSeconds(settings.WindowSeconds),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+            });
     }
 
     /// <summary>An IPv4 address counts by itself and an IPv6 one by its /64, which a single client controls whole.</summary>

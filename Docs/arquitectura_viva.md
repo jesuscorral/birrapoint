@@ -170,13 +170,15 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   union of the catalogs is the 16 rows of `contracts/rest-api.md` (`ErrorCatalogTests`);
   `invalid-state-transition` is declared in both Organization and Judging with identical status and title;
   `ModuleBoundaryTests` forbids modules from referencing the host errors namespace.
-- **Rate limiting** (`Extensions/RateLimitingExtensions.cs`): two policies, in memory, so exact only because the
+- **Rate limiting** (`Extensions/RateLimitingExtensions.cs`): three policies, in memory, so exact only because the
   API runs as one replica (Azure and AWS). Rejection: `429` `urn:birrapoint:rate-limited` + integer `Retry-After`.
   `PublicRead` (ADR-0053) covers `/public/**`: fixed window per client address (IPv6 by /64), config
   `RateLimiting:PublicRead` (default 120 per 60 s).
   `NotifyJudges` (ADR-0029) covers `POST /competitions/{id}/judges/notify`: fixed window per JWT `sub`; config
   `RateLimiting:NotifyJudges:PermitLimit` (default 2, `AppHost` sets 1000 locally for shared-organizer
   E2E) and `WindowSeconds` (default 30).
+  `GrantRole` (FR-197) covers `POST /me/roles`: fixed window per JWT `sub`; config `RateLimiting:GrantRole`
+  (default 10 per 60 s).
 - **Validation** (`BuildingBlocks.Validation.MediatR`, ADR-0037): `AddMediatRWithValidation` registers
   MediatR 12.5 and an internal `ValidationBehavior` that runs every FluentValidation validator before the
   handler. `MapValidation(o => { o.Type; o.Title; })` (both required) registers the `400` with camelCase

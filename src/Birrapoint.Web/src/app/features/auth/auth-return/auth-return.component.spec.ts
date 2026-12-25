@@ -19,7 +19,7 @@ describe('AuthReturnComponent', () => {
     keycloak = { authenticated: true };
   });
 
-  async function render(query: Record<string, string>) {
+  function create(query: Record<string, string>) {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -34,6 +34,11 @@ describe('AuthReturnComponent', () => {
     navigate = jest.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const fixture = TestBed.createComponent(AuthReturnComponent);
     const element = fixture.nativeElement as HTMLElement;
+    return { fixture, element };
+  }
+
+  async function render(query: Record<string, string>) {
+    const { fixture, element } = create(query);
     const settle = async () => {
       await fixture.whenStable();
       fixture.detectChanges();
@@ -45,6 +50,7 @@ describe('AuthReturnComponent', () => {
       await settle();
     };
     fixture.detectChanges();
+    await settle();
     await settle();
     return { element, press };
   }
@@ -104,10 +110,44 @@ describe('AuthReturnComponent', () => {
     expect(navigate).toHaveBeenCalled();
   });
 
-  it('announces progress in a live region', async () => {
-    signUp.grant.mockReturnValue(new Promise<string>(() => undefined));
-    const { element } = await render(JUDGE_LINK);
+  describe('live region (FR-205)', () => {
+    const region = (element: HTMLElement) => element.querySelector('[role="status"]')!;
+    const text = (element: Element) => element.textContent?.trim();
 
-    expect(element.querySelector('[role="status"]')?.textContent).toContain('Activando');
+    it.each([
+      ['the automatic grant', true, true, 'Activando tu acceso…'],
+      ['the confirmation', true, false, 'Vamos a añadir a tu cuenta el acceso como juez.'],
+      ['a missing session', false, true, 'Para continuar como juez tienes que iniciar sesión.'],
+    ])('is empty at first and then filled for %s', async (_case, session, started, message) => {
+      keycloak.authenticated = session;
+      signUp.isStarted.mockReturnValue(started);
+      signUp.grant.mockReturnValue(new Promise<string>(() => undefined));
+
+      const { fixture, element } = create(JUDGE_LINK);
+      fixture.detectChanges();
+      const first = region(element);
+      expect(text(first)).toBe('');
+
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(region(element)).toBe(first);
+      expect(text(first)).toBe(message);
+      expect(element.querySelectorAll('[role="status"]')).toHaveLength(1);
+    });
+
+    it('announces a retry in the same region, granting once per attempt', async () => {
+      signUp.grant.mockRejectedValueOnce(new Error('down'));
+      const { element, press } = await render(JUDGE_LINK);
+      const first = region(element);
+      expect(text(first)).toBe('');
+      signUp.grant.mockReturnValue(new Promise<string>(() => undefined));
+
+      await press('Reintentar');
+
+      expect(region(element)).toBe(first);
+      expect(text(first)).toBe('Activando tu acceso…');
+      expect(signUp.grant).toHaveBeenCalledTimes(2);
+    });
   });
 });

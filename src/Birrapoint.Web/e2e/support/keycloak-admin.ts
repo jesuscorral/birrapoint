@@ -339,7 +339,7 @@ export async function getBirraPointRoles(email: string): Promise<string[]> {
   return ((await response.json()) as KeycloakRole[])
     .map((role) => role.name)
     .filter((name) => BIRRAPOINT_ROLES.includes(name))
-    .sort();
+    .sort((a, b) => a.localeCompare(b));
 }
 
 /** Assigns one BirraPoint realm role to an account that does not hold it yet. */

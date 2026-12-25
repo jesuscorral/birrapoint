@@ -87,7 +87,7 @@ After signing in, each person reaches the workspace of their role. With several 
 
 - **FR-195**: A new account MUST NOT hold any BirraPoint role until one of the three sign-up paths grants it.
 - **FR-196**: Each path MUST grant exactly one role: "Crear cuenta de organizador" grants `ORGANIZER`, "Inscribirme como juez" grants `JUDGE`, "Inscribir cervezas" grants `BREWER`. It applies to new and existing accounts, and existing roles are never removed.
-- **FR-197**: A signed-in person MUST be able to obtain a role only for their own account, and only one of those three. Any other value MUST be refused as invalid. Repeating a grant MUST succeed without changing anything.
+- **FR-197**: A signed-in person MUST be able to obtain a role only for their own account, and only one of those three. Any other value MUST be refused as invalid. Repeating a grant MUST succeed without changing anything. The number of attempts per account in a short time MUST be limited.
 - **FR-198**: The chosen path and competition MUST survive the sign-in or the account creation, including email verification. A signed-out person MUST see the sign-in screen first on the judge and brewer paths, with a link to create an account, and the account creation screen first on the organizer path. Those shared screens MUST NOT name a specific role.
 - **FR-199**: The role MUST be granted without further questions only when the same browser tab started the path. Otherwise the person MUST confirm it once, on a page that names the role.
 - **FR-200**: A granted role MUST be effective at once, without signing in again.

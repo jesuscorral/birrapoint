@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import Keycloak from 'keycloak-js';
 
 import { parseSignUpPath, SignUpPathService } from '../../../core/auth/signup-path.service';
 import type { SignUpIntent } from '../../../core/auth/signup-path.service';
+import { afterLiveRegionRendered } from '../../../shared/a11y/after-live-region-rendered';
 import { BpPublicPageComponent } from '../../../shared/components/bp-public-page/bp-public-page.component';
 import { PUBLIC_PAGE_STYLES } from '../../../shared/components/bp-public-page/bp-public-page.styles';
 
@@ -24,20 +25,16 @@ const ROLE_NAME: Record<SignUpIntent, string> = {
   host: { lang: 'es' },
   template: `
     <bp-public-page>
-      <!-- Always in the DOM: a live region only announces changes made after it exists. -->
-      <p class="muted" role="status">{{ state() === 'working' ? 'Activando tu acceso…' : '' }}</p>
+      <h1>{{ heading[state()] }}</h1>
+
+      <!-- Always in the DOM and empty at first: a live region only announces later changes. -->
+      <p class="text" role="status">{{ announcement() }}</p>
 
       @switch (state()) {
-        @case ('working') {
-          <h1>Un momento</h1>
-        }
         @case ('confirm') {
-          <h1>Confirma tu acceso</h1>
-          <p class="text">Vamos a añadir a tu cuenta el acceso como {{ roleName }}.</p>
           <button type="button" class="action" (click)="grant()">Confirmar</button>
         }
         @case ('error') {
-          <h1>No se ha completado</h1>
           <p class="error" role="alert">
             No hemos podido activar tu acceso como {{ roleName }}. Comprueba tu conexión e inténtalo
             de nuevo.
@@ -45,15 +42,7 @@ const ROLE_NAME: Record<SignUpIntent, string> = {
           <button type="button" class="retry" (click)="grant()">Reintentar</button>
         }
         @case ('signedOut') {
-          <h1>Inicia sesión</h1>
-          <p class="text" role="status">
-            Para continuar como {{ roleName }} tienes que iniciar sesión.
-          </p>
           <button type="button" class="action" (click)="signIn()">Iniciar sesión</button>
-        }
-        @case ('invalid') {
-          <h1>Este enlace no es válido</h1>
-          <p class="text" role="alert">No se ha cambiado nada en tu cuenta.</p>
         }
       }
 
@@ -67,6 +56,10 @@ const ROLE_NAME: Record<SignUpIntent, string> = {
     `
       .text {
         margin: 0 0 var(--spacing-4);
+      }
+
+      .text:empty {
+        margin: 0;
       }
     `,
   ],
@@ -83,20 +76,53 @@ export class AuthReturnComponent {
 
   protected readonly roleName = this.path ? ROLE_NAME[this.path.intent] : '';
   protected readonly state = signal<State>('working');
+  protected readonly heading: Record<State, string> = {
+    working: 'Un momento',
+    confirm: 'Confirma tu acceso',
+    error: 'No se ha completado',
+    invalid: 'Este enlace no es válido',
+    signedOut: 'Inicia sesión',
+  };
+
+  private readonly rendered = signal(false);
+
+  // What the permanent live region says. The failure has its own alert.
+  protected readonly announcement = computed(() => {
+    if (!this.rendered()) {
+      return '';
+    }
+    switch (this.state()) {
+      case 'working':
+        return 'Activando tu acceso…';
+      case 'confirm':
+        return `Vamos a añadir a tu cuenta el acceso como ${this.roleName}.`;
+      case 'signedOut':
+        return `Para continuar como ${this.roleName} tienes que iniciar sesión.`;
+      case 'invalid':
+        return 'No se ha cambiado nada en tu cuenta.';
+      default:
+        return '';
+    }
+  });
 
   constructor() {
     if (!this.path) {
       this.state.set('invalid');
     } else if (!this.keycloak.authenticated) {
       this.state.set('signedOut');
-    } else if (this.signUp.isStarted(this.path)) {
-      void this.grant();
-    } else {
+    } else if (!this.signUp.isStarted(this.path)) {
       this.state.set('confirm');
     }
+    // Still 'working' means this tab started the path: grant without asking (FR-199).
+    afterLiveRegionRendered(() => {
+      this.rendered.set(true);
+      if (this.state() === 'working') {
+        this.grant();
+      }
+    });
   }
 
-  protected async grant(): Promise<void> {
+  protected grant(): void {
     if (!this.path) {
       return;
     }
@@ -106,12 +132,10 @@ export class AuthReturnComponent {
       return;
     }
     this.state.set('working');
-    try {
-      const destination = await this.signUp.grant(this.path);
-      await this.router.navigateByUrl(destination, { replaceUrl: true });
-    } catch {
-      this.state.set('error');
-    }
+    this.signUp
+      .grant(this.path)
+      .then((destination) => this.router.navigateByUrl(destination, { replaceUrl: true }))
+      .catch(() => this.state.set('error'));
   }
 
   protected signIn(): void {
