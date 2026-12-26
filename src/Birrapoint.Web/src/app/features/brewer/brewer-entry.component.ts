@@ -119,7 +119,7 @@ function readFields(error: ApiError): { errors: BeerErrors; unknown: boolean } {
           <p class="error" role="alert">
             No se ha podido cargar la cerveza. Comprueba tu conexión e inténtalo de nuevo.
           </p>
-          <bp-button label="Reintentar" (clicked)="load()" />
+          <bp-button label="Reintentar" (clicked)="retry()" />
         } @else if (phase() === 'ready' && data(); as detail) {
           <p>
             <a [routerLink]="['/concursos', detail.competitionSlug]" class="text-link">{{
@@ -278,6 +278,15 @@ export class BrewerEntryComponent implements OnInit {
   protected load(): void {
     this.phase.set('loading');
     this.fetch((detail) => this.show(detail));
+  }
+
+  // The button goes away with the error, so the focus needs a new place.
+  protected retry(): void {
+    this.phase.set('loading');
+    this.fetch((detail) => {
+      this.show(detail);
+      this.focusAfterRender('#entry-title');
+    });
   }
 
   protected lockedText(entry: MyEntry): string {

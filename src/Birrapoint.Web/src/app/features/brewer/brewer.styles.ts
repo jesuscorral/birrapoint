@@ -43,6 +43,7 @@ export const BREWER_PAGE_STYLES = `
     display: inline-flex;
     align-items: center;
     min-height: 44px;
+    min-width: 44px;
     font-weight: 600;
     color: var(--color-bp-cobre-700);
   }

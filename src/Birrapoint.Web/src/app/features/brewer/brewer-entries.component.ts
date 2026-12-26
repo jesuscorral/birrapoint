@@ -38,21 +38,24 @@ interface Withdrawal {
   template: `
     <bp-page-shell homeLink="/brewer/entries">
       <div class="content">
-        <h1>Mis cervezas</h1>
+        <h1 tabindex="-1">Mis cervezas</h1>
 
-        <!-- Always in the DOM and empty at first: a live region only announces later changes. -->
-        <p class="announcement" role="status">{{ status() }}</p>
-        <div role="alert">
-          @if (actionError(); as message) {
-            <p class="error">{{ message }}</p>
-          }
+        <!-- Stays in view: the focus moves to a beer, which may be far down the page. -->
+        <div class="notices">
+          <!-- Always in the DOM and empty at first: a live region only announces later changes. -->
+          <p class="announcement" role="status">{{ status() }}</p>
+          <div role="alert">
+            @if (actionError(); as message) {
+              <p class="error">{{ message }}</p>
+            }
+          </div>
         </div>
 
         @if (loadFailed()) {
           <p class="error" role="alert">
             No se han podido cargar tus cervezas. Comprueba tu conexión e inténtalo de nuevo.
           </p>
-          <bp-button label="Reintentar" (clicked)="load()" />
+          <bp-button label="Reintentar" (clicked)="retry()" />
         } @else if (items(); as list) {
           @if (list.length === 0) {
             <p>Todavía no tienes cervezas inscritas.</p>
@@ -131,7 +134,27 @@ interface Withdrawal {
       />
     }
   `,
-  styles: [BREWER_PAGE_STYLES],
+  styles: [
+    BREWER_PAGE_STYLES,
+    `
+      .notices {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: var(--color-bp-hueso-50);
+      }
+
+      .announcement:not(:empty) {
+        margin: 0;
+        padding: var(--spacing-2) 0;
+        font-weight: 600;
+      }
+
+      h3 {
+        scroll-margin-top: 6rem;
+      }
+    `,
+  ],
 })
 export class BrewerEntriesComponent implements OnInit {
   private readonly api = inject(BrewerEntriesApiService);
@@ -166,7 +189,12 @@ export class BrewerEntriesComponent implements OnInit {
     this.load();
   }
 
-  protected load(): void {
+  // The button goes away with the error, so the focus needs a new place.
+  protected retry(): void {
+    this.load(() => this.focusAfterRender('h1'));
+  }
+
+  protected load(loaded?: () => void): void {
     this.loadFailed.set(false);
     this.api
       .listMine()
@@ -174,6 +202,7 @@ export class BrewerEntriesComponent implements OnInit {
       .subscribe({
         next: (items) => {
           this.items.set(items);
+          loaded?.();
           if (this.savedId) {
             this.focusEntry(this.savedId);
           }
@@ -228,7 +257,11 @@ export class BrewerEntriesComponent implements OnInit {
   }
 
   private focusEntry(id: string): void {
-    afterNextRender(() => this.host.querySelector<HTMLElement>(`#entry-${id}`)?.focus(), {
+    this.focusAfterRender(`#entry-${id}`);
+  }
+
+  private focusAfterRender(selector: string): void {
+    afterNextRender(() => this.host.querySelector<HTMLElement>(selector)?.focus(), {
       injector: this.injector,
     });
   }

@@ -198,4 +198,14 @@ describe('BrewerEntryComponent', () => {
     expect(status()).toContain('Esta cerveza no existe.');
     expect(root.querySelector('main a[href="/brewer/entries"]')).not.toBeNull();
   });
+
+  it('moves focus to the heading after a retry, since the button goes away', async () => {
+    api.getMine.mockReturnValueOnce(throwError(() => new Error()));
+    await render();
+
+    button('Reintentar')!.click();
+    await settle();
+
+    expect(document.activeElement).toBe(root.querySelector('#entry-title'));
+  });
 });

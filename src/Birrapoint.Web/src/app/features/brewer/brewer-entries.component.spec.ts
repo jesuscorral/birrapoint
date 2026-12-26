@@ -164,11 +164,13 @@ describe('BrewerEntriesComponent', () => {
     api.listMine.mockReturnValueOnce(throwError(() => new Error())).mockReturnValue(of([]));
     fixture = TestBed.createComponent(BrewerEntriesComponent);
     root = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(root);
     await settle();
 
     byName('Reintentar')!.click();
     await settle();
 
     expect(root.textContent).toContain('Todavía no tienes cervezas inscritas.');
+    expect(document.activeElement).toBe(root.querySelector('h1'));
   });
 });
