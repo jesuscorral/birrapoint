@@ -13,6 +13,7 @@ internal sealed class JudgeProfileConfiguration : IEntityTypeConfiguration<Judge
         builder.Property(p => p.BjcpId).HasMaxLength(50);
         builder.Property(p => p.PreferredCategory).HasMaxLength(200);
         builder.Property(p => p.Preferences).HasMaxLength(2000);
+        builder.HasAllergies(p => p.Allergies);
 
         builder.HasIndex(p => p.KeycloakUserId).IsUnique();
     }

@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { ApiError } from '../../../core/api/api-error';
 import { JudgeApplicationsApiService } from '../../../core/api/judge-applications-api.service';
@@ -16,6 +16,7 @@ function item(overrides: Partial<JudgeApplicationReview> = {}): JudgeApplication
     bjcpId: 'E1234',
     preferredCategory: 'Lagers',
     preferences: 'Sábados',
+    allergies: null,
     status: 'Pending',
     submittedAt: '2027-01-02T10:00:00Z',
     decidedAt: null,
@@ -181,5 +182,67 @@ describe('JudgeApplicationsReviewComponent', () => {
     );
     expect(alert).not.toContain('retirado');
     expect(document.activeElement?.textContent).toContain('Ana García');
+  });
+
+  it('shows what was declared and never claims there are no allergies (FR-256, FR-258)', async () => {
+    await render([
+      item({ allergies: { allergens: ['Gluten'], other: 'Histamina' } }),
+      item({ id: 'a2', displayName: 'Luis' }),
+    ]);
+
+    expect(rows()[0].textContent).toContain('Cereales que contienen gluten, Otros: Histamina');
+    expect(rows()[1].textContent).toContain('No declaradas');
+    expect(element.textContent?.toLowerCase()).not.toContain('sin alergias');
+  });
+
+  it.each(['Rejected', 'Withdrawn'] as const)(
+    'does not claim anything about the declaration of a %s application (FR-256)',
+    async (status) => {
+      await render([item({ status })]);
+
+      expect(rows()[0].textContent).toContain('No se muestran');
+      expect(rows()[0].textContent).not.toContain('No declaradas');
+    },
+  );
+
+  it('hides the declaration of a just rejected application', async () => {
+    await render([item({ allergies: { allergens: ['Gluten'], other: null } })]);
+
+    await click('Rechazar a Ana García');
+
+    expect(rows()[0].textContent).toContain('No se muestran');
+    expect(rows()[0].textContent).not.toContain('gluten');
+  });
+
+  it('reads the declaration of a rejected application once it is accepted', async () => {
+    await render([item({ status: 'Rejected' })]);
+    const reload = new Subject<JudgeApplicationReview[]>();
+    api.list.mockReturnValue(reload);
+
+    await click('Aceptar a Ana García');
+
+    expect(rows()[0].textContent).not.toContain('No declaradas');
+    expect(button('Rechazar a Ana García')!.disabled).toBe(true);
+
+    reload.next([item({ status: 'Accepted', allergies: { allergens: ['Gluten'], other: null } })]);
+    await settle();
+
+    expect(rows()[0].textContent).toContain('Cereales que contienen gluten');
+    expect(button('Rechazar a Ana García')!.disabled).toBe(false);
+  });
+
+  it('does not bring back the old row while retrying a failed reload', async () => {
+    await render([item({ status: 'Rejected' })]);
+    api.list.mockReturnValue(throwError(() => new Error('offline')));
+    await click('Aceptar a Ana García');
+    api.list.mockReturnValue(new Subject<JudgeApplicationReview[]>());
+
+    [...element.querySelectorAll('button')]
+      .find((b) => b.textContent?.trim() === 'Reintentar')!
+      .click();
+    await settle();
+
+    expect(element.textContent).not.toContain('No declaradas');
+    expect(element.textContent).toContain('Cargando solicitudes');
   });
 });

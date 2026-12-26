@@ -22,12 +22,32 @@ import {
   APPLICATION_STATUS_LABEL,
   SELECTION_CLOSED_MESSAGE,
 } from '../../shared/competitions/judge-application-status';
+import { AllergiesFieldComponent } from '../../shared/judges/allergies-field.component';
+import {
+  describeAllergies,
+  emptyAllergyDraft,
+  isDeclared,
+  toAllergyInput,
+  toDeclaration,
+} from '../../shared/judges/allergies';
+import type { AllergyDraft, AllergyErrors } from '../../shared/judges/allergies';
+import {
+  ALLERGY_CONSENT_VERSION,
+  CONSENT_REQUIRED_MESSAGE,
+} from '../../shared/judges/allergy-consent-text';
+import { allergyErrorsFrom, allergyErrorTarget } from '../../shared/judges/allergy-errors';
 import { formatInstantDate } from '../../shared/competitions/public-competition-format';
 
 // Every application the signed-in judge has sent (FR-218), with withdrawal of pending ones (FR-219).
 @Component({
   selector: 'app-judge-applications',
-  imports: [RouterLink, BpPageShellComponent, BpButtonComponent, BpConfirmDialogComponent],
+  imports: [
+    RouterLink,
+    BpPageShellComponent,
+    BpButtonComponent,
+    BpConfirmDialogComponent,
+    AllergiesFieldComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { lang: 'es' },
   template: `
@@ -68,6 +88,52 @@ import { formatInstantDate } from '../../shared/competitions/public-competition-
                   @if (item.decidedAt) {
                     <p class="muted">Respondida el {{ formatDate(item.decidedAt) }}</p>
                   }
+                  <div class="allergies">
+                    <!-- The editor's own legend names the question. -->
+                    @if (editing()?.id === item.id) {
+                      <form
+                        novalidate
+                        [attr.aria-label]="'Corregir alergias: ' + item.competitionName"
+                        (submit)="saveAllergies($event, item)"
+                      >
+                        <app-allergies-field
+                          [idPrefix]="'allergies-' + item.id"
+                          [value]="editing()!.draft"
+                          [errors]="allergyErrors()"
+                          (valueChange)="editDraft(item.id, $event)"
+                        />
+                        <p class="muted">Para borrar lo declarado, desmarca todo y guarda.</p>
+                        <div class="actions">
+                          <bp-button type="submit" label="Guardar" [loading]="saving()" />
+                          <bp-button
+                            label="Cancelar"
+                            variant="secondary"
+                            (clicked)="stopEditing(item)"
+                          />
+                        </div>
+                      </form>
+                    } @else {
+                      <h3>Alergias e intolerancias</h3>
+                      <p>
+                        {{
+                          item.allergies
+                            ? describe(item.allergies)
+                            : 'No has declarado ninguna alergia ni intolerancia.'
+                        }}
+                      </p>
+                      @if (item.allergiesEditable) {
+                        <bp-button
+                          [id]="'edit-allergies-' + item.id"
+                          label="Corregir alergias"
+                          variant="secondary"
+                          [ariaLabel]="'Corregir alergias: ' + item.competitionName"
+                          (clicked)="startEditing(item)"
+                        />
+                      } @else {
+                        <p class="muted">{{ lockedReason(item) }}</p>
+                      }
+                    }
+                  </div>
                   @if (item.status === 'Pending') {
                     @if (item.selectionClosed) {
                       <p>{{ selectionClosedMessage }}</p>
@@ -160,6 +226,22 @@ import { formatInstantDate } from '../../shared/competitions/public-competition-
       margin: 0 0 var(--spacing-2);
     }
 
+    .allergies {
+      margin-bottom: var(--spacing-3);
+    }
+
+    h3 {
+      font-size: 0.875rem;
+      font-weight: 600;
+      margin: var(--spacing-2) 0 var(--spacing-1);
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--spacing-3);
+    }
+
     .muted {
       color: var(--color-bp-text-muted);
     }
@@ -190,6 +272,11 @@ export class JudgeApplicationsComponent implements OnInit {
   protected readonly busyId = signal<string | null>(null);
   protected readonly confirming = signal<MyJudgeApplication | null>(null);
 
+  protected readonly editing = signal<{ id: string; draft: AllergyDraft } | null>(null);
+  protected readonly allergyErrors = signal<AllergyErrors>({});
+  protected readonly saving = signal(false);
+  protected readonly describe = describeAllergies;
+
   ngOnInit(): void {
     this.load();
   }
@@ -213,6 +300,101 @@ export class JudgeApplicationsComponent implements OnInit {
     return formatInstantDate(instant);
   }
 
+  protected lockedReason(item: MyJudgeApplication): string {
+    if (item.status === 'Rejected' || item.status === 'Withdrawn') {
+      const state = item.status === 'Rejected' ? 'rechazada' : 'retirada';
+      return `No se pueden cambiar en una solicitud ${state}.`;
+    }
+    return 'Ya no se pueden cambiar porque la evaluación ha empezado.';
+  }
+
+  protected startEditing(item: MyJudgeApplication): void {
+    this.announcement.set('');
+    this.actionError.set(null);
+    this.allergyErrors.set({});
+    this.editing.set({ id: item.id, draft: emptyAllergyDraft(item.allergies) });
+    this.focusAfterRender(`#allergies-${item.id}-Gluten`);
+  }
+
+  protected editDraft(id: string, draft: AllergyDraft): void {
+    this.editing.set({ id, draft });
+  }
+
+  protected stopEditing(item: MyJudgeApplication): void {
+    this.editing.set(null);
+    this.focusAfterRender(`[id="edit-allergies-${item.id}"] button`);
+  }
+
+  protected saveAllergies(event: Event, item: MyJudgeApplication): void {
+    event.preventDefault();
+    const draft = this.editing()?.draft;
+    if (!draft || this.saving()) {
+      return;
+    }
+    this.announcement.set('');
+    this.actionError.set(null);
+    this.allergyErrors.set({});
+    if (isDeclared(draft) && !draft.consent) {
+      this.showAllergyErrors(item.id, { consent: CONSENT_REQUIRED_MESSAGE });
+      return;
+    }
+    this.saving.set(true);
+    this.api
+      .setAllergies(item.id, toAllergyInput(draft, ALLERGY_CONSENT_VERSION))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.saving.set(false);
+          this.closeEditor(item.id);
+          const allergies = toDeclaration(draft);
+          this.items.update(
+            (list) =>
+              list?.map((other) => (other.id === item.id ? { ...other, allergies } : other)) ??
+              null,
+          );
+          this.announcement.set(`Alergias guardadas para ${item.competitionName}.`);
+          this.focusItemUnlessEditing(item.id);
+        },
+        error: (error: unknown) => this.onSaveError(item, error),
+      });
+  }
+
+  private onSaveError(item: MyJudgeApplication, error: unknown): void {
+    this.saving.set(false);
+    const urn = error instanceof ApiError ? error.urn : null;
+    if (
+      urn === 'urn:birrapoint:selection-frozen' ||
+      urn === 'urn:birrapoint:invalid-state-transition'
+    ) {
+      this.closeEditor(item.id);
+      this.actionError.set(
+        `No se han guardado los cambios: la solicitud a ${item.competitionName} ya no se puede modificar.`,
+      );
+      this.load();
+      this.focusItemUnlessEditing(item.id);
+      return;
+    }
+    const errors = allergyErrorsFrom(
+      Object.keys((error instanceof ApiError && error.errors) || {}),
+    );
+    // The editor of this application may have been left meanwhile.
+    if (this.editing()?.id !== item.id || !this.showAllergyErrors(item.id, errors)) {
+      this.actionError.set(
+        `No se han podido guardar las alergias de ${item.competitionName}. Inténtalo de nuevo.`,
+      );
+    }
+  }
+
+  private showAllergyErrors(id: string, errors: AllergyErrors): boolean {
+    const target = allergyErrorTarget(errors, `allergies-${id}`);
+    if (!target) {
+      return false;
+    }
+    this.allergyErrors.set(errors);
+    this.focusAfterRender(target);
+    return true;
+  }
+
   protected withdraw(item: MyJudgeApplication): void {
     this.confirming.set(null);
     if (this.busyId()) {
@@ -227,14 +409,17 @@ export class JudgeApplicationsComponent implements OnInit {
       .subscribe({
         next: () => {
           this.busyId.set(null);
+          this.closeEditor(item.id);
           this.items.update(
             (list) =>
               list?.map((other) =>
-                other.id === item.id ? { ...other, status: 'Withdrawn' as const } : other,
+                other.id === item.id
+                  ? { ...other, status: 'Withdrawn' as const, allergiesEditable: false }
+                  : other,
               ) ?? null,
           );
           this.announcement.set(`Has retirado tu solicitud a ${item.competitionName}.`);
-          this.focusItem(item.id);
+          this.focusItemUnlessEditing(item.id);
         },
         error: (error: unknown) => {
           this.busyId.set(null);
@@ -253,10 +438,23 @@ export class JudgeApplicationsComponent implements OnInit {
       });
   }
 
-  private focusItem(id: string): void {
-    afterNextRender(
-      () => this.host.nativeElement.querySelector<HTMLElement>(`#application-${id}`)?.focus(),
-      { injector: this.injector },
-    );
+  // A request may finish after the judge has moved on to the editor of another application.
+  private closeEditor(id: string): void {
+    if (this.editing()?.id === id) {
+      this.editing.set(null);
+      this.allergyErrors.set({});
+    }
+  }
+
+  private focusItemUnlessEditing(id: string): void {
+    if (!this.editing()) {
+      this.focusAfterRender(`#application-${id}`);
+    }
+  }
+
+  private focusAfterRender(selector: string): void {
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), {
+      injector: this.injector,
+    });
   }
 }

@@ -1,5 +1,6 @@
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Organization.Domain;
+using BirraPoint.Organization.Judges.Shared.Dtos;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
 using MediatR;
@@ -25,7 +26,10 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
                     application.Status,
                     JudgeApplication.SelectionClosed(competition.State),
                     application.SubmittedAt,
-                    application.DecidedAt))
+                    application.DecidedAt,
+                    AllergiesDto.From(application.Allergies),
+                    (application.Status == JudgeApplicationStatus.Pending || application.Status == JudgeApplicationStatus.Accepted)
+                        && !JudgeApplication.SelectionClosed(competition.State)))
             .ToListAsync(cancellationToken);
     }
 }

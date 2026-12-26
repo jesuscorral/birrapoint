@@ -67,6 +67,8 @@ internal sealed class Handler(
         return new JudgeProfileDto(
             judge.Id, judge.Email, judge.DisplayName,
             judge.BjcpRank, judge.BjcpId, judge.PreferredCategory, judge.Preferences,
+            // Only a judge without an account gets here, and such a judge has never declared anything.
+            Allergies: null,
             invitation.Status, invitation.Attempts, invitation.LastError, invitation.SentAt);
     }
 }

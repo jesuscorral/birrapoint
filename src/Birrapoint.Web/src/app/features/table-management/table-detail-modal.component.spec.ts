@@ -98,6 +98,7 @@ describe('TableDetailModalComponent', () => {
       id: 'j1',
       displayName: 'Ada Lovelace',
       email: 'ada@example.com',
+      allergies: null,
     };
     const fixture = createComponent(judge, ['t2']);
 
@@ -115,6 +116,7 @@ describe('TableDetailModalComponent', () => {
       id: 'j1',
       displayName: 'Ada Lovelace',
       email: 'ada@example.com',
+      allergies: null,
     };
     const fixture = createComponent(judge, ['t1', 't2']);
 
@@ -127,6 +129,7 @@ describe('TableDetailModalComponent', () => {
       kind: 'judge',
       id: 'j1',
       displayName: 'Ada',
+      allergies: null,
       email: 'a@example.com',
     };
     const fixture = createComponent(judge, []);
@@ -144,6 +147,7 @@ describe('TableDetailModalComponent', () => {
       kind: 'judge',
       id: 'j1',
       displayName: 'Ada',
+      allergies: null,
       email: 'a@example.com',
     };
     const fixture = createComponent(judge, []);
@@ -161,6 +165,7 @@ describe('TableDetailModalComponent', () => {
       kind: 'judge',
       id: 'j1',
       displayName: 'Ada',
+      allergies: null,
       email: 'a@example.com',
     };
     const fixture = createComponent(judge, ['t1']);
@@ -183,6 +188,7 @@ describe('TableDetailModalComponent', () => {
       kind: 'judge',
       id: 'j1',
       displayName: 'Ada',
+      allergies: null,
       email: 'a@example.com',
     };
     const fixture = createComponent(judge, ['t1']);
@@ -208,6 +214,7 @@ describe('TableDetailModalComponent', () => {
       id: 'j1',
       displayName: 'Ada Lovelace',
       email: 'ada@example.com',
+      allergies: null,
     };
 
     function createReadOnlyComponent() {
@@ -250,6 +257,7 @@ describe('TableDetailModalComponent', () => {
       kind: 'judge',
       id: 'j1',
       displayName: 'Ada',
+      allergies: null,
       email: 'a@example.com',
     };
     const fixture = createComponent(judge, []);

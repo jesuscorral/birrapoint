@@ -68,6 +68,7 @@ import type { TableSummary } from './table-management-api.service';
             <li>
               <app-judge-seat
                 [judge]="judge"
+                [declaredAllergies]="judgesWithAllergies().has(judge.id)"
                 [dense]="compact()"
                 [dragDisabled]="readOnly()"
                 (activated)="judgeActivated.emit(judge.id)"
@@ -284,6 +285,7 @@ export class MesaCardComponent {
   // their height and scroll internally instead of growing the card until the rail no longer fits.
   readonly compact = input(false);
   readonly connectedJudgeListIds = input.required<string[]>();
+  readonly judgesWithAllergies = input<ReadonlySet<string>>(new Set());
   readonly connectedBeerListIds = input.required<string[]>();
   // Computed once by the board over every entry in the competition (assigned or not), so a
   // category's color stays identical whether its beers are seated here or still in the pool.

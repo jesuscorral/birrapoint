@@ -37,7 +37,7 @@ function initialsOf(displayName: string): string {
       [attr.data-judge-id]="judge().id"
       role="button"
       tabindex="0"
-      [attr.aria-label]="'Judge ' + judge().displayName + ' — view details'"
+      [attr.aria-label]="accessibleName()"
       appClickVsDrag
       (appClickVsDrag)="activated.emit()"
     >
@@ -46,6 +46,10 @@ function initialsOf(displayName: string): string {
         <!-- aria-hidden: the accessible name above already announces the full display name, so
              exposing it twice would make every seat read as a duplicated label. -->
         <span class="judge-seat__name" aria-hidden="true">{{ judge().displayName }}</span>
+      }
+      @if (declaredAllergies()) {
+        <!-- A word, not only a colour (FR-257); the accessible name above says it too. -->
+        <span class="judge-seat__allergy" lang="es" aria-hidden="true">Alergia</span>
       }
     </div>
   `,
@@ -128,6 +132,18 @@ function initialsOf(displayName: string): string {
       text-align: left;
     }
 
+    /* #7b1e17 on --color-bp-danger-50 is about 9:1. */
+    .judge-seat__allergy {
+      padding: 0 var(--spacing-1);
+      border: 1px solid currentColor;
+      border-radius: var(--radius-sm);
+      background: var(--color-bp-danger-50);
+      color: #7b1e17;
+      font-size: 0.625rem;
+      font-weight: 700;
+      line-height: 1.4;
+    }
+
     .judge-seat:focus-visible {
       outline: 2px solid var(--color-bp-verde-600);
       outline-offset: 2px;
@@ -147,7 +163,14 @@ export class JudgeSeatComponent {
   // (the drop lists themselves are also disabled — see mesa-card/unassigned-column) while leaving
   // the accessible name and click-to-detail behaviour identical to the editable mode.
   readonly dragDisabled = input(false);
+  // Whether this judge declared an allergy or intolerance (FR-257). The detail is in the panel.
+  readonly declaredAllergies = input(false);
   readonly activated = output<void>();
+
+  protected readonly accessibleName = computed(() => {
+    const mark = this.declaredAllergies() ? ' — alergias o intolerancias declaradas' : '';
+    return `Judge ${this.judge().displayName}${mark} — view details`;
+  });
 
   protected readonly initials = computed(() => initialsOf(this.judge().displayName));
 }

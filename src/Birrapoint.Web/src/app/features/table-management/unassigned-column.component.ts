@@ -39,6 +39,7 @@ export const UNASSIGNED_BEERS_LIST_ID = 'beers-unassigned';
           <li>
             <app-judge-seat
               [judge]="judge"
+              [declaredAllergies]="!!judge.allergies"
               [dragDisabled]="readOnly()"
               (activated)="judgeActivated.emit(judge.id)"
             />

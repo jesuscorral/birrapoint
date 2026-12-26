@@ -46,7 +46,7 @@ public sealed class ApplyAsJudgeApiTests(ApiFactory factory) : IClassFixture<Api
 
         var listed = Assert.Single(await ApplicationsAsync(organizer, competition.Id));
         Assert.Equal(
-            ["bjcpId", "bjcpRank", "decidedAt", "displayName", "email", "id", "preferences", "preferredCategory", "status", "submittedAt"],
+            ["allergies", "bjcpId", "bjcpRank", "decidedAt", "displayName", "email", "id", "preferences", "preferredCategory", "status", "submittedAt"],
             Keys(listed));
         Assert.Equal(account.Name, listed.GetProperty("displayName").GetString());
         Assert.Equal(account.Email, listed.GetProperty("email").GetString());

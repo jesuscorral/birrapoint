@@ -15,6 +15,7 @@ internal sealed class JudgeConfiguration : IEntityTypeConfiguration<Judge>
         builder.Property(j => j.BjcpId).HasMaxLength(50);
         builder.Property(j => j.PreferredCategory).HasMaxLength(200);
         builder.Property(j => j.Preferences).HasMaxLength(2000);
+        builder.HasAllergies(j => j.Allergies);
 
         builder.HasIndex(j => new { j.CompetitionId, j.Email }).IsUnique();
         builder.HasIndex(j => new { j.CompetitionId, j.KeycloakUserId }).IsUnique().HasFilter("\"KeycloakUserId\" IS NOT NULL");

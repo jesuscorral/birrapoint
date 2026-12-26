@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
+using System.Net.Http.Json;
 using BirraPoint.Api.IntegrationTests.IntegrationEvents;
 using BirraPoint.Api.IntegrationTests.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,9 @@ public sealed class JudgeApplicationRaceApiTests(ApiFactory factory) : IClassFix
 {
     private const string CompetitionLock = "SELECT 1 FROM organization.\"Competitions\" WHERE \"Id\" = @id FOR UPDATE";
     private const string JudgeLock = "SELECT 1 FROM organization.\"Judges\" WHERE \"Id\" = @id FOR UPDATE";
+
+    private const string ProfileLock = "SELECT 1 FROM organization.\"JudgeProfiles\" WHERE \"KeycloakUserId\" = "
+        + "(SELECT \"KeycloakUserId\" FROM organization.\"JudgeApplications\" WHERE \"Id\" = @id) FOR UPDATE";
 
     [Fact]
     public async Task TwoApplicationsAtOnceStoreOneAndTheOtherConflicts()
@@ -84,6 +88,41 @@ public sealed class JudgeApplicationRaceApiTests(ApiFactory factory) : IClassFix
         var isSeated = await db.TableJudges.AnyAsync(
             t => t.JudgeId == judgeId && t.RemovedAt == null, TestContext.Current.CancellationToken);
         Assert.Equal(isJudge, isSeated);
+    }
+
+    /// <summary>A correction that goes first is held half way, on the profile it writes last, so an acceptance that did not
+    /// wait for it would copy the earlier answer to the judge.</summary>
+    [Theory]
+    [SuppressMessage("Reliability", "CA2025", Justification = "Every request is awaited before the clients are disposed.")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AcceptingAndCorrectingAllergiesAtOnceLeaveTheApplicationAndItsJudgeAlike(bool correctFirst)
+    {
+        using var organizer = OrganizerClient(factory);
+        var competition = await PublishAsync(organizer);
+        var account = NewAccount();
+        using var judge = ClientFor(factory, account);
+        var version = (await FormAsync(judge, competition.Slug)).GetProperty("allergiesConsentVersion").GetString();
+        object Declaring(string allergen) =>
+            new { allergies = new { allergens = new[] { allergen }, consent = new { accepted = true, version } } };
+        var id = await ApplyOkAsync(judge, competition.Slug, Declaring("Gluten"));
+        Func<Task<HttpResponseMessage>> accept = () => DecideAsync(organizer, competition.Id, id, "Accepted");
+        Func<Task<HttpResponseMessage>> correct = () => judge.PutAsJsonAsync(
+            $"/api/v1/me/judge-applications/{id}/allergies", Declaring("Fish"), TestContext.Current.CancellationToken);
+        var responses = correctFirst
+            ? await OverlapAsync(ProfileLock, id, correct, accept)
+            : await OverlapAsync(CompetitionLock, competition.Id, accept, correct);
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.NoContent, r.StatusCode));
+        foreach (var owner in new[]
+        {
+            Assert.Single(await ApplicationsAsync(organizer, competition.Id)),
+            Assert.Single(await JudgesAsync(organizer, competition.Id)),
+        })
+        {
+            Assert.Equal(
+                "Fish", Assert.Single(owner.GetProperty("allergies").GetProperty("allergens").EnumerateArray()).GetString());
+        }
     }
 
     /// <summary>Sends the requests in order while <paramref name="lockSql"/> is held on the row <paramref name="id"/>.</summary>

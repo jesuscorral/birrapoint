@@ -22,6 +22,7 @@ internal static class Setup
             .WithTags("Judge applications");
         ListMine.Endpoint.Map(mine);
         Withdraw.Endpoint.Map(mine);
+        SetAllergies.Endpoint.Map(mine);
 
         var organizer = endpoints.MapGroup("/api/v1/competitions/{competitionId:guid}/judge-applications")
             .RequireAuthorization(Policies.Organizer)

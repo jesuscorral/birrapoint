@@ -42,13 +42,14 @@ Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/
 | `PublicCompetitions` | `GET /public/competitions`; `GET /public/competitions/{slug}` | anonymous, rate limited (`PublicRead`, ADR-0053) |
 | `Import` | `POST /competitions/{competitionId}/imports/beers`; `GET .../beers/{importId}`; `PUT .../beers/{importId}/rows/{rowNumber}`; `POST .../beers/{importId}/rows/{rowNumber}/exclude`; `POST .../beers/{importId}/revalidate`; `POST .../beers/{importId}/consolidate`; `POST .../imports/judges`; `GET .../judges/{importId}`; `PUT .../judges/{importId}/rows/{rowNumber}`; `POST .../judges/{importId}/rows/{rowNumber}/exclude`; `POST .../judges/{importId}/consolidate` | `ORGANIZER` |
 | `Entries` | `GET /competitions/by-slug/{slug}/entry-form`; `POST .../by-slug/{slug}/entries` | `BREWER` |
-| `JudgeApplications` | `GET /competitions/by-slug/{slug}/judge-application`; `POST .../by-slug/{slug}/judge-applications`; `GET /me/judge-applications`; `POST /me/judge-applications/{id}/withdraw` | `JUDGE` |
+| `JudgeApplications` | `GET /competitions/by-slug/{slug}/judge-application`; `POST .../by-slug/{slug}/judge-applications`; `GET /me/judge-applications`; `POST /me/judge-applications/{id}/withdraw`; `PUT /me/judge-applications/{id}/allergies` | `JUDGE` |
 | `JudgeApplications` | `GET /competitions/{competitionId}/judge-applications`; `POST .../judge-applications/{applicationId}/decision` | `ORGANIZER` |
 | `Judges` | `POST/GET /competitions/{competitionId}/judges`; `PUT .../judges/{judgeId}`; `POST .../judges/{judgeId}/invitation`; `POST .../judges/notify` (rate limited, FR-065) | `ORGANIZER` |
 
 | Aspect | Detail |
 |---|---|
 | Tables | `organization.`: `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BrewerProfiles`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `JudgeApplications`, `JudgeProfiles`, `Invitations`, `JudgeImportBatches`, `JudgeImportRows` |
+| Value objects | `AllergyDeclaration` on `JudgeProfile`, `JudgeApplication` and `Judge` (health data: judge and organizer only, in no contract). `FromSql` cannot materialize these three: lock first, read afterwards |
 | Contracts exposed | `ICompetitionAccess`, `IConflictOfInterestChecker`, `IEntryDirectory`, `IJudgeDirectory`, `IResultRecipients` (`Integration/`) |
 | Publishing | `Competition.Publish` (from `ChangeState`, under an advisory lock) sets `Competitions.Slug` (unique; required past `Draft`) |
 | Contracts consumed | `IStyleCatalog` (Catalog); `ICompetitionFinalizationGuard`, `IEntryTableAssignments`, `IJudgeSeats` (defined in `Contracts/Organization`, implemented by Judging) |

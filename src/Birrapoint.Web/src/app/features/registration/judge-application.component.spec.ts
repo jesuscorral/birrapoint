@@ -20,7 +20,9 @@ function formFixture(overrides: Partial<JudgeApplicationForm> = {}): JudgeApplic
       bjcpId: 'E1234',
       preferredCategory: null,
       preferences: null,
+      allergies: null,
     },
+    allergiesConsentVersion: 'provisional-1',
     application: null,
     ...overrides,
   };
@@ -131,6 +133,7 @@ describe('JudgeApplicationComponent', () => {
       bjcpId: 'E1234',
       preferredCategory: null,
       preferences: 'Prefiero sábados',
+      allergies: null,
     });
     expect(element.querySelector('form')).toBeNull();
     expect(element.querySelector('[role="status"]')?.textContent).toContain('pendiente');
@@ -303,5 +306,76 @@ describe('JudgeApplicationComponent', () => {
     const region = element.querySelector('[role="status"]')!;
     expect(region.textContent).toContain('La selección de jueces está cerrada.');
     expect(region.textContent).not.toContain('pendiente de respuesta');
+  });
+
+  const tick = async (id: string) => {
+    element.querySelector<HTMLInputElement>(`#${id}`)!.click();
+    await settle();
+  };
+
+  const withGluten = () =>
+    formFixture({
+      profile: {
+        ...formFixture().profile,
+        allergies: { allergens: ['Gluten'], other: 'Histamina' },
+      },
+    });
+
+  it('refuses a declaration without consent next to the checkbox and keeps it (FR-253)', async () => {
+    await render(withGluten());
+
+    const consent = element.querySelector<HTMLInputElement>('#judge-allergies-consent')!;
+    expect(consent.checked).toBe(false);
+    await submit();
+
+    expect(api.submit).not.toHaveBeenCalled();
+    expect(consent.getAttribute('aria-invalid')).toBe('true');
+    const error = element.querySelector(`#${consent.getAttribute('aria-describedby')}`);
+    expect(error?.textContent).toContain('marca el consentimiento');
+    expect(document.activeElement).toBe(consent);
+    expect(element.querySelector<HTMLInputElement>('#judge-allergies-other')!.value).toBe(
+      'Histamina',
+    );
+  });
+
+  it('sends the declaration with the accepted version of the text', async () => {
+    api.submit.mockReturnValue(of({ id: 'a1', status: 'Pending' }));
+    await render(withGluten());
+
+    await tick('judge-allergies-consent');
+    await submit();
+
+    expect(api.submit.mock.calls[0][1].allergies).toEqual({
+      allergens: ['Gluten'],
+      other: 'Histamina',
+      consent: { accepted: true, version: 'provisional-1' },
+    });
+  });
+
+  it('asks to reload when the consent text is not the current one', async () => {
+    await render({ ...withGluten(), allergiesConsentVersion: 'final-2' });
+
+    await tick('judge-allergies-consent');
+    await submit();
+
+    expect(api.submit).not.toHaveBeenCalled();
+    expect(element.querySelector('[role="alert"]')?.textContent).toContain('Recarga la página');
+  });
+
+  it('shows the consent version refused by the API next to the checkbox', async () => {
+    api.submit.mockReturnValue(
+      apiError(400, 'urn:birrapoint:validation', {
+        'allergies.consent.version': ['outdated'],
+      }),
+    );
+    await render(withGluten());
+
+    await tick('judge-allergies-consent');
+    await submit();
+
+    const consent = element.querySelector<HTMLInputElement>('#judge-allergies-consent')!;
+    const error = element.querySelector(`#${consent.getAttribute('aria-describedby')}`);
+    expect(error?.textContent).toContain('Recarga la página');
+    expect(document.activeElement).toBe(consent);
   });
 });

@@ -15,6 +15,7 @@ internal sealed class JudgeApplicationConfiguration : IEntityTypeConfiguration<J
         builder.Property(a => a.BjcpId).HasMaxLength(50);
         builder.Property(a => a.PreferredCategory).HasMaxLength(200);
         builder.Property(a => a.Preferences).HasMaxLength(2000);
+        builder.HasAllergies(a => a.Allergies);
         builder.Property(a => a.Status).HasConversion<string>().HasMaxLength(20);
 
         // FR-217: one application per account and competition.

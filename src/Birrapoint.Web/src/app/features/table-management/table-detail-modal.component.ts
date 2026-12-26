@@ -1,5 +1,8 @@
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import type { OnInit } from '@angular/core';
+
+import { describeAllergies } from '../../shared/judges/allergies';
+import type { AllergyDeclaration } from '../../shared/judges/allergies';
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 
 import { BpButtonComponent } from '../../shared/components/bp-button/bp-button.component';
@@ -26,6 +29,7 @@ export interface JudgeDetailContent {
   id: string;
   displayName: string;
   email: string;
+  allergies: AllergyDeclaration | null;
 }
 
 export type DetailModalContent = BeerDetailContent | JudgeDetailContent;
@@ -96,6 +100,13 @@ export interface TableOption {
               <dt>Email</dt>
               <dd>{{ judge.email }}</dd>
             </div>
+            <!-- Nothing at all without a declaration: nothing is known then (FR-258). -->
+            @if (judge.allergies; as allergies) {
+              <div lang="es">
+                <dt>Alergias e intolerancias</dt>
+                <dd>{{ describe(allergies) }}</dd>
+              </div>
+            }
           </dl>
         }
 
@@ -153,6 +164,7 @@ export interface TableOption {
       box-shadow: var(--shadow-lg);
       padding: var(--spacing-6);
       min-width: 20rem;
+      max-width: 32rem;
     }
 
     .modal-panel h2 {
@@ -175,6 +187,8 @@ export interface TableOption {
 
     .modal-panel dd {
       margin: 0;
+      /* A declaration or an address may be one long word. */
+      overflow-wrap: anywhere;
       color: var(--color-bp-text);
     }
 
@@ -217,6 +231,7 @@ export class TableDetailModalComponent implements OnInit {
   readonly move = output<string | null>();
 
   protected readonly moveTarget = signal('');
+  protected readonly describe = describeAllergies;
 
   protected readonly beerContent = computed(() => {
     const content = this.content();

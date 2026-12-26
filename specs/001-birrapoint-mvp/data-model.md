@@ -325,6 +325,12 @@ null for judges created via the simpler email-list flow, which doesn't collect t
 
 One row per account: `KeycloakUserId` (unique), `BjcpRank`, `BjcpId`, `PreferredCategory`, `Preferences`, with the limits of `Judge`.
 
+### Allergy declaration *(FR-251 to FR-255, FR-260)*
+
+Same four columns on `JudgeProfile`, `JudgeApplication` and `Judge`, all `null` when nothing is declared: `Allergens` text[] (closed list of 14),
+`OtherAllergies` string(200), `AllergiesConsentAt` DateTimeOffset, `AllergiesConsentVersion` string(20). A declaration always has its consent.
+Copied from the application to the judge as it is, also when empty. Health data: organizer-only, never in logs, audit, emails or messages.
+
 ### JudgeApplication *(FR-215 to FR-222, ADR-0054)*
 
 | Field | Type | Constraints |
