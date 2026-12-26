@@ -229,7 +229,9 @@ describe('BeerRegistrationComponent', () => {
 
       expect(status()).toContain('primera versión');
       expect(status()).toContain(NOT_SAVED);
-      expect(status()).toContain('organización del concurso');
+      expect(status()).toContain('Mis cervezas');
+      expect(status()).not.toContain('Todavía no puedes editar');
+      expect(root.querySelector('a[href="/brewer/entries"]')).not.toBeNull();
     });
 
     it('confirms as usual when the edited form was stored now', async () => {

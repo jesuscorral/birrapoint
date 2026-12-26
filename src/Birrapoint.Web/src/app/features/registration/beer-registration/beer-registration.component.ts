@@ -42,7 +42,7 @@ import {
 import type { BrewerField, FieldError } from './registration-errors';
 
 const CHANGES_NOT_SAVED =
-  'Tus cervezas ya estaban registradas con la primera versión que enviaste. Los cambios que hiciste después NO se han guardado. Todavía no puedes editar una inscripción: ponte en contacto con la organización del concurso para corregirla.';
+  'Tus cervezas ya estaban registradas con la primera versión que enviaste. Los cambios que hiciste después NO se han guardado. Puedes corregirlas en «Mis cervezas».';
 const OUTDATED_TEXT =
   'El texto de privacidad ha cambiado. Recarga la página para leer la versión vigente antes de enviar (tendrás que escribir los datos de nuevo).';
 
@@ -107,6 +107,7 @@ const EMPTY_BREWER: Record<BrewerField, string> = {
             @if (!changesNotSaved()) {
               <p>Te enviaremos un correo de confirmación a {{ form.email }}.</p>
             }
+            <p><a routerLink="/brewer/entries" class="text-link">Ver mis cervezas</a></p>
             <button type="button" class="action" (click)="registerMore()">
               Inscribir más cervezas
             </button>

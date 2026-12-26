@@ -11,7 +11,8 @@ internal static class RegistrationStateReader
         this OrganizationDbContext dbContext, Competition competition, TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
-        var entryCount = await dbContext.BeerEntries.CountAsync(e => e.CompetitionId == competition.Id, cancellationToken);
+        var entryCount = await dbContext.BeerEntries.CountAsync(
+            e => e.CompetitionId == competition.Id && e.Status == BeerEntryStatus.Registered, cancellationToken);
         return RegistrationWindow.StateOn(
             RegistrationWindow.Today(timeProvider), competition.State, competition.StartRegistration,
             competition.EndRegistration, competition.EntryLimit, entryCount);

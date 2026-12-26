@@ -11,7 +11,8 @@ namespace BirraPoint.Judging.Tables.Create;
 
 internal sealed class Handler(
     JudgingDbContext dbContext, ICurrentUser currentUser, ICompetitionAccess competitionAccess, IConflictOfInterestChecker conflictChecker,
-    IJudgeDirectory judgeDirectory, TableProjector tableProjector)
+    IJudgeDirectory judgeDirectory, IEntryDirectory entryDirectory,
+    TableProjector tableProjector)
     : IRequestHandler<Request, TableMutationResult?>
 {
     /// <summary>Returns null when the competition is not found or not owned by the caller — the
@@ -28,6 +29,7 @@ internal sealed class Handler(
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         await JudgeSeating.EnsureStillJudgesAsync(judgeDirectory, competition.Id, request.JudgeIds, cancellationToken);
+        await EntrySeating.EnsureStillEntriesAsync(entryDirectory, competition.Id, request.BeerEntryIds, cancellationToken);
 
         var table = AddTable(competition, request.Name);
 

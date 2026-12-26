@@ -50,7 +50,7 @@ internal sealed class Validator : AbstractValidator<Request>
             .MustAsync((command, cancellationToken) =>
                 CommonTableValidationRules.AllEntriesAreAssignableAsync(dbContext, entryDirectory, owned, command.CompetitionId, command.TableId, command.BeerEntryIds, cancellationToken))
             .WithName(nameof(Request.BeerEntryIds))
-            .WithMessage("One or more beer entries do not belong to this competition or are already assigned to another table.")
+            .WithMessage(EntrySeating.NotAssignableMessage)
             .WhenAsync((command, ct) => ShouldValidateAssignmentAsync(dbContext, owned, command.CompetitionId, command.TableId, ct));
     }
 

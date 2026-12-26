@@ -14,7 +14,8 @@ namespace BirraPoint.Judging.Tables.Update;
 
 internal sealed class Handler(
     JudgingDbContext dbContext, ICurrentUser currentUser, ICompetitionAccess competitionAccess, IAuditWriter auditWriter,
-    IConflictOfInterestChecker conflictChecker, IJudgeDirectory judgeDirectory, TableProjector tableProjector)
+    IConflictOfInterestChecker conflictChecker, IJudgeDirectory judgeDirectory, IEntryDirectory entryDirectory,
+    TableProjector tableProjector)
     : IRequestHandler<Request, TableMutationResult?>
 {
     public async Task<TableMutationResult?> Handle(Request request, CancellationToken cancellationToken)
@@ -65,6 +66,7 @@ internal sealed class Handler(
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         await JudgeSeating.EnsureStillJudgesAsync(judgeDirectory, competition.Id, request.JudgeIds, cancellationToken);
+        await EntrySeating.EnsureStillEntriesAsync(entryDirectory, competition.Id, request.BeerEntryIds, cancellationToken);
 
         table.Rename(request.Name);
 

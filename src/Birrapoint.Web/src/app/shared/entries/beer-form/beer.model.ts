@@ -71,6 +71,22 @@ export const BEER_FIELD_LABELS: Record<BeerField, string> = {
   collaboratorEmails: 'Correos de colaboradores',
 };
 
+// The API's messages are not written for the person filling in the form, so each field has its own.
+export const BEER_SERVER_MESSAGES: Record<BeerField, string> = {
+  beerName: 'Revisa el nombre de la cerveza.',
+  categoryId: 'Elige una categoría del concurso.',
+  styleCode: 'Elige un estilo de la categoría.',
+  abvPercent: 'Revisa el alcohol.',
+  brewDate: 'Revisa la fecha de elaboración.',
+  bottlingDate: 'Revisa la fecha de embotellado.',
+  malts: 'Revisa las maltas.',
+  hops: 'Revisa los lúpulos.',
+  yeast: 'Revisa la levadura.',
+  otherIngredients: 'Revisa los otros ingredientes.',
+  entryInstructions: 'Revisa las instrucciones de entrada.',
+  collaboratorEmails: 'Revisa las direcciones de correo de los colaboradores.',
+};
+
 export const BEER_FIELDS = Object.keys(BEER_FIELD_LABELS) as BeerField[];
 
 export function emptyBeer(): BeerDraft {

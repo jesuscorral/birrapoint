@@ -30,7 +30,7 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
             .ToListAsync(cancellationToken);
 
         var inUse = await dbContext.BeerEntries
-            .Where(e => e.CompetitionId == competition.Id && e.CompetitionCategoryId != null)
+            .Where(e => e.CompetitionId == competition.Id && e.CompetitionCategoryId != null && e.Status == BeerEntryStatus.Registered)
             .Select(e => new { CategoryId = e.CompetitionCategoryId!.Value, e.StyleCode })
             .Distinct()
             .ToListAsync(cancellationToken);
@@ -40,7 +40,19 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
             current,
             [.. inUse.Select(use => new CategoryStyleUse(use.CategoryId, use.StyleCode))]);
 
-        dbContext.CompetitionCategories.RemoveRange(current.Except(categories));
+        // A withdrawn beer does not hold a category; it keeps its style and loses the link (FR-272).
+        var removed = current.Except(categories).ToList();
+        var removedIds = removed.Select(category => (Guid?)category.Id).ToList();
+        var withdrawn = await dbContext.BeerEntries
+            .Where(e => e.CompetitionId == competition.Id && e.Status == BeerEntryStatus.Withdrawn
+                && removedIds.Contains(e.CompetitionCategoryId))
+            .ToListAsync(cancellationToken);
+        foreach (var entry in withdrawn)
+        {
+            entry.CompetitionCategoryId = null;
+        }
+
+        dbContext.CompetitionCategories.RemoveRange(removed);
         dbContext.CompetitionCategories.AddRange(categories.Except(current));
 
         await dbContext.SaveChangesAsync(cancellationToken);

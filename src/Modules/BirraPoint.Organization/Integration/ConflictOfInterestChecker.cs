@@ -1,4 +1,5 @@
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -102,7 +103,8 @@ internal sealed class ConflictOfInterestChecker(OrganizationDbContext dbContext)
         var ids = entryIds?.Distinct().ToList();
         var entries = dbContext.BeerEntries
             .AsNoTracking()
-            .Where(e => e.CompetitionId == competitionId && (ids == null || ids.Contains(e.Id)));
+            .Where(e => e.CompetitionId == competitionId && e.Status == BeerEntryStatus.Registered
+                && (ids == null || ids.Contains(e.Id)));
 
         var participantRows = entries
             .Join(dbContext.Participants, e => e.ParticipantId, p => p.Id, (e, p) => new { EntryId = e.Id, p.Email, Account = p.KeycloakUserId });

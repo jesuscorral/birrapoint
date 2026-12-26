@@ -1,25 +1,12 @@
 using BirraPoint.Common.Modules;
 using BirraPoint.Organization.Domain;
+using BirraPoint.Organization.Entries.Shared;
 using BuildingBlocks.Identity;
 using FluentValidation;
 
 namespace BirraPoint.Organization.Entries.Register;
 
 internal sealed record BrewerBody(string? FullName, string? AcceMemberNumber, DateOnly? DateOfBirth, string? Phone);
-
-internal sealed record BeerBody(
-    string? BeerName,
-    Guid? CategoryId,
-    string? StyleCode,
-    decimal? AbvPercent,
-    DateOnly? BrewDate,
-    DateOnly? BottlingDate,
-    string? Malts,
-    string? Hops,
-    string? Yeast,
-    string? OtherIngredients,
-    string? EntryInstructions,
-    IReadOnlyList<string?>? CollaboratorEmails);
 
 internal sealed record ConsentBody(bool Accepted, string? Version);
 
@@ -62,42 +49,5 @@ internal sealed class Validator : AbstractValidator<Request>
                 .Equal(PrivacyText.CurrentVersion)
                 .WithMessage("The privacy text has changed: reload the page and accept it again.");
         });
-    }
-
-    private sealed class BeerValidator : AbstractValidator<BeerBody>
-    {
-        public BeerValidator(ICurrentUser currentUser, TimeProvider timeProvider)
-        {
-            RuleFor(b => b.BeerName).NotEmpty().MaximumLength(EntryRules.BeerNameMaxLength);
-            // NotEmpty on a nullable Guid rejects only null, so the empty id is refused on its own.
-            RuleFor(b => b.CategoryId).NotNull().NotEqual(Guid.Empty);
-            RuleFor(b => b.StyleCode).NotEmpty();
-            RuleFor(b => b.AbvPercent)
-                .NotNull()
-                .InclusiveBetween(EntryRules.MinAbvPercent, EntryRules.MaxAbvPercent)
-                .Must(abv => abv is null || decimal.Round(abv.Value, 2) == abv.Value)
-                .WithMessage("The alcohol content takes at most two decimals.");
-
-            RuleFor(b => b.BrewDate)
-                .Must(date => date is null || date <= RegistrationWindow.Today(timeProvider))
-                .WithMessage("The brewing date cannot be in the future.");
-            RuleFor(b => b.BottlingDate)
-                .Must((beer, date) => date is null || beer.BrewDate is null || date >= beer.BrewDate)
-                .WithMessage("The bottling date cannot be before the brewing date.");
-
-            RuleFor(b => b.Malts).MaximumLength(EntryRules.TextMaxLength);
-            RuleFor(b => b.Hops).MaximumLength(EntryRules.TextMaxLength);
-            RuleFor(b => b.Yeast).MaximumLength(EntryRules.TextMaxLength);
-            RuleFor(b => b.OtherIngredients).MaximumLength(EntryRules.TextMaxLength);
-            RuleFor(b => b.EntryInstructions).MaximumLength(EntryRules.TextMaxLength);
-
-            RuleForEach(b => b.CollaboratorEmails)
-                .Must(email => string.IsNullOrWhiteSpace(email)
-                    || (email.Trim().Length <= EntryRules.EmailMaxLength && EntryRules.IsWellFormedEmail(email.Trim())))
-                .WithMessage("This is not a valid email address.");
-            RuleFor(b => b.CollaboratorEmails)
-                .Must(emails => EntryRules.NormalizeCollaborators(emails, [currentUser.Email]).Count <= EntryRules.MaxCollaboratorsPerBeer)
-                .WithMessage($"A beer takes at most {EntryRules.MaxCollaboratorsPerBeer} collaborators.");
-        }
     }
 }

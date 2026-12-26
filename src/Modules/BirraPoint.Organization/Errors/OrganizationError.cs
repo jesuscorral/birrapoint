@@ -20,4 +20,6 @@ internal enum OrganizationError
     EntryLimitReached,
     EmailNotVerified,
     CategoryInUse,
+    EntryLocked,
+    ConcurrentEdit,
 }

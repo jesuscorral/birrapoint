@@ -1,4 +1,5 @@
 using BirraPoint.Common.Domain;
+using BirraPoint.Organization.Errors;
 
 namespace BirraPoint.Organization.Domain;
 
@@ -55,4 +56,87 @@ internal class BeerEntry : Entity
     public Guid? SubmissionId { get; set; }
 
     public ICollection<EntryCollaborator> Collaborators { get; set; } = [];
+
+    /// <summary>Grows with each edit by the brewer, so a change based on older data is refused (FR-268).</summary>
+    public int Version { get; private set; }
+
+    /// <summary>Replaces what the brewer gave (FR-267) and returns the names of the fields that changed. Collaborators
+    /// that stay keep their row; the caller adds the new ones.</summary>
+    public IReadOnlyList<string> Edit(BeerData data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        if (Status == BeerEntryStatus.Withdrawn)
+        {
+            throw OrganizationException.EntryLocked(EntryLock.Withdrawn);
+        }
+
+        var changed = new List<string>();
+        void Note(bool differs, string field)
+        {
+            if (differs)
+            {
+                changed.Add(field);
+            }
+        }
+
+        Note(!string.Equals(BeerName, data.BeerName, StringComparison.Ordinal), "beerName");
+        Note(CompetitionCategoryId != data.CategoryId, "categoryId");
+        Note(!string.Equals(StyleCode, data.StyleCode, StringComparison.Ordinal), "styleCode");
+        Note(AbvPercent != data.AbvPercent, "abvPercent");
+        Note(BrewDate != data.BrewDate, "brewDate");
+        Note(BottlingDate != data.BottlingDate, "bottlingDate");
+        Note(!string.Equals(Malts, data.Malts, StringComparison.Ordinal), "malts");
+        Note(!string.Equals(Hops, data.Hops, StringComparison.Ordinal), "hops");
+        Note(!string.Equals(Yeast, data.Yeast, StringComparison.Ordinal), "yeast");
+        Note(!string.Equals(OtherIngredients, data.OtherIngredients, StringComparison.Ordinal), "otherIngredients");
+        Note(!string.Equals(EntryInstructions, data.EntryInstructions, StringComparison.Ordinal), "entryInstructions");
+
+        BeerName = data.BeerName;
+        CompetitionCategoryId = data.CategoryId;
+        StyleCode = data.StyleCode;
+        AbvPercent = data.AbvPercent;
+        BrewDate = data.BrewDate;
+        BottlingDate = data.BottlingDate;
+        Malts = data.Malts;
+        Hops = data.Hops;
+        Yeast = data.Yeast;
+        OtherIngredients = data.OtherIngredients;
+        EntryInstructions = data.EntryInstructions;
+        Note(ReplaceCollaborators(data.CollaboratorEmails), "collaboratorEmails");
+
+        Version++;
+        return changed;
+    }
+
+    /// <summary>Takes the beer out of the competition for good (FR-271). False when it already was.</summary>
+    public bool Withdraw()
+    {
+        if (Status == BeerEntryStatus.Withdrawn)
+        {
+            return false;
+        }
+
+        Status = BeerEntryStatus.Withdrawn;
+        NotValidForBos = false;
+        return true;
+    }
+
+    private bool ReplaceCollaborators(IReadOnlyList<string> emails)
+    {
+        var wanted = emails.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var removed = Collaborators.Where(c => !wanted.Contains(c.Email)).ToList();
+        foreach (var collaborator in removed)
+        {
+            Collaborators.Remove(collaborator);
+        }
+
+        var present = Collaborators.Select(c => c.Email).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var added = emails.Where(email => !present.Contains(email)).ToList();
+        foreach (var email in added)
+        {
+            Collaborators.Add(new EntryCollaborator { BeerEntryId = Id, Email = email });
+        }
+
+        return removed.Count > 0 || added.Count > 0;
+    }
 }

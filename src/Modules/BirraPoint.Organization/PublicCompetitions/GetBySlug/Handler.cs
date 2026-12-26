@@ -29,7 +29,7 @@ internal sealed class Handler(OrganizationDbContext dbContext, IStyleCatalog sty
                 c.State,
                 c.Description,
                 c.EntryLimit,
-                EntryCount = dbContext.BeerEntries.Count(e => e.CompetitionId == c.Id),
+                EntryCount = dbContext.BeerEntries.Count(e => e.CompetitionId == c.Id && e.Status == BeerEntryStatus.Registered),
                 Categories = dbContext.CompetitionCategories
                     .Where(category => category.CompetitionId == c.Id)
                     .OrderBy(category => category.DisplayOrder)

@@ -21,7 +21,14 @@ In a paid competition a beer is registered only once it is paid. The brewer pays
 
 `Expired` and `Withdrawn` are final. A retry before expiry reopens the same Checkout Session and does not extend the reservation. After expiry the brewer registers again. The children's issues name only the other three states, so `Expired` is an addition.
 
-Only `Registered` exists in the code so far (free competitions); those entries get their blind code at registration. The other states come with the paid flow.
+`Registered` and `Withdrawn` exist in the code so far (free competitions); entries get their blind code at registration. The other states come with the paid flow.
+
+Refinements from "Mis cervezas":
+
+- Editing is allowed while the competition is `Active`, the registration window is open and the beer is at no table.
+- A withdrawn entry keeps its row and blind code, counts for no limit and is left out of every other query. It loses its category if that category is removed.
+- Stale edits are detected with a `Version` counter of the brewer's edits, not the PostgreSQL row version, which also changes when Best of Show is recalculated.
+- Withdrawing and seating lock the entry's row (competition, then judges, then entries by id), so an entry is never both.
 
 **Rules**
 
