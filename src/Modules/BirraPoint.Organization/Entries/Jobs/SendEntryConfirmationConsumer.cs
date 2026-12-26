@@ -3,6 +3,7 @@ using BirraPoint.Organization.Persistence;
 using BuildingBlocks.EmailSender;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace BirraPoint.Organization.Entries.Jobs;
 
@@ -11,7 +12,8 @@ namespace BirraPoint.Organization.Entries.Jobs;
 /// keep: a failing SMTP server is retried by the bus and then leaves the message in the error queue, and the registration
 /// stands either way.
 /// </summary>
-internal sealed class SendEntryConfirmationConsumer(OrganizationDbContext dbContext, IEmailSender emailSender)
+internal sealed class SendEntryConfirmationConsumer(
+    OrganizationDbContext dbContext, IEmailSender emailSender, IConfiguration configuration)
     : IConsumer<SendEntryConfirmation>
 {
     public async Task Consume(ConsumeContext<SendEntryConfirmation> context)
@@ -40,8 +42,10 @@ internal sealed class SendEntryConfirmationConsumer(OrganizationDbContext dbCont
             return;
         }
 
+        var baseUrl = configuration["Frontend:BaseUrl"] ?? throw new InvalidOperationException("Frontend:BaseUrl is not configured.");
         var (subject, body) = EntryConfirmationEmail.Build(
-            recipient.Competition, recipient.Name, beers.Select(beer => (beer.BeerName ?? "Sin nombre", beer.StyleCode)));
+            recipient.Competition, recipient.Name, beers.Select(beer => (beer.BeerName ?? "Sin nombre", beer.StyleCode)),
+            $"{baseUrl.TrimEnd('/')}/brewer/entries");
         await emailSender.SendAsync(recipient.Email, subject, body, cancellationToken);
     }
 }

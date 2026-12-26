@@ -160,6 +160,36 @@ describe('BrewerEntriesComponent', () => {
     expect(document.activeElement).toBe(root.querySelector('#entry-e1'));
   });
 
+  it('names a beer without a name everywhere it is mentioned (FR-247)', async () => {
+    await render([competition({ entries: [entry({ beerName: null })] })]);
+
+    expect(root.querySelector('h3')?.textContent?.trim()).toBe('Cerveza sin nombre');
+    expect(byName('Editar Cerveza sin nombre')).toBeDefined();
+    byName('Retirar Cerveza sin nombre')!.click();
+    await settle();
+    expect(root.querySelector('[role="alertdialog"]')!.textContent).toContain(
+      '«Cerveza sin nombre»',
+    );
+    byName('Retirar cerveza')!.click();
+    await settle();
+
+    expect(status().textContent).toContain('Has retirado Cerveza sin nombre.');
+  });
+
+  it('still says a beer was withdrawn when the list then cannot be reloaded', async () => {
+    await render([competition()]);
+    api.listMine.mockReturnValue(throwError(() => new Error()));
+
+    byName('Retirar La Primera')!.click();
+    await settle();
+    byName('Retirar cerveza')!.click();
+    await settle();
+
+    expect(status().textContent).toContain('Has retirado La Primera.');
+    expect(root.textContent).toContain('No se han podido cargar tus cervezas.');
+    expect(document.activeElement).toBe(root.querySelector('h1'));
+  });
+
   it('offers to retry when the list cannot be loaded', async () => {
     api.listMine.mockReturnValueOnce(throwError(() => new Error())).mockReturnValue(of([]));
     fixture = TestBed.createComponent(BrewerEntriesComponent);

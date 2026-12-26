@@ -40,6 +40,53 @@ public sealed class MyBeersApiTests(ApiFactory factory) : IClassFixture<ApiFacto
         Assert.All(stored, e => Assert.DoesNotContain(e.BlindCode, body.GetRawText(), StringComparison.Ordinal));
 
     [Fact]
+    public async Task AnImportedBeerWithoutANameIsListedAndNeedsOneToBeSaved()
+    {
+        using var organizer = OrganizerClient(factory);
+        var competition = await PublishAsync(organizer);
+        var account = NewAccount();
+        var entryId = await ImportNamelessAsync(competition, account.Email);
+        using var brewer = ClientFor(factory, account);
+        // The first registration links the imported participant to the account (FR-247).
+        await RegisterOneAsync(brewer, competition.Slug, Beer(competition));
+
+        Assert.Null(Text(await MineAsync(brewer, entryId), "beerName"));
+        var detail = await GetJsonAsync(brewer, $"{MinePath}/{entryId}");
+        Assert.Null(Text(detail.GetProperty("entry"), "beerName"));
+
+        var nameless = Change(competition, 0);
+        nameless["beerName"] = null;
+        using var refused = await PutAsync(brewer, entryId, nameless);
+        Assert.Contains("beerName", await AssertInvalidAsync(refused));
+
+        using var saved = await PutAsync(brewer, entryId, Change(competition, 0, "Con Nombre"));
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.Equal("Con Nombre", (await MineAsync(brewer, entryId)).GetProperty("beerName").GetString());
+
+        await WithdrawOkAsync(brewer, entryId);
+    }
+
+    private async Task<Guid> ImportNamelessAsync(Competition competition, string email)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetTestDb();
+        var participant = new Participant { CompetitionId = competition.Id, Name = "Imported Name", Email = email };
+        var entry = new BeerEntry
+        {
+            CompetitionId = competition.Id,
+            ParticipantId = participant.Id,
+            StyleCode = "21A",
+            BlindCode = $"B{Guid.NewGuid():N}"[..8],
+            CompetitionCategoryId = competition.HoppyCategory,
+            AbvPercent = 6.2m,
+        };
+        db.Participants.Add(participant);
+        db.BeerEntries.Add(entry);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        return entry.Id;
+    }
+
+    [Fact]
     public async Task TheListGroupsTheBeersByCompetitionNewestFirstAndTheDetailCarriesTheForm()
     {
         using var organizer = OrganizerClient(factory);

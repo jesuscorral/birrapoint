@@ -20,7 +20,7 @@ import { BpPageShellComponent } from '../../core/layout/bp-page-shell/bp-page-sh
 import { afterLiveRegionRendered } from '../../shared/a11y/after-live-region-rendered';
 import { BpButtonComponent } from '../../shared/components/bp-button/bp-button.component';
 import { BpConfirmDialogComponent } from '../../shared/components/bp-confirm-dialog/bp-confirm-dialog.component';
-import { LOCKED_REASON, lockedMessage } from './brewer-format';
+import { beerTitle, LOCKED_REASON, lockedMessage } from './brewer-format';
 import { BREWER_PAGE_STYLES } from './brewer.styles';
 import { SavedEntryNotice } from './saved-entry-notice';
 
@@ -71,7 +71,7 @@ interface Withdrawal {
               </p>
               @for (entry of item.entries; track entry.id) {
                 <article class="card">
-                  <h3 [id]="'entry-' + entry.id" tabindex="-1">{{ entry.beerName }}</h3>
+                  <h3 [id]="'entry-' + entry.id" tabindex="-1">{{ beerTitle(entry) }}</h3>
                   <p>{{ entry.styleCode }} — {{ entry.styleName }}</p>
                   @if (entry.categoryName) {
                     <p class="muted">Categoría: {{ entry.categoryName }}</p>
@@ -88,7 +88,7 @@ interface Withdrawal {
                       class="text-link"
                       [routerLink]="['/brewer/entries', entry.id]"
                       [attr.aria-label]="
-                        (entry.lockedReason ? 'Ver datos de ' : 'Editar ') + entry.beerName
+                        (entry.lockedReason ? 'Ver datos de ' : 'Editar ') + beerTitle(entry)
                       "
                       >{{ entry.lockedReason ? 'Ver datos' : 'Editar' }}</a
                     >
@@ -96,8 +96,9 @@ interface Withdrawal {
                       <bp-button
                         label="Retirar"
                         variant="secondary"
-                        [ariaLabel]="'Retirar ' + entry.beerName"
+                        [ariaLabel]="'Retirar ' + beerTitle(entry)"
                         [loading]="busyId() === entry.id"
+                        [disabled]="busyId() !== null"
                         (clicked)="confirming.set({ entry, competitionName: item.competitionName })"
                       />
                     }
@@ -123,7 +124,7 @@ interface Withdrawal {
         heading="Retirar cerveza"
         [message]="
           '¿Retirar «' +
-          target.entry.beerName +
+          beerTitle(target.entry) +
           '» de ' +
           target.competitionName +
           '? Esta acción no se puede deshacer: no podrás recuperarla ni cambiarla, y su plaza quedará libre.'
@@ -163,6 +164,7 @@ export class BrewerEntriesComponent implements OnInit {
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
 
   protected readonly reason = LOCKED_REASON;
+  protected readonly beerTitle = beerTitle;
   protected readonly items = signal<MyCompetition[] | null>(null);
   protected readonly loadFailed = signal(false);
   protected readonly actionError = signal<string | null>(null);
@@ -175,10 +177,11 @@ export class BrewerEntriesComponent implements OnInit {
   private readonly rendered = signal(false);
 
   protected readonly status = computed(() => {
-    if (!this.rendered() || this.loadFailed()) {
+    if (!this.rendered()) {
       return '';
     }
-    return this.items() ? this.announcement() : 'Cargando tus cervezas…';
+    // A withdrawal is still announced when the list cannot be reloaded after it.
+    return this.items() || this.loadFailed() ? this.announcement() : 'Cargando tus cervezas…';
   });
 
   constructor() {
@@ -217,6 +220,8 @@ export class BrewerEntriesComponent implements OnInit {
       return;
     }
     this.busyId.set(entry.id);
+    // The buttons are disabled meanwhile, which would drop the focus.
+    this.focusEntry(entry.id);
     this.announcement.set('');
     this.actionError.set(null);
     this.api
@@ -224,7 +229,7 @@ export class BrewerEntriesComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          this.announcement.set(`Has retirado ${entry.beerName}.`);
+          this.announcement.set(`Has retirado ${beerTitle(entry)}.`);
           this.reload(entry.id);
         },
         error: (error: unknown) => {
@@ -232,7 +237,7 @@ export class BrewerEntriesComponent implements OnInit {
             error instanceof ApiError && error.urn === 'urn:birrapoint:entry-locked'
               ? ` ${lockedMessage(error.extensions['reason'])}`
               : ' Inténtalo de nuevo.';
-          this.actionError.set(`No se ha podido retirar ${entry.beerName}.${locked}`);
+          this.actionError.set(`No se ha podido retirar ${beerTitle(entry)}.${locked}`);
           this.reload(entry.id);
         },
       });
@@ -251,7 +256,10 @@ export class BrewerEntriesComponent implements OnInit {
         },
         error: () => {
           this.busyId.set(null);
+          // What is listed is out of date now.
+          this.items.set(null);
           this.loadFailed.set(true);
+          this.focusAfterRender('h1');
         },
       });
   }

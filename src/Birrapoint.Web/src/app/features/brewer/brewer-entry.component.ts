@@ -13,6 +13,7 @@ import {
 import type { OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import Keycloak from 'keycloak-js';
 
 import { ApiError } from '../../core/api/api-error';
 import { BrewerEntriesApiService } from '../../core/api/brewer-entries-api.service';
@@ -31,7 +32,7 @@ import {
   validateBeer,
 } from '../../shared/entries/beer-form/beer.model';
 import type { BeerDraft, BeerErrors, BeerField } from '../../shared/entries/beer-form/beer.model';
-import { lockedMessage } from './brewer-format';
+import { beerTitle, lockedMessage } from './brewer-format';
 import { BREWER_PAGE_STYLES } from './brewer.styles';
 import { SavedEntryNotice } from './saved-entry-notice';
 
@@ -46,7 +47,7 @@ interface Failure {
 function toDraft({ entry, categoryId }: MyEntryDetail): BeerDraft {
   return {
     ...emptyBeer(),
-    beerName: entry.beerName,
+    beerName: entry.beerName ?? '',
     categoryId: categoryId ?? '',
     styleCode: entry.styleCode,
     abvPercent: String(entry.abvPercent).replace('.', ','),
@@ -109,7 +110,11 @@ function readFields(error: ApiError): { errors: BeerErrors; unknown: boolean } {
                 </p>
               }
               @if (problem.conflict) {
-                <bp-button label="Cargar los datos actuales" (clicked)="loadCurrent()" />
+                <bp-button
+                  label="Cargar los datos actuales"
+                  [loading]="loadingCurrent()"
+                  (clicked)="loadCurrent()"
+                />
               }
             </div>
           }
@@ -138,7 +143,8 @@ function readFields(error: ApiError): { errors: BeerErrors; unknown: boolean } {
             </dl>
           } @else {
             <form novalidate (submit)="save($event)">
-              <fieldset class="card">
+              <!-- Closed while the current data arrives, so it cannot replace typed text. -->
+              <fieldset class="card" [disabled]="loadingCurrent()">
                 <legend>Datos de la cerveza</legend>
                 <bp-beer-form
                   idPrefix="beer"
@@ -153,7 +159,7 @@ function readFields(error: ApiError): { errors: BeerErrors; unknown: boolean } {
                 label="Guardar cambios"
                 [block]="true"
                 [loading]="saving()"
-                [disabled]="lockedOnSave()"
+                [disabled]="lockedOnSave() || loadingCurrent()"
               />
             </form>
           }
@@ -196,6 +202,7 @@ function readFields(error: ApiError): { errors: BeerErrors; unknown: boolean } {
 export class BrewerEntryComponent implements OnInit {
   private readonly api = inject(BrewerEntriesApiService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly ownEmail = inject(Keycloak).tokenParsed?.['email'] as string | undefined;
   private readonly injector = inject(Injector);
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   private readonly summary = viewChild<ElementRef<HTMLElement>>('summary');
@@ -205,6 +212,7 @@ export class BrewerEntryComponent implements OnInit {
   protected readonly data = signal<MyEntryDetail | null>(null);
   protected readonly draft = signal<BeerDraft>(emptyBeer());
   protected readonly saving = signal(false);
+  protected readonly loadingCurrent = signal(false);
   protected readonly failure = signal<Failure | null>(null);
   // A save found the beer locked: what was typed stays, but it can no longer be sent.
   protected readonly lockedOnSave = signal(false);
@@ -214,9 +222,10 @@ export class BrewerEntryComponent implements OnInit {
   private readonly announcement = signal('');
   private readonly rendered = signal(false);
 
-  protected readonly title = computed(() =>
-    this.phase() === 'ready' ? (this.data()?.entry.beerName ?? 'Cerveza') : 'Cerveza',
-  );
+  protected readonly title = computed(() => {
+    const entry = this.data()?.entry;
+    return this.phase() === 'ready' && entry ? beerTitle(entry) : 'Cerveza';
+  });
 
   protected readonly status = computed(() => {
     if (!this.rendered()) {
@@ -302,7 +311,12 @@ export class BrewerEntryComponent implements OnInit {
 
   // Replaces what was typed, only when the brewer asks for it (FR-268).
   protected loadCurrent(): void {
+    if (this.loadingCurrent()) {
+      return;
+    }
+    this.loadingCurrent.set(true);
     this.fetch((detail) => {
+      this.loadingCurrent.set(false);
       this.failure.set(null);
       this.show(detail);
       this.announcement.set('Se han cargado los datos actuales.');
@@ -316,7 +330,7 @@ export class BrewerEntryComponent implements OnInit {
     if (!detail || this.saving() || this.lockedOnSave()) {
       return;
     }
-    const errors = validateBeer(this.draft(), detail.categories, detail.limits);
+    const errors = validateBeer(this.draft(), detail.categories, detail.limits, this.ownEmail);
     this.announcement.set('');
     if (Object.keys(errors).length) {
       this.refuse({
@@ -366,8 +380,10 @@ export class BrewerEntryComponent implements OnInit {
       });
       // The organizer may have changed the categories while the form was open.
       if (errors.categoryId || errors.styleCode) {
-        this.fetch(({ categories }) =>
-          this.data.update((detail) => detail && { ...detail, categories }),
+        this.fetch(
+          ({ categories }) => this.data.update((detail) => detail && { ...detail, categories }),
+          // The problems already shown stay as they are.
+          () => undefined,
         );
       }
     } else {
@@ -383,7 +399,7 @@ export class BrewerEntryComponent implements OnInit {
     afterNextRender(() => this.summary()?.nativeElement.focus(), { injector: this.injector });
   }
 
-  private fetch(next: (detail: MyEntryDetail) => void): void {
+  private fetch(next: (detail: MyEntryDetail) => void, failed?: () => void): void {
     this.api
       .getMine(this.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -393,9 +409,12 @@ export class BrewerEntryComponent implements OnInit {
           if (error instanceof ApiError && error.status === 404) {
             this.failure.set(null);
             this.phase.set('notFound');
+          } else if (failed) {
+            failed();
           } else if (this.phase() === 'loading') {
             this.phase.set('failed');
           } else {
+            this.loadingCurrent.set(false);
             this.refuse({
               message: 'No se han podido cargar los datos. Inténtalo de nuevo.',
               conflict: this.failure()?.conflict,

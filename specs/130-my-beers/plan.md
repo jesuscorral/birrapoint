@@ -20,7 +20,7 @@ Four endpoints under `/me/entries`: list, detail, edit and withdraw. Editing reu
 | State machine (III) | Pass: changes only in `Active`. |
 | Security (VII) | Pass: `BREWER` policy, own account only, `404` otherwise. |
 | Contract-first / TDD | Pass. |
-| Accessibility / performance | Pass: axe on list, form and confirmation; the page is lazy; one query for the list. |
+| Accessibility / performance | Pass: axe on list, form and confirmation; the page is lazy; one query for the beers and a few per competition, bounded by the few competitions of a brewer. |
 
 ## Decisions
 

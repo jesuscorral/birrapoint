@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import Keycloak from 'keycloak-js';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { ApiError } from '../../core/api/api-error';
 import { BrewerEntriesApiService } from '../../core/api/brewer-entries-api.service';
@@ -37,6 +37,8 @@ function refusal(status: number, urn: ApiError['urn'], rest: Partial<ApiError> =
   );
 }
 
+const ACCOUNT = { email: 'ana@example.test', realm_access: { roles: ['BREWER'] } };
+
 describe('BrewerEntryComponent', () => {
   const api = { getMine: jest.fn(), update: jest.fn() };
   let fixture: ComponentFixture<BrewerEntryComponent>;
@@ -49,7 +51,7 @@ describe('BrewerEntryComponent', () => {
       providers: [
         provideRouter([]),
         { provide: BrewerEntriesApiService, useValue: api },
-        { provide: Keycloak, useValue: { tokenParsed: { realm_access: { roles: ['BREWER'] } } } },
+        { provide: Keycloak, useValue: { tokenParsed: ACCOUNT } },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { paramMap: convertToParamMap({ id: 'e1' }) } },
@@ -197,6 +199,64 @@ describe('BrewerEntryComponent', () => {
 
     expect(status()).toContain('Esta cerveza no existe.');
     expect(root.querySelector('main a[href="/brewer/entries"]')).not.toBeNull();
+  });
+
+  it('asks for a name before saving a beer that has none (FR-247)', async () => {
+    api.getMine.mockReturnValue(of(detail({ entry: entry({ beerName: null }) })));
+    await render();
+    expect(root.querySelector('h1')?.textContent?.trim()).toBe('Cerveza sin nombre');
+    expect(field('beerName').value).toBe('');
+
+    await save();
+
+    expect(api.update).not.toHaveBeenCalled();
+    expect(alert().textContent).toContain('Escribe el nombre de la cerveza.');
+    expect(document.activeElement).toBe(alert());
+  });
+
+  it('heads a locked beer without a name with a stand-in', async () => {
+    api.getMine.mockReturnValue(
+      of(detail({ entry: entry({ beerName: null, lockedReason: 'at-table' }) })),
+    );
+    await render();
+
+    expect(root.querySelector('h1')?.textContent?.trim()).toBe('Cerveza sin nombre');
+  });
+
+  it("does not count the account's own address among the collaborators (FR-267)", async () => {
+    jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await render();
+    const others = Array.from(
+      { length: LIMITS.collaboratorsPerBeer },
+      (_, i) => `c${i}@example.test`,
+    );
+    type('collaboratorEmails', [...others, ACCOUNT.email].join(', '));
+
+    await save();
+
+    expect(api.update).toHaveBeenCalled();
+  });
+
+  it('loads the current data once, and nothing can be typed while it arrives', async () => {
+    api.update.mockReturnValue(refusal(409, 'urn:birrapoint:concurrent-edit'));
+    await render();
+    await save();
+    const answer = new Subject<MyEntryDetail>();
+    api.getMine.mockClear().mockReturnValue(answer);
+
+    button('Cargar los datos actuales')!.click();
+    await settle();
+    const load = button('Cargar los datos actuales')!;
+    load.click();
+
+    expect(api.getMine).toHaveBeenCalledTimes(1);
+    expect(load.getAttribute('aria-busy')).toBe('true');
+    expect(root.querySelector('fieldset')!.disabled).toBe(true);
+
+    answer.next(detail({ entry: entry({ beerName: 'La Nueva' }) }));
+    await settle();
+    expect(field('beerName').value).toBe('La Nueva');
+    expect(root.querySelector('fieldset')!.disabled).toBe(false);
   });
 
   it('moves focus to the heading after a retry, since the button goes away', async () => {
