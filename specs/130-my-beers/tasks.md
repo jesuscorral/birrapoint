@@ -23,9 +23,9 @@
 ## Phase 4: End to end and polish
 
 - [ ] T010 [P] (QA) `src/Birrapoint.Web/e2e/us62-my-beers.spec.ts` for quickstart scenario 62, with axe on list, form and dialog
-- [ ] T011 Rebase on #114 and create the migration again
+- [X] T011 Rebase on #114 and create the migration again
 - [ ] T012 (FE) Check the page in the browser at 360 px
-- [ ] T013 (DK) `Docs/arquitectura_viva.md`, `Docs/modules.md`, note in ADR-0052
+- [X] T013 (DK) `Docs/arquitectura_viva.md`, `Docs/modules.md`, note in ADR-0052
 - [ ] T014 Gates: affected tests, one full integration run, lint, format, `build:budget`, `e2e:smoke`, the new spec, us5, us46, us49, us57 and the axe sweep
 
 ## Dependencies
