@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import Keycloak from 'keycloak-js';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { ApiError } from '../../core/api/api-error';
 import { JudgeApplicationsApiService } from '../../core/api/judge-applications-api.service';
@@ -199,5 +199,100 @@ describe('JudgeApplicationsComponent', () => {
       node.textContent?.trim(),
     );
     expect(headings).toEqual(['Alergias e intolerancias']);
+  });
+
+  const refusal = (urn: ApiError['urn'], errors?: Record<string, string[]>) =>
+    new ApiError({ status: 409, title: 'Conflict', urn, errors });
+
+  it('shows the alert and closes the editor when the selection is frozen', async () => {
+    api.setAllergies.mockReturnValue(throwError(() => refusal('urn:birrapoint:selection-frozen')));
+    await render([glutenItem()]);
+    api.listMine.mockReturnValue(of([glutenItem({ allergiesEditable: false })]));
+
+    await press(button('Corregir alergias')!);
+    await press(byId('allergies-a1-consent'));
+    await press(button('Guardar')!);
+
+    expect(element.querySelector('[role="alert"]')?.textContent).toContain('Copa Dorada');
+    expect(element.querySelector('form')).toBeNull();
+  });
+
+  describe('when another editor is opened while a save is in flight', () => {
+    const second = () =>
+      glutenItem({ id: 'a2', competitionName: 'Copa Negra', competitionSlug: 'copa-negra' });
+
+    async function saveFirstThenTypeInSecond() {
+      const response = new Subject<void>();
+      api.setAllergies.mockReturnValue(response);
+      await render([glutenItem(), second()]);
+      await press(element.querySelector<HTMLElement>('#edit-allergies-a1 button')!);
+      await press(byId('allergies-a1-consent'));
+      await press(button('Guardar')!);
+      await press(element.querySelector<HTMLElement>('#edit-allergies-a2 button')!);
+      const other = byId<HTMLInputElement>('allergies-a2-other');
+      other.value = 'Kiwi';
+      other.dispatchEvent(new Event('input'));
+      other.focus();
+      await settle();
+      return response;
+    }
+
+    function expectSecondUntouched() {
+      const other = byId<HTMLInputElement>('allergies-a2-other');
+      expect(other?.value).toBe('Kiwi');
+      expect(document.activeElement).toBe(other);
+    }
+
+    it('keeps it open and focused when the save succeeds', async () => {
+      const response = await saveFirstThenTypeInSecond();
+
+      response.next();
+      response.complete();
+      await settle();
+
+      expectSecondUntouched();
+      expect(element.querySelector('[role="status"]')?.textContent).toContain('Copa Dorada');
+    });
+
+    it.each([
+      'urn:birrapoint:selection-frozen',
+      'urn:birrapoint:invalid-state-transition',
+    ] as const)('keeps its draft through the reload after %s', async (urn) => {
+      const response = await saveFirstThenTypeInSecond();
+      api.listMine.mockReturnValue(of([glutenItem({ allergiesEditable: false }), second()]));
+
+      response.error(refusal(urn));
+      await settle();
+
+      expectSecondUntouched();
+      expect(element.querySelector('[role="alert"]')?.textContent).toContain('Copa Dorada');
+    });
+
+    it('does not put the errors of the save on it', async () => {
+      const response = await saveFirstThenTypeInSecond();
+
+      response.error(refusal('urn:birrapoint:validation', { 'allergies.other': ['too long'] }));
+      await settle();
+
+      expectSecondUntouched();
+      expect(byId('allergies-a2-other').getAttribute('aria-invalid')).not.toBe('true');
+      expect(element.querySelector('[role="alert"]')?.textContent).toContain('Copa Dorada');
+    });
+  });
+
+  it.each([
+    ['closes its own editor', 'a1', 0],
+    ['leaves the editor of another application open', 'a2', 1],
+  ])('withdrawing an application %s', async (_case, edited, forms) => {
+    await render([item(), item({ id: 'a2', competitionName: 'Copa Negra' })]);
+    await press(element.querySelector<HTMLElement>(`#edit-allergies-${edited} button`)!);
+
+    await press(
+      element.querySelector<HTMLElement>('button[aria-label="Retirar solicitud: Copa Dorada"]')!,
+    );
+    await press(button('Sí, retirar')!);
+
+    expect(api.withdraw).toHaveBeenCalledWith('a1');
+    expect(element.querySelectorAll('form').length).toBe(forms);
   });
 });

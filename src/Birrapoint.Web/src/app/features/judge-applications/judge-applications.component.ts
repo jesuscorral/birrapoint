@@ -345,7 +345,7 @@ export class JudgeApplicationsComponent implements OnInit {
       .subscribe({
         next: () => {
           this.saving.set(false);
-          this.editing.set(null);
+          this.closeEditor(item.id);
           const allergies = toDeclaration(draft);
           this.items.update(
             (list) =>
@@ -353,7 +353,7 @@ export class JudgeApplicationsComponent implements OnInit {
               null,
           );
           this.announcement.set(`Alergias guardadas para ${item.competitionName}.`);
-          this.focusItem(item.id);
+          this.focusItemUnlessEditing(item.id);
         },
         error: (error: unknown) => this.onSaveError(item, error),
       });
@@ -366,19 +366,22 @@ export class JudgeApplicationsComponent implements OnInit {
       urn === 'urn:birrapoint:selection-frozen' ||
       urn === 'urn:birrapoint:invalid-state-transition'
     ) {
-      this.editing.set(null);
+      this.closeEditor(item.id);
       this.actionError.set(
         `No se han guardado los cambios: la solicitud a ${item.competitionName} ya no se puede modificar.`,
       );
       this.load();
-      this.focusItem(item.id);
+      this.focusItemUnlessEditing(item.id);
       return;
     }
     const errors = allergyErrorsFrom(
       Object.keys((error instanceof ApiError && error.errors) || {}),
     );
-    if (!this.showAllergyErrors(item.id, errors)) {
-      this.actionError.set('No se han podido guardar las alergias. Inténtalo de nuevo.');
+    // The editor of this application may have been left meanwhile.
+    if (this.editing()?.id !== item.id || !this.showAllergyErrors(item.id, errors)) {
+      this.actionError.set(
+        `No se han podido guardar las alergias de ${item.competitionName}. Inténtalo de nuevo.`,
+      );
     }
   }
 
@@ -406,6 +409,7 @@ export class JudgeApplicationsComponent implements OnInit {
       .subscribe({
         next: () => {
           this.busyId.set(null);
+          this.closeEditor(item.id);
           this.items.update(
             (list) =>
               list?.map((other) =>
@@ -415,7 +419,7 @@ export class JudgeApplicationsComponent implements OnInit {
               ) ?? null,
           );
           this.announcement.set(`Has retirado tu solicitud a ${item.competitionName}.`);
-          this.focusItem(item.id);
+          this.focusItemUnlessEditing(item.id);
         },
         error: (error: unknown) => {
           this.busyId.set(null);
@@ -434,8 +438,18 @@ export class JudgeApplicationsComponent implements OnInit {
       });
   }
 
-  private focusItem(id: string): void {
-    this.focusAfterRender(`#application-${id}`);
+  // A request may finish after the judge has moved on to the editor of another application.
+  private closeEditor(id: string): void {
+    if (this.editing()?.id === id) {
+      this.editing.set(null);
+      this.allergyErrors.set({});
+    }
+  }
+
+  private focusItemUnlessEditing(id: string): void {
+    if (!this.editing()) {
+      this.focusAfterRender(`#application-${id}`);
+    }
   }
 
   private focusAfterRender(selector: string): void {

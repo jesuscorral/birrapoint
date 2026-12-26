@@ -361,4 +361,21 @@ describe('JudgeApplicationComponent', () => {
     expect(api.submit).not.toHaveBeenCalled();
     expect(element.querySelector('[role="alert"]')?.textContent).toContain('Recarga la página');
   });
+
+  it('shows the consent version refused by the API next to the checkbox', async () => {
+    api.submit.mockReturnValue(
+      apiError(400, 'urn:birrapoint:validation', {
+        'allergies.consent.version': ['outdated'],
+      }),
+    );
+    await render(withGluten());
+
+    await tick('judge-allergies-consent');
+    await submit();
+
+    const consent = element.querySelector<HTMLInputElement>('#judge-allergies-consent')!;
+    const error = element.querySelector(`#${consent.getAttribute('aria-describedby')}`);
+    expect(error?.textContent).toContain('Recarga la página');
+    expect(document.activeElement).toBe(consent);
+  });
 });

@@ -95,7 +95,7 @@ function tableNames(error: ApiError): string {
                     <td>{{ item.preferredCategory || '—' }}</td>
                     <td class="preferences">{{ item.preferences || '—' }}</td>
                     <td class="preferences">
-                      {{ item.allergies ? describe(item.allergies) : 'No declaradas' }}
+                      {{ allergiesText(item) }}
                     </td>
                     <td>
                       <span [class]="statusClass(item)">{{ statusLabel(item) }}</span>
@@ -243,6 +243,8 @@ export class JudgeApplicationsReviewComponent implements OnInit {
   protected readonly items = signal<JudgeApplicationReview[] | null>(null);
   protected readonly loadFailed = signal(false);
   protected readonly busy = signal(false);
+  // The application whose declaration is being read again after a decision.
+  private readonly rereading = signal<string | null>(null);
   // Set when the API says the evaluation has started while this screen was open.
   protected readonly frozen = signal(false);
   protected readonly announcement = signal('');
@@ -260,13 +262,29 @@ export class JudgeApplicationsReviewComponent implements OnInit {
       .subscribe({
         next: (items) => {
           this.items.set(items);
+          this.endRereading();
           loaded?.(items);
         },
-        error: () => this.loadFailed.set(true),
+        error: () => {
+          // Rows from before the failure may be out of date, so a retry must not show them.
+          this.items.set(null);
+          this.loadFailed.set(true);
+          this.endRereading();
+        },
       });
   }
 
-  protected readonly describe = describeAllergies;
+  // The API does not show the declaration of a rejected or withdrawn application (FR-256), so
+  // nothing may be claimed about it.
+  protected allergiesText(item: JudgeApplicationReview): string {
+    if (item.status === 'Rejected' || item.status === 'Withdrawn') {
+      return 'No se muestran';
+    }
+    if (this.rereading() === item.id) {
+      return 'Cargando…';
+    }
+    return item.allergies ? describeAllergies(item.allergies) : 'No declaradas';
+  }
 
   protected statusLabel(item: JudgeApplicationReview): string {
     return APPLICATION_STATUS_LABEL[item.status];
@@ -288,7 +306,13 @@ export class JudgeApplicationsReviewComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          this.busy.set(false);
+          // What was declared was not sent while rejected; read it before another decision.
+          if (item.status === 'Rejected') {
+            this.rereading.set(item.id);
+            this.load();
+          } else {
+            this.busy.set(false);
+          }
           this.items.update(
             (list) =>
               list?.map((other) =>
@@ -305,6 +329,13 @@ export class JudgeApplicationsReviewComponent implements OnInit {
           this.onDecisionError(item, error);
         },
       });
+  }
+
+  private endRereading(): void {
+    if (this.rereading()) {
+      this.rereading.set(null);
+      this.busy.set(false);
+    }
   }
 
   private onDecisionError(item: JudgeApplicationReview, error: unknown): void {

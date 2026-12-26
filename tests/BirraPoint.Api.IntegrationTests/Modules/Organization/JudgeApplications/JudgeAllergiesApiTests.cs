@@ -185,6 +185,36 @@ public sealed class JudgeAllergiesApiTests(ApiFactory factory) : IClassFixture<A
         AssertDeclaration(Assert.Single(await JudgesAsync(organizer, competition.Id)), ["Gluten"], null);
     }
 
+    [Fact]
+    public async Task TheOrganizerGetsNoDeclarationOfAWithdrawnOrRejectedApplication()
+    {
+        using var organizer = OrganizerClient(factory);
+        var competition = await PublishAsync(organizer);
+        var leaving = NewAccount();
+        var refused = NewAccount();
+        using var leavingJudge = ClientFor(factory, leaving);
+        using var refusedJudge = ClientFor(factory, refused);
+        var leavingId = await ApplyOkAsync(
+            leavingJudge, competition.Slug, await BodyAsync(leavingJudge, competition.Slug, ["Gluten"]));
+        var refusedId = await ApplyOkAsync(
+            refusedJudge, competition.Slug, await BodyAsync(refusedJudge, competition.Slug, ["Fish"]));
+
+        using (var withdrawn = await WithdrawAsync(leavingJudge, leavingId))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, withdrawn.StatusCode);
+        }
+
+        await DecideOkAsync(organizer, competition.Id, refusedId, "Rejected");
+
+        Assert.All(await ApplicationsAsync(organizer, competition.Id), listed => Assert.False(Has(listed, "allergies")));
+        // Nothing is erased: the judge still reads it and the organizer does again once it counts.
+        AssertDeclaration(Assert.Single(await MineAsync(leavingJudge)), ["Gluten"], null);
+        await DecideOkAsync(organizer, competition.Id, refusedId, "Accepted");
+        var accepted = Assert.Single(
+            await ApplicationsAsync(organizer, competition.Id), a => a.GetProperty("id").GetGuid() == refusedId);
+        AssertDeclaration(accepted, ["Fish"], null);
+    }
+
     [Theory]
     [InlineData("Rejected")]
     [InlineData("Withdrawn")]
@@ -209,7 +239,8 @@ public sealed class JudgeAllergiesApiTests(ApiFactory factory) : IClassFixture<A
 
         await AssertProblemAsync(response, HttpStatusCode.Conflict, "invalid-state-transition");
         Assert.False(Assert.Single(await MineAsync(judge)).GetProperty("allergiesEditable").GetBoolean());
-        AssertDeclaration(Assert.Single(await ApplicationsAsync(organizer, competition.Id)), ["Gluten"], null);
+        AssertDeclaration(Assert.Single(await MineAsync(judge)), ["Gluten"], null);
+        Assert.False(Has(Assert.Single(await ApplicationsAsync(organizer, competition.Id)), "allergies"));
 
         if (status == "Withdrawn")
         {

@@ -305,7 +305,8 @@ Event flows (MassTransit outbox/inbox, ADR-0045; payloads and subscribers in `co
   through the outbox.
 - **Judge allergies (FR-251 to FR-261)**: health data. `AllergyDeclaration` is a value object (closed list of the 14
   EU allergens, other text, consent moment and version; `null` when nothing is declared) held by `JudgeProfile`,
-  `JudgeApplication` and `Judge`. Only the judge and the competition's organizer receive it; it is in no contract
+  `JudgeApplication` and `Judge`. Only the judge and the competition's organizer receive it (the organizer not
+  for withdrawn or rejected applications); it is in no contract
   between modules, hub event, email or audit entry. The judge corrects it until `InEvaluation`
   (`PUT /me/judge-applications/{id}/allergies`, under the competition row lock). EF `FromSql` cannot materialize these
   three entities (column names of the complex property): lock with a `SELECT 1 … FOR UPDATE` command, then query.
@@ -470,7 +471,8 @@ E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`
   details of a registered participant with the same email.
 - **Judge allergies**: the consent text is provisional (`shared/judges/allergy-consent-text.ts`, version
   `provisional-1`, also in `AllergyConsentText`) and needs the final legal text before production. The data stays in
-  finished competitions and backups until erasure exists (#193). Nothing is known about judges the organizer adds by
+  finished competitions and backups until erasure exists (#193). Withdrawn and rejected applications keep it too:
+  the organizer no longer receives it, but the judge cannot clear it there. Nothing is known about judges the organizer adds by
   list or roster: no mark does not mean no allergies. No automated check covers their absence from application logs.
 - **Payments unverified**: `BuildingBlocks.Payments` has only run against a stub HTTP handler, not
   Stripe. The local `stripe listen` procedure (`quickstart.md`) has not been run.

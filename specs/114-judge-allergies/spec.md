@@ -61,7 +61,7 @@ The organizer sees what each judge declared when choosing judges and when buildi
 - **The judge clears everything**: the consent record of that answer is removed with it.
 - **A judge the organizer added the old way, without an application**: nothing is known about them. The board shows no mark, which does not mean that they have no allergies.
 - **The judge corrects their allergies while seated**: the seat stays and the board shows the new answer the next time it is loaded.
-- **A withdrawn or rejected application**: it cannot be corrected. A withdrawn one takes the new answer when it is sent again.
+- **A withdrawn or rejected application**: it cannot be corrected, and the organizer no longer sees its answer. A withdrawn one takes the new answer when it is sent again.
 - **The text of the consent changes while the form is open**: the form is refused and asks the judge to read it again.
 
 ## Requirements *(mandatory)*
@@ -78,7 +78,7 @@ The organizer sees what each judge declared when choosing judges and when buildi
 
 **Showing**
 
-- **FR-256**: The organizer MUST see the declared allergies of each application in the review of their competition.
+- **FR-256**: The organizer MUST see the declared allergies of each pending or accepted application in the review of their competition. Those of a withdrawn or rejected one MUST NOT reach the organizer, and the review says that they are not shown. They are shown again if the application is sent again or accepted.
 - **FR-257**: The table board MUST mark the judges who declared something, seated or not, and let the organizer read what. The mark MUST NOT depend on colour alone.
 - **FR-258**: The screens MUST NOT present the absence of a declaration as the absence of allergies.
 
