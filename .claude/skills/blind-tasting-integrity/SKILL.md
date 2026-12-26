@@ -32,7 +32,8 @@ checks the code matches them, not the other way around.
    `data-model.md` §Anonymity. Flag any field not explicitly allowed there — especially anything
    named `*Name`, `Participant*`, `Brewer*`, `Entrant*`, `Origin`, `Owner*` on a type that
    reaches a judge.
-2. **SignalR payloads.** Grep `Realtime/` and every `.Clients.Group("table:{tableId}")` /
+2. **SignalR payloads.** Grep `src/BirraPoint.Host/Realtime/`, every `PublishToTableAsync` call (`IEventPublisher`),
+   every `CompetitionGroups.Table(` use and any direct `.Clients.Group(` /
    judge-scoped hub emit for the event payload shape. Same field check as above — judges are
    members of `table:{tableId}` groups, so anything broadcast there is judge-visible.
 3. **Endpoint authorization.** For every judge-facing endpoint (`/api/v1/me/tables/**`), confirm

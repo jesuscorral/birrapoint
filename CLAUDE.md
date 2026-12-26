@@ -17,9 +17,9 @@ Current system state and known debt: `Docs/arquitectura_viva.md`.
 1. `.specify/memory/constitution.md` (v1.8.0) — overrides everything; stack changes need an amendment.
 2. The feature's `specs/NNN-<slug>/` (`NNN` = issue number): `spec.md` → `plan.md` → `tasks.md`.
 3. Baseline `specs/001-birrapoint-mvp/`: `spec.md` (US1–US14, FR-001–FR-065, SC-001–SC-013),
-   `research.md` (R-01–R-21), `quickstart.md` (one validation scenario per story) and the
+   `research.md` (R-01–R-22), `quickstart.md` (one validation scenario per story) and the
    **living contracts** every feature amends in place: `data-model.md`, `contracts/`
-   (`rest-api.md`, `signalr-hub.md`, `import-file.md`, `judge-import-file.md`).
+   (`rest-api.md`, `signalr-hub.md`, `integration-events.md`, `import-file.md`, `judge-import-file.md`).
 
 No implementation without approved spec + plan + tasks. Requirement changes go into the spec
 first, never silently into code. New `FR-`/`SC-`/`US` ids continue the global sequence.
@@ -33,7 +33,7 @@ first, never silently into code. New `FR-`/`SC-`/`US` ids continue the global se
   3. Spec Kit in `specs/NNN-<slug>/`: specify (from the issue) → clarify → **Stop 1: user approves
      the spec** → plan → tasks → analyze. Skills in `.claude/skills/speckit-*`; helper scripts
      PowerShell only (`.specify/scripts/powershell/`); `.specify/feature.json` = active feature.
-  4. Tollgate: files to create/modify, approach, test strategy, owning agents. **Stop 2** until the
+  4. Tollgate: files to create/modify, approach, test strategy, who implements each part. **Stop 2** until the
      user replies "Approved, proceed".
   5. TDD: tests first, verified failing, then code; build + test both stacks locally. Test budget
      (speed over exhaustive coverage): tests cover the spec's acceptance criteria and real bugs,
@@ -55,9 +55,12 @@ first, never silently into code. New `FR-`/`SC-`/`US` ids continue the global se
   **Done** when the PR is merged (automatic, board workflow).
 - Small fixes/chores without new behaviour: `fix/<topic>` or `chore/<topic>` branch,
   `/review-and-commit`, PR; no spec folder needed.
-- Delegate work to subagents (`.claude/agents/`: backend-, frontend-, qa-, infra-engineer,
-  docs-keeper, senior-code-reviewer — each states its scope); orchestration (branch/tollgate/PR)
-  stays in the main session. No agent ever applies to a cloud account.
+- The main session may make changes itself, without delegating, following the matching agent file
+  (conventions, gates). Delegate to the owning subagent (`.claude/agents/`: backend-, frontend-, qa-,
+  infra-engineer — each states its scope) when a piece is sizeable and independent, e.g. a backend
+  slice and its screen in parallel. The review (step 7) always runs in `senior-code-reviewer`, and
+  docs (step 8) in `docs-keeper`. Branch, tollgate and PR stay in the main session. Neither the main
+  session nor an agent ever applies to a cloud account.
 - Commands: `/deliver <issue>`, `/review-pr <n>`, `/address-review <n>`, `/review-and-commit`,
   `/fix-tests [backend|frontend]`, `/offline-audit`, `/stack-status`; skill `migration-safety` for
   EF migrations. Hooks (`.claude/hooks/`): `session-start.js` prints branch, active spec folder + open issues,
@@ -76,7 +79,7 @@ Prereqs: Docker Desktop, .NET 10 SDK, Node 24+.
 ```bash
 dotnet run --project src/Aspire/BirraPoint.AppHost   # full local stack: Postgres 16, Keycloak 26,
   # Mailpit, API, PWA. Aspire https://localhost:17202 · API :5121/:7075 · PWA :4200 ·
-  # Keycloak :8081 (realm birrapoint) · Mailpit port via Aspire dashboard
+  # Keycloak :8081 (realm birrapoint) · Mailpit :8025
 # Reset local DB (drops only `birrapoint`, Keycloak kept; ADR-0041): Aspire dashboard -> `db` -> Reset database
 dotnet build BirraPoint.sln
 dotnet test tests/BirraPoint.Api.UnitTests
@@ -153,7 +156,7 @@ tests/perf/      k6 API budgets (api-budgets.js)
   (namespace = folder) is a build error; `dotnet build` stays the final check.
 - SignalR: one `CompetitionHub`, server→client only; groups `competition:{id}:organizers`,
   `table:{tableId}`; emit after commit; clients re-fetch on reconnect.
-- Background: Organization work (`ProvisionJudgeAccount`, `SendInvitation`) = module-internal MassTransit messages, consumers in `<Area>/Jobs/`, published by domain-event handlers via the outbox; failed attempts via `IIsolatedWriter` (ADR-0047). Publication follows the same pattern (`GeneratePdfs`, `BundleZip`, `SendResultEmail`, `RefreshResults`; consumers publish the next step through `IOutboxPublisher`, status in `ResultsPipeline`/`ResultEmailDelivery`). The old DB job queue is removed (`DropLegacyJobs` migration, ADR-0047).
+- Background: Organization work (`ProvisionJudgeAccount`, `SendInvitation`) = module-internal MassTransit messages, consumers in `<Area>/Jobs/`, published by domain-event handlers via the outbox; failed attempts via `IIsolatedWriter` (ADR-0047). Publication follows the same pattern (`GeneratePdfs`, `BundleZip`, `SendResultEmail`, `RefreshResults`; consumers publish the next step through `IOutboxPublisher`, status in `ResultsPipeline`/`ResultEmailDelivery`).
 - Judges provisioned via Keycloak Admin API (temp password + `UPDATE_PASSWORD`); emails via MailKit.
 
 ## Frontend conventions

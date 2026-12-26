@@ -1,10 +1,10 @@
 ---
-description: Deliver one GitHub issue end to end — spec-driven (specify, clarify, plan, tasks), TDD via agents, PR, review, docs
+description: Deliver one GitHub issue end to end — spec-driven (specify, clarify, plan, tasks), TDD, PR, review, docs
 argument-hint: <issue number, e.g. 42>
 ---
 
-Deliver issue #$ARGUMENTS following CLAUDE.md §Workflow. The main session orchestrates; code is
-written by the owning agents. `NNN` = the issue number zero-padded to 3 digits.
+Deliver issue #$ARGUMENTS following CLAUDE.md §Workflow, including its rule on when to delegate and
+when to edit directly. `NNN` = the issue number zero-padded to 3 digits.
 
 1. **Read**: `git fetch`, `gh issue view $ARGUMENTS --json number,title,body,state,labels`. Stop if
    it is closed, or "What and why" / "Done when" are empty (ask the user to complete the issue).
@@ -21,16 +21,17 @@ written by the owning agents. `NNN` = the issue number zero-padded to 3 digits.
    `speckit-analyze` and fix its critical findings. New or changed endpoints/events/entities are
    written into the living contracts — `specs/001-birrapoint-mvp/contracts/` and `data-model.md`
    — before code; the feature plan links them instead of copying.
-5. **Tollgate (Stop 2)**: files to create/modify, approach, test strategy, which agent owns each
-   part (backend-, frontend-, qa-, infra-engineer). **Stop** until the user replies "Approved,
+5. **Tollgate (Stop 2)**: files to create/modify, approach, test strategy, who implements each
+   part (main session or backend-, frontend-, qa-, infra-engineer). **Stop** until the user replies "Approved,
    proceed".
-6. **Implement**: `bash .claude/scripts/board-status.sh $ARGUMENTS "In progress"`, then brief each agent with its tasks from `specs/NNN-<slug>/tasks.md`, the files, the
+6. **Implement**: `bash .claude/scripts/board-status.sh $ARGUMENTS "In progress"`, then brief each agent you delegate to with its tasks from `specs/NNN-<slug>/tasks.md`, the files, the
    contract/quickstart refs and "tests first, verified failing; tests for the acceptance criteria and
    real bugs only, no exhaustive edge cases". Task ids (T001…) and the issue
    number go in commits/PR only — never in code, comments or test names (cite FR-/SC-/US/ADR or the
    reason). Run independent agents in parallel; qa-engineer writes the contract/E2E tests before
-   feature code lands. Read each report; re-brief on gaps instead of patching their code. Mark
-   finished tasks `[X]`.
+   feature code lands. Read each report; fix a small gap directly, re-brief for a large one. Mark
+   finished tasks `[X]`. The same rules apply to what the main session implements directly: tests first,
+   verified failing, before the code.
 7. **Gates**: every stack touched (CLAUDE.md §Commands; infra gates in the infra-engineer agent).
    Agents run only the affected test classes; the main session runs the full integration suite at
    most once, with `.claude/scripts/test-summary.sh` (CI runs it again on the PR). If a run fails,

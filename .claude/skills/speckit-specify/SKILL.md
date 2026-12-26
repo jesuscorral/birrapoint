@@ -17,7 +17,7 @@ disable-model-invocation: true
 $ARGUMENTS
 ```
 
-You **MUST** consider the user input before proceeding (if not empty).
+Take the user input into account (if not empty).
 
 ## Pre-Execution Checks
 
@@ -278,7 +278,7 @@ Report completion to the user with:
 - Checklist results summary
 - Readiness for the next phase (`/speckit-clarify` or `/speckit-plan`)
 
-**NOTE:** Branch creation is handled by the `before_specify` hook (git extension). Spec directory and file creation are always handled by this core command.
+**NOTE:** This command does not create a branch unless a `before_specify` hook is registered. Spec directory and file creation are always handled by this core command.
 
 ## Quick Guidelines
 

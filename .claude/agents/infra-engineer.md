@@ -54,7 +54,6 @@ terraform fmt -check -recursive infra
 # every environment root and module with tests (list: bash .github/scripts/terraform-targets.sh):
 terraform -chdir=<target> init -backend=false && terraform -chdir=<target> validate && terraform -chdir=<target> test
 Invoke-Pester infra/azure/scripts/tests, infra/aws/scripts/tests   # pwsh, Pester 5+
-node specs/109-infra-layout/scripts/compare-plans.mjs compare <cloud> <env root>   # while #109 is open
 bash .github/scripts/version.test.sh                        # and every other .github/scripts/*.test.sh you touched:
                                                             # wait-revisions, ecs-health, require-dockerhub-read
 bash infra/keycloak/dapr-secrets/DaprSecretsEnv.test.sh     # Keycloak image / realm changes:
