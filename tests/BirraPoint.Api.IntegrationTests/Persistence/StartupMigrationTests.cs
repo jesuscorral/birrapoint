@@ -139,7 +139,7 @@ public sealed class StartupMigrationTests(EmptyDatabaseApiFactory empty, SharedH
                 }
 
                 // The public identifier of published competitions (FR-184), then judge applications (FR-215), brewer
-                // registration, allergies (FR-251) and the version of a beer (FR-267).
+                // registration, allergies (FR-251) and the version of a beer (FR-268).
                 if (schema == "organization")
                 {
                     Assert.EndsWith("_CompetitionSlug", applied[3], StringComparison.Ordinal);
