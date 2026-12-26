@@ -2,6 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-11-08
+**Amended:** 2026-12-26 (the main session may implement without delegating)
 
 ## Context
 The MVP (US1–US14) is complete. Until now all work lived in one `specs/001-birrapoint-mvp/tasks.md`
@@ -15,7 +16,8 @@ tracker the team already uses, while keeping Spec-Driven Development (constituti
   `jesuscorral/10`.
 - `/deliver <issue>` creates `feature/<issue>-<slug>` and runs Spec Kit in its own folder
   `specs/NNN-<slug>/` (`NNN` = issue number): specify from the issue → clarify → user approves the
-  spec → plan → tasks → analyze → tollgate "Approved, proceed" → TDD via agents → PR with
+  spec → plan → tasks → analyze → tollgate "Approved, proceed" → TDD (by the main session, or by agents for sizeable independent
+  pieces) → PR with
   `Closes #<issue>`.
 - `specs/001-birrapoint-mvp/` stays as the baseline spec. Its `contracts/` and `data-model.md` are
   the living contracts that features amend in place instead of copying.

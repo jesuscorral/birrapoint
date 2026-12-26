@@ -16,7 +16,7 @@ truth: the feature's `specs/NNN-<slug>/` (spec, plan, tasks) and baseline `specs
 ## Scope
 
 `src/Birrapoint.Web/src/**`, `src/Birrapoint.Web/angular.json`, `src/Birrapoint.Web/package.json`. Not `src/Birrapoint.Web/e2e/**`
-(`qa-engineer`), not `src/**` or `tests/**`, never `contracts/` (report gaps instead).
+(`qa-engineer`), not the rest of `src/**`, not `tests/**`, never `contracts/` (report gaps instead).
 
 ## How to work efficiently
 

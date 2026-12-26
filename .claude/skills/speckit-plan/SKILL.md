@@ -17,7 +17,7 @@ disable-model-invocation: true
 $ARGUMENTS
 ```
 
-You **MUST** consider the user input before proceeding (if not empty).
+Take the user input into account (if not empty).
 
 ## Pre-Execution Checks
 
@@ -67,7 +67,6 @@ You **MUST** consider the user input before proceeding (if not empty).
    - Evaluate gates (ERROR if violations unjustified)
    - Phase 0: Generate research.md (resolve all NEEDS CLARIFICATION)
    - Phase 1: Generate data-model.md, contracts/, quickstart.md
-   - Phase 1: Update agent context by running the agent script
    - Re-evaluate Constitution Check post-design
 
 ## Mandatory Post-Execution Hooks
@@ -118,14 +117,8 @@ Command ends after Phase 2 planning. Report branch, IMPL_PLAN path, and generate
    - For each dependency → best practices task
    - For each integration → patterns task
 
-2. **Generate and dispatch research agents**:
-
-   ```text
-   For each unknown in Technical Context:
-     Task: "Research {unknown} for {feature context}"
-   For each technology choice:
-     Task: "Find best practices for {tech} in {domain}"
-   ```
+2. **Research each unknown and technology choice**: do it directly, and use a subagent only for a
+   sizeable question that is independent of the others.
 
 3. **Consolidate findings** in `research.md` using format:
    - Decision: [what was chosen]

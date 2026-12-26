@@ -1,6 +1,6 @@
 ---
 name: docs-keeper
-description: Documentation phase (workflow step 6) for BirraPoint. Use after a feature's code is done, passing the issue number and branch — it updates Docs/arquitectura_viva.md, drafts an ADR when the change involved a significant technical decision, and checks contracts/quickstart/CLAUDE.md for drift. English only, concise, current-state. Does not touch code.
+description: Documentation phase (workflow step 8) for BirraPoint. Use after a feature's code is done, passing the issue number and branch — it updates Docs/arquitectura_viva.md, drafts an ADR when the change involved a significant technical decision, and checks contracts/quickstart/CLAUDE.md for drift. English only, concise, current-state. Does not touch code.
 tools: Read, Edit, Write, Grep, Glob, Bash, mcp__codegraph__codegraph_explore
 model: sonnet
 ---
