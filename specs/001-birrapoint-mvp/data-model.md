@@ -66,6 +66,21 @@ organizers self-register (`registrationAllowed`) rather than being invited ahead
 | Email | string(320) | required; unique |
 | FirstName | string(200) | required; from JWT `given_name`, falls back to `"Organizer"` |
 | LastName | string(200) | required; from JWT `family_name`, falls back to the Keycloak subject |
+| StripeAccountId | string(255)? | unique; the connected account (FR-277). Set once, never sent to the browser |
+| StripeDetailsSubmitted | bool | default `false`; last known status (FR-281) |
+| StripeChargesEnabled | bool | default `false`; last known status, required by paid competitions |
+
+An existing record is linked to a new Keycloak subject by email only when that email is verified (FR-280).
+
+### StripeWebhookEvent *(FR-284, ADR-0052)*
+
+One row per notification that had an effect, written in the same transaction. No content is stored.
+
+| Field | Type | Constraints |
+|-------|------|-------------|
+| EventId | string(255) | PK; Stripe's event id |
+| Type | string(100) | required |
+| ReceivedAt | timestamptz | required |
 
 **State machine (FR-006, forward-only, organizer-only):**
 
