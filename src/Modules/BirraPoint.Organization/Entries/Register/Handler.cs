@@ -1,4 +1,5 @@
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Organization.Competitions.Shared;
 using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Entries.Shared;
 using BirraPoint.Organization.Errors;
@@ -15,13 +16,30 @@ namespace BirraPoint.Organization.Entries.Register;
 /// <summary>
 /// Registers every beer of a form or none (FR-240). The competition's row lock is taken before anything is read, so
 /// simultaneous forms cannot pass the entry limit (FR-241), repeat a blind code or register one submission twice
-/// (FR-243). The account comes from the token.
+/// (FR-243). The account comes from the token. With a price the beers only hold their places, and the payment page is
+/// asked for once that is committed and no lock is held (FR-293).
 /// </summary>
 internal sealed class Handler(
-    OrganizationDbContext dbContext, ICurrentUser currentUser, TimeProvider timeProvider, BosFlagRecalculator bosFlagRecalculator)
+    OrganizationDbContext dbContext, ICurrentUser currentUser, TimeProvider timeProvider, BosFlagRecalculator bosFlagRecalculator,
+    CheckoutOpener checkoutOpener)
     : IRequestHandler<Request, Response?>
 {
     public async Task<Response?> Handle(Request request, CancellationToken cancellationToken)
+    {
+        if (await RegisterAsync(request, cancellationToken) is not { } registration)
+        {
+            return null;
+        }
+
+        var payment = registration.PaymentId is { } paymentId
+            ? new RegisteredPayment(paymentId, await checkoutOpener.OpenAsync(paymentId, cancellationToken))
+            : null;
+        return new Response(registration.Entries, payment, registration.Replayed);
+    }
+
+    private sealed record Registration(IReadOnlyList<RegisteredEntry> Entries, Guid? PaymentId, bool Replayed);
+
+    private async Task<Registration?> RegisterAsync(Request request, CancellationToken cancellationToken)
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
@@ -42,24 +60,20 @@ internal sealed class Handler(
         var participant = await dbContext.Participants
             .SingleOrDefaultAsync(p => p.CompetitionId == competition.Id && p.KeycloakUserId == sub, cancellationToken);
 
+        var now = timeProvider.GetUtcNow();
+
         // A repeated send is answered before the window and the limits, which the first one may have changed.
-        if (participant is not null)
+        if (participant is not null
+            && await RepeatedAsync(participant.Id, request.SubmissionId, now, cancellationToken) is { } repeated)
         {
-            var registered = await dbContext.BeerEntries
-                .AsNoTracking()
-                .Where(e => e.ParticipantId == participant.Id && e.SubmissionId == request.SubmissionId)
-                .OrderBy(e => e.Id)
-                .Select(e => new RegisteredEntry(e.Id, e.BeerName, e.Status))
-                .ToListAsync(cancellationToken);
-            if (registered.Count > 0)
-            {
-                return new Response(registered, Replayed: true);
-            }
+            return repeated;
         }
 
-        var entryCount = await dbContext.BeerEntries.CountAsync(
-            e => e.CompetitionId == competition.Id && e.Status == BeerEntryStatus.Registered, cancellationToken);
+        var entryCount = await dbContext.BeerEntries
+            .Where(e => e.CompetitionId == competition.Id)
+            .CountAsync(PlaceHolding.At(now), cancellationToken);
         EnsureWindowOpen(competition, entryCount);
+        var chargedAccount = await EnsurePriceAsync(competition, request.PricePerBeerCents, cancellationToken);
         await EnsureStylesOfferedAsync(competition.Id, request.Beers!, cancellationToken);
 
         var isNew = participant is null;
@@ -81,12 +95,23 @@ internal sealed class Handler(
             brewer.FullName!.Trim(), Optional(brewer.AcceMemberNumber), brewer.DateOfBirth, Optional(brewer.Phone));
         await SaveProfileAsync(details, cancellationToken);
 
-        var now = timeProvider.GetUtcNow();
-        participant.RecordRegistration(sub, details, now, request.Consent!.Version!, request.SubmissionId);
+        participant.RecordRegistration(sub, details, now, request.Consent!.Version!);
 
-        var entries = await CreateEntriesAsync(competition.Id, participant, request, now, cancellationToken);
+        EntryPayment? payment = null;
+        if (chargedAccount is null)
+        {
+            // Its handler stages the confirmation email with this save (FR-244). Beers with a price are confirmed once paid.
+            participant.ConfirmBeers(request.SubmissionId);
+        }
+        else
+        {
+            payment = EntryPayment.Reserve(
+                competition.Id, participant.Id, request.SubmissionId, competition.PricePerBeerCents!.Value, request.Beers.Count,
+                chargedAccount, now);
+            dbContext.EntryPayments.Add(payment);
+        }
 
-        // The participant raised the registration; its handler stages the confirmation email with this save (FR-244).
+        var entries = await CreateEntriesAsync(competition.Id, participant, payment, request, now, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
 
         // An entry of an accepted judge is not valid for Best of Show from the start (FR-226). Linking or re-addressing the
@@ -99,7 +124,54 @@ internal sealed class Handler(
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        return new Response([.. entries.Select(e => new RegisteredEntry(e.Id, e.BeerName, e.Status))], Replayed: false);
+        return new Registration(
+            [.. entries.Select(e => new RegisteredEntry(e.Id, e.BeerName, e.Status))], payment?.Id, Replayed: false);
+    }
+
+    /// <summary>What the first send of the form left, or null when there is nothing to answer with.</summary>
+    private async Task<Registration?> RepeatedAsync(
+        Guid participantId, Guid submissionId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var payment = await dbContext.EntryPayments
+            .AsNoTracking()
+            .SingleOrDefaultAsync(p => p.ParticipantId == participantId && p.SubmissionId == submissionId, cancellationToken);
+        if (payment is not null && payment.IsAbandonedAt(now))
+        {
+            // The first send stopped before its page was opened, and it is too late to open it: start again.
+            await dbContext.DiscardAsync(payment, cancellationToken);
+            return null;
+        }
+
+        var registered = await dbContext.BeerEntries
+            .AsNoTracking()
+            .Where(e => e.ParticipantId == participantId && e.SubmissionId == submissionId)
+            .OrderBy(e => e.Id)
+            .ToListAsync(cancellationToken);
+        return registered.Count == 0
+            ? null
+            : new Registration(
+                [.. registered.Select(e => new RegisteredEntry(e.Id, e.BeerName, e.StatusAt(now)))], payment?.Id, Replayed: true);
+    }
+
+    /// <summary>The account to charge, or null when registering is free. Refuses the form when the brewer saw another price
+    /// (FR-294) or the organizer cannot charge now (FR-298).</summary>
+    private async Task<string?> EnsurePriceAsync(Competition competition, int? seenCents, CancellationToken cancellationToken)
+    {
+        if ((seenCents ?? 0) != (competition.PricePerBeerCents ?? 0))
+        {
+            throw new OrganizationException(
+                OrganizationError.PriceChanged,
+                "The price changed since the form was loaded.",
+                new Dictionary<string, object?>(StringComparer.Ordinal) { ["pricePerBeerCents"] = competition.PricePerBeerCents });
+        }
+
+        if (competition.PricePerBeerCents is null)
+        {
+            return null;
+        }
+
+        return await dbContext.ChargingAccountAsync(competition.OrganizerId, competition.CreatedByUserId, cancellationToken)
+            ?? throw new OrganizationException(OrganizationError.PaymentsPaused, "The organizer cannot take payments now.");
     }
 
     private static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
@@ -162,8 +234,9 @@ internal sealed class Handler(
         var inCompetition = competition.EntryLimit is { } limit ? Math.Max(0, limit - entryCount) : int.MaxValue;
         var own = participant is null
             ? 0
-            : await dbContext.BeerEntries.CountAsync(
-                e => e.ParticipantId == participant.Id && e.Status == BeerEntryStatus.Registered, cancellationToken);
+            : await dbContext.BeerEntries
+                .Where(e => e.ParticipantId == participant.Id)
+                .CountAsync(PlaceHolding.At(timeProvider.GetUtcNow()), cancellationToken);
         var forBrewer = Math.Max(0, EntryRules.MaxBeersPerBrewer - own);
 
         var available = Math.Min(inCompetition, forBrewer);
@@ -221,7 +294,8 @@ internal sealed class Handler(
     }
 
     private async Task<List<BeerEntry>> CreateEntriesAsync(
-        Guid competitionId, Participant participant, Request request, DateTimeOffset now, CancellationToken cancellationToken)
+        Guid competitionId, Participant participant, EntryPayment? payment, Request request, DateTimeOffset now,
+        CancellationToken cancellationToken)
     {
         var blindCodes = new HashSet<string>(
             await dbContext.BeerEntries.Where(e => e.CompetitionId == competitionId).Select(e => e.BlindCode)
@@ -242,6 +316,9 @@ internal sealed class Handler(
                 CompetitionCategoryId = data.CategoryId,
                 SubmittedAt = now,
                 SubmissionId = request.SubmissionId,
+                Status = payment is null ? BeerEntryStatus.Registered : BeerEntryStatus.PendingPayment,
+                PaymentId = payment?.Id,
+                ReservedUntil = payment?.ReservedUntil,
                 AbvPercent = data.AbvPercent,
                 BrewDate = data.BrewDate,
                 BottlingDate = data.BottlingDate,

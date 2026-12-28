@@ -16,7 +16,8 @@ internal sealed record CompetitionDetailDto(
     DateOnly? RegistrationStart,
     DateOnly? RegistrationEnd,
     CompetitionState State,
-    string? Slug)
+    string? Slug,
+    int? PricePerBeerCents)
 {
     public static CompetitionDetailDto FromEntity(Competition competition) => new(
         competition.Id,
@@ -30,5 +31,6 @@ internal sealed record CompetitionDetailDto(
         competition.StartRegistration,
         competition.EndRegistration,
         competition.State,
-        competition.Slug);
+        competition.Slug,
+        competition.PricePerBeerCents);
 }

@@ -140,6 +140,22 @@ public sealed class SimulatedPaymentGatewayTests
     }
 
     [Fact]
+    public async Task ThePageTellsWhetherItIsOpenPaidOrExpired()
+    {
+        var account = await ReadyAccountAsync();
+        var paid = await gateway.CreateCheckoutAsync(TestData.Checkout(account), Token);
+        var expired = await gateway.CreateCheckoutAsync(TestData.Checkout(account) with { IdempotencyKey = "another" }, Token);
+
+        Assert.Equal(CheckoutState.Open, await gateway.GetCheckoutStateAsync(account, paid.Id, Token));
+        gateway.NotifyCheckoutCompleted(paid.Id);
+        await gateway.ExpireCheckoutAsync(account, expired.Id, Token);
+
+        Assert.Equal(CheckoutState.Paid, await gateway.GetCheckoutStateAsync(account, paid.Id, Token));
+        Assert.Equal(CheckoutState.Expired, await gateway.GetCheckoutStateAsync(account, expired.Id, Token));
+        await Assert.ThrowsAsync<PaymentException>(async () => await gateway.GetCheckoutStateAsync(await ReadyAccountAsync(), paid.Id, Token));
+    }
+
+    [Fact]
     public async Task APageIsOnlyExpiredThroughItsOwnAccount()
     {
         var session = await gateway.CreateCheckoutAsync(TestData.Checkout(await ReadyAccountAsync()), Token);

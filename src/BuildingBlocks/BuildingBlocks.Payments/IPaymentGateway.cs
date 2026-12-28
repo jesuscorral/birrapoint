@@ -24,6 +24,9 @@ public interface IPaymentGateway
     /// <summary>Closes a payment page so that it can no longer be paid. A page already paid or expired is rejected.</summary>
     Task ExpireCheckoutAsync(string connectedAccountId, string checkoutId, CancellationToken cancellationToken = default);
 
+    /// <summary>Reads whether a payment page is open, paid or expired.</summary>
+    Task<CheckoutState> GetCheckoutStateAsync(string connectedAccountId, string checkoutId, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Verifies the signature over <paramref name="payload"/>, the exact bytes of the request body, and only then reads it.
     /// A missing, wrong or old signature fails with <see cref="PaymentError.InvalidNotification"/>.

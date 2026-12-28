@@ -13,6 +13,8 @@ internal sealed record Response(
     LimitsResponse Limits,
     string ConsentVersion,
     string? Email,
+    int? PricePerBeerCents,
+    bool PaymentsPaused,
     BrewerResponse Brewer);
 
 internal sealed record BrewerResponse(string? FullName, string? AcceMemberNumber, DateOnly? DateOfBirth, string? Phone);

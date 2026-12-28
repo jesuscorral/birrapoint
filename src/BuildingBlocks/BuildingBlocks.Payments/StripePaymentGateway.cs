@@ -138,6 +138,26 @@ internal sealed class StripePaymentGateway : IPaymentGateway, IDisposable
             .ConfigureAwait(false);
     }
 
+    public async Task<CheckoutState> GetCheckoutStateAsync(
+        string connectedAccountId, string checkoutId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectedAccountId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(checkoutId);
+        var requestOptions = new RequestOptions { StripeAccount = connectedAccountId };
+
+        var session = await CallAsync(
+            () => new SessionService(client).GetAsync(checkoutId, options: null, requestOptions, cancellationToken), cancellationToken)
+            .ConfigureAwait(false);
+        return session.Status switch
+        {
+            "open" => CheckoutState.Open,
+            "expired" => CheckoutState.Expired,
+            // Cards only: a completed page is a paid one.
+            "complete" => CheckoutState.Paid,
+            _ => throw new PaymentException(PaymentError.ProviderUnavailable, "The payment provider answered an unknown page state."),
+        };
+    }
+
     public PaymentNotification ReadWebhook(ReadOnlyMemory<byte> payload, string? signatureHeader) =>
         WebhookReader.Read(payload, signatureHeader, webhookSecret, time);
 

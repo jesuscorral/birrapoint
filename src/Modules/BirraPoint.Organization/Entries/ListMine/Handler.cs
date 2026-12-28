@@ -29,6 +29,7 @@ internal sealed class Handler(
             .Where(c => competitionIds.Contains(c.Id))
             .ToDictionaryAsync(c => c.Id, cancellationToken);
 
+        var holdsPlace = PlaceHolding.At(timeProvider.GetUtcNow()).Compile();
         var result = new List<Response>(competitionIds.Count);
         // Already newest first, so the groups come out in the order of their latest registration.
         foreach (var group in entries.GroupBy(e => e.CompetitionId))
@@ -37,7 +38,7 @@ internal sealed class Handler(
             var registration = await dbContext.RegistrationStateAsync(competition, timeProvider, cancellationToken);
             var beers = group.ToList();
             var canAdd = registration == RegistrationState.Open
-                && beers.Count(e => e.Status == BeerEntryStatus.Registered) < EntryRules.MaxBeersPerBrewer;
+                && beers.Count(holdsPlace) < EntryRules.MaxBeersPerBrewer;
 
             result.Add(new Response(
                 competition.Id,
@@ -45,7 +46,7 @@ internal sealed class Handler(
                 competition.Slug!,
                 canAdd,
                 await dbContext.EntryViewsAsync(
-                    styleCatalog, tableAssignments, competition.Id, registration, beers, cancellationToken)));
+                    styleCatalog, tableAssignments, competition.Id, registration, beers, timeProvider.GetUtcNow(), cancellationToken)));
         }
 
         return result;

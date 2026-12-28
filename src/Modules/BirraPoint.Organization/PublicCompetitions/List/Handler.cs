@@ -12,6 +12,7 @@ internal sealed class Handler(OrganizationDbContext dbContext, TimeProvider time
 {
     public async Task<IReadOnlyList<Response>> Handle(Request request, CancellationToken cancellationToken)
     {
+        var holdsPlace = PlaceHolding.At(timeProvider.GetUtcNow());
         var published = await dbContext.Competitions
             .AsNoTracking()
             .Where(c => c.State != CompetitionState.Draft)
@@ -27,7 +28,7 @@ internal sealed class Handler(OrganizationDbContext dbContext, TimeProvider time
                 c.EndRegistration,
                 c.State,
                 c.EntryLimit,
-                EntryCount = dbContext.BeerEntries.Count(e => e.CompetitionId == c.Id && e.Status == BeerEntryStatus.Registered),
+                EntryCount = dbContext.BeerEntries.Where(e => e.CompetitionId == c.Id).Count(holdsPlace),
             })
             .ToListAsync(cancellationToken);
 

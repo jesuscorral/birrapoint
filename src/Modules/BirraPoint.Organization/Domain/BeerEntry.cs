@@ -52,6 +52,12 @@ internal class BeerEntry : Entity
 
     public BeerEntryStatus Status { get; set; }
 
+    /// <summary>The payment it waits for or was registered with; null when free or imported.</summary>
+    public Guid? PaymentId { get; set; }
+
+    /// <summary>Until when it holds its place while waiting for payment (FR-299).</summary>
+    public DateTimeOffset? ReservedUntil { get; set; }
+
     /// <summary>The registration form that created the entry (FR-243); null when imported.</summary>
     public Guid? SubmissionId { get; set; }
 
@@ -60,14 +66,18 @@ internal class BeerEntry : Entity
     /// <summary>Grows with each edit by the brewer, so a change based on older data is refused (FR-268).</summary>
     public int Version { get; private set; }
 
+    /// <summary>Past its time limit a beer waiting for payment is expired, even if nothing has marked it yet (FR-299).</summary>
+    public BeerEntryStatus StatusAt(DateTimeOffset now) =>
+        Status == BeerEntryStatus.PendingPayment && !(ReservedUntil > now) ? BeerEntryStatus.Expired : Status;
+
     /// <summary>Replaces what the brewer gave (FR-267) and returns the names of the fields that changed. Collaborators
     /// that stay keep their row; the caller adds the new ones.</summary>
     public IReadOnlyList<string> Edit(BeerData data)
     {
         ArgumentNullException.ThrowIfNull(data);
-        if (Status == BeerEntryStatus.Withdrawn)
+        if (Status is BeerEntryStatus.Withdrawn or BeerEntryStatus.Expired)
         {
-            throw OrganizationException.EntryLocked(EntryLock.Withdrawn);
+            throw OrganizationException.EntryLocked(Status == BeerEntryStatus.Expired ? EntryLock.Expired : EntryLock.Withdrawn);
         }
 
         var changed = new List<string>();

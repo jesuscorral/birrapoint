@@ -29,6 +29,8 @@ internal sealed class CompetitionConfiguration : IEntityTypeConfiguration<Compet
                 "CK_Competitions_RegistrationWindow",
                 "\"StartRegistration\" IS NULL OR \"EndRegistration\" IS NULL OR \"EndRegistration\" >= \"StartRegistration\"");
             t.HasCheckConstraint("CK_Competitions_EntryLimit", "\"EntryLimit\" IS NULL OR \"EntryLimit\" > 0");
+            t.HasCheckConstraint(
+                "CK_Competitions_PricePerBeerCents", "\"PricePerBeerCents\" IS NULL OR \"PricePerBeerCents\" BETWEEN 50 AND 50000");
             t.HasCheckConstraint("CK_Competitions_Slug", "\"State\" = 'Draft' OR \"Slug\" IS NOT NULL");
         });
     }

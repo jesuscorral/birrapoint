@@ -26,7 +26,8 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
                 c.StartRegistration,
                 c.EndRegistration,
                 c.State,
-                c.Slug))
+                c.Slug,
+                c.PricePerBeerCents))
             .FirstOrDefaultAsync(cancellationToken);
     }
 }

@@ -25,11 +25,12 @@ internal class Competition : Entity
     }
 
     /// <summary>A new Draft competition owned by the organizer with the given Keycloak subject.</summary>
-    public Competition(CompetitionDetails details, string createdByUserId, Guid? organizerId)
+    public Competition(CompetitionDetails details, string createdByUserId, Guid? organizerId, bool canCharge = false)
     {
         ArgumentNullException.ThrowIfNull(details);
         ArgumentNullException.ThrowIfNull(createdByUserId);
 
+        SetPrice(details.PricePerBeerCents, canCharge, hasBeers: false);
         Apply(details);
         CreatedByUserId = createdByUserId;
         OrganizerId = organizerId;
@@ -55,6 +56,9 @@ internal class Competition : Entity
     /// <summary>Must be >= StartRegistration when both set (DB check constraint).</summary>
     public DateOnly? EndRegistration { get; private set; }
 
+    /// <summary>In euro cents; null when registering is free (FR-289).</summary>
+    public int? PricePerBeerCents { get; private set; }
+
     public CompetitionState State { get; private set; } = CompetitionState.Draft;
 
     /// <summary>Keycloak subject of the organizer.</summary>
@@ -74,9 +78,10 @@ internal class Competition : Entity
     /// <summary>
     /// The only way from Draft to Active (FR-183, FR-184): needs a registration window and a category with at least one
     /// style, and gives the competition its public identifier. <paramref name="hasCategoryWithStyles"/> and
-    /// <paramref name="slug"/> are resolved by the caller, which knows the categories and the slugs already taken.
+    /// <paramref name="slug"/> are resolved by the caller, which knows the categories and the slugs already taken. With a
+    /// price, the organizer's account must be able to charge (FR-290).
     /// </summary>
-    public void Publish(bool hasCategoryWithStyles, string slug)
+    public void Publish(bool hasCategoryWithStyles, string slug, bool canCharge = false)
     {
         ArgumentException.ThrowIfNullOrEmpty(slug);
 
@@ -92,6 +97,10 @@ internal class Competition : Entity
         }
 
         EnsureNothingMissing(missing);
+        if (PricePerBeerCents is not null && !canCharge)
+        {
+            throw PaymentAccountRequired();
+        }
 
         Slug = slug;
         MoveTo(CompetitionState.Active);
@@ -125,8 +134,9 @@ internal class Competition : Entity
         }
     }
 
-    /// <summary>Replaces the details (a full replace, as the wizard's PUT is); only while the setup is editable.</summary>
-    public void Update(CompetitionDetails details)
+    /// <summary>Replaces the details (a full replace, as the wizard's PUT is); only while the setup is editable. Whether
+    /// the organizer's account can charge and whether any beer holds a place matter only when the price changes.</summary>
+    public void Update(CompetitionDetails details, bool canCharge = false, bool hasBeers = false)
     {
         ArgumentNullException.ThrowIfNull(details);
 
@@ -143,6 +153,7 @@ internal class Competition : Entity
             EnsureNothingMissing(MissingRegistrationDates(details.StartRegistration, details.EndRegistration));
         }
 
+        SetPrice(details.PricePerBeerCents, canCharge, hasBeers);
         Apply(details);
     }
 
@@ -256,6 +267,32 @@ internal class Competition : Entity
         State = target;
         Raise(new CompetitionStateChanged(Id, target));
     }
+
+    private void SetPrice(int? cents, bool canCharge, bool hasBeers)
+    {
+        var price = cents is 0 ? null : cents;
+        if (price == PricePerBeerCents)
+        {
+            return;
+        }
+
+        // Everyone pays the same (FR-291).
+        if (hasBeers)
+        {
+            throw new OrganizationException(
+                OrganizationError.PriceLocked, "The price cannot change once there are beers registered or waiting for payment.");
+        }
+
+        if (price is not null && !canCharge)
+        {
+            throw PaymentAccountRequired();
+        }
+
+        PricePerBeerCents = price;
+    }
+
+    private static OrganizationException PaymentAccountRequired() => new(
+        OrganizationError.PaymentAccountRequired, "A price needs a connected Stripe account that can charge.");
 
     private bool IsSetupEditable => State is CompetitionState.Draft or CompetitionState.Active;
 

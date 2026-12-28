@@ -1,5 +1,6 @@
 using BirraPoint.Common.Modules;
 using BirraPoint.Organization.Competitions.Shared.Dtos;
+using BirraPoint.Organization.Domain;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,7 +17,8 @@ internal sealed record Request(
     string? LogoUrl,
     int? EntryLimit,
     DateOnly? RegistrationStart,
-    DateOnly? RegistrationEnd) : ICommand<CompetitionDetailDto?>;
+    DateOnly? RegistrationEnd,
+    int? PricePerBeerCents = null) : ICommand<CompetitionDetailDto?>;
 
 internal sealed class Validator : AbstractValidator<Request>
 {
@@ -34,5 +36,9 @@ internal sealed class Validator : AbstractValidator<Request>
             .GreaterThanOrEqualTo(c => c.RegistrationStart!.Value)
             .When(c => c.RegistrationStart.HasValue && c.RegistrationEnd.HasValue)
             .WithMessage("RegistrationEnd must be on or after RegistrationStart.");
+        // Zero means free, like no price at all (FR-289).
+        RuleFor(c => c.PricePerBeerCents)
+            .InclusiveBetween(PriceRules.MinCents, PriceRules.MaxCents)
+            .When(c => c.PricePerBeerCents is not (null or 0));
     }
 }

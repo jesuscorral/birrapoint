@@ -237,7 +237,7 @@ beers, the `Full` registration state, the categories in use and the price lock. 
 | Currency | string(3) | `EUR` |
 | StripeAccountId | string(255) | the account charged; never returned |
 | Status | enum | `Pending` → `Paid` (#125) \| `Expired` (#125) \| `Cancelled`; `Pending` past `ReservedUntil` is read as `Expired` |
-| CheckoutId, CheckoutUrl | string(255)?, string(2048)? | `null` only while the page is being opened. `CheckoutId` is unique and never returned |
+| CheckoutId, CheckoutUrl | string(255)?, text? | `null` only while the page is being opened. `CheckoutId` is unique and never returned |
 | PayUntil, ReservedUntil | DateTimeOffset | 31 and 35 minutes after the reservation, to the second |
 | CreatedAt | DateTimeOffset | |
 

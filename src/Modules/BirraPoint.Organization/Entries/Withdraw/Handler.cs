@@ -29,9 +29,16 @@ internal sealed class Handler(
             return true;
         }
 
+        // Its page could still be paid, and it is paid together with the other beers of the form (FR-303).
+        var status = entry.StatusAt(timeProvider.GetUtcNow());
+        if (status == BeerEntryStatus.PendingPayment)
+        {
+            throw OrganizationException.EntryLocked(EntryLock.PaymentPending);
+        }
+
         var registration = await dbContext.RegistrationStateAsync(competition, timeProvider, cancellationToken);
         var seated = await tableAssignments.GetByEntryAsync(competition.Id, [entry.Id], cancellationToken);
-        if (EntryLock.ReasonFor(entry.Status, registration, seated.ContainsKey(entry.Id)) is { } reason)
+        if (EntryLock.ReasonFor(status, registration, seated.ContainsKey(entry.Id)) is { } reason)
         {
             throw OrganizationException.EntryLocked(reason);
         }

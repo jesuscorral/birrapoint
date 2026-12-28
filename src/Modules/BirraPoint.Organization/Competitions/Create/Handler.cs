@@ -1,13 +1,16 @@
+using BirraPoint.Organization.Competitions.Shared;
 using BirraPoint.Organization.Competitions.Shared.Dtos;
 using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Identity;
 using BirraPoint.Organization.Persistence;
+using BuildingBlocks.Audit;
 using BuildingBlocks.Identity;
 using MediatR;
 
 namespace BirraPoint.Organization.Competitions.Create;
 
-internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser currentUser, IOrganizerResolver organizerResolver)
+internal sealed class Handler(
+    OrganizationDbContext dbContext, ICurrentUser currentUser, IOrganizerResolver organizerResolver, IAuditWriter auditWriter)
     : IRequestHandler<Request, CompetitionDetailDto>
 {
     public async Task<CompetitionDetailDto> Handle(Request request, CancellationToken cancellationToken)
@@ -21,12 +24,16 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
         var competition = new Competition(
             new CompetitionDetails(
                 request.Name, request.Venue, request.StartDate, request.EndDate, request.Description, request.LogoUrl,
-                request.EntryLimit, request.RegistrationStart, request.RegistrationEnd),
+                request.EntryLimit, request.RegistrationStart, request.RegistrationEnd, request.PricePerBeerCents),
             currentUser.Sub,
-            organizer.Id);
+            organizer.Id,
+            organizer.CanCharge);
 
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         dbContext.Competitions.Add(competition);
+        auditWriter.RecordPriceChange(competition, previous: null);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return CompetitionDetailDto.FromEntity(competition);
     }

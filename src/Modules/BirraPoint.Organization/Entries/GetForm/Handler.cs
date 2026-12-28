@@ -1,5 +1,6 @@
 using BirraPoint.Contracts.Catalog;
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Organization.Competitions.Shared;
 using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Entries.Shared;
 using BirraPoint.Organization.Persistence;
@@ -15,6 +16,7 @@ internal sealed class Handler(
 {
     public async Task<Response?> Handle(Request request, CancellationToken cancellationToken)
     {
+        var holdsPlace = PlaceHolding.At(timeProvider.GetUtcNow());
         var competition = await dbContext.Competitions
             .AsNoTracking()
             .Where(c => c.Slug == request.Slug && c.State != CompetitionState.Draft)
@@ -26,7 +28,10 @@ internal sealed class Handler(
                 c.StartRegistration,
                 c.EndRegistration,
                 c.EntryLimit,
-                EntryCount = dbContext.BeerEntries.Count(e => e.CompetitionId == c.Id && e.Status == BeerEntryStatus.Registered),
+                c.PricePerBeerCents,
+                c.OrganizerId,
+                c.CreatedByUserId,
+                EntryCount = dbContext.BeerEntries.Where(e => e.CompetitionId == c.Id).Count(holdsPlace),
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -45,6 +50,9 @@ internal sealed class Handler(
         var categories = await dbContext.CategoryOptionsAsync(styleCatalog, competition.Id, cancellationToken);
         var own = await OwnEntryCountAsync(competition.Id, cancellationToken);
 
+        var paused = competition.PricePerBeerCents is not null
+            && await dbContext.ChargingAccountAsync(competition.OrganizerId, competition.CreatedByUserId, cancellationToken) is null;
+
         return new Response(
             competition.Name,
             RegistrationWindow.StateOn(
@@ -56,6 +64,8 @@ internal sealed class Handler(
             LimitsResponse.Current,
             PrivacyText.CurrentVersion,
             currentUser.Email,
+            competition.PricePerBeerCents,
+            paused,
             profile ?? new BrewerResponse(null, null, null, null));
     }
 
@@ -74,7 +84,7 @@ internal sealed class Handler(
 #pragma warning restore CA1304, CA1311, CA1862, MA0011
 
         return await dbContext.BeerEntries
-            .CountAsync(
-                e => e.Status == BeerEntryStatus.Registered && participants.Any(p => p.Id == e.ParticipantId), cancellationToken);
+            .Where(e => participants.Any(p => p.Id == e.ParticipantId))
+            .CountAsync(PlaceHolding.At(timeProvider.GetUtcNow()), cancellationToken);
     }
 }

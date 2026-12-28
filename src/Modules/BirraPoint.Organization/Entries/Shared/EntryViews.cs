@@ -12,7 +12,7 @@ internal static class EntryViews
     public static async Task<IReadOnlyList<EntryResponse>> EntryViewsAsync(
         this OrganizationDbContext dbContext, IStyleCatalog styleCatalog, IEntryTableAssignments tableAssignments,
         Guid competitionId, RegistrationState registration, IReadOnlyList<BeerEntry> entries,
-        CancellationToken cancellationToken)
+        DateTimeOffset now, CancellationToken cancellationToken)
     {
         var categoryIds = entries.Select(e => e.CompetitionCategoryId).OfType<Guid>().Distinct().ToList();
         var categoryNames = await dbContext.CompetitionCategories
@@ -22,6 +22,12 @@ internal static class EntryViews
         var styles = await styleCatalog.GetByCodesAsync(
             [.. entries.Select(e => e.StyleCode).Distinct(StringComparer.Ordinal)], cancellationToken);
         var seated = await tableAssignments.GetByEntryAsync(competitionId, [.. entries.Select(e => e.Id)], cancellationToken);
+        var paymentIds = entries.Where(e => e.StatusAt(now) == BeerEntryStatus.PendingPayment)
+            .Select(e => e.PaymentId).OfType<Guid>().Distinct().ToList();
+        var payments = await dbContext.EntryPayments
+            .AsNoTracking()
+            .Where(p => paymentIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, cancellationToken);
 
         return
         [
@@ -31,8 +37,9 @@ internal static class EntryViews
                 e.CompetitionCategoryId is { } categoryId ? categoryNames.GetValueOrDefault(categoryId) : null,
                 e.StyleCode,
                 styles.TryGetValue(e.StyleCode, out var style) ? style.Name : e.StyleCode,
-                e.Status,
-                EntryLock.ReasonFor(e.Status, registration, seated.ContainsKey(e.Id)),
+                e.StatusAt(now),
+                PaymentOf(e),
+                EntryLock.ReasonFor(e.StatusAt(now), registration, seated.ContainsKey(e.Id)),
                 e.Version,
                 e.AbvPercent,
                 e.BrewDate,
@@ -45,5 +52,10 @@ internal static class EntryViews
                 [.. e.Collaborators.Select(c => c.Email).Order(StringComparer.Ordinal)],
                 e.SubmittedAt)),
         ];
+
+        PendingPaymentResponse? PaymentOf(BeerEntry entry) =>
+            entry.PaymentId is { } id && payments.TryGetValue(id, out var payment)
+                ? new PendingPaymentResponse(id, payment.PayUntil, payment.CanContinueAt(now))
+                : null;
     }
 }

@@ -11,12 +11,15 @@ internal sealed record BrewerBody(string? FullName, string? AcceMemberNumber, Da
 internal sealed record ConsentBody(bool Accepted, string? Version);
 
 /// <summary>One registration form (FR-235 to FR-244). Returns null for an unknown slug.</summary>
+/// <remarks><c>PricePerBeerCents</c> is the price the brewer saw. It only serves to refuse the form when it is no longer the
+/// current one; the amount never comes from it (FR-294).</remarks>
 internal sealed record Request(
     string? Slug,
     Guid SubmissionId,
     BrewerBody? Brewer,
     IReadOnlyList<BeerBody>? Beers,
-    ConsentBody? Consent) : ICommand<Response?>;
+    ConsentBody? Consent,
+    int? PricePerBeerCents = null) : ICommand<Response?>;
 
 /// <summary>The checks that need no stored data. Whether each category and style are offered by the competition is
 /// decided by the handler, under the competition's lock.</summary>

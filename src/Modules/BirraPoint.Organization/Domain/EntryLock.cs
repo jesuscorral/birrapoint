@@ -4,6 +4,10 @@ namespace BirraPoint.Organization.Domain;
 internal static class EntryLock
 {
     public const string Withdrawn = "withdrawn";
+    public const string Expired = "expired";
+
+    /// <summary>Only for withdrawing: a beer waiting for payment is cancelled with its payment (FR-303).</summary>
+    public const string PaymentPending = "payment-pending";
     public const string RegistrationClosed = "registration-closed";
     public const string AtTable = "at-table";
 
@@ -13,6 +17,11 @@ internal static class EntryLock
         if (status == BeerEntryStatus.Withdrawn)
         {
             return Withdrawn;
+        }
+
+        if (status == BeerEntryStatus.Expired)
+        {
+            return Expired;
         }
 
         if (!registration.IsWindowOpen())

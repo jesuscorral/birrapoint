@@ -17,7 +17,7 @@ internal static class MyBeersApi
     internal static readonly string[] EntryKeys =
     [
         "abvPercent", "beerName", "bottlingDate", "brewDate", "categoryName", "collaboratorEmails", "entryInstructions",
-        "hops", "id", "lockedReason", "malts", "otherIngredients", "status", "styleCode", "styleName", "submittedAt",
+        "hops", "id", "lockedReason", "malts", "otherIngredients", "payment", "status", "styleCode", "styleName", "submittedAt",
         "version", "yeast",
     ];
 

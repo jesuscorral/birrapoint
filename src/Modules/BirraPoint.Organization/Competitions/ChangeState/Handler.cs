@@ -1,4 +1,5 @@
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Organization.Competitions.Shared;
 using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Audit;
@@ -85,6 +86,8 @@ internal sealed class Handler(
             .Select(c => c.Slug!)
             .ToListAsync(cancellationToken);
 
-        competition.Publish(hasCategoryWithStyles, CompetitionSlug.FirstFree(slug, taken.ToHashSet(StringComparer.Ordinal)));
+        competition.Publish(
+            hasCategoryWithStyles, CompetitionSlug.FirstFree(slug, taken.ToHashSet(StringComparer.Ordinal)),
+            await dbContext.CanChargeAsync(competition, cancellationToken));
     }
 }

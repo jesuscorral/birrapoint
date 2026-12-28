@@ -22,7 +22,10 @@ public sealed class RegisterBeersApiTests(ApiFactory factory) : IClassFixture<Ap
         var form = await FormAsync(brewer, competition.Slug);
 
         Assert.Equal(
-            ["beersLeft", "brewer", "categories", "competitionName", "consentVersion", "email", "limits", "placesLeft", "registrationState"],
+            [
+                "beersLeft", "brewer", "categories", "competitionName", "consentVersion", "email", "limits", "paymentsPaused", "placesLeft",
+                "pricePerBeerCents", "registrationState",
+            ],
             Keys(form));
         Assert.Equal(competition.Name, form.GetProperty("competitionName").GetString());
         Assert.Equal("Open", form.GetProperty("registrationState").GetString());
@@ -61,7 +64,8 @@ public sealed class RegisterBeersApiTests(ApiFactory factory) : IClassFixture<Ap
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var body = await JsonAsync(response);
-        Assert.Equal(["entries"], Keys(body));
+        Assert.Equal(["entries", "payment"], Keys(body));
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, body.GetProperty("payment").ValueKind);
         var entries = body.GetProperty("entries").EnumerateArray().ToList();
         Assert.Equal(2, entries.Count);
         Assert.All(entries, e =>

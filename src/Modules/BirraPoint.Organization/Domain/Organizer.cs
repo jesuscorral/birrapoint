@@ -28,6 +28,8 @@ internal class Organizer : Entity
 
     public bool StripeChargesEnabled { get; private set; }
 
+    public bool CanCharge => StripeAccountId is not null && StripeChargesEnabled;
+
     public void ConnectStripeAccount(string accountId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(accountId);

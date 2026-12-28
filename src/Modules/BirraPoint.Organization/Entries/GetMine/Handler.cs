@@ -30,7 +30,7 @@ internal sealed class Handler(
             .SingleAsync(c => c.Id == entry.CompetitionId, cancellationToken);
         var registration = await dbContext.RegistrationStateAsync(competition, timeProvider, cancellationToken);
         var views = await dbContext.EntryViewsAsync(
-            styleCatalog, tableAssignments, competition.Id, registration, [entry], cancellationToken);
+            styleCatalog, tableAssignments, competition.Id, registration, [entry], timeProvider.GetUtcNow(), cancellationToken);
 
         return new Response(
             competition.Name,
