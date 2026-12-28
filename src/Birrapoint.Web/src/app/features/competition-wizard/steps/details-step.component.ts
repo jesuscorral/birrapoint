@@ -163,7 +163,8 @@ function toGenericApiError(error: unknown): ApiError {
       </div>
 
       <!-- Every field on this step is optional, so "Siguiente" is never blocked: an invalid value
-           is simply left unsaved and the step advances anyway. Disabling it would trap the
+           is simply left unsaved and the step advances anyway, unless a new price would be lost
+           with it (see onSaveDraft()). Disabling it would trap the
            organizer with no way forward short of blanking the offending field. -->
       <bp-step-actions nextType="submit" [nextLoading]="submitting()" (back)="back.emit()">
         @if (!readOnly()) {
@@ -322,9 +323,9 @@ export class DetailsStepComponent {
     if (this.submitting()) {
       return;
     }
-    // The exception: with the price lost, the competition could be published for free.
-    if (this.form.controls.pricePerBeer.invalid) {
-      this.host.querySelector<HTMLElement>('#details-price')?.focus();
+    // The exception: with a new price lost, the competition could be published for free.
+    if (this.form.invalid && this.form.controls.pricePerBeer.dirty) {
+      this.host.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       return;
     }
     if (this.form.invalid) {

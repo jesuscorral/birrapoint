@@ -188,11 +188,16 @@ internal sealed class StripePaymentGateway : IPaymentGateway, IDisposable
         {
             var status = exception.HttpStatusCode;
             // Below 400 the provider did not refuse anything: its answer could not be understood.
-            var retryable = status is HttpStatusCode.TooManyRequests or HttpStatusCode.Conflict
-                || status is < HttpStatusCode.BadRequest or >= HttpStatusCode.InternalServerError;
+            var error = status switch
+            {
+                HttpStatusCode.Conflict => PaymentError.AlreadyInProgress,
+                HttpStatusCode.TooManyRequests or < HttpStatusCode.BadRequest or >= HttpStatusCode.InternalServerError =>
+                    PaymentError.ProviderUnavailable,
+                _ => PaymentError.Rejected,
+            };
             var code = exception.StripeError?.Code;
             throw new PaymentException(
-                retryable ? PaymentError.ProviderUnavailable : PaymentError.Rejected,
+                error,
                 $"The payment provider answered {(int)status}{(code is null ? string.Empty : $" ({code})")}.",
                 code);
         }

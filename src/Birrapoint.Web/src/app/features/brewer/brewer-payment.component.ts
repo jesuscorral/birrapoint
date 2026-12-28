@@ -310,6 +310,9 @@ export class BrewerPaymentComponent implements OnInit {
       case 'Cancelled':
         return 'Has retirado estas cervezas antes de pagar.';
       default:
+        if (this.backFromPaying && this.stoppedChecking()) {
+          return 'La confirmación de tu pago está tardando más de lo normal. Si ya has pagado, no tienes que hacerlo otra vez: vuelve a comprobarlo en unos minutos.';
+        }
         if (this.backFromPaying) {
           return 'Estamos esperando la confirmación de tu pago. Si ya has pagado, no tienes que hacerlo otra vez: esta página se actualizará sola.';
         }

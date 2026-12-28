@@ -180,7 +180,7 @@ beer at no table (FR-266). A withdrawn beer counts for no limit and appears in n
 `checkoutUrl`, a page of Stripe. `pricePerBeerCents` in the body is the price the brewer saw and is never used as the amount: when it is not the current one
 (absent counts as free) → `409 price-changed` with `{ pricePerBeerCents }`. `409 payments-paused` while the organizer's account cannot charge, `503
 payments-unavailable` when the page cannot be opened; in both cases nothing stays reserved. The same `submissionId` again → `200` with the same payment;
-`checkoutUrl` is `null` once it cannot be paid. A beer waiting for payment holds its place until its time limit, and is `Expired` from then on.
+`checkoutUrl` is `null` once it cannot be paid, or while another send of the form is still opening the page. A beer waiting for payment holds its place until its time limit, and is `Expired` from then on.
 
 ## Brewer payments
 
@@ -189,7 +189,7 @@ The caller's own payments (US70, US71). Another brewer's or an unknown payment �
 | Method & Path | Role | Description |
 |---|---|---|
 | `GET /me/payments/{id}` | BREWER | `200` → `{ id, competitionName, competitionSlug, status: "Pending" \| "Paid" \| "Expired" \| "Cancelled", beers: [{ id, beerName }], pricePerBeerCents, totalCents, currency: "EUR", payUntil, canContinue }`. Reading never changes the state (FR-304). `canContinue` is true while `Pending` and before `payUntil`. |
-| `POST /me/payments/{id}/checkout` | BREWER | `200` → `{ checkoutUrl }` of the page already open; the time limit does not change (FR-302). `409 payment-expired` after `payUntil`; `409 payment-not-pending` with `status` when paid or cancelled. If the page was never stored and cannot be opened: `503 payments-unavailable`, and the payment and its beers are deleted. |
+| `POST /me/payments/{id}/checkout` | BREWER | `200` → `{ checkoutUrl }` of the page already open; the time limit does not change (FR-302). `409 payment-expired` after `payUntil`; `409 payment-not-pending` with `status` when paid or cancelled. If the page was never stored and cannot be opened: `503 payments-unavailable`, and the payment and its beers are deleted; if another request is still opening it, the same `503` with `retryable: true` and nothing is deleted. |
 | `POST /me/payments/{id}/cancel` | BREWER | Closes the page and withdraws every beer of the payment → `204`, also when already cancelled or expired. `409 payment-not-pending` when it has been paid, also if only Stripe knows it yet; `503 payments-unavailable` without changes when Stripe does not answer. Audit-logged. |
 
 `Paid` cannot be reached until #125.

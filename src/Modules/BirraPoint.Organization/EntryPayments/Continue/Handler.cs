@@ -3,6 +3,7 @@ using BirraPoint.Organization.Entries.Shared;
 using BirraPoint.Organization.Errors;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
+using BuildingBlocks.Payments;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -30,8 +31,14 @@ internal sealed class Handler(
         }
 
         // Asks Stripe only if the process stopped before the page was stored.
-        return await checkoutOpener.OpenAsync(payment.Id, cancellationToken) is { } url
-            ? new Response(url)
-            : throw new OrganizationException(OrganizationError.PaymentExpired, "This payment can no longer be continued.");
+        if (await checkoutOpener.OpenAsync(payment.Id) is { } url)
+        {
+            return new Response(url);
+        }
+
+        throw payment.CanContinueAt(timeProvider.GetUtcNow())
+            ? OrganizationException.PaymentsUnavailable(
+                new PaymentException(PaymentError.AlreadyInProgress, "The payment page is being opened."))
+            : new OrganizationException(OrganizationError.PaymentExpired, "This payment can no longer be continued.");
     }
 }

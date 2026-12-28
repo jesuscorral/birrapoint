@@ -242,6 +242,7 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   can charge (links, status and notifications use v1), creates (direct charge, idempotency key, cards only), expires and reads the state of hosted payment pages, and verifies a
   webhook over the raw bytes (5-minute tolerance, any API version) before reading it. Failures are a
   `PaymentException`: `Rejected`, `ProviderUnavailable` (10 s per attempt, SDK retries),
+  `AlreadyInProgress` (Stripe `409`: the same request is still being answered),
   `NotConfigured`, `InvalidNotification`.
 
   | Mode | When |

@@ -9,6 +9,10 @@ public enum PaymentError
     /// <summary>Network failure, timeout, rate limit or provider fault: it can be retried.</summary>
     ProviderUnavailable,
 
+    /// <summary>The same request, with the same idempotency key, is still being answered: what it creates may exist soon.
+    /// Repeating it unchanged later gives its answer.</summary>
+    AlreadyInProgress,
+
     /// <summary>This environment has no payment keys.</summary>
     NotConfigured,
 

@@ -224,6 +224,19 @@ describe('BrewerEntriesComponent', () => {
       expect(external.go).toHaveBeenCalledWith('https://pay.example.test/1');
     });
 
+    it('can be used again when the browser brings the page back', async () => {
+      await render([pending()]);
+      byName('Continuar al pago de La Primera')!.click();
+      await settle();
+      const busy = () => root.querySelectorAll('[aria-busy="true"], button:disabled').length;
+      expect(busy()).toBeGreaterThan(0);
+
+      window.dispatchEvent(new Event('pageshow'));
+      await settle();
+
+      expect(busy()).toBe(0);
+    });
+
     it('withdraws every beer of the payment together, after naming them (FR-303)', async () => {
       await render([pending()]);
 

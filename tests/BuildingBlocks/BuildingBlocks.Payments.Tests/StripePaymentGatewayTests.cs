@@ -204,6 +204,18 @@ public sealed class StripePaymentGatewayTests
     }
 
     [Fact]
+    public async Task ARequestStillBeingAnsweredIsToldApart()
+    {
+        using var handler = StubHttpHandler.Json(
+            """{"error":{"type":"idempotency_error","code":"idempotency_key_in_use"}}""", HttpStatusCode.Conflict);
+        using var gateway = Gateway(handler);
+
+        var exception = await Assert.ThrowsAsync<PaymentException>(() => gateway.CreateCheckoutAsync(TestData.Checkout(), Token));
+
+        Assert.Equal(PaymentError.AlreadyInProgress, exception.Error);
+    }
+
+    [Fact]
     public async Task ANetworkFailureIsReportedAsUnavailableAfterTwoRetriesWithTheSameKey()
     {
         using var handler = new StubHttpHandler((_, _) => throw new HttpRequestException("no route"));

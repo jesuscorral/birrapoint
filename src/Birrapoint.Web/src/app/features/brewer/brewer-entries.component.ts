@@ -45,7 +45,7 @@ interface Withdrawal {
   imports: [RouterLink, BpPageShellComponent, BpButtonComponent, BpConfirmDialogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Coming back with the browser's button can restore the page as it was left, with a button busy.
-  host: { lang: 'es', '(window:pageshow)': 'busyId.set(null)' },
+  host: { lang: 'es', '(window:pageshow)': 'busyId.set(null); openingId.set(null)' },
   template: `
     <bp-page-shell homeLink="/brewer/entries">
       <div class="content">

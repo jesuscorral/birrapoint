@@ -350,6 +350,25 @@ describe('DetailsStepComponent', () => {
       expect(fixture.nativeElement.textContent).toContain('entre 0,50 € y 500 €');
     });
 
+    it('does not lose a valid new price because another field is invalid', () => {
+      const fixture = createComponent();
+      document.body.appendChild(fixture.nativeElement);
+      const emitted: CompetitionDetail[] = [];
+      fixture.componentInstance.saved.subscribe((value) => emitted.push(value));
+
+      type(fixture, '8,50');
+      fixture.componentInstance['form'].patchValue({
+        registrationStart: '2026-07-01',
+        registrationEnd: '2026-06-01',
+      });
+      fixture.detectChanges();
+      fixture.componentInstance['onSaveDraft']();
+
+      expect(emitted).toEqual([]);
+      expect(document.activeElement?.id).toBe('details-reg-end');
+      fixture.nativeElement.remove();
+    });
+
     it.each([
       ['payment-account-required', 'cuenta de Stripe', true],
       ['price-locked', 'ya hay cervezas inscritas o pendientes de pago', false],

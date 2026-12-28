@@ -45,7 +45,7 @@ internal sealed class OrganizationException : Exception
     public static OrganizationException PaymentsUnavailable(PaymentException cause) => new(
         OrganizationError.PaymentsUnavailable,
         "The payment provider is not available.",
-        new Dictionary<string, object?>(StringComparer.Ordinal) { ["retryable"] = cause.Error == PaymentError.ProviderUnavailable });
+        new Dictionary<string, object?>(StringComparer.Ordinal) { ["retryable"] = cause.Error is PaymentError.ProviderUnavailable or PaymentError.AlreadyInProgress });
 
     /// <summary>The payment was already paid or cancelled.</summary>
     public static OrganizationException PaymentNotPending(EntryPaymentStatus status) => new(

@@ -19,9 +19,13 @@ internal sealed class CheckoutOpener(
     OrganizationDbContext dbContext, IPaymentGateway gateway, IAuditWriter auditWriter, TimeProvider timeProvider,
     IConfiguration configuration, ILogger<CheckoutOpener> logger)
 {
-    /// <summary>The address of the page, or null when the payment can no longer be continued.</summary>
-    public async Task<string?> OpenAsync(Guid paymentId, CancellationToken cancellationToken)
+    /// <summary>The address of the page, or null when the payment can no longer be continued or another send is still
+    /// opening its page. It cannot be cancelled: the reservation is already stored, and a brewer who leaves now must not
+    /// leave it without a page.</summary>
+    public async Task<string?> OpenAsync(Guid paymentId)
     {
+        var cancellationToken = CancellationToken.None;
+
         // What the caller tracked is from before its commit.
         dbContext.ChangeTracker.Clear();
         var payment = await dbContext.EntryPayments.AsNoTracking().SingleOrDefaultAsync(p => p.Id == paymentId, cancellationToken)
@@ -35,6 +39,14 @@ internal sealed class CheckoutOpener(
         try
         {
             page = await gateway.CreateCheckoutAsync(await RequestAsync(payment, cancellationToken), cancellationToken);
+        }
+        catch (PaymentException exception) when (exception.Error == PaymentError.AlreadyInProgress)
+        {
+            // The other send stores the page or undoes the reservation.
+            return await dbContext.EntryPayments
+                .Where(p => p.Id == paymentId)
+                .Select(p => p.CheckoutUrl)
+                .SingleOrDefaultAsync(cancellationToken);
         }
         catch (PaymentException exception)
         {

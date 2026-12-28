@@ -145,6 +145,18 @@ describe('BrewerPaymentComponent', () => {
     expect(api.get).toHaveBeenCalledTimes(calls + 2);
   });
 
+  it('no longer promises to update by itself once it stopped asking', () => {
+    query = { checkout: 'success' };
+    render();
+
+    pass(130_000);
+
+    expect(status()).not.toContain('se actualizará sola');
+    expect(status()).toContain('no tienes que hacerlo otra vez');
+    press('Comprobar ahora');
+    expect(status()).toContain('se actualizará sola');
+  });
+
   it('keeps what it shows when one of the checks fails', () => {
     render();
     api.get.mockReturnValueOnce(refusal(0));

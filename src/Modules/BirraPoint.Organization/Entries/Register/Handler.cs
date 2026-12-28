@@ -32,7 +32,7 @@ internal sealed class Handler(
         }
 
         var payment = registration.PaymentId is { } paymentId
-            ? new RegisteredPayment(paymentId, await checkoutOpener.OpenAsync(paymentId, cancellationToken))
+            ? new RegisteredPayment(paymentId, await checkoutOpener.OpenAsync(paymentId))
             : null;
         return new Response(registration.Entries, payment, registration.Replayed);
     }
@@ -137,9 +137,14 @@ internal sealed class Handler(
             .SingleOrDefaultAsync(p => p.ParticipantId == participantId && p.SubmissionId == submissionId, cancellationToken);
         if (payment is not null && payment.IsAbandonedAt(now))
         {
-            // The first send stopped before its page was opened, and it is too late to open it: start again.
-            await dbContext.DiscardAsync(payment, cancellationToken);
-            return null;
+            // Its page may be stored right now, which takes only the payment's row.
+            payment = await dbContext.LockPaymentAsync(payment.Id, cancellationToken);
+            if (payment is not null && payment.IsAbandonedAt(now))
+            {
+                // The first send stopped before its page was opened, and it is too late to open it: start again.
+                await dbContext.DiscardAsync(payment, cancellationToken);
+                return null;
+            }
         }
 
         var registered = await dbContext.BeerEntries

@@ -170,6 +170,58 @@ public sealed class RegisterPaidEntriesApiTests(ApiFactory factory) : IClassFixt
     }
 
     [Fact]
+    public async Task WhileAnotherSendOpensThePageTheReservationStays()
+    {
+        var (organizer, _) = await ChargingOrganizerAsync(factory);
+        using var client = organizer;
+        var competition = await PublishPaidAsync(organizer);
+        using var brewer = ClientFor(factory, NewAccount());
+        var body = await PaidFormAsync(brewer, competition);
+        Gateway.Fault = PaymentError.AlreadyInProgress;
+
+        using var response = await EntriesApi.PostAsync(brewer, competition.Slug, body);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var payment = (await JsonAsync(response)).GetProperty("payment");
+        var id = payment.GetProperty("id").GetGuid();
+        using var tooSoon = await PaidEntriesApi.PostAsync(brewer, id, "checkout");
+        Gateway.Fault = null;
+        using var continued = await PaidEntriesApi.PostAsync(brewer, id, "checkout");
+
+        Assert.Equal(JsonValueKind.Null, payment.GetProperty("checkoutUrl").ValueKind);
+        var problem = await AssertProblemAsync(tooSoon, HttpStatusCode.ServiceUnavailable, "payments-unavailable");
+        Assert.True(problem.GetProperty("retryable").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, continued.StatusCode);
+        Assert.Single(await EntriesAsync(factory, competition.Id));
+    }
+
+    [Fact]
+    public async Task ThePageIsKeptEvenIfTheBrewerLeavesWhileItOpens()
+    {
+        var (organizer, _) = await ChargingOrganizerAsync(factory);
+        using var client = organizer;
+        var competition = await PublishPaidAsync(organizer);
+        using var brewer = ClientFor(factory, NewAccount());
+        var body = await PaidFormAsync(brewer, competition);
+        using var leaving = new CancellationTokenSource();
+        var id = Guid.Empty;
+        Gateway.OnCheckoutRequested = async request =>
+        {
+            id = Guid.Parse(request.Metadata["payment"]);
+            await leaving.CancelAsync();
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => brewer.PostAsJsonAsync($"/api/v1/competitions/by-slug/{competition.Slug}/entries", body, leaving.Token));
+
+        for (var i = 0; i < 50 && (await StoredAsync(factory, id)).CheckoutId is null; i++)
+        {
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+
+        Assert.NotNull((await StoredAsync(factory, id)).CheckoutId);
+    }
+
+    [Fact]
     public async Task AFormWhosePageWasNeverOpenedIsResumedOrStartedAgain()
     {
         var (organizer, _) = await ChargingOrganizerAsync(factory);
