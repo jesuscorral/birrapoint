@@ -184,8 +184,8 @@ The organizer's own connected Stripe account (US65, US66). No answer contains it
 | Method & Path | Role | Description |
 |---|---|---|
 | `GET /me/organizer/stripe` | ORGANIZER | `200` → `status`, as last stored; all `false` without an account. Never calls Stripe. |
-| `POST /me/organizer/stripe/onboarding` | ORGANIZER | No body. Creates the account the first time, reuses it afterwards → `200` `{ url }`, a single-use page of Stripe. It returns to `/organizer/payments?stripe=return`, or `?stripe=expired` when the link is no longer valid. `503 payments-unavailable`; `409 email-not-verified` when the organizer's record is only recognised by an email that is not verified. |
-| `POST /me/organizer/stripe/refresh` | ORGANIZER | No body. Reads the status from Stripe and stores it → `200` `status` plus `refreshed`: `false` when there is no account or Stripe did not answer, with the last stored status. |
+| `POST /me/organizer/stripe/onboarding` | ORGANIZER | No body. Creates the account the first time, reuses it afterwards → `200` `{ url }`, a single-use page of Stripe. It returns to `/organizer/payments?stripe=return`, or `?stripe=expired` when the link is no longer valid. `503 payments-unavailable`; `409 email-not-verified` when the caller's email is not verified. |
+| `POST /me/organizer/stripe/refresh` | ORGANIZER | No body. Reads the status from Stripe and stores it → `200` `status` plus `refreshed`: `false` when there is no account or the status could not be read from Stripe, with the last stored status. |
 
 The two `POST` share a limit per account: `429 rate-limited`.
 
@@ -234,7 +234,7 @@ Planned error types, both `409`: `payment-account-required`, `payment-expired`.
 | `selection-frozen` | 409 | FR-220 decision, FR-255 allergy correction from `InEvaluation` on |
 | `judge-seated` | 409 | FR-221 rejecting a judge who sits at a table (`tables`) |
 | `entry-limit-reached` | 409 | FR-237, FR-241 more beers than the competition or the brewer can add (`scope`, `available`) |
-| `email-not-verified` | 409 | FR-247 the address belongs to an imported participant and the account has not verified it; FR-280 the same with an organizer's record, on `POST /competitions` and `POST /me/organizer/stripe/onboarding` |
+| `email-not-verified` | 409 | FR-247 the address belongs to an imported participant and the account has not verified it; FR-280 the same with an organizer's record, on `POST /competitions`, and any unverified email on `POST /me/organizer/stripe/onboarding` |
 | `invalid-webhook-signature` | 400 | FR-283 notification that does not come from Stripe |
 | `payments-unavailable` | 503 | FR-276 Stripe did not answer (`retryable: true`), or payments are not configured here or Stripe refused the request (`retryable: false`) |
 | `category-in-use` | 409 | FR-250 `PUT .../categories` that would lose a category or style with beers (`categories`: their names) |

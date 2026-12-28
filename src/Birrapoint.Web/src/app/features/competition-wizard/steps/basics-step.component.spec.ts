@@ -192,6 +192,32 @@ describe('BasicsStepComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Name is already in use');
   });
 
+  it('explains in Spanish that the email must be verified (FR-280)', () => {
+    fakeApi.create.mockReturnValue(
+      throwError(
+        () =>
+          new ApiError({
+            status: 409,
+            title: 'Email not verified',
+            urn: 'urn:birrapoint:email-not-verified',
+            detail: 'Verify it to continue.',
+          }),
+      ),
+    );
+    const fixture = createComponent();
+    fixture.componentInstance['form'].setValue({
+      name: 'Golden Ale Cup',
+      venue: 'Town Hall',
+      startDate: '2026-08-01',
+      endDate: '2026-08-02',
+    });
+
+    fixture.componentInstance['onNext']();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Verifica tu dirección de correo');
+  });
+
   // Leaving the wizard moved to the shell's own header link, guarded by the wizard's
   // unsaved-changes dialog. What remains here is the action bar's "Guardar borrador", which now
   // saves directly instead of only existing inside a leave-confirmation dialog.

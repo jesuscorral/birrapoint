@@ -89,7 +89,7 @@ BirraPoint accepts notifications from Stripe, and from nobody else, without a se
 - **FR-278**: The account MUST be able to take direct charges by card. The organizer MUST have the full Stripe Dashboard, where they make refunds and handle disputes by hand, and MUST pay Stripe's fees. BirraPoint MUST NOT take a fee or answer for negative balances.
 - **FR-288**: Every account MUST be created for Spain, and the page MUST say so before the organizer goes to Stripe, because the country cannot be changed later.
 - **FR-279**: The addresses Stripe sends the organizer back to MUST be fixed by BirraPoint, never taken from the request.
-- **FR-280**: Only the organizer MUST be able to start the connection or read its status, always of their own account. An organizer record that is recognised by its email instead of by the account's own identity MUST require a verified email, so that nobody inherits another person's connection. The identifier of the Stripe account MUST NOT be sent to the browser.
+- **FR-280**: Only the organizer MUST be able to start the connection or read its status, always of their own account. An organizer record that is recognised by its email instead of by the account's own identity MUST require a verified email, so that nobody inherits another person's connection. Connecting an account MUST also require a verified email, so that nobody leaves one on an address that belongs to someone else. The identifier of the Stripe account MUST NOT be sent to the browser.
 
 **Status**
 

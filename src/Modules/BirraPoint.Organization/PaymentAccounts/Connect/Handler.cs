@@ -1,4 +1,5 @@
 using BirraPoint.Organization.Domain;
+using BirraPoint.Organization.Errors;
 using BirraPoint.Organization.Identity;
 using BirraPoint.Organization.PaymentAccounts.Shared;
 using BirraPoint.Organization.Persistence;
@@ -18,6 +19,12 @@ internal sealed class Handler(
 {
     public async Task<Response> Handle(Request request, CancellationToken cancellationToken)
     {
+        // The record goes to the verified owner of its email, who would receive this account with it (FR-280).
+        if (!currentUser.EmailVerified)
+        {
+            throw new OrganizationException(OrganizationError.EmailNotVerified, "Verify your email to connect a Stripe account.");
+        }
+
         var organizer = await organizerResolver.ResolveOrCreateAsync(
             currentUser.Sub, currentUser.Email, currentUser.EmailVerified, currentUser.GivenName, currentUser.FamilyName, cancellationToken);
         try

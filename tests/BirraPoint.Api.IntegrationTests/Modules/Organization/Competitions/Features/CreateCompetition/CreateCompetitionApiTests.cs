@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BirraPoint.Api.IntegrationTests.Modules.Organization.PaymentAccounts;
 using BirraPoint.Api.IntegrationTests.TestHost;
 
 namespace BirraPoint.Api.IntegrationTests.Modules.Organization.Competitions.Features.CreateCompetition;
@@ -20,6 +21,23 @@ public sealed class CreateCompetitionApiTests(ApiFactory factory) : Competitions
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal("Draft", document.RootElement.GetProperty("state").GetString());
         Assert.NotEqual(Guid.Empty, document.RootElement.GetProperty("id").GetGuid());
+    }
+
+    [Fact]
+    public async Task CreateDoesNotTakeOverAnOrganizerByAnUnverifiedEmail()
+    {
+        var owner = PaymentAccountApi.NewAccount();
+        using var ownerClient = PaymentAccountApi.ClientFor(Factory, owner);
+        using var created = await ownerClient.PostAsJsonAsync(
+            "/api/v1/competitions", ValidCreatePayload(), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        using var other = PaymentAccountApi.ClientFor(
+            Factory, PaymentAccountApi.NewAccount() with { Email = owner.Email, EmailVerified = false });
+
+        using var response = await other.PostAsJsonAsync(
+            "/api/v1/competitions", ValidCreatePayload(), cancellationToken: TestContext.Current.CancellationToken);
+
+        await PaymentAccountApi.AssertProblemAsync(response, HttpStatusCode.Conflict, "email-not-verified");
     }
 
     [Fact]

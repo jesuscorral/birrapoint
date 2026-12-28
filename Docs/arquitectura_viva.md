@@ -508,6 +508,9 @@ E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`
 - **Payments unverified**: nothing has run against real Stripe, only a stub HTTP handler and the simulated provider.
   Account creation with Accounts v2, the v1 `account.updated` notifications of such an account, the local
   `stripe listen` procedure (`quickstart.md`) and the deployed webhook endpoint need a Stripe test account with Connect.
+- **Disconnected Stripe account**: an organizer can disconnect BirraPoint from their own Stripe Dashboard. The API ignores
+  `account.application.deauthorized` and can no longer read the account, so the stored status stays "can charge".
+  Must be handled before publishing depends on it (#124).
 - **Publish/edit race**: clearing the registration dates at the same instant as publishing can leave a published
   competition without a window. It shows as closed; the organizer can set the dates again.
 - **SC-010 usability study** (judge scoring flow, human participants) was never run.

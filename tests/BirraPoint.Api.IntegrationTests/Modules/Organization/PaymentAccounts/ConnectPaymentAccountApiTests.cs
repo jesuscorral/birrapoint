@@ -120,6 +120,18 @@ public sealed class ConnectPaymentAccountApiTests(ApiFactory factory) : IClassFi
         Assert.Equal(before, await StoredAsync(factory, owner));
     }
 
+    [Fact]
+    public async Task AnUnverifiedEmailCannotConnectAnAccount()
+    {
+        var account = NewAccount() with { EmailVerified = false };
+        using var client = ClientFor(factory, account);
+
+        using var response = await ConnectAsync(client);
+
+        await AssertProblemAsync(response, HttpStatusCode.Conflict, "email-not-verified");
+        Assert.DoesNotContain(Gateway.AccountRequests, r => r.Email == account.Email);
+    }
+
     [Theory]
     [InlineData("JUDGE")]
     [InlineData("BREWER")]

@@ -52,6 +52,22 @@ database. `FK → X` marks a same-schema foreign key.
 | CreatedByUserId | string | Keycloak subject of the organizer; remains the source of truth for every existing ownership check (`c.CreatedByUserId == currentUser.Sub`) |
 | OrganizerId | Guid? | FK → Organizer; additive, populated going forward by `CreateCompetitionCommandHandler` only |
 
+**State machine (FR-006, forward-only, organizer-only):**
+
+```text
+Draft ──► Active ──► InEvaluation ──► Finalized
+```
+
+| State | Gates |
+|-------|-------|
+| Draft | Organizer setup only (wizard, import, judges, tables); invisible to judges |
+| Active | **Published** (FR-182): on the public pages from here on. Entering needs both registration dates and a category with at least one style, and the dates cannot be cleared afterwards (FR-183/FR-185). Judges see assignments; order can be fixed; sheets locked; setup still editable |
+| InEvaluation | Sheets unlock (subject to fixed order); imports & wizard edits rejected (409) |
+| Finalized | Everything read-only; dispatch pipeline runs. Requires all tables `Closed` |
+
+**Registration state** (FR-189; computed on read in `Europe/Madrid`, never stored; first match wins): `Closed` past `Active`, after
+`EndRegistration` or with a date missing; `Upcoming` before `StartRegistration`; `Full` when `EntryLimit` is set and reached; `Open` otherwise.
+
 ### Organizer
 
 Account-level profile for a competition organizer; identity lives in Keycloak (Principle VII). One
@@ -81,22 +97,6 @@ One row per notification that had an effect, written in the same transaction. No
 | EventId | string(255) | PK; Stripe's event id |
 | Type | string(100) | required |
 | ReceivedAt | timestamptz | required |
-
-**State machine (FR-006, forward-only, organizer-only):**
-
-```text
-Draft ──► Active ──► InEvaluation ──► Finalized
-```
-
-| State | Gates |
-|-------|-------|
-| Draft | Organizer setup only (wizard, import, judges, tables); invisible to judges |
-| Active | **Published** (FR-182): on the public pages from here on. Entering needs both registration dates and a category with at least one style, and the dates cannot be cleared afterwards (FR-183/FR-185). Judges see assignments; order can be fixed; sheets locked; setup still editable |
-| InEvaluation | Sheets unlock (subject to fixed order); imports & wizard edits rejected (409) |
-| Finalized | Everything read-only; dispatch pipeline runs. Requires all tables `Closed` |
-
-**Registration state** (FR-189; computed on read in `Europe/Madrid`, never stored; first match wins): `Closed` past `Active`, after
-`EndRegistration` or with a date missing; `Upcoming` before `StartRegistration`; `Full` when `EntryLimit` is set and reached; `Open` otherwise.
 
 ### BjcpStyle *(read-only seed, FR-012/FR-049; owned by the Catalog module, ADR-0034)*
 

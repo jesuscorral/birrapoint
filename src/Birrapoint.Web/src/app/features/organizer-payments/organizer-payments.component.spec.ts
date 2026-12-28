@@ -134,12 +134,12 @@ describe('OrganizerPaymentsComponent', () => {
     );
   });
 
-  it('says when Stripe does not answer and shows the last status', async () => {
+  it('says when Stripe could not be asked and shows the last status', async () => {
     api.refresh.mockReturnValue(of({ ...INCOMPLETE, refreshed: false }));
     await render('return');
 
     expect(text()).toContain('Incompleta');
-    expect(text()).toContain('Stripe no responde');
+    expect(text()).toContain('último estado conocido');
   });
 
   it('shows the stored status when the refresh fails', async () => {
@@ -151,12 +151,21 @@ describe('OrganizerPaymentsComponent', () => {
   });
 
   it('explains an expired link and offers a new one, without leaving alone', async () => {
-    api.get.mockReturnValue(of(INCOMPLETE));
+    api.refresh.mockReturnValue(of({ ...INCOMPLETE, refreshed: true }));
     await render('expired');
 
     expect(root.querySelector('[role="alert"]')?.textContent).toContain('caducado');
     expect(button('Continuar en Stripe')).toBeDefined();
     expect(api.connect).not.toHaveBeenCalled();
+  });
+
+  it('asks Stripe for the status also when the link had already been used (FR-282)', async () => {
+    api.refresh.mockReturnValue(of({ ...READY, refreshed: true }));
+    await render('expired');
+
+    expect(text()).toContain('Lista para cobrar');
+    expect(root.querySelector('[role="alert"]')?.textContent).not.toContain('botón');
+    expect(api.get).not.toHaveBeenCalled();
   });
 
   it('updates the status on request while under review', async () => {

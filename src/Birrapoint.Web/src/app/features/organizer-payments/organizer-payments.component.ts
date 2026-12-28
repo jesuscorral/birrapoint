@@ -71,8 +71,7 @@ function connectErrorMessage(error: unknown): { message: string; canRetry: boole
     }
     if (error.urn === 'urn:birrapoint:email-not-verified') {
       return {
-        message:
-          'Ya existe un organizador con tu correo. Verifica tu dirección de correo, vuelve a entrar e inténtalo de nuevo.',
+        message: 'Verifica tu dirección de correo, vuelve a entrar e inténtalo de nuevo.',
         canRetry: true,
       };
     }
@@ -106,6 +105,11 @@ function connectErrorMessage(error: unknown): { message: string; canRetry: boole
         <!-- Always in the DOM and empty at first: a live region only announces later changes. -->
         <p class="announcement" role="status">{{ announcement() }}</p>
         <div role="alert">
+          @if (expired()) {
+            <p class="error">
+              El enlace de Stripe ha caducado. Si te falta algo por completar, continúa con otro.
+            </p>
+          }
           @if (problem(); as message) {
             <p class="error">{{ message }}</p>
           }
@@ -235,6 +239,7 @@ export class OrganizerPaymentsComponent implements OnInit {
     return status ? viewOf(status) : null;
   });
   protected readonly loadFailed = signal(false);
+  protected readonly expired = signal(false);
   protected readonly problem = signal<string | null>(null);
   protected readonly canConnect = signal(true);
   protected readonly connecting = signal(false);
@@ -263,12 +268,11 @@ export class OrganizerPaymentsComponent implements OnInit {
         replaceUrl: true,
       });
     }
-    if (outcome === 'return') {
+    // Stripe also uses the expired address for a link that was already visited, so the organizer may have finished.
+    this.expired.set(outcome === 'expired');
+    if (outcome === 'return' || outcome === 'expired') {
       this.refresh();
       return;
-    }
-    if (outcome === 'expired') {
-      this.problem.set('El enlace de Stripe ha caducado. Pulsa el botón para continuar con otro.');
     }
     this.load();
   }
@@ -286,6 +290,7 @@ export class OrganizerPaymentsComponent implements OnInit {
       return;
     }
     this.connecting.set(true);
+    this.expired.set(false);
     this.problem.set(null);
     this.api
       .connect()
@@ -322,7 +327,9 @@ export class OrganizerPaymentsComponent implements OnInit {
           this.refreshing.set(false);
           this.status.set(status);
           if (status.connected && !status.refreshed) {
-            this.problem.set('Stripe no responde. Este es el último estado conocido.');
+            this.problem.set(
+              'No se ha podido consultar tu cuenta en Stripe. Este es el último estado conocido.',
+            );
           } else {
             this.news.set(`Estado de tu cuenta: ${viewOf(status).name}.`);
           }
