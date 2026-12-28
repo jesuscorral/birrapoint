@@ -58,11 +58,11 @@ direct endpoint for migrations; ADR-0021). The PWA reads `/config.json` at start
 ## Payments (optional, US52)
 
 Payments are off by default: the stack starts as usual and only an attempt to use them fails.
-Nothing in the product uses them yet.
+Organizers connect their account on `/organizer/payments`; nothing is charged yet (#124).
 
-**The endpoint that receives Stripe notifications does not exist yet (it arrives with #125), so an
-end-to-end check is not possible. The procedure below has not been run.** Until then, payments are
-verified by `dotnet test tests/BuildingBlocks/BuildingBlocks.Payments.Tests` (no keys, no network).
+The procedure below has not been run against real Stripe yet. Without keys, payments are verified by
+`dotnet test tests/BuildingBlocks/BuildingBlocks.Payments.Tests` and by `npm run e2e:stack`, which uses the simulated provider
+when it starts the stack itself. A stack started by hand needs `Payments__Provider=Simulated` in the environment of the AppHost.
 
 Needs a Stripe account in test mode with Connect enabled, and the Stripe CLI (`stripe login`).
 
@@ -82,7 +82,8 @@ Needs a Stripe account in test mode with Connect enabled, and the Stripe CLI (`s
    dotnet user-secrets set "Parameters:stripe-webhook-secret" "whsec_..." --project src/Aspire/BirraPoint.AppHost
    ```
 
-3. In another terminal, send a test event: `stripe trigger checkout.session.completed`.
+3. As an organizer open `/organizer/payments`, press "Conectar con Stripe" and complete Stripe's pages with its test data.
+   The listener shows `account.updated` answered with `200`.
 
 Use test keys only: a live key stops the API at startup outside production. Set both values or
 neither: with only one, the API does not start. Never put them in a file of the repository. To turn
@@ -200,11 +201,12 @@ Each scenario maps to a spec user story (US) and must pass before that story is 
 | 14 | Judge roster import (US14) | In wizard step 5, upload `samples/judges-with-errors.xlsx` (a roster mixing valid rows, one row missing an email, and one duplicate email) | Row-level results; correction screen resolves the `Invalid` row; consolidation blocked until resolved; on consolidate, one account per unique email is created (verify via Keycloak admin or the judges list), duplicate reported, **no invitation email sent yet** (Mailpit stays empty for these addresses until "Notify judges" is triggered separately, scenario 4) |
 | 46 | Publish and public pages (US46–US48) | Publish a draft without registration dates; complete it, publish and copy the link; signed out, go from the welcome page to the listing and the detail; repeat with a closed window; open an unknown slug | First attempt refused naming what is missing; then `Active` with a public link; the listing shows it and never a `Draft`; the two registration actions appear only as FR-194 says and lead to the sign-in; the unknown slug shows "not found" |
 | 49 | Role by sign-up path (US49–US51) | Create an account from each of the three buttons and one from the plain sign-in; use the brewer button with the judge account; open a return link by hand; sign in with one, two and three roles | Each account holds exactly the role of its button, the plain one none; judge and brewer land on the registration page of their competition, the organizer on the dashboard; the existing account keeps its roles; the link by hand asks for confirmation first; several roles get the picker with only those held |
-| 52 | Payment notifications (US52) | Run the block's tests. Once #125 adds the receiving endpoint: set test keys, run `stripe listen` and trigger a test event ([Payments](#payments-optional-us52)) | The tests pass without keys or network: a signed notification is accepted and one with a changed body is refused. The manual check needs a Stripe test account and is not possible yet |
+| 52 | Payment notifications (US52) | Run the block's tests. Then set test keys, run `stripe listen` and trigger a test event ([Payments](#payments-optional-us52)) | The tests pass without keys or network: a signed notification is accepted and one with a changed body is refused. The manual check needs a Stripe test account and has not been run yet |
 | 54 | Judge applications (US54–US56) | Apply as a judge from the public page and open the form of a second competition; withdraw there and apply again; as the organizer accept one application and reject another; seat the accepted judge and try to reject them; start the evaluation and try to decide | Second form already filled in; statuses shown in "Mis solicitudes"; one email per decision in Mailpit; only the accepted judge on the table board; an entry of theirs is not valid for Best of Show before any seat; the seated judge cannot be rejected; no decision once in evaluation |
 | 57 | Brewer registers beers (US57–US59) | From the public page register two beers, one with a collaborator; send the same form twice; open the form of a second competition; fill the last places and try one more; as the organizer seat the brewer, who is also a judge, with their own beer | Both beers in the organizer's list with blind codes that the brewer never sees; registered once; one email in Mailpit; details filled in; the refusal says how many can be added; seating refused with a conflict of interest |
 | 60 | Judge allergies (US60, US61) | Apply as a judge declaring gluten and another allergy, first without the consent; open the form of a second competition; accept the judge and open the table board; change the answer from "Mis solicitudes"; as another judge at the same table open it; start the evaluation and try to change it | Refused without consent; second form filled in with the consent unticked; the review and the board show what was declared, with the change after a reload; the other judge sees nothing about it; no change once in evaluation |
 | 62 | Mis cervezas (US62–US64) | As a brewer with beers in two competitions open "Mis cervezas"; correct one, with the same beer open in another tab, and save both; add a beer from the page; fill the competition, withdraw a beer and register another; as the organizer seat one and try to change it as the brewer; close the registration | Both competitions listed without blind codes; the second tab is refused and can load the current data; the withdrawn beer disappears for the organizer and frees its place; the seated beer and, after the window, all of them are read-only with the reason |
+| 65 | Stripe account (US65–US67) | With the simulated provider, as an organizer open "Cobros" from the competitions list and press "Conectar con Stripe"; come back; open the page with an expired link; send a forged notification. Notifications that change the status: `StripeWebhookApiTests` | "Sin conectar" and the notice about Spain before leaving; "Lista para cobrar" on returning without reloading; a notice when the link expired; the forged one is refused |
 
 ## Quality gates (constitution)
 

@@ -17,7 +17,7 @@ shared history no longer exists (a database that still has it is refused at star
 | Schema | Owner | Tables |
 |---|---|---|
 | `catalog` | Catalog module | `BjcpStyles` |
-| `organization` | Organization module | `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BrewerProfiles`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `JudgeApplications`, `JudgeProfiles`, `Invitations`, `JudgeImportBatches`, `JudgeImportRows` |
+| `organization` | Organization module | `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BrewerProfiles`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `JudgeApplications`, `JudgeProfiles`, `Invitations`, `JudgeImportBatches`, `JudgeImportRows`, `StripeWebhookEvents` |
 | `judging` | Judging module | `TastingTables`, `TableJudges`, `TableSamples`, `Evaluations`, `DiscrepancyAlerts` |
 | `publication` | Publication module | `GeneratedScoreSheets`, `ResultsArchives` |
 | `audit` | `BuildingBlocks.Audit` (set by the host) | `AuditLogs` |
@@ -52,21 +52,6 @@ database. `FK → X` marks a same-schema foreign key.
 | CreatedByUserId | string | Keycloak subject of the organizer; remains the source of truth for every existing ownership check (`c.CreatedByUserId == currentUser.Sub`) |
 | OrganizerId | Guid? | FK → Organizer; additive, populated going forward by `CreateCompetitionCommandHandler` only |
 
-### Organizer
-
-Account-level profile for a competition organizer; identity lives in Keycloak (Principle VII). One
-Organizer owns many Competition rows (1─\*). Resolved-or-created lazily on first authenticated
-action via `IOrganizerResolver` — unlike Judge, no row can pre-exist before that first login, since
-organizers self-register (`registrationAllowed`) rather than being invited ahead of time.
-
-| Field | Type | Constraints |
-|-------|------|-------------|
-| Id | Guid | PK |
-| KeycloakUserId | string(255) | required; unique; Keycloak subject (JWT `sub`) |
-| Email | string(320) | required; unique |
-| FirstName | string(200) | required; from JWT `given_name`, falls back to `"Organizer"` |
-| LastName | string(200) | required; from JWT `family_name`, falls back to the Keycloak subject |
-
 **State machine (FR-006, forward-only, organizer-only):**
 
 ```text
@@ -82,6 +67,36 @@ Draft ──► Active ──► InEvaluation ──► Finalized
 
 **Registration state** (FR-189; computed on read in `Europe/Madrid`, never stored; first match wins): `Closed` past `Active`, after
 `EndRegistration` or with a date missing; `Upcoming` before `StartRegistration`; `Full` when `EntryLimit` is set and reached; `Open` otherwise.
+
+### Organizer
+
+Account-level profile for a competition organizer; identity lives in Keycloak (Principle VII). One
+Organizer owns many Competition rows (1─\*). Resolved-or-created lazily on first authenticated
+action via `IOrganizerResolver` — unlike Judge, no row can pre-exist before that first login, since
+organizers self-register (`registrationAllowed`) rather than being invited ahead of time.
+
+| Field | Type | Constraints |
+|-------|------|-------------|
+| Id | Guid | PK |
+| KeycloakUserId | string(255) | required; unique; Keycloak subject (JWT `sub`) |
+| Email | string(320) | required; unique |
+| FirstName | string(200) | required; from JWT `given_name`, falls back to `"Organizer"` |
+| LastName | string(200) | required; from JWT `family_name`, falls back to the Keycloak subject |
+| StripeAccountId | string(255)? | unique; the connected account (FR-277). Set once, never sent to the browser |
+| StripeDetailsSubmitted | bool | default `false`; last known status (FR-281) |
+| StripeChargesEnabled | bool | default `false`; last known status, required by paid competitions |
+
+An existing record is linked to a new Keycloak subject by email only when that email is verified (FR-280).
+
+### StripeWebhookEvent *(FR-284, ADR-0052)*
+
+One row per notification that had an effect, written in the same transaction. No content is stored.
+
+| Field | Type | Constraints |
+|-------|------|-------------|
+| EventId | string(255) | PK; Stripe's event id |
+| Type | string(100) | required |
+| ReceivedAt | timestamptz | required |
 
 ### BjcpStyle *(read-only seed, FR-012/FR-049; owned by the Catalog module, ADR-0034)*
 

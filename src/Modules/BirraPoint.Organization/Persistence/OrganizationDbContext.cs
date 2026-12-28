@@ -14,6 +14,8 @@ internal sealed class OrganizationDbContext(DbContextOptions<OrganizationDbConte
 
     public DbSet<Organizer> Organizers => Set<Organizer>();
 
+    public DbSet<StripeWebhookEvent> StripeWebhookEvents => Set<StripeWebhookEvent>();
+
     public DbSet<CompetitionCategory> CompetitionCategories => Set<CompetitionCategory>();
 
     public DbSet<CompetitionCategoryStyle> CompetitionCategoryStyles => Set<CompetitionCategoryStyle>();

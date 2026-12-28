@@ -1,17 +1,24 @@
 namespace BuildingBlocks.Payments;
 
-/// <summary>Who controls the connected account. Every value is optional and passed to the provider as written.</summary>
-public sealed record ConnectedAccountController(
-    string? Dashboard = null, string? FeesPayer = null, string? LossesPayments = null, string? RequirementCollection = null);
-
 /// <summary>
 /// What to create a connected account with. Absent values are left to the provider. To retry a request without creating a
 /// second account, send the same <paramref name="IdempotencyKey"/> again; without one, only the automatic retries are safe.
 /// </summary>
+/// <param name="Country">ISO 3166-1 alpha-2 code. It cannot be changed later.</param>
+/// <param name="Email">Contact address of the holder.</param>
+/// <param name="Dashboard">Dashboard the holder gets, as the provider names it. It cannot be changed later.</param>
+/// <param name="FeesCollector">Who collects the provider's fees from the account.</param>
+/// <param name="LossesCollector">Who answers for negative balances.</param>
+/// <param name="CardPayments">Whether to ask for card payments, so that the onboarding collects what they need.</param>
+/// <param name="Metadata">Caller references.</param>
+/// <param name="IdempotencyKey">Identifies the request across retries.</param>
 public sealed record ConnectedAccountRequest(
     string? Country = null,
     string? Email = null,
-    ConnectedAccountController? Controller = null,
+    string? Dashboard = null,
+    string? FeesCollector = null,
+    string? LossesCollector = null,
+    bool CardPayments = false,
     IReadOnlyDictionary<string, string>? Metadata = null,
     string? IdempotencyKey = null);
 

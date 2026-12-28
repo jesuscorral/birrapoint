@@ -176,6 +176,25 @@ No endpoint here returns a blind code, a table or the Best of Show mark (FR-245,
 Under `/me/entries`, another brewer's or an unknown beer → `404`. Changes need the competition `Active`, its window open (also when full) and the
 beer at no table (FR-266). A withdrawn beer counts for no limit and appears in no list, table, result or count (FR-272); only its brewer still sees it.
 
+## Payment account
+
+The organizer's own connected Stripe account (US65, US66). No answer contains its identifier (FR-280). `status` below is
+`{ connected, detailsSubmitted, chargesEnabled }`.
+
+| Method & Path | Role | Description |
+|---|---|---|
+| `GET /me/organizer/stripe` | ORGANIZER | `200` → `status`, as last stored; all `false` without an account. Never calls Stripe. |
+| `POST /me/organizer/stripe/onboarding` | ORGANIZER | No body. Creates the account the first time, reuses it afterwards → `200` `{ url }`, a single-use page of Stripe. It returns to `/organizer/payments?stripe=return`, or `?stripe=expired` when the link is no longer valid. `503 payments-unavailable`; `409 email-not-verified` when the caller's email is not verified. |
+| `POST /me/organizer/stripe/refresh` | ORGANIZER | No body. Reads the status from Stripe and stores it → `200` `status` plus `refreshed`: `false` when there is no account or the status could not be read from Stripe, with the last stored status. |
+
+The two `POST` share a limit per account: `429 rate-limited`.
+
+### Payment notifications (webhook)
+
+| Method & Path | Role | Description |
+|---|---|---|
+| `POST /webhooks/stripe` | *anonymous*, signed | Called by Stripe only. Anonymous because Stripe has no session: the `Stripe-Signature` header is verified over the exact bytes of the body, at most 256 KB (`413` above it), before anything else (FR-283). `400 invalid-webhook-signature` without effects when it is missing, wrong or older than 5 minutes. `account.updated` makes the API read the account from Stripe again and store its status, once per event id. `200` without a body, also for repeated events, unknown types and accounts of no organizer. `503 payments-unavailable` when Stripe cannot be read: nothing is stored and Stripe repeats the event. |
+
 ## Planned: self-service registration (NOT IMPLEMENTED)
 
 Drafts for the children of issue #178 (ADR-0049 to ADR-0052). None of these endpoints exists yet. The spec of each child settles its
@@ -183,15 +202,13 @@ final shape and moves its rows to the sections above. Paths marked *anonymous* a
 
 | Method & Path | Role | Issue | Draft |
 |---|---|---|---|
-| `POST /me/organizer/stripe/onboarding` · `GET /me/organizer/stripe` | ORGANIZER | #123 | `{ url }` · `{ connected, detailsSubmitted, chargesEnabled }`. |
 | `POST /me/payments/{id}/checkout` · `GET /me/payments/{id}` | BREWER | #124, #125 | Retry → `{ checkoutUrl }` of the session already open, `409 payment-expired` · `{ status: "Pending" \| "Paid" \| "Expired" }`. |
-| `POST /webhooks/stripe` | *anonymous*, signed | #123, #125 | Raw body and `Stripe-Signature`. Bad signature → `400 invalid-webhook-signature` without effects. Repeated or unknown event → `200` without effects. |
+| `POST /webhooks/stripe` | *anonymous*, signed | #125 | Exists (§Payment account); gains the events of the payment page. |
 
 `POST /competitions/{id}/state` to `Active` also answers `409 payment-account-required` when it has a price and no connected account (#124),
 and the public detail gains `pricePerBeerCents?`.
 
-Planned error types, all `409` unless noted: `payment-account-required`, `payment-expired`,
-`invalid-webhook-signature` (`400`).
+Planned error types, both `409`: `payment-account-required`, `payment-expired`.
 
 ## Error catalog
 
@@ -217,11 +234,13 @@ Planned error types, all `409` unless noted: `payment-account-required`, `paymen
 | `selection-frozen` | 409 | FR-220 decision, FR-255 allergy correction from `InEvaluation` on |
 | `judge-seated` | 409 | FR-221 rejecting a judge who sits at a table (`tables`) |
 | `entry-limit-reached` | 409 | FR-237, FR-241 more beers than the competition or the brewer can add (`scope`, `available`) |
-| `email-not-verified` | 409 | FR-247 the address belongs to an imported participant and the account has not verified it |
+| `email-not-verified` | 409 | FR-247 the address belongs to an imported participant and the account has not verified it; FR-280 the same with an organizer's record, on `POST /competitions`, and any unverified email on `POST /me/organizer/stripe/onboarding` |
+| `invalid-webhook-signature` | 400 | FR-283 notification that does not come from Stripe |
+| `payments-unavailable` | 503 | FR-276 Stripe did not answer (`retryable: true`), or payments are not configured here or Stripe refused the request (`retryable: false`) |
 | `category-in-use` | 409 | FR-250 `PUT .../categories` that would lose a category or style with beers (`categories`: their names) |
 | `entry-locked` | 409 | FR-266 the beer can no longer be changed (`reason`) |
 | `concurrent-edit` | 409 | FR-268 the beer changed since it was loaded |
-| `rate-limited` | 429 | FR-065 per-organizer limit on `POST .../judges/notify`; FR-192 per-client limit on `/public/**`; FR-197 per-account limit on `POST /me/roles`; response carries `Retry-After` |
+| `rate-limited` | 429 | FR-065 per-organizer limit on `POST .../judges/notify`; FR-192 per-client limit on `/public/**`; FR-197 per-account limit on `POST /me/roles`; per-account limit on the payment account; response carries `Retry-After` |
 
 Breaking changes to any of the above require a spec amendment and a `/api/v2` decision
 (Constitution Principle VI).

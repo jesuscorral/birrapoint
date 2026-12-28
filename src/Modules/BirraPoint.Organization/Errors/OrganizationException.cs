@@ -1,4 +1,5 @@
 using BirraPoint.Organization.Domain;
+using BuildingBlocks.Payments;
 using BuildingBlocks.ProblemDetails;
 
 namespace BirraPoint.Organization.Errors;
@@ -39,6 +40,12 @@ internal sealed class OrganizationException : Exception
         OrganizationError.EntryLocked,
         "This beer can no longer be changed.",
         new Dictionary<string, object?>(StringComparer.Ordinal) { ["reason"] = reason });
+
+    /// <summary>The payment provider did not do what was asked, and whether trying again can help.</summary>
+    public static OrganizationException PaymentsUnavailable(PaymentException cause) => new(
+        OrganizationError.PaymentsUnavailable,
+        "The payment provider is not available.",
+        new Dictionary<string, object?>(StringComparer.Ordinal) { ["retryable"] = cause.Error == PaymentError.ProviderUnavailable });
 
     /// <summary>Maps the exception to its catalogued ProblemDetails shape.</summary>
     internal static ProblemMapping ToProblem(OrganizationException exception)

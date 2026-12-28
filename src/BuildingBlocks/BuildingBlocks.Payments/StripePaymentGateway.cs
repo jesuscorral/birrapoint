@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Stripe;
 using Stripe.Checkout;
+using V2Core = Stripe.V2.Core;
 
 namespace BuildingBlocks.Payments;
 
@@ -29,16 +30,33 @@ internal sealed class StripePaymentGateway : IPaymentGateway, IDisposable
     public async Task<ConnectedAccount> CreateConnectedAccountAsync(ConnectedAccountRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var options = new AccountCreateOptions
+#pragma warning disable CA1308 // The provider writes country codes in lower case here.
+        // Accounts v2: the provider asks new platforms to create accounts with it. Everything else here uses v1, which
+        // accepts these accounts.
+        var options = new V2Core.AccountCreateOptions
         {
-            Country = request.Country,
-            Email = request.Email,
-            Controller = request.Controller is { } controller ? ToOptions(controller) : null,
+            ContactEmail = request.Email,
+            Dashboard = request.Dashboard,
+            Identity = request.Country is { } country
+                ? new V2Core.AccountCreateIdentityOptions { Country = country.ToLowerInvariant() }
+                : null,
+            Defaults = request.FeesCollector is null && request.LossesCollector is null
+                ? null
+                : new V2Core.AccountCreateDefaultsOptions
+                {
+                    Responsibilities = new V2Core.AccountCreateDefaultsResponsibilitiesOptions
+                    {
+                        FeesCollector = request.FeesCollector,
+                        LossesCollector = request.LossesCollector,
+                    },
+                },
+            Configuration = request.CardPayments ? CardPayments() : null,
             Metadata = request.Metadata is { } metadata ? new Dictionary<string, string>(metadata, StringComparer.Ordinal) : null,
         };
+#pragma warning restore CA1308
 
         var account = await CallAsync(
-            () => new AccountService(client).CreateAsync(
+            () => client.V2.Core.Accounts.CreateAsync(
                 options, new RequestOptions { IdempotencyKey = request.IdempotencyKey }, cancellationToken),
             cancellationToken).ConfigureAwait(false);
         return new ConnectedAccount(account.Id);
@@ -127,12 +145,15 @@ internal sealed class StripePaymentGateway : IPaymentGateway, IDisposable
 
     private static DateTimeOffset Utc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
 
-    private static AccountControllerOptions ToOptions(ConnectedAccountController controller) => new()
+    private static V2Core.AccountCreateConfigurationOptions CardPayments() => new()
     {
-        StripeDashboard = controller.Dashboard is { } dashboard ? new AccountControllerStripeDashboardOptions { Type = dashboard } : null,
-        Fees = controller.FeesPayer is { } payer ? new AccountControllerFeesOptions { Payer = payer } : null,
-        Losses = controller.LossesPayments is { } losses ? new AccountControllerLossesOptions { Payments = losses } : null,
-        RequirementCollection = controller.RequirementCollection,
+        Merchant = new V2Core.AccountCreateConfigurationMerchantOptions
+        {
+            Capabilities = new V2Core.AccountCreateConfigurationMerchantCapabilitiesOptions
+            {
+                CardPayments = new V2Core.AccountCreateConfigurationMerchantCapabilitiesCardPaymentsOptions { Requested = true },
+            },
+        },
     };
 
     // The provider's exception is never chained: its message can quote the key or the request.

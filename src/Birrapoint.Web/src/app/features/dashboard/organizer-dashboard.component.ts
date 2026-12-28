@@ -76,6 +76,7 @@ const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
       }
 
       <a routerLink="/organizer/competitions/new" class="new-competition-action">New competition</a>
+      <a routerLink="/organizer/payments" class="payments-link" lang="es">Cobros</a>
 
       @if (!loadError()) {
         @if (competitions().length === 0) {
@@ -229,6 +230,20 @@ const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
       font-family: 'Fraunces', serif;
       color: var(--color-bp-text);
       margin: 0 0 var(--spacing-2);
+    }
+
+    .payments-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      margin-left: var(--spacing-4);
+      font-weight: 600;
+      color: var(--color-bp-cobre-700);
+    }
+
+    .payments-link:focus-visible {
+      outline: 2px solid var(--color-bp-cobre-700);
+      outline-offset: 2px;
     }
 
     .competition-list {

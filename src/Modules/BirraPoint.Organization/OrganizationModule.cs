@@ -9,6 +9,7 @@ using BirraPoint.Organization.Identity;
 using BirraPoint.Organization.Integration;
 using BirraPoint.Organization.JudgeApplications.Jobs;
 using BirraPoint.Organization.Judges.Jobs;
+using BirraPoint.Organization.PaymentAccounts.Shared;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.ProblemDetails;
 using Microsoft.AspNetCore.Routing;
@@ -35,6 +36,7 @@ public sealed class OrganizationModule : IModule
         services.AddScoped<IEntryDirectory, EntryDirectory>();
         services.AddScoped<IResultRecipients, ResultRecipients>();
         services.AddScoped<BosFlagRecalculator>();
+        services.AddScoped<StripeStatusUpdater>();
         services.AddBirraPointConsumer<SendApplicationDecisionConsumer>();
 
         // SendInvitation is queued only by the explicit "Notify judges" action and a resend; account provisioning is
@@ -54,6 +56,8 @@ public sealed class OrganizationModule : IModule
         Import.Setup.MapEndpoints(endpoints);
         JudgeApplications.Setup.MapEndpoints(endpoints);
         Judges.Setup.MapEndpoints(endpoints);
+        PaymentAccounts.Setup.MapEndpoints(endpoints);
+        PaymentNotifications.Setup.MapEndpoints(endpoints);
         PublicCompetitions.Setup.MapEndpoints(endpoints);
     }
 }

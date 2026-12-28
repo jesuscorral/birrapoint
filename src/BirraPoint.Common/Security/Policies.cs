@@ -18,6 +18,9 @@ public static class Policies
     /// <summary>Rate-limit policy of the role grant endpoint (FR-197).</summary>
     public const string GrantRoleRateLimit = "GrantRole";
 
+    /// <summary>Rate-limit policy of connecting and refreshing the payment account.</summary>
+    public const string PaymentAccountRateLimit = "PaymentAccount";
+
     /// <summary>Rate-limit policy of the anonymous public reads (FR-192).</summary>
     public const string PublicReadRateLimit = "PublicRead";
 }

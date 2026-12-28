@@ -1,6 +1,6 @@
 namespace BuildingBlocks.Audit;
 
-/// <summary>Records immutable audit trail entries for the current actor.</summary>
+/// <summary>Records immutable audit trail entries, by default for the current actor.</summary>
 public interface IAuditWriter
 {
     /// <summary>
@@ -14,4 +14,8 @@ public interface IAuditWriter
     /// <param name="before">State before the change (null for creations); serialized to JSON.</param>
     /// <param name="after">State after the change (null for deletions); serialized to JSON.</param>
     void Record(string action, string entityType, string entityId, object? before = null, object? after = null);
+
+    /// <summary>Like <see cref="Record"/>, for work with no caller of its own, such as a provider's notification:
+    /// <paramref name="actor"/> names who did it.</summary>
+    void RecordAs(string actor, string action, string entityType, string entityId, object? before = null, object? after = null);
 }

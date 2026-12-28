@@ -38,6 +38,17 @@ internal sealed class GrantRoleRateLimitOptions : IPerAccountRateLimitOptions
     public int WindowSeconds { get; set; } = 60;
 }
 
+/// <summary>Bound from <c>RateLimiting:PaymentAccount</c>: every call waits for the payment provider while it holds a
+/// database connection.</summary>
+internal sealed class PaymentAccountRateLimitOptions : IPerAccountRateLimitOptions
+{
+    public const string SectionName = "RateLimiting:PaymentAccount";
+
+    public int PermitLimit { get; set; } = 10;
+
+    public int WindowSeconds { get; set; } = 60;
+}
+
 /// <summary>Bound from <c>RateLimiting:PublicRead</c> (FR-192).</summary>
 internal sealed class PublicReadRateLimitOptions
 {
@@ -66,14 +77,19 @@ internal static class RateLimitingExtensions
             .Validate(o => o.PermitLimit > 0 && o.WindowSeconds > 0,
                 "RateLimiting:GrantRole PermitLimit and WindowSeconds must be positive.");
 
+        services.AddOptions<PaymentAccountRateLimitOptions>()
+            .BindConfiguration(PaymentAccountRateLimitOptions.SectionName)
+            .Validate(o => o.PermitLimit > 0 && o.WindowSeconds > 0,
+                "RateLimiting:PaymentAccount PermitLimit and WindowSeconds must be positive.");
+
         services.AddOptions<PublicReadRateLimitOptions>()
             .BindConfiguration(PublicReadRateLimitOptions.SectionName)
             .Validate(o => o.PermitLimit > 0 && o.WindowSeconds > 0,
                 "RateLimiting:PublicRead PermitLimit and WindowSeconds must be positive.");
 
         // Only the endpoints that name a policy are limited.
-        // The NotifyJudges (FR-065) and GrantRole (FR-197) windows are partitioned per account (JWT `sub`), so one
-        // account can never throttle another. Both endpoints require authentication, so `sub` is always present there;
+        // The NotifyJudges (FR-065), GrantRole (FR-197) and PaymentAccount windows are partitioned per account (JWT `sub`), so one
+        // account can never throttle another. Their endpoints require authentication, so `sub` is always present there;
         // a request without one is not throttled (it is rejected by authorization anyway).
         services.AddRateLimiter(options =>
         {
@@ -82,6 +98,7 @@ internal static class RateLimitingExtensions
 
             options.AddPolicy(NotifyJudgesPolicy, PerAccountPartition<NotifyJudgesRateLimitOptions>);
             options.AddPolicy(Policies.GrantRoleRateLimit, PerAccountPartition<GrantRoleRateLimitOptions>);
+            options.AddPolicy(Policies.PaymentAccountRateLimit, PerAccountPartition<PaymentAccountRateLimitOptions>);
 
             // Anonymous callers have no identity, so the window is partitioned per client address (FR-192).
             options.AddPolicy(Policies.PublicReadRateLimit, context =>

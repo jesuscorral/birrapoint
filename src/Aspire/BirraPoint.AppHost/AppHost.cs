@@ -132,6 +132,12 @@ foreach (var (parameter, variable) in new[] { ("stripe-secret-key", "Stripe__Sec
     }
 }
 
+// The E2E run selects the simulated provider this way; without it the API decides by its keys.
+if (builder.Configuration["Payments:Provider"] is { Length: > 0 } paymentsProvider)
+{
+    api.WithEnvironment("Payments__Provider", paymentsProvider);
+}
+
 // Angular PWA via ng serve (fixed :4200, matching the SPA client redirect URIs). AddNodeApp's
 // 3rd arg is a *script path* run as `node <path>` — AddJavaScriptApp's is an npm script name
 // ("npm run start"), the actual AddNpmApp-equivalent semantics this resource needs.

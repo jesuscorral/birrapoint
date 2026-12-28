@@ -9,7 +9,7 @@ Constitution v1.8.0 (VII) approves anonymous reading of published competitions, 
 
 ## Decision
 
-- **Surface.** Only `GET /api/v1/public/competitions` and `GET /api/v1/public/competitions/{slug}`, besides health and the Development-only OpenAPI document. Their DTOs carry no person data, entry data or internal ids. `AnonymousEndpointsTests` lists every anonymous endpoint and fails on a new one.
+- **Surface.** Only `GET /api/v1/public/competitions`, `GET /api/v1/public/competitions/{slug}` and the webhook below, besides health and the Development-only OpenAPI document. The DTOs of the two reads carry no person data, entry data or internal ids. `AnonymousEndpointsTests` lists every anonymous endpoint and fails on a new one.
 - **Client address.** `X-Forwarded-For` gets its own limit, `ForwardedHeaders:ClientIpHops` (default 1; both Terraform roots set 3). `X-Forwarded-Proto` and `X-Forwarded-Host` keep limit 1. Entries a client invents stay to the left of the counted hops and are never read. Known proxies and networks stay cleared, because the clouds' internal ranges are not stable.
 
   | Cloud | Proxies, visitor first |
@@ -18,6 +18,7 @@ Constitution v1.8.0 (VII) approves anonymous reading of published competitions, 
   | AWS | CloudFront, ALB, nginx |
 
 - **Rate limit.** Policy `PublicRead`: fixed window per client address, 120 requests per 60 s (`RateLimiting:PublicRead`), no queue. An IPv6 client counts by its /64. Over the limit: `429 rate-limited` with `Retry-After`.
+- **Payment webhook.** `POST /api/v1/webhooks/stripe` is the second anonymous exception the constitution approves: Stripe has no session, so the signature over the raw body is verified before any effect. Bodies are limited to 256 KB. It has no per-client limit, because Stripe sends its bursts from few addresses and a refusal would only delay deliveries it repeats. A forged request costs a signature check and no database access.
 
 ## Consequences
 

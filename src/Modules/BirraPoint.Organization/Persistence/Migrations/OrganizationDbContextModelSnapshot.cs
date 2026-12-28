@@ -850,6 +850,16 @@ namespace BirraPoint.Organization.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("StripeAccountId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<bool>("StripeChargesEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("StripeDetailsSubmitted")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -859,6 +869,9 @@ namespace BirraPoint.Organization.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("KeycloakUserId")
+                        .IsUnique();
+
+                    b.HasIndex("StripeAccountId")
                         .IsUnique();
 
                     b.ToTable("Organizers", "organization");
@@ -920,6 +933,25 @@ namespace BirraPoint.Organization.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("Participants", "organization");
+                });
+
+            modelBuilder.Entity("BirraPoint.Organization.Domain.StripeWebhookEvent", b =>
+                {
+                    b.Property<string>("EventId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("EventId");
+
+                    b.ToTable("StripeWebhookEvents", "organization");
                 });
 
             modelBuilder.Entity("BirraPoint.Organization.Domain.BeerEntry", b =>

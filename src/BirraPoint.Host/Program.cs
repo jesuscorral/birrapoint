@@ -52,7 +52,7 @@ builder.Services.AddHealthChecks()
 // audience validation pinned to Keycloak:ApiAudience via the birrapoint-spa audience mapper (ADR-0009).
 builder.Services.AddKeycloakAuthentication(builder.Configuration, builder.Environment.IsDevelopment());
 
-// Per-account throttles on POST .../judges/notify (FR-065) and POST /me/roles (FR-197), and a per-client one on the
+// Per-account throttles on POST .../judges/notify (FR-065), POST /me/roles (FR-197) and the payment account, and a per-client one on the
 // public reads (FR-192).
 builder.Services.ConfigureRateLimiting();
 
@@ -157,7 +157,7 @@ if (app.Environment.IsDevelopment())
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Enforces the NotifyJudges (FR-065), GrantRole (FR-197) and PublicRead (FR-192) limits; all other endpoints are
+// Enforces the NotifyJudges (FR-065), GrantRole (FR-197), PaymentAccount and PublicRead (FR-192) limits; all other endpoints are
 // unthrottled.
 app.UseRateLimiter();
 

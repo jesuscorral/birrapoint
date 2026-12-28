@@ -12,7 +12,7 @@ fallback (any authenticated user).
 | Module | Schema | Context | Aggregates (private setters) |
 |---|---|---|---|
 | Catalog | `catalog` | `CatalogDbContext` | none (read-only reference data) |
-| Organization | `organization` | `OrganizationDbContext` | `Competition`, `Participant`, `BrewerProfile`, `JudgeApplication`, `JudgeProfile` |
+| Organization | `organization` | `OrganizationDbContext` | `Competition`, `Organizer`, `Participant`, `BrewerProfile`, `JudgeApplication`, `JudgeProfile` |
 | Judging | `judging` | `JudgingDbContext` | `Evaluation`, `TastingTable` (owns `TableJudge`, `TableSample`), `DiscrepancyAlert` |
 | Publication | `publication` | `PublicationDbContext` | none |
 
@@ -45,10 +45,13 @@ Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/
 | `JudgeApplications` | `GET /competitions/by-slug/{slug}/judge-application`; `POST .../by-slug/{slug}/judge-applications`; `GET /me/judge-applications`; `POST /me/judge-applications/{id}/withdraw`; `PUT /me/judge-applications/{id}/allergies` | `JUDGE` |
 | `JudgeApplications` | `GET /competitions/{competitionId}/judge-applications`; `POST .../judge-applications/{applicationId}/decision` | `ORGANIZER` |
 | `Judges` | `POST/GET /competitions/{competitionId}/judges`; `PUT .../judges/{judgeId}`; `POST .../judges/{judgeId}/invitation`; `POST .../judges/notify` (rate limited, FR-065) | `ORGANIZER` |
+| `PaymentAccounts` | `GET /me/organizer/stripe`; `POST .../stripe/onboarding`; `POST .../stripe/refresh` (both `POST` rate limited) | `ORGANIZER` |
+| `PaymentNotifications` | `POST /webhooks/stripe` (body up to 256 KB) | anonymous, signature verified (FR-283) |
 
 | Aspect | Detail |
 |---|---|
-| Tables | `organization.`: `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BrewerProfiles`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `JudgeApplications`, `JudgeProfiles`, `Invitations`, `JudgeImportBatches`, `JudgeImportRows` |
+| Tables | `organization.`: `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BrewerProfiles`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `JudgeApplications`, `JudgeProfiles`, `Invitations`, `JudgeImportBatches`, `JudgeImportRows`, `StripeWebhookEvents` |
+| Payments | `BuildingBlocks.Payments` (ADR-0052). Connected account and last status on `Organizers`; `StripeStatusUpdater` reads Stripe under the organizer row lock (`Persistence/OrganizerLock.cs`) |
 | Value objects | `AllergyDeclaration` on `JudgeProfile`, `JudgeApplication` and `Judge` (health data: judge and organizer only, in no contract). `FromSql` cannot materialize these three: lock first, read afterwards |
 | Beer rules | `BeerEntry.Edit`/`Withdraw`, `Version`; locked when `withdrawn`, `registration-closed` or `at-table` (`EntryLock`). Withdrawn beers count nowhere. Lock order: competition, judges, beers by id; seating locks beers through `IEntryDirectory.LockCompetitionEntriesAsync` |
 | Contracts exposed | `ICompetitionAccess`, `IConflictOfInterestChecker`, `IEntryDirectory`, `IJudgeDirectory`, `IResultRecipients` (`Integration/`) |

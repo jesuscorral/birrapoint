@@ -4,14 +4,15 @@
 > step 6). It describes what exists, not how it got there: history lives in git and PRs, decisions
 > with trade-offs in `Docs/adrs/`, the approved design in `specs/001-birrapoint-mvp/`.
 
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-28
 
 ## Status
 
 - **Functional scope complete**: user stories US1–US14 are implemented, each with unit,
   contract/integration and E2E coverage (`quickstart.md` scenarios). Publishing and the public competition
   pages (US46–US48), the role granted by the sign-up path (US49–US51), judge applications (US54–US56) and brewer beer
-  registration, free competitions only (US57–US59), judge allergy declarations (US60–US61) and "Mis cervezas" (US62–US64) are implemented too.
+  registration, free competitions only (US57–US59), judge allergy declarations (US60–US61) and "Mis cervezas" (US62–US64) are implemented too. An organizer can connect a
+  Stripe account (US65–US67); nothing is charged yet.
 - **MVP complete**; new work is tracked as GitHub issues and specified per feature under
   `specs/<issue-number>-<slug>/` (spec-driven from the issue). `specs/001-birrapoint-mvp/` stays as
   the baseline spec.
@@ -30,7 +31,7 @@
 | `postgres` (`db`, `keycloakdb`) | `postgres:16`, persistent volume | dynamic | `db` is the app database; `keycloakdb` is Keycloak's store (ADR-0013) |
 | `keycloak` | `quay.io/keycloak/keycloak:26.2` via `AddContainer` (ADR-0001) | :8081 | realm `birrapoint` imported from `infra/keycloak/` (`IGNORE_EXISTING`); login theme bind-mounted; seeded `organizer`/`organizer` account |
 | `mailpit` | CommunityToolkit integration | UI :8025, SMTP dynamic | invitation, result and Keycloak password-reset emails |
-| `api` | `BirraPoint.Host` | :5121 / :7075 | env: `Keycloak__*`, `Smtp__*`, `Frontend__BaseUrl`, plus `Stripe__SecretKey`/`Stripe__WebhookSecret` only when the matching AppHost user secrets are set; migrates on startup in Development |
+| `api` | `BirraPoint.Host` | :5121 / :7075 | env: `Keycloak__*`, `Smtp__*`, `Frontend__BaseUrl`, plus `Stripe__SecretKey`/`Stripe__WebhookSecret` only when the matching AppHost user secrets are set, and `Payments__Provider` only when `Payments:Provider` is set; migrates on startup in Development |
 | `frontend` | `npm start` via `AddJavaScriptApp` | :4200 | serves `public/config.json` |
 
 **Troubleshooting.** "Can't log in / data gone" is almost always a Keycloak credential problem,
@@ -152,11 +153,12 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   startup fails when `Keycloak:Authority` or `ApiAudience` is blank; BirraPoint keeps
   deny-by-default fallback policy + `ORGANIZER`/`JUDGE`/`BREWER` policies.
   The realm's default role holds no BirraPoint role: a new account gets one only by a sign-up path (ADR-0049). The only anonymous endpoints are `/alive`,
-  `/health`, the two public competition reads and, in Development, OpenAPI (`AnonymousEndpointsTests` pins them). The hub reads the token from
+  `/health`, the two public competition reads, the signed `POST /webhooks/stripe` and, in Development, OpenAPI (`AnonymousEndpointsTests` pins them). The hub reads the token from
   `?access_token=` on `/hubs/competition` only (ADR-0006). `AddCurrentUser()` (`BuildingBlocks.Identity`,
   ADR-0037) registers the claims-only `ICurrentUser` (sub, email, email verified, name, given/family name, roles). The
   resolvers are internal to Organization (`src/Modules/BirraPoint.Organization/Identity/`): `OrganizerResolver` creates
-  the `Organizer` row lazily on first write; `JudgeResolver` finds the caller's judge rows by
+  the `Organizer` row lazily on first write and links an existing row to another account by email only when the email is
+  verified (`409 email-not-verified`, FR-280); `JudgeResolver` finds the caller's judge rows by
   account and, for organizer-added rows without one, by verified email, linking them on that first visit (FR-225). They take the caller's claims; `CreateCompetitionCommand` and
   `Integration/JudgeDirectory` call them, other modules go through `IJudgeDirectory`/`ICompetitionAccess`.
   Ownership checks use `Competition.CreatedByUserId == sub`; misses return `404`.
@@ -165,12 +167,12 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   registration order; the catch-all `500` (no message or stack) is registered last, and repeated calls
   append mappings without adding a second fallback. Each module owns its errors
   (ADR-0038): `src/Modules/BirraPoint.<M>/Errors/{<M>Error,<M>ErrorCatalog,<M>Exception}.cs`, mapped in `<M>Module.AddServices`
-  (Organization 15, Judging 9; Catalog and Publication none). The host keeps `Common/Errors/{HostError,
+  (Organization 17, Judging 9; Catalog and Publication none). The host keeps `Common/Errors/{HostError,
   HostErrorCatalog}.cs` (Validation, RateLimited), `ErrorHandlingExtensions` and the `429` writer. The
-  union of the catalogs is the 25 rows of `contracts/rest-api.md` (`ErrorCatalogTests`);
+  union of the catalogs is the 27 rows of `contracts/rest-api.md` (`ErrorCatalogTests`);
   `invalid-state-transition` is declared in both Organization and Judging with identical status and title;
   `ModuleBoundaryTests` forbids modules from referencing the host errors namespace.
-- **Rate limiting** (`Extensions/RateLimitingExtensions.cs`): three policies, in memory, so exact only because the
+- **Rate limiting** (`Extensions/RateLimitingExtensions.cs`): four policies, in memory, so exact only because the
   API runs as one replica (Azure and AWS). Rejection: `429` `urn:birrapoint:rate-limited` + integer `Retry-After`.
   `PublicRead` (ADR-0053) covers `/public/**`: fixed window per client address (IPv6 by /64), config
   `RateLimiting:PublicRead` (default 120 per 60 s).
@@ -179,6 +181,8 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   E2E) and `WindowSeconds` (default 30).
   `GrantRole` (FR-197) covers `POST /me/roles`: fixed window per JWT `sub`; config `RateLimiting:GrantRole`
   (default 10 per 60 s).
+  `PaymentAccount` covers connecting and refreshing the payment account (each call waits for Stripe): fixed window per
+  JWT `sub`; config `RateLimiting:PaymentAccount` (default 10 per 60 s). The Stripe webhook is not rate limited (ADR-0053).
 - **Validation** (`BuildingBlocks.Validation.MediatR`, ADR-0037): `AddMediatRWithValidation` registers
   MediatR 12.5 and an internal `ValidationBehavior` that runs every FluentValidation validator before the
   handler. `MapValidation(o => { o.Type; o.Title; })` (both required) registers the `400` with camelCase
@@ -193,7 +197,8 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   the beer import and the registration form (FR-238).
 - **Audit** (`BuildingBlocks.Audit`, ADR-0035): `IAuditWriter.Record(...)` stages an `AuditLog` row
   (`{before, after}` jsonb) in the caller's transaction; actor = Keycloak `sub` via
-  `Composition/CurrentUserAuditActor` (host wiring between the Identity and Audit blocks); registered with `AddAudit<AuditDbContext, CurrentUserAuditActor>()`.
+  `Composition/CurrentUserAuditActor` (host wiring between the Identity and Audit blocks); `RecordAs` names the actor for
+  work without a session (the Stripe webhook records `stripe-webhook`); registered with `AddAudit<AuditDbContext, CurrentUserAuditActor>()`.
 - **Persistence** (ADR-0043): six data contexts on abstract `BirraPointDbContext` (`BirraPoint.Common/Persistence/`), each
   mapping one schema: `CatalogDbContext`, `OrganizationDbContext`, `JudgingDbContext`, `PublicationDbContext`
   (`src/Modules/BirraPoint.<M>/Persistence/`), `MessagingDbContext`, `AuditDbContext` (`BirraPoint.Common/Persistence/{Messaging,Audit}/`). One configuration per
@@ -232,9 +237,9 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   (`Host`, `Port`, `UseStartTls`, `From`, `Username`/`Password`) validated on every send, optional SMTP
   auth/STARTTLS. BirraPoint supplies `BirraPoint <no-reply@birrapoint.local>` as the default `From`.
 - **Payments** (`BuildingBlocks.Payments`, ADR-0052; `Stripe.net`): registered with
-  `AddPayments(configuration, isProduction)`; **no module calls it yet** and there is no payment
-  endpoint. `IPaymentGateway` creates connected accounts and onboarding links, reads whether an account
-  can charge, creates (direct charge, idempotency key, cards only) and expires hosted payment pages, and verifies a
+  `AddPayments(configuration, isProduction)`; Organization is the only caller (below). `IPaymentGateway` creates
+  connected accounts (Accounts v2) and onboarding links, reads whether an account
+  can charge (links, status and notifications use v1), creates (direct charge, idempotency key, cards only) and expires hosted payment pages, and verifies a
   webhook over the raw bytes (5-minute tolerance, any API version) before reading it. Failures are a
   `PaymentException`: `Rejected`, `ProviderUnavailable` (10 s per attempt, SDK retries),
   `NotConfigured`, `InvalidNotification`.
@@ -243,11 +248,20 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   |---|---|
   | Disabled (calls fail with `NotConfigured`) | no keys (default) |
   | Stripe | `Stripe:SecretKey` and `Stripe:WebhookSecret` |
-  | Simulated (also `IPaymentSimulator`, for tests) | `Payments:Provider=Simulated` |
+  | Simulated (also `IPaymentSimulator`, for tests) | `Payments:Provider=Simulated` (locally through the AppHost; `e2e:stack` sets it) |
 
   The host logs `Payments mode: <mode>` at start. It does not start with an unknown provider, with the
   simulated one in `Production`, or, in Stripe mode, with only one of the two keys, a secret key other than
   `sk_live_`/`rk_live_` in `Production` (`sk_test_`/`rk_test_` elsewhere) or a webhook secret without `whsec_`.
+- **Organizer's Stripe account** (Organization, US65–US67, ADR-0052): one connected account per organizer (Spain, full
+  Dashboard, Stripe collects fees and covers losses), stored on `Organizers` with its last known status; its id never
+  reaches the browser. `PaymentAccounts/Connect` locks the organizer row, creates the account only if there is none
+  (idempotency key from the organizer id) and then a single-use link that returns to
+  `Frontend:BaseUrl` + `/organizer/payments`. Every status change (`Refresh` and the webhook, through
+  `StripeStatusUpdater`) locks the row before reading Stripe, so the order of notifications does not matter.
+  `PaymentNotifications/Receive` is anonymous: it verifies the signature over the raw body (at most 256 KB, else `413`)
+  and, for `account.updated` of a known organizer, writes `StripeWebhookEvents` (unique event id) and the status in one
+  transaction. A Stripe failure stores nothing and answers `503 payments-unavailable`, so Stripe repeats it.
 - **Realtime** (`Realtime/`): `CompetitionHub` at `/hubs/competition`, server → client only.
   `JoinCompetitionAsOrganizer` (role + ownership via `ICompetitionAccess.GetOwnedAsync`) and `JoinTable` (active `TableJudge`
   membership via Judging's `ITableMembership` and `IJudgeDirectory.FindJudgeIdsAsync`, by account or verified email), reading `Context.User`; no `DbSet` access. `IEventPublisher` emits after commit; enums serialize as
@@ -268,7 +282,7 @@ Writes go through aggregates; reads project with `AsNoTracking()`. One data cont
 | Module | Features | Entities |
 |---|---|---|
 | **Catalog** | Catalog | `BjcpStyle` (global read-only reference data, no dependencies) |
-| **Organization** | Accounts, Competitions, PublicCompetitions, Import, Entries, JudgeApplications, Judges | `Organizer`, `Competition`, `CompetitionCategory`, `CompetitionCategoryStyle`, `Participant`, `BrewerProfile`, `BeerEntry`, `EntryCollaborator`, `Judge`, `JudgeApplication`, `JudgeProfile`, `Invitation`, import staging |
+| **Organization** | Accounts, Competitions, PublicCompetitions, Import, Entries, JudgeApplications, Judges, PaymentAccounts, PaymentNotifications | `Organizer`, `StripeWebhookEvent`, `Competition`, `CompetitionCategory`, `CompetitionCategoryStyle`, `Participant`, `BrewerProfile`, `BeerEntry`, `EntryCollaborator`, `Judge`, `JudgeApplication`, `JudgeProfile`, `Invitation`, import staging |
 | **Judging** | Tables, TastingOrder, Evaluations, Monitoring | `TastingTable`, `TableJudge`, `TableSample`, `Evaluation`, `DiscrepancyAlert` |
 | **Publication** | Dispatch | `GeneratedScoreSheet`, `ResultsArchive` |
 
@@ -341,7 +355,7 @@ Boundary rule: project references (a module never references another module) plu
 Entities: `Organizer`, `Competition`, `CompetitionCategory`, `CompetitionCategoryStyle`,
 `BjcpStyle`, `Participant`, `BrewerProfile`, `BeerEntry`, `EntryCollaborator`, `Judge`, `JudgeApplication`, `JudgeProfile`, `Invitation`,
 `TastingTable`, `TableJudge`, `TableSample`, `Evaluation`, `DiscrepancyAlert`,
-`GeneratedScoreSheet`, `ResultsArchive`, `AuditLog`. Slice-owned staging entities:
+`GeneratedScoreSheet`, `ResultsArchive`, `StripeWebhookEvent`, `AuditLog`. Slice-owned staging entities:
 `BeerImportBatch`/`BeerImportRow` and `JudgeImportBatch`/`JudgeImportRow` (`src/Modules/BirraPoint.Organization/Domain/`;
 the beer pair maps to tables `ImportBatches`/`ImportRows`, ADR-0032). Full schema: `data-model.md`.
 
@@ -370,6 +384,8 @@ slices. Namespaces equal folders (IDE0130). Integration tests mirror the routes.
 | **Entries** (own beers) | `GET /me/entries`, `GET`/`PUT /me/entries/{id}`, `POST /me/entries/{id}/withdraw` (BREWER) | grouped by competition, never a blind code, table or Best of Show mark; edits follow the registration rules and recalculate Best of Show; a withdrawal is final and keeps the row (`Status = Withdrawn`). Errors `entry-locked`, `concurrent-edit` |
 | **JudgeApplications** | `GET /competitions/by-slug/{slug}/judge-application`, `POST …/judge-applications`, `GET /me/judge-applications`, `POST /me/judge-applications/{id}/withdraw`, `PUT /me/judge-applications/{id}/allergies` (JUDGE); `GET /competitions/{id}/judge-applications`, `POST …/{applicationId}/decision` (ORGANIZER) | one application per account and competition, applying while registration is `Open` or `Full`; data, allergies included, copied from the form to `JudgeProfile` and the application. A `Judge` row means accepted (ADR-0054): accepting creates or links it, rejecting deletes it unless seated (`409 judge-seated`, `IJudgeSeats`). Decisions frozen from `InEvaluation`, audited and emailed. Judge data is visible only to its owner and the competition's organizer (FR-227) |
 | **Judges** | `/competitions/{id}/judges`: list, register (paste list), `PUT {judgeId}` (email), `POST {judgeId}/invitation` (resend), `POST notify` (ORGANIZER) | the list includes judges who applied (null invitation status; resend `404`) and their declared allergies; adding by email or roster skips an address with a pending or rejected application (`has-application`, ADR-0054); registration and roster import (US14, `Import/`) create `Judge` + `Invitation(Pending)` and `Judge.RequestAccount()` publishes `ProvisionJudgeAccount` (account created, no email, R-20). Emails go out only on explicit **Notify** (all `Pending`, FR-059) or per-judge resend (`Invitation.Resend()`), both publishing `SendInvitation`. Notify locks the competition row (`FOR UPDATE`) and queues only `Pending` invitations with no `SendQueuedAt`, so overlapping calls never double-send; it no longer reads `DispatchJobs`. `UpdateJudgeEmail` is rejected once the judge has logged in (`409 judge-already-active`) |
+| **PaymentAccounts** | `GET /me/organizer/stripe`, `POST …/onboarding`, `POST …/refresh` (ORGANIZER) | own account only; `GET` returns the stored status and never calls Stripe; `refresh` answers `refreshed: false` when Stripe does not. `503 payments-unavailable` (`retryable`) |
+| **PaymentNotifications** | `POST /webhooks/stripe` (anonymous, signed) | `400 invalid-webhook-signature` without effects; `200` for repeated events, other types and unknown accounts |
 | **Tables** | `/competitions/{id}/tables`: list, create, `PUT {tableId}` (full desired state; also the only live judge-removal surface, ADR-0030)  (ORGANIZER) | `TableAssignmentApplier` validates conflict of interest over the whole submitted set before any write (`409 conflict-of-interest`, FR-017) and returns the entries the added judges own, to warn the organizer. It locks the judges' rows before saving, so a rejected judge is never seated (ADR-0054), and then the beers' rows, so a withdrawn beer is never seated. Stats per table: mean real ABV, style count/list. Slices `Tables/Create`, `Tables/List`, `Tables/Update`; shared `TableAssignmentApplier`, `LiveEditRules`, `LiveJudgeRemoval` in `Tables/Shared/`. In `InEvaluation`, `UpdateTable` accepts only a pure judge removal (`LiveEditRules`: name and samples unchanged, judges a subset of active ones; anything else `409 invalid-state-transition`); `LiveJudgeRemoval` soft-removes under a table row lock, keeps submitted evaluations, re-reconciles open discrepancies, audits `JudgeRemoved`, emits `JudgeRemoved` + `DiscrepancyResolved` after commit |
 | **TastingOrder** | `/me/tables`: list, `{tableId}/samples`, `{tableId}/judges`, `POST {tableId}/order` (JUDGE) | blind DTOs (`TastingOrder/Shared/Dtos/JudgeSampleDto.cs` + slice `Response` types): blind code, style, ABV, entry instructions — never beer name or participant fields (FR-019, ADR-0011 exception for `EntryInstructions`). Fix order is one-shot under `SELECT … FOR UPDATE`; emits `TableOrderFixed` to judges and organizers |
 | **Evaluations** | `POST /me/tables/{tableId}/evaluations`, `PUT …/evaluations/{id}` (adjust), `GET /me/tables/{tableId}/discrepancies`, `POST /me/tables/{tableId}/close`, `GET /me/tables/{tableId}/close-readiness` (JUDGE); `PUT /competitions/{id}/evaluations/{id}` (ORGANIZER correction) | submit: replay check first (idempotent `200`), then gates (state `InEvaluation`, order fixed, table open, strict sequence), insert, unique-violation catch → replay (race-safe, R-07). Discrepancy: a judge is involved if their total differs by > 7 from another judge's on the same sample; `PendingConsensus` + one `DiscrepancyAlert`; only involved judges can adjust. Close: row lock, requires every active judge × sample and no open alert; emits `TableClosed` (`{tableId}` to judges, + consolidated means to organizers). Correction: any table state, same caps, audited (FR-035). Optional structured descriptors + feedback stored as jsonb (ADR-0015) |
@@ -386,7 +402,7 @@ audience in `contracts/signalr-hub.md`.
 
 Standalone components + Signals, zone-based change detection (ADR-0003), PWA (`ngsw`, production
 only), Tailwind CSS v4, Angular-lockstep packages pinned to 20.x (ADR-0002). UI text is Spain
-Spanish in the wizard, the judge screens and the public pages; the other organizer screens are still English
+Spanish in the wizard, the judge screens, the public pages and "Cobros"; the other organizer screens are still English
 apart from publishing and the public link.
 Initial bundle ≈ 251 kB gzip (budget 500 kB).
 
@@ -413,7 +429,8 @@ Initial bundle ≈ 251 kB gzip (budget 500 kB).
   fixed "Cambiar rol" (several roles only), "Ajustes" and "Cerrar sesión" actions.
 - **`api/`**: `ApiClient` (`get/post/put/delete/getBlob` → `ApiError` from ProblemDetails; the closed
   URN list in `problem-details.model.ts`) and the shared API services (competitions, public competitions, catalog,
-  entries, brewer entries, tables, monitoring, dispatch, import, judge management, judge applications).
+  entries, brewer entries, tables, monitoring, dispatch, import, judge management, judge applications, payment account).
+- **`navigation/`**: `ExternalNavigation`, the testable way to leave the app (Stripe's pages).
 - **`realtime/`**: `CompetitionHubService` — token via `accessTokenFactory`, automatic
   reconnect, re-joins tracked groups on reconnect, typed `on<K>()` streams. Features re-fetch
   state after reconnect.
@@ -438,7 +455,8 @@ Initial bundle ≈ 251 kB gzip (budget 500 kB).
 | `/brewer/entries/:id` | `features/brewer` (lazy) | edit with `shared/entries/beer-form`, or read-only data with the reason; a stale save offers to load the current data (`BREWER`) |
 | `/select-role` | `features/auth/role-select` | picker among the roles held |
 | `/settings` | `features/settings` | profile from `keycloak-js` (no backend) |
-| `/organizer/dashboard` | `features/dashboard` | own competitions with state badge, advance-state action with confirm (FR-051; the first one is "Publicar" and names what is missing), public link with copy button; routes `Draft`/`Active` to the wizard, `InEvaluation`/`Finalized` to the monitor |
+| `/organizer/dashboard` | `features/dashboard` | own competitions with state badge, advance-state action with confirm (FR-051; the first one is "Publicar" and names what is missing), public link with copy button, link to "Cobros"; routes `Draft`/`Active` to the wizard, `InEvaluation`/`Finalized` to the monitor |
+| `/organizer/payments` | `features/organizer-payments` (lazy) | "Cobros": the four account states (not connected, incomplete, under review, ready), connect or continue in Stripe; `?stripe=return` refreshes from Stripe, `?stripe=expired` shows a notice (`ORGANIZER`) |
 | `/organizer/competitions/new` · `/:id` | `features/competition-wizard` | 6 steps: basics → details → categories/styles → entry import → judges (applications review with accept/reject, then the roster upload) → table board. `?step=N` in the URL; unsaved-changes guard between steps; read-only ("Modo consulta") in `InEvaluation`/`Finalized` |
 | `/organizer/competitions/:id/judges` | `features/judge-management` | paste-list registration, delivery status, resend, email edit |
 | `/organizer/competitions/:id/tables` | `features/table-management` | standalone table board (same `TableBoardComponent` as wizard step 6): drag & drop with keyboard "Move to" fallback, click-vs-drag directive, pool filters/sort, COI dialog, BOS banner; judges who declared allergies are marked, with the detail in the judge panel. The applications review (wizard step 5) lists them too |
@@ -459,7 +477,7 @@ Shared primitives live in `shared/components/` (`bp-button`, `bp-input`, `bp-ale
 | Backend unit | `dotnet test tests/BirraPoint.Api.UnitTests` | pure rules, validators, handlers, auth, consumers |
 | Backend integration | `dotnet test tests/BirraPoint.Api.IntegrationTests` | `WebApplicationFactory` + one Testcontainers PostgreSQL per run (`TestHost/SharedPostgres`), each test class on its own database cloned from a migrated template; `TestJwtIssuer` signs test tokens with real `realm_access` claims; contract tests assert blind DTO field absence |
 | Frontend unit | `cd src/Birrapoint.Web && npx jest` | jest-preset-angular, jsdom, `fake-indexeddb`; hand-rolled fakes, no mocking library |
-| E2E + a11y (full) | `cd src/Birrapoint.Web && npm run e2e:stack -- <playwright args>` | Playwright (Chromium) per story + `e2e/a11y/routes.a11y.spec.ts` axe sweep (organizer, judge and `/select-role` routes). `scripts/e2e-stack.mjs` starts the AppHost only if nothing answers on :4200, waits for PWA, API, Keycloak and Mailpit, runs Playwright and stops only what it started (log: `e2e-logs/apphost.log`). Cold stack start 61-154 s; full run with `--workers=2` 726-852 s wall. Config uses `workers: 2` locally |
+| E2E + a11y (full) | `cd src/Birrapoint.Web && npm run e2e:stack -- <playwright args>` | Playwright (Chromium) per story + `e2e/a11y/routes.a11y.spec.ts` axe sweep (organizer, judge and `/select-role` routes). `scripts/e2e-stack.mjs` starts the AppHost only if nothing answers on :4200, waits for PWA, API, Keycloak and Mailpit, runs Playwright and stops only what it started; an AppHost it starts uses the simulated payment provider (log: `e2e-logs/apphost.log`). Cold stack start 61-154 s; full run with `--workers=2` 726-852 s wall. Config uses `workers: 2` locally |
 | E2E smoke | `npm run e2e:smoke` (excludes `@quarantine`; runs in CI on PR, `main` and release; the full suite runs nightly, ADR-0048; CI smoke job 5.6-6.3 min on ubuntu-latest, stack ready in about 98 s) | Tests tagged `@smoke` (11): the brewer sign-up path and journeys J1-J5 (organizer and judge login, import, tables, offline, discrepancy, close, dispatch, organizer isolation) plus the judge-route a11y test. 356-388 s wall |
 | E2E on a running stack | `npm run e2e` | Same suite, no stack handling; if the stack is not running every test fails on its first navigation |
 | E2E script tests | `npm run test:scripts` | `node:test` for `scripts/e2e-stack.mjs` (args, stop command per platform, readiness summary, defaults) |
@@ -487,8 +505,12 @@ E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`
   finished competitions and backups until erasure exists (#193). Withdrawn and rejected applications keep it too:
   the organizer no longer receives it, but the judge cannot clear it there. Nothing is known about judges the organizer adds by
   list or roster: no mark does not mean no allergies. No automated check covers their absence from application logs.
-- **Payments unverified**: `BuildingBlocks.Payments` has only run against a stub HTTP handler, not
-  Stripe. The local `stripe listen` procedure (`quickstart.md`) has not been run.
+- **Payments unverified**: nothing has run against real Stripe, only a stub HTTP handler and the simulated provider.
+  Account creation with Accounts v2, the v1 `account.updated` notifications of such an account, the local
+  `stripe listen` procedure (`quickstart.md`) and the deployed webhook endpoint need a Stripe test account with Connect.
+- **Disconnected Stripe account**: an organizer can disconnect BirraPoint from their own Stripe Dashboard. The API ignores
+  `account.application.deauthorized` and can no longer read the account, so the stored status stays "can charge".
+  Must be handled before publishing depends on it (#124).
 - **Publish/edit race**: clearing the registration dates at the same instant as publishing can leave a published
   competition without a window. It shows as closed; the organizer can set the dates again.
 - **SC-010 usability study** (judge scoring flow, human participants) was never run.

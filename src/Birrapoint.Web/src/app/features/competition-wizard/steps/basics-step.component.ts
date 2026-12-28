@@ -250,6 +250,9 @@ export class BasicsStepComponent {
     if (!error || error.errors) {
       return null;
     }
+    if (error.urn === 'urn:birrapoint:email-not-verified') {
+      return 'Ya existe un organizador con tu correo. Verifica tu dirección de correo, vuelve a entrar e inténtalo de nuevo.';
+    }
     return error.detail ?? error.title;
   }
 
