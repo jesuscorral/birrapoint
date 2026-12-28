@@ -118,6 +118,26 @@ internal class BeerEntry : Entity
         return changed;
     }
 
+    /// <summary>Its payment was confirmed, in time or late (FR-309, FR-317).</summary>
+    public void ConfirmPayment()
+    {
+        if (Status is not (BeerEntryStatus.PendingPayment or BeerEntryStatus.Expired))
+        {
+            throw new InvalidOperationException("Only a beer that waits for payment, or whose time ended, is registered by it.");
+        }
+
+        Status = BeerEntryStatus.Registered;
+    }
+
+    /// <summary>Its payment ended without registering it. A beer in any other state stays as it is.</summary>
+    public void ExpirePayment()
+    {
+        if (Status == BeerEntryStatus.PendingPayment)
+        {
+            Status = BeerEntryStatus.Expired;
+        }
+    }
+
     /// <summary>Takes the beer out of the competition for good (FR-271). False when it already was.</summary>
     public bool Withdraw()
     {

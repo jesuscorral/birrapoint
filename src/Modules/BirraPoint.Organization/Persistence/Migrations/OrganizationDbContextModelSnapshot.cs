@@ -488,6 +488,9 @@ namespace BirraPoint.Organization.Persistence.Migrations
                     b.Property<Guid>("CompetitionId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -501,6 +504,10 @@ namespace BirraPoint.Organization.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("PayUntil")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PaymentIntentId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
 
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");

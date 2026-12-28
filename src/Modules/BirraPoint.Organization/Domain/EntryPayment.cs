@@ -47,6 +47,14 @@ internal class EntryPayment : Entity
     /// <summary>When the places of its beers are free again.</summary>
     public DateTimeOffset ReservedUntil { get; private set; }
 
+    /// <summary>The provider's reference of the charge, only for the organizer (FR-312, FR-319).</summary>
+    public string? PaymentIntentId { get; private set; }
+
+    public DateTimeOffset? ConfirmedAt { get; private set; }
+
+    /// <summary>It was charged and what that meant is decided: nothing changes it any more.</summary>
+    public bool IsSettled => Status is EntryPaymentStatus.Paid or EntryPaymentStatus.RefundDue;
+
     public long TotalCents => (long)UnitPriceCents * Quantity;
 
     public static EntryPayment Reserve(
@@ -58,7 +66,7 @@ internal class EntryPayment : Entity
 
         // To the second: a repeated request to the provider must be identical, and the database keeps less than .NET.
         var start = DateTimeOffset.FromUnixTimeSeconds(now.ToUnixTimeSeconds());
-        return new EntryPayment
+        var payment = new EntryPayment
         {
             CompetitionId = competitionId,
             ParticipantId = participantId,
@@ -69,6 +77,8 @@ internal class EntryPayment : Entity
             PayUntil = start + PageLifetime,
             ReservedUntil = start + PlaceLifetime,
         };
+        payment.Raise(new EntryPaymentReserved(payment.Id, payment.ReservedUntil));
+        return payment;
     }
 
     /// <summary>Pending past its places reads as expired, even if nothing has marked it yet (FR-299).</summary>
@@ -79,7 +89,8 @@ internal class EntryPayment : Entity
 
     /// <summary>True when the page was never opened and the provider would no longer accept its time limit.</summary>
     public bool IsAbandonedAt(DateTimeOffset now) =>
-        Status == EntryPaymentStatus.Pending && CheckoutId is null && PayUntil - now < CheckoutRequest.MinimumLifetime;
+        Status is EntryPaymentStatus.Pending or EntryPaymentStatus.Expired
+        && CheckoutId is null && PayUntil - now < CheckoutRequest.MinimumLifetime;
 
     public void PageOpened(string checkoutId, Uri url)
     {
@@ -92,6 +103,49 @@ internal class EntryPayment : Entity
 
         CheckoutId = checkoutId;
         CheckoutUrl = url.AbsoluteUri;
+    }
+
+    /// <summary>It was paid and its beers are registered, by the caller. A late confirmation revives an expired payment
+    /// (FR-317), never a cancelled one.</summary>
+    public void Confirm(string? paymentIntentId, DateTimeOffset now)
+    {
+        if (Status is not (EntryPaymentStatus.Pending or EntryPaymentStatus.Expired))
+        {
+            throw new InvalidOperationException("Only a pending or expired payment is confirmed.");
+        }
+
+        Settle(EntryPaymentStatus.Paid, paymentIntentId, now);
+    }
+
+    /// <summary>It was paid and its beers cannot be registered (FR-318). Both sides are told.</summary>
+    public void OweRefund(string? paymentIntentId, DateTimeOffset now)
+    {
+        if (IsSettled)
+        {
+            throw new InvalidOperationException("The payment is already settled.");
+        }
+
+        Settle(EntryPaymentStatus.RefundDue, paymentIntentId, now);
+        Raise(new EntryPaymentRefundDue(Id));
+    }
+
+    private void Settle(EntryPaymentStatus status, string? paymentIntentId, DateTimeOffset now)
+    {
+        Status = status;
+        PaymentIntentId = paymentIntentId;
+        ConfirmedAt = now;
+    }
+
+    /// <summary>False when it was not pending. The caller expires its beers.</summary>
+    public bool Expire()
+    {
+        if (Status != EntryPaymentStatus.Pending)
+        {
+            return false;
+        }
+
+        Status = EntryPaymentStatus.Expired;
+        return true;
     }
 
     /// <summary>False when it was not pending. The caller withdraws its beers.</summary>

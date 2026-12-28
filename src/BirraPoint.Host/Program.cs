@@ -185,6 +185,9 @@ foreach (var module in modules)
     module.MapEndpoints(app);
 }
 
+// Only with the simulated payment provider (local and automated tests).
+app.MapSimulatedPayments();
+
 // EF migrations apply on startup in Development; outside Development, only when
 // Database:MigrateOnStartup=true (Terraform sets this on the single long-running API
 // replica, so every start of that replica migrates over Neon before serving traffic). Each of the contexts

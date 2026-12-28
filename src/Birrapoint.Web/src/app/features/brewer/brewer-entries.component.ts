@@ -27,6 +27,7 @@ import { beerTitle, ENTRY_STATUS, LOCKED_REASON, lockedMessage } from './brewer-
 import { BREWER_PAGE_STYLES } from './brewer.styles';
 import {
   continueErrorMessage,
+  MONEY_NOT_RETURNED,
   withdrawPaymentErrorMessage,
   withdrawPaymentQuestion,
 } from './payment-messages';
@@ -106,7 +107,18 @@ interface Withdrawal {
                       >
                     </p>
                   }
-                  @if (entry.lockedReason) {
+                  @if (entry.payment?.status === 'RefundDue') {
+                    <p>
+                      Se cobró, pero no se ha inscrito. La organización ya está avisada y tiene que
+                      devolverte el dinero.
+                      <a
+                        class="text-link"
+                        [routerLink]="['/brewer/payments', entry.payment!.id]"
+                        [attr.aria-label]="'Ver el pago de ' + beerTitle(entry)"
+                        >Ver el pago</a
+                      >
+                    </p>
+                  } @else if (entry.lockedReason) {
                     <p class="muted">{{ reason[entry.lockedReason] }}</p>
                   }
                   <div class="actions">
@@ -262,9 +274,11 @@ export class BrewerEntriesComponent implements OnInit {
   }
 
   protected question({ entry, competitionName, beers }: Withdrawal): string {
-    return entry.status === 'PendingPayment'
-      ? withdrawPaymentQuestion(beers, competitionName)
-      : `¿Retirar «${beerTitle(entry)}» de ${competitionName}? Esta acción no se puede deshacer: no podrás recuperarla ni cambiarla, y su plaza quedará libre.`;
+    if (entry.status === 'PendingPayment') {
+      return withdrawPaymentQuestion(beers, competitionName);
+    }
+    const question = `¿Retirar «${beerTitle(entry)}» de ${competitionName}? Esta acción no se puede deshacer: no podrás recuperarla ni cambiarla, y su plaza quedará libre.`;
+    return entry.payment?.status === 'Paid' ? `${question} ${MONEY_NOT_RETURNED}` : question;
   }
 
   protected continuePayment(entry: MyEntry): void {

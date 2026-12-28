@@ -54,7 +54,7 @@ public sealed class FollowPaymentApiTests(ApiFactory factory) : IClassFixture<Ap
 
         Assert.Equal("PendingPayment", pending.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, pending.GetProperty("lockedReason").ValueKind);
-        Assert.Equal(["canContinue", "id", "payUntil"], Keys(pending.GetProperty("payment")));
+        Assert.Equal(["canContinue", "id", "payUntil", "status"], Keys(pending.GetProperty("payment")));
         Assert.True(pending.GetProperty("payment").GetProperty("canContinue").GetBoolean());
         Assert.False(closing.GetProperty("payment").GetProperty("canContinue").GetBoolean());
         Assert.Equal(("Expired", "expired"), (expired.GetProperty("status").GetString(), expired.GetProperty("lockedReason").GetString()));
@@ -113,7 +113,7 @@ public sealed class FollowPaymentApiTests(ApiFactory factory) : IClassFixture<Ap
         // Only the provider knows yet.
         using var early = await PaidEntriesApi.PostAsync(scene.Brewer, scene.Payment.Id, "cancel");
         Assert.Equal("PendingPayment", (await MyBeersApi.StoredAsync(factory, scene.Payment.Beers[0])).Status);
-        await MarkPaidAsync(factory, scene.Payment.Id);
+        await PayAsync(factory, scene.Payment.Id);
         using var late = await PaidEntriesApi.PostAsync(scene.Brewer, scene.Payment.Id, "cancel");
 
         foreach (var response in new[] { early, late })

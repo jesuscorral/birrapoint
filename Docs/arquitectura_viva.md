@@ -12,7 +12,8 @@
   contract/integration and E2E coverage (`quickstart.md` scenarios). Publishing and the public competition
   pages (US46–US48), the role granted by the sign-up path (US49–US51), judge applications (US54–US56) and brewer beer
   registration, free competitions only (US57–US59), judge allergy declarations (US60–US61) and "Mis cervezas" (US62–US64) are implemented too. An organizer can connect a
-  Stripe account (US65–US67) and charge per beer (US68–US71). A payment cannot be confirmed yet (see Known gaps).
+  Stripe account (US65–US67), charge per beer (US68–US71) and have payments confirmed, expired or marked to be returned by
+  Stripe's notifications (US72–US74). None of it has run against real Stripe (see Known gaps).
 - **MVP complete**; new work is tracked as GitHub issues and specified per feature under
   `specs/<issue-number>-<slug>/` (spec-driven from the issue). `specs/001-birrapoint-mvp/` stays as
   the baseline spec.
@@ -153,7 +154,8 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   startup fails when `Keycloak:Authority` or `ApiAudience` is blank; BirraPoint keeps
   deny-by-default fallback policy + `ORGANIZER`/`JUDGE`/`BREWER` policies.
   The realm's default role holds no BirraPoint role: a new account gets one only by a sign-up path (ADR-0049). The only anonymous endpoints are `/alive`,
-  `/health`, the two public competition reads, the signed `POST /webhooks/stripe` and, in Development, OpenAPI (`AnonymousEndpointsTests` pins them). The hub reads the token from
+  `/health`, the two public competition reads, the signed `POST /webhooks/stripe`, in Development OpenAPI and, only with the simulated
+  payment provider, `POST /simulated-payments/{checkoutId}/{outcome}` (`AnonymousEndpointsTests` pins them). The hub reads the token from
   `?access_token=` on `/hubs/competition` only (ADR-0006). `AddCurrentUser()` (`BuildingBlocks.Identity`,
   ADR-0037) registers the claims-only `ICurrentUser` (sub, email, email verified, name, given/family name, roles). The
   resolvers are internal to Organization (`src/Modules/BirraPoint.Organization/Identity/`): `OrganizerResolver` creates
@@ -198,7 +200,7 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
 - **Audit** (`BuildingBlocks.Audit`, ADR-0035): `IAuditWriter.Record(...)` stages an `AuditLog` row
   (`{before, after}` jsonb) in the caller's transaction; actor = Keycloak `sub` via
   `Composition/CurrentUserAuditActor` (host wiring between the Identity and Audit blocks); `RecordAs` names the actor for
-  work without a session (the Stripe webhook records `stripe-webhook`); registered with `AddAudit<AuditDbContext, CurrentUserAuditActor>()`.
+  work without a session (the Stripe webhook records `stripe-webhook`, the payment expiry `payment-expiry`); registered with `AddAudit<AuditDbContext, CurrentUserAuditActor>()`.
 - **Persistence** (ADR-0043): six data contexts on abstract `BirraPointDbContext` (`BirraPoint.Common/Persistence/`), each
   mapping one schema: `CatalogDbContext`, `OrganizationDbContext`, `JudgingDbContext`, `PublicationDbContext`
   (`src/Modules/BirraPoint.<M>/Persistence/`), `MessagingDbContext`, `AuditDbContext` (`BirraPoint.Common/Persistence/{Messaging,Audit}/`). One configuration per
@@ -218,7 +220,7 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   (`SharedTransactionInterceptor`, `UnitOfWorkSaveChangesInterceptor`), so one `SaveChangesAsync` commits the module row,
   audit entry and outbox row together.
 - **Integration events**: run on one MassTransit bus (PostgreSQL SQL transport, schema `transport`; shared EF outbox/inbox in schema `messaging`, ADR-0045). Consumers are `IConsumer<T>` in each module's `Integration/`. The custom `BuildingBlocks.Messaging` block (ADR-0042) is removed; guarded `DropLegacyOutbox` migrations dropped the old per-module `OutboxMessages`/`InboxMessages` tables (they fail while a row is `Pending` or `Delivering`; startup checks every old outbox first and migrates nothing until all are drained). 
-- **Domain events** (FR-130, FR-131): aggregates raise `IDomainEvent` (`BirraPoint.Common/Domain`, a MediatR notification) through `Entity.Raise`. `DomainEventsInterceptor` (first in the context interceptor chain) publishes them through MediatR before the save, looping over events raised by handlers (max 10 rounds), so handler writes and outbox publishes commit with the change. Handlers live in `<Area>/DomainEvents/` and are the only producers of integration events (`IOutboxPublisher`) and of realtime pushes caused by aggregate changes; pushes are queued with `IAfterCommit` and run after commit (dropped on rollback). Slices never inject `IEventPublisher` or `IOutboxPublisher` (`SliceSideEffectTests`). Handlers per module: `Docs/modules.md`.
+- **Domain events** (FR-130, FR-131): aggregates raise `IDomainEvent` (`BirraPoint.Common/Domain`, a MediatR notification) through `Entity.Raise`. `DomainEventsInterceptor` (first in the context interceptor chain) publishes them through MediatR before the save, looping over events raised by handlers (max 10 rounds), so handler writes and outbox publishes commit with the change. Handlers live in `<Area>/DomainEvents/` and are the only producers of integration events (`IOutboxPublisher`) and of realtime pushes caused by aggregate changes; pushes are queued with `IAfterCommit` and run after commit (dropped on rollback). Slices never inject `IEventPublisher` or `IOutboxPublisher` (`SliceSideEffectTests`). Handlers per module: `Docs/modules.md`. `IOutboxPublisher` can delay a message; the outbox and the SQL transport keep it, and it arrives up to one transport poll late (cloud: 10 min by default, ADR-0025).
   Contract: `specs/001-birrapoint-mvp/contracts/integration-events.md`.
 - **Legacy job queue removed (ADR-0047)**: `BuildingBlocks.Jobs`, `JobsDbContext`, `DispatchJobs`, `JobWorker` and the forwarders are gone. Migration `DropLegacyJobs` (`MessagingDbContext`) refuses while `jobs."DispatchJobs"` has `Pending`/`Running` rows, otherwise runs `DROP SCHEMA jobs CASCADE` (`Down` is a no-op). `LegacyJobsDrainGuard` (`Host/Common/Persistence/`) stops startup before any context migrates when such rows exist. Messaging migrates before Organization and Publication, so the previous release (results pipeline, whose backfill migrations read `jobs."DispatchJobs"`) must have run first; drain and order rules in `Docs/deployment/{azure,aws}.md`. The two Publication integration-event consumers keep pinned receive-queue names (`StageGeneratePdfsOnCompetitionFinalized`, `StageRefreshOnEvaluationCorrected`).
 - **Background work on MassTransit (Organization, ADR-0047)**: `ProvisionJudgeAccount` and `SendInvitation` are module-internal messages (entity names `organization.provision-judge-account`, `organization.send-invitation`) with consumers in `Organization/Judges/Jobs/`. Domain-event handlers (`JudgeAccountRequested`, `InvitationSendQueued`, raised by `Judge.RequestAccount()` and `Invitation.QueueSend()/Resend()`) publish them through the shared outbox, so the message commits with the aggregate change. `send-invitation` carries `{competitionId, judgeId, queuedAt}`: the consumer sends only while `queuedAt` equals the invitation's `SendQueuedAt` (a resend makes older messages no-ops); provisioning skips unless the invitation is `Pending` with `SendQueuedAt` null (the send consumer provisions itself). Retries use the bus retry policy (`Messaging:Retry:Attempts`); `BackgroundAttempt` (`Common/Messaging`) = `GetRetryAttempt()+1`, final at the configured attempts. Failed attempts are recorded through `IIsolatedWriter` (`Common/Persistence`: own scope, connection and transaction; it must not touch rows the caller's transaction modified). 
@@ -249,7 +251,11 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   |---|---|
   | Disabled (calls fail with `NotConfigured`) | no keys (default) |
   | Stripe | `Stripe:SecretKey` and `Stripe:WebhookSecret` |
-  | Simulated (also `IPaymentSimulator`, for tests) | `Payments:Provider=Simulated` (locally through the AppHost; `e2e:stack` sets it) |
+  | Simulated (also `IPaymentSimulator`) | `Payments:Provider=Simulated` (locally through the AppHost; `e2e:stack` sets it) |
+
+  With the simulator only, `POST /api/v1/simulated-payments/{checkoutId}/{paid|expired}`
+  (`Host/Extensions/SimulatedPaymentsExtensions.cs`) returns the signed notification Stripe would send; it changes nothing
+  until the caller posts it to the webhook.
 
   The host logs `Payments mode: <mode>` at start. It does not start with an unknown provider, with the
   simulated one in `Production`, or, in Stripe mode, with only one of the two keys, a secret key other than
@@ -261,21 +267,35 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   `Frontend:BaseUrl` + `/organizer/payments`. Every status change (`Refresh` and the webhook, through
   `StripeStatusUpdater`) locks the row before reading Stripe, so the order of notifications does not matter.
   `PaymentNotifications/Receive` is anonymous: it verifies the signature over the raw body (at most 256 KB, else `413`)
-  and, for `account.updated` of a known organizer, writes `StripeWebhookEvents` (unique event id) and the status in one
-  transaction. A Stripe failure stores nothing and answers `503 payments-unavailable`, so Stripe repeats it.
-- **Paid entries** (Organization, US68–US71, ADR-0052):
+  and applies `account.updated` and the two payment-page events (below). A notification that changes something writes
+  `StripeWebhookEvents` (unique event id) in the same transaction; one that changes nothing is not stored and answers
+  `200`. A Stripe failure while reading an account stores nothing and answers `503 payments-unavailable`, so Stripe
+  repeats it.
+- **Paid entries** (Organization, US68–US74, ADR-0052):
   - `Competitions.PricePerBeerCents` (50 to 50000, `null` = free). Setting a price, or publishing with one, needs the
     stored account status "can charge". The price is fixed while any beer holds a place. `PUT /competitions/{id}` takes
     the competition row lock for this.
   - A beer **holds a place** if `Registered`, or `PendingPayment` before `ReservedUntil` (`PlaceHolding.At`). This counts
     for the entry limit, the brewer's 10, `Full`, categories in use and the price lock. Tables, conflicts, Best of
-    Show, results and the organizer's list see only `Registered`. Expiry is computed from time on read; nothing runs.
+    Show, results and the organizer's list see only `Registered`. A place is free from `ReservedUntil` on, computed on
+    read; the stored `Expired` is written later (below).
   - Registration has two steps. It creates the beers (`PendingPayment`, blind code included) and one `EntryPayment`
     under the competition lock and commits. Then, with no lock, `CheckoutOpener` asks Stripe for the page and stores it.
     If the page cannot be opened, the payment and its beers are deleted. A repeated `submissionId` reuses the payment.
   - The page takes payment for 31 minutes; the place is kept 35.
   - Cancelling closes the page in Stripe first, then withdraws every beer of the payment. While the account cannot
     charge, registration is paused (`409 payments-paused`).
+  - **Only a notification confirms** (`checkout.session.completed`). The payment is found by its page id; account, amount
+    and currency must match, and the page must be paid, else nothing changes and a warning is logged. Stripe is not
+    called. The payment keeps `PaymentIntentId` and `ConfirmedAt`.
+  - `EntryPayments/Shared/PaymentSettler` ends a payment and its beers in one transaction, locking the competition and
+    then the payment. In time: the beers are `Registered`, the confirmation email is queued and Best of Show is
+    recalculated. Late (past `ReservedUntil`): the same only if all beers still fit the entry limit and the brewer's 10
+    and their categories and styles are still offered. Otherwise, and also when the competition is no longer `Active` or
+    the brewer had cancelled, the payment is `RefundDue` (final): the organizer (with the Stripe `pi_` reference) and the
+    brewer get one email each, and the money is returned by hand in Stripe (`Docs/deployment/<cloud>.md`).
+  - **Expiry**: `checkout.session.expired`, or `organization.expire-entry-payment`, staged with each reservation and
+    delivered at `ReservedUntil`. No periodic job (ADR-0025).
 - **Realtime** (`Realtime/`): `CompetitionHub` at `/hubs/competition`, server → client only.
   `JoinCompetitionAsOrganizer` (role + ownership via `ICompetitionAccess.GetOwnedAsync`) and `JoinTable` (active `TableJudge`
   membership via Judging's `ITableMembership` and `IJudgeDirectory.FindJudgeIdsAsync`, by account or verified email), reading `Context.User`; no `DbSet` access. `IEventPublisher` emits after commit; enums serialize as
@@ -330,7 +350,7 @@ Event flows (MassTransit outbox/inbox, ADR-0045; payloads and subscribers in `co
   lock (also taken by beer consolidation and category changes). A repeated `submissionId` returns the stored entries.
   An imported participant with the account's email is linked only if the email is verified.
   `Participant.RecordRegistration` raises `BeerEntriesRegistered`, whose handler publishes `SendEntryConfirmation`
-  through the outbox. Only free beers raise it.
+  through the outbox. Free beers raise it at registration, paid ones when their payment is confirmed.
 - **A brewer's beers (FR-262 to FR-275)**: `GET /me/entries` and `/me/entries/{id}`, `PUT` to edit, `POST …/withdraw`,
   own account only (`404` otherwise). A beer is locked (`409 entry-locked`, `reason`) when it is `withdrawn` or `expired`, the
   registration window is not open or the competition is not `Active` (`registration-closed`; full counts as open), or it
@@ -396,12 +416,12 @@ slices. Namespaces equal folders (IDE0130). Integration tests mirror the routes.
 | **PublicCompetitions** | `GET /public/competitions`, `GET /public/competitions/{slug}` (anonymous) | published competitions only (`Active` and later); a draft and an unknown slug give the same `404`. The detail shows the price per beer. No ids, person or entry data, or entry counts; `logoUrl` only if `https`. Style names from `IStyleCatalog`. Rate limited (`PublicRead`) |
 | **Import** | `/competitions/{id}/imports/beers` and `/imports/judges` (ADR-0032): upload, get, `PUT rows/{n}`, `POST rows/{n}/exclude`, `consolidate`; `revalidate` beers only (ORGANIZER) | Beers: ACCE spreadsheet format (ADR-0011, `contracts/import-file.md`). Row statuses `Valid`, `StyleMismatch`, `CategoryMismatch`, `CategoryStyleMismatch`, `Invalid`, `Excluded`. Judges: roster format (`contracts/judge-import-file.md`), rows `Valid`/`Invalid`/`Excluded`; consolidate upserts `Judge` + `Invitation(Pending)` and publishes `ProvisionJudgeAccount`. One active batch per competition and kind. Full-row edit; `revalidate` re-checks against current categories. Consolidate blocks on unresolved rows, is one-shot, dedupes participants by email (last import wins) and generates unique blind codes |
 | **Entries** | `GET /competitions/by-slug/{slug}/entry-form`, `POST …/by-slug/{slug}/entries` (BREWER) | 1 to 10 beers per form and per brewer and competition; consent version stored; each beer gets a blind code the brewer never sees, and is `Registered` (free) or `PendingPayment` (with a price, answering the payment page); `BrewerProfile` pre-fills the next form and is copied to `Participant`. Errors `registration-closed`, `entry-limit-reached`, `email-not-verified`, `price-changed`, `payments-paused`, `payments-unavailable` |
-| **Entries** (own beers) | `GET /me/entries`, `GET`/`PUT /me/entries/{id}`, `POST /me/entries/{id}/withdraw` (BREWER) | grouped by competition, never a blind code, table or Best of Show mark; edits follow the registration rules and recalculate Best of Show; a withdrawal is final and keeps the row (`Status = Withdrawn`); beers waiting for payment or expired are listed too. Errors `entry-locked`, `concurrent-edit` |
-| **EntryPayments** | `GET /me/payments/{id}`, `POST …/checkout`, `POST …/cancel` (BREWER) | own payments only (`404` otherwise); no Stripe id or blind code. `GET` only reads. `checkout` returns the page already open. `cancel` withdraws every beer of the payment. Errors `payment-expired`, `payment-not-pending`, `payments-unavailable` |
+| **Entries** (own beers) | `GET /me/entries`, `GET`/`PUT /me/entries/{id}`, `POST /me/entries/{id}/withdraw` (BREWER) | grouped by competition, never a blind code, table or Best of Show mark; edits follow the registration rules and recalculate Best of Show; a withdrawal is final and keeps the row (`Status = Withdrawn`); beers waiting for payment or expired are listed too; `payment` (with its status) comes while it is `Pending`, `Paid` or `RefundDue`. Errors `entry-locked`, `concurrent-edit` |
+| **EntryPayments** | `GET /me/payments/{id}`, `POST …/checkout`, `POST …/cancel` (BREWER) | own payments only (`404` otherwise); no Stripe id or blind code. Status `Pending`, `Paid`, `Expired`, `Cancelled` or `RefundDue`. `GET` only reads. `checkout` returns the page already open. `cancel` withdraws every beer of the payment. Errors `payment-expired`, `payment-not-pending`, `payments-unavailable` |
 | **JudgeApplications** | `GET /competitions/by-slug/{slug}/judge-application`, `POST …/judge-applications`, `GET /me/judge-applications`, `POST /me/judge-applications/{id}/withdraw`, `PUT /me/judge-applications/{id}/allergies` (JUDGE); `GET /competitions/{id}/judge-applications`, `POST …/{applicationId}/decision` (ORGANIZER) | one application per account and competition, applying while registration is `Open` or `Full`; data, allergies included, copied from the form to `JudgeProfile` and the application. A `Judge` row means accepted (ADR-0054): accepting creates or links it, rejecting deletes it unless seated (`409 judge-seated`, `IJudgeSeats`). Decisions frozen from `InEvaluation`, audited and emailed. Judge data is visible only to its owner and the competition's organizer (FR-227) |
 | **Judges** | `/competitions/{id}/judges`: list, register (paste list), `PUT {judgeId}` (email), `POST {judgeId}/invitation` (resend), `POST notify` (ORGANIZER) | the list includes judges who applied (null invitation status; resend `404`) and their declared allergies; adding by email or roster skips an address with a pending or rejected application (`has-application`, ADR-0054); registration and roster import (US14, `Import/`) create `Judge` + `Invitation(Pending)` and `Judge.RequestAccount()` publishes `ProvisionJudgeAccount` (account created, no email, R-20). Emails go out only on explicit **Notify** (all `Pending`, FR-059) or per-judge resend (`Invitation.Resend()`), both publishing `SendInvitation`. Notify locks the competition row (`FOR UPDATE`) and queues only `Pending` invitations with no `SendQueuedAt`, so overlapping calls never double-send; it no longer reads `DispatchJobs`. `UpdateJudgeEmail` is rejected once the judge has logged in (`409 judge-already-active`) |
 | **PaymentAccounts** | `GET /me/organizer/stripe`, `POST …/onboarding`, `POST …/refresh` (ORGANIZER) | own account only; `GET` returns the stored status and never calls Stripe; `refresh` answers `refreshed: false` when Stripe does not. `503 payments-unavailable` (`retryable`) |
-| **PaymentNotifications** | `POST /webhooks/stripe` (anonymous, signed) | `400 invalid-webhook-signature` without effects; `200` for repeated events, other types and unknown accounts |
+| **PaymentNotifications** | `POST /webhooks/stripe` (anonymous, signed) | `account.updated`, `checkout.session.completed`, `checkout.session.expired`. `400 invalid-webhook-signature` without effects; `200` for repeated events, other types, unknown accounts or pages and mismatches |
 | **Tables** | `/competitions/{id}/tables`: list, create, `PUT {tableId}` (full desired state; also the only live judge-removal surface, ADR-0030)  (ORGANIZER) | `TableAssignmentApplier` validates conflict of interest over the whole submitted set before any write (`409 conflict-of-interest`, FR-017) and returns the entries the added judges own, to warn the organizer. It locks the judges' rows before saving, so a rejected judge is never seated (ADR-0054), and then the beers' rows, so a withdrawn beer is never seated. Stats per table: mean real ABV, style count/list. Slices `Tables/Create`, `Tables/List`, `Tables/Update`; shared `TableAssignmentApplier`, `LiveEditRules`, `LiveJudgeRemoval` in `Tables/Shared/`. In `InEvaluation`, `UpdateTable` accepts only a pure judge removal (`LiveEditRules`: name and samples unchanged, judges a subset of active ones; anything else `409 invalid-state-transition`); `LiveJudgeRemoval` soft-removes under a table row lock, keeps submitted evaluations, re-reconciles open discrepancies, audits `JudgeRemoved`, emits `JudgeRemoved` + `DiscrepancyResolved` after commit |
 | **TastingOrder** | `/me/tables`: list, `{tableId}/samples`, `{tableId}/judges`, `POST {tableId}/order` (JUDGE) | blind DTOs (`TastingOrder/Shared/Dtos/JudgeSampleDto.cs` + slice `Response` types): blind code, style, ABV, entry instructions — never beer name or participant fields (FR-019, ADR-0011 exception for `EntryInstructions`). Fix order is one-shot under `SELECT … FOR UPDATE`; emits `TableOrderFixed` to judges and organizers |
 | **Evaluations** | `POST /me/tables/{tableId}/evaluations`, `PUT …/evaluations/{id}` (adjust), `GET /me/tables/{tableId}/discrepancies`, `POST /me/tables/{tableId}/close`, `GET /me/tables/{tableId}/close-readiness` (JUDGE); `PUT /competitions/{id}/evaluations/{id}` (ORGANIZER correction) | submit: replay check first (idempotent `200`), then gates (state `InEvaluation`, order fixed, table open, strict sequence), insert, unique-violation catch → replay (race-safe, R-07). Discrepancy: a judge is involved if their total differs by > 7 from another judge's on the same sample; `PendingConsensus` + one `DiscrepancyAlert`; only involved judges can adjust. Close: row lock, requires every active judge × sample and no open alert; emits `TableClosed` (`{tableId}` to judges, + consolidated means to organizers). Correction: any table state, same caps, audited (FR-035). Optional structured descriptors + feedback stored as jsonb (ADR-0015) |
@@ -467,9 +487,9 @@ Initial bundle ≈ 251 kB gzip (budget 500 kB).
 | `/concursos/:slug/juez` | `features/registration` (lazy) | judge application form, pre-filled from the profile, or the application's status with withdraw (`JUDGE`, otherwise redirect to `/concursos/:slug`). The form asks the optional allergy question (`shared/judges/allergies-field`) |
 | `/concursos/:slug/cervezas` | `features/registration/beer-registration` (lazy) | brewer details pre-filled from the profile, 1 to 10 beers, privacy consent, confirmation; one submission id per attempt, typed data kept after a refusal; with a price it shows the total and goes to Stripe, and says when payments are paused (`BREWER`, same redirect). The beer fields are `shared/entries/beer-form` |
 | `/judge/applications` | `features/judge-applications` (lazy) | "Mis solicitudes", linked from "Mis mesas"; declared allergies, correctable until the evaluation starts (`JUDGE`) |
-| `/brewer/entries` | `features/brewer` (lazy) | "Mis cervezas": beers by competition with status and lock reason, continue or cancel a pending payment, withdraw with confirmation, link to the registration form to add more (`BREWER`) |
+| `/brewer/entries` | `features/brewer` (lazy) | "Mis cervezas": beers by competition with status and lock reason, continue or cancel a pending payment, a notice for a charge to be returned, withdraw with confirmation (says a paid beer is not refunded automatically), link to the registration form to add more (`BREWER`) |
 | `/brewer/entries/:id` | `features/brewer` (lazy) | edit with `shared/entries/beer-form`, or read-only data with the reason; a stale save offers to load the current data (`BREWER`) |
-| `/brewer/payments/:id` | `features/brewer` (lazy) | return page from Stripe: pending, paid, expired or cancelled, with beers and total; continue or cancel; polls every 3 s for 2 minutes, then offers a button (`BREWER`) |
+| `/brewer/payments/:id` | `features/brewer` (lazy) | return page from Stripe: pending, paid, expired, cancelled or to be returned, with beers and total; continue or cancel; polls every 3 s for 2 minutes, then offers a button (`BREWER`) |
 | `/select-role` | `features/auth/role-select` | picker among the roles held |
 | `/settings` | `features/settings` | profile from `keycloak-js` (no backend) |
 | `/organizer/dashboard` | `features/dashboard` | own competitions with state badge, advance-state action with confirm (FR-051; the first one is "Publicar" and names what is missing), public link with copy button, link to "Cobros"; routes `Draft`/`Active` to the wizard, `InEvaluation`/`Finalized` to the monitor |
@@ -509,9 +529,11 @@ E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`
 - **Proxy hop count unverified** (ADR-0053): 3 is deduced from platform documentation. Run the post-deploy check
   in `Docs/deployment/{azure,aws}.md`. In Azure, a workload inside the Container Apps environment that skips
   nginx can choose its own client address.
-- **Paid entries cannot be confirmed yet**: `Paid` is unreachable until the webhook of #125, so a real payment would be
-  charged and the beers never registered. Do not release #124 without #125. #125 must also set `Expired`, raise the
-  registration event (confirmation email), recalculate Best of Show on confirmation and handle late payments.
+- **Stripe webhook not configured**: the endpoint must send the `checkout.session.*` events
+  (`Docs/deployment/<cloud>.md`). Without them payments expire although the brewer was charged, and nobody is told.
+  Stripe retries a refused delivery for up to three days only.
+- **`RefundDue` never changes**: BirraPoint does not read refunds, so it stays after the organizer returned the money.
+  Until #132 the organizer learns of it only by email.
 - **Withdrawn beers**: a withdrawal is final; neither it nor an edit sends an email. The organizer does not see which
   beers were withdrawn until #132.
 - **Privacy text is provisional** (`features/registration/beer-registration/privacy-text.ts`, consent version
@@ -528,8 +550,9 @@ E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`
   the organizer no longer receives it, but the judge cannot clear it there. Nothing is known about judges the organizer adds by
   list or roster: no mark does not mean no allergies. No automated check covers their absence from application logs.
 - **Payments unverified**: nothing has run against real Stripe, only a stub HTTP handler and the simulated provider.
-  Account creation with Accounts v2, the v1 `account.updated` notifications of such an account, the local
-  `stripe listen` procedure (`quickstart.md`) and the deployed webhook endpoint need a Stripe test account with Connect.
+  Account creation with Accounts v2, the v1 `account.updated` and `checkout.session.*` notifications of such an account,
+  the local `stripe listen` procedure (`quickstart.md`) and the deployed webhook endpoint need a Stripe test account with
+  Connect. Check it before the first release with prices.
 - **Disconnected Stripe account**: an organizer can disconnect BirraPoint from their own Stripe Dashboard. The API ignores
   `account.application.deauthorized` and can no longer read the account, so the stored status stays "can charge".
   A price and publishing are still accepted, and registrations fail with `503 payments-unavailable`.

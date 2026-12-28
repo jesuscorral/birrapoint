@@ -97,7 +97,7 @@ const MAX_CHECKS = 40;
                 <p>Todavía no hay novedades de este pago.</p>
                 <bp-button label="Comprobar ahora" variant="secondary" (clicked)="checkNow()" />
               }
-            } @else if (item.status !== 'Paid') {
+            } @else if (item.status === 'Expired' || item.status === 'Cancelled') {
               <a class="text-link" [routerLink]="['/concursos', item.competitionSlug, 'cervezas']"
                 >Volver a inscribir cervezas</a
               >
@@ -307,6 +307,8 @@ export class BrewerPaymentComponent implements OnInit {
         return 'Pago confirmado: tus cervezas están inscritas.';
       case 'Expired':
         return 'Este pago ha caducado y las plazas han quedado libres.';
+      case 'RefundDue':
+        return 'Hemos recibido tu pago, pero tus cervezas no se han inscrito, porque llegó cuando ya no se podían aceptar. La organización ya está avisada y tiene que devolverte el dinero. No pagues otra vez.';
       case 'Cancelled':
         return 'Has retirado estas cervezas antes de pagar.';
       default:

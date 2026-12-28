@@ -222,15 +222,6 @@ Mapped only with `Payments:Provider=Simulated`, which a production host refuses 
 |---|---|---|
 | `POST /simulated-payments/{checkoutId}/{outcome}` | *anonymous* | `outcome` is `paid` or `expired` → `200` `{ payload, signature }`: the notification the provider would send. It changes nothing in BirraPoint until it is posted to `/webhooks/stripe`. `404` for an unknown page. |
 
-## Planned: self-service registration (NOT IMPLEMENTED)
-
-Drafts for the children of issue #178 (ADR-0049 to ADR-0052). None of these endpoints exists yet. The spec of each child settles its
-final shape and moves its rows to the sections above. Paths marked *anonymous* are the constitution's approved exceptions.
-
-| Method & Path | Role | Issue | Draft |
-|---|---|---|---|
-| `POST /webhooks/stripe` | *anonymous*, signed | #125 | Exists (§Payment account); gains the events of the payment page. |
-
 ## Error catalog
 
 | `type` URN (`urn:birrapoint:…`) | HTTP | Raised by |

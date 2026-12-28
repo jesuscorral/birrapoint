@@ -58,8 +58,8 @@ direct endpoint for migrations; ADR-0021). The PWA reads `/config.json` at start
 ## Payments (optional, US52)
 
 Payments are off by default: the stack starts as usual and only an attempt to use them fails.
-Organizers connect their account on `/organizer/payments`. A competition with a price sends brewers to Stripe, but the
-payment is not confirmed until #125.
+Organizers connect their account on `/organizer/payments`. A competition with a price sends brewers to Stripe, and the
+signed webhook of Stripe confirms the payment (scenario 69).
 
 The procedure below has not been run against real Stripe yet. Without keys, payments are verified by
 `dotnet test tests/BuildingBlocks/BuildingBlocks.Payments.Tests` and by `npm run e2e:stack`, which uses the simulated provider
@@ -209,7 +209,7 @@ Each scenario maps to a spec user story (US) and must pass before that story is 
 | 62 | Mis cervezas (US62–US64) | As a brewer with beers in two competitions open "Mis cervezas"; correct one, with the same beer open in another tab, and save both; add a beer from the page; fill the competition, withdraw a beer and register another; as the organizer seat one and try to change it as the brewer; close the registration | Both competitions listed without blind codes; the second tab is refused and can load the current data; the withdrawn beer disappears for the organizer and frees its place; the seated beer and, after the window, all of them are read-only with the reason |
 | 65 | Stripe account (US65–US67) | With the simulated provider, as an organizer open "Cobros" from the competitions list and press "Conectar con Stripe"; come back; open the page with an expired link; send a forged notification. Notifications that change the status: `StripeWebhookApiTests` | "Sin conectar" and the notice about Spain before leaving; "Lista para cobrar" on returning without reloading; a notice when the link expired; the forged one is refused |
 | 68 | Paid entries (US68–US71) | With the simulated provider, as an organizer without an account set a price; connect the account, set 8,50 € and publish; as a brewer open the public page and register two beers; come back from the payment page without paying; continue from "Mis cervezas"; cancel; try to change the price before and after | The price is refused until the account can charge; the form shows 2 × 8,50 € = 17,00 €; the return page says pending with the time limit; continuing reaches the same page; cancelling withdraws both and frees their places; the price is fixed only while they hold them |
-| 69 | Payment confirmation (US72–US74) | With the simulated provider, register two beers in a competition with a price and limit 2; ask `/simulated-payments` for the paid notification and post it to the webhook while the payment page is open; post it again; withdraw one beer; repeat with another payment that expires, let another brewer take the places and post its paid notification | The page changes to paid by itself; one confirmation email with both beers; the repeat changes nothing; withdrawing warns that the money is not returned automatically; the late payment is shown as charged but not registered, and the organizer and the brewer get one email each |
+| 69 | Payment confirmation (US72–US74) | With the simulated provider, register two beers in a competition with a price; ask `/simulated-payments` for the paid notification and post it to the webhook while the payment page is open; post it again; withdraw one beer; register another, start the evaluation before paying it and post its paid notification | The page changes to paid by itself; one confirmation email with both beers; the repeat changes nothing; withdrawing warns that the money is not returned automatically; the second payment is shown as charged but not registered, and the organizer and the brewer get one email each |
 
 ## Quality gates (constitution)
 

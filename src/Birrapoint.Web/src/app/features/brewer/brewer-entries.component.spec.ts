@@ -202,7 +202,12 @@ describe('BrewerEntriesComponent', () => {
   });
 
   describe('beers waiting for payment (FR-305)', () => {
-    const payment = { id: 'p1', payUntil: '2027-01-10T10:31:00Z', canContinue: true };
+    const payment = {
+      id: 'p1',
+      status: 'Pending' as const,
+      payUntil: '2027-01-10T10:31:00Z',
+      canContinue: true,
+    };
     const pending = (overrides = {}) =>
       competition({
         entries: [
@@ -301,6 +306,54 @@ describe('BrewerEntriesComponent', () => {
       expect(root.textContent).toContain('su plaza quedó libre');
       expect(byName('Retirar La Primera')).toBeUndefined();
       expect(byName('Continuar al pago de La Primera')).toBeUndefined();
+    });
+  });
+
+  describe('beers already charged', () => {
+    const charged = (status: 'Paid' | 'RefundDue') => ({
+      id: 'p1',
+      status,
+      payUntil: '2027-01-10T10:31:00Z',
+      canContinue: false,
+    });
+
+    it('warns that the money of a paid beer is not returned automatically (FR-321)', async () => {
+      await render([competition({ entries: [entry({ payment: charged('Paid') })] })]);
+
+      byName('Retirar La Primera')!.click();
+      await settle();
+
+      expect(root.querySelector('[role="alertdialog"]')!.textContent).toContain(
+        'no se devuelve automáticamente',
+      );
+      byName('Retirar cerveza')!.click();
+      await settle();
+      expect(api.withdraw).toHaveBeenCalledWith('e1');
+    });
+
+    it('says nothing about money when registering was free', async () => {
+      await render([competition()]);
+
+      byName('Retirar La Primera')!.click();
+      await settle();
+
+      expect(root.querySelector('[role="alertdialog"]')!.textContent).not.toContain('dinero');
+    });
+
+    it('says that the money of one that was not registered has to be returned (FR-320)', async () => {
+      await render([
+        competition({
+          entries: [
+            entry({ status: 'Expired', lockedReason: 'expired', payment: charged('RefundDue') }),
+          ],
+        }),
+      ]);
+
+      expect(root.textContent).toContain('devolverte el dinero');
+      expect(root.textContent).not.toContain('El plazo para pagarla terminó');
+      expect(byName('Ver el pago de La Primera')?.getAttribute('href')).toBe('/brewer/payments/p1');
+      expect(byName('Continuar al pago de La Primera')).toBeUndefined();
+      expect(byName('Retirar La Primera')).toBeUndefined();
     });
   });
 

@@ -6,6 +6,7 @@ using BirraPoint.Api.IntegrationTests.Modules.Organization.Entries;
 using BirraPoint.Api.IntegrationTests.Modules.Organization.PaymentAccounts;
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Organization.Domain;
+using BuildingBlocks.Payments;
 using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Api.IntegrationTests.Modules.Organization.EntryPayments;
@@ -114,15 +115,35 @@ internal static class PaidEntriesApi
             set => set.SetProperty(e => e.ReservedUntil, e => e.ReservedUntil!.Value.AddMinutes(-minutes)), token);
     }
 
-    /// <summary>What the confirmation will leave.</summary>
-    internal static async Task MarkPaidAsync(ApiFactory factory, Guid paymentId)
+    /// <summary>The provider says that the page of the payment was paid.</summary>
+    internal static async Task PayAsync(ApiFactory factory, Guid paymentId) =>
+        await NotifyOkAsync(factory, FaultyPaymentGateway.Of(factory).NotifyCheckoutCompleted((await StoredAsync(factory, paymentId)).CheckoutId!));
+
+    internal static async Task NotifyOkAsync(ApiFactory factory, SignedNotification notification)
+    {
+        using var stripe = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, Urls.Rel("/api/v1/webhooks/stripe"))
+        {
+            Content = new ByteArrayContent(notification.Payload.ToArray()),
+        };
+        request.Headers.TryAddWithoutValidation("Stripe-Signature", notification.SignatureHeader);
+        using var response = await stripe.SendAsync(request, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    /// <summary>The state of the payment and the one its beers share.</summary>
+    internal static async Task<(string Payment, string Beers)> StateAsync(ApiFactory factory, Guid paymentId)
     {
         await using var db = TestDb.Connect(factory.ConnectionString);
-        var token = TestContext.Current.CancellationToken;
-        await db.Organization.EntryPayments.Where(p => p.Id == paymentId)
-            .ExecuteUpdateAsync(set => set.SetProperty(p => p.Status, EntryPaymentStatus.Paid), token);
-        await db.Organization.BeerEntries.Where(e => e.PaymentId == paymentId)
-            .ExecuteUpdateAsync(set => set.SetProperty(e => e.Status, BeerEntryStatus.Registered), token);
+        var beers = await db.Organization.BeerEntries.AsNoTracking().Where(e => e.PaymentId == paymentId)
+            .Select(e => e.Status).Distinct().ToListAsync(TestContext.Current.CancellationToken);
+        return ((await StoredAsync(factory, paymentId)).Status.ToString(), Assert.Single(beers).ToString());
+    }
+
+    internal static async Task<string> OrganizerEmailAsync(ApiFactory factory, string accountId)
+    {
+        await using var db = TestDb.Connect(factory.ConnectionString);
+        return await db.Organizers.Where(o => o.StripeAccountId == accountId).Select(o => o.Email).SingleAsync(TestContext.Current.CancellationToken);
     }
 
     internal static async Task<List<(string Action, string Actor, string Data)>> AuditAsync(ApiFactory factory, Guid entityId) =>

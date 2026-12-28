@@ -138,6 +138,7 @@ public sealed class SimulatedPaymentGatewayTests
         Assert.True(notification.Checkout.IsPaid);
         Assert.Equal(2500, notification.Checkout.AmountTotalCents);
         Assert.Equal("eur", notification.Checkout.Currency);
+        Assert.StartsWith("pi_sim_", notification.Checkout.PaymentIntentId, StringComparison.Ordinal);
         Assert.Equal("42", notification.Checkout.Metadata["payment"]);
         await Assert.ThrowsAsync<PaymentException>(() => gateway.ExpireCheckoutAsync(account, session.Id, Token));
     }
@@ -153,6 +154,7 @@ public sealed class SimulatedPaymentGatewayTests
 
         Assert.Equal(PaymentNotificationType.CheckoutExpired, notification.Type);
         Assert.False(notification.Checkout!.IsPaid);
+        Assert.Null(notification.Checkout.PaymentIntentId);
     }
 
     [Fact]

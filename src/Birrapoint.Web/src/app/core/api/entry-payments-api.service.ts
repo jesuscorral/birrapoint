@@ -5,11 +5,14 @@ import { ApiClient } from './api-client.service';
 
 // contracts/rest-api.md §Brewer payments (FR-302 to FR-306).
 
+// RefundDue: charged, but its beers were not registered and the organizer returns the money (FR-318).
+export type EntryPaymentStatus = 'Pending' | 'Paid' | 'Expired' | 'Cancelled' | 'RefundDue';
+
 export interface EntryPayment {
   id: string;
   competitionName: string;
   competitionSlug: string;
-  status: 'Pending' | 'Paid' | 'Expired' | 'Cancelled';
+  status: EntryPaymentStatus;
   beers: { id: string; beerName: string | null }[];
   pricePerBeerCents: number;
   totalCents: number;

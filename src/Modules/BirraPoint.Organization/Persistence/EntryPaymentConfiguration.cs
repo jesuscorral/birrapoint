@@ -12,7 +12,9 @@ internal sealed class EntryPaymentConfiguration : IEntityTypeConfiguration<Entry
         builder.Property(p => p.StripeAccountId).HasMaxLength(255);
         builder.Property(p => p.Status).HasConversion<string>().HasMaxLength(20);
         builder.Property(p => p.CheckoutId).HasMaxLength(255);
+        builder.Property(p => p.PaymentIntentId).HasMaxLength(255);
         builder.Ignore(p => p.TotalCents);
+        builder.Ignore(p => p.IsSettled);
 
         builder.HasIndex(p => new { p.ParticipantId, p.SubmissionId }).IsUnique();
         builder.HasIndex(p => p.CheckoutId).IsUnique();

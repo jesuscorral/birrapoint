@@ -52,6 +52,74 @@ public sealed class EntryPaymentTests
     }
 
     [Fact]
+    public void TheReservationAsksForItsOwnExpiry()
+    {
+        var payment = Reserve();
+
+        Assert.Equal(new EntryPaymentReserved(payment.Id, payment.ReservedUntil), Assert.Single(payment.DomainEvents));
+    }
+
+    [Fact]
+    public void AConfirmationCountsOnceAlsoAfterExpiring()
+    {
+        var payment = Reserve();
+
+        Assert.True(payment.Expire());
+        Assert.False(payment.Expire());
+        payment.Confirm("pi_1", Now);
+
+        Assert.Equal((EntryPaymentStatus.Paid, "pi_1", Now), (payment.Status, payment.PaymentIntentId, payment.ConfirmedAt));
+        Assert.True(payment.IsSettled);
+        Assert.False(payment.Expire());
+        Assert.False(payment.Cancel());
+        Assert.Throws<InvalidOperationException>(() => payment.Confirm("pi_2", Now));
+        Assert.Throws<InvalidOperationException>(() => payment.OweRefund("pi_2", Now));
+    }
+
+    [Fact]
+    public void ACancelledPaymentThatWasChargedIsOnlyReturned()
+    {
+        var payment = Reserve();
+        payment.Cancel();
+
+        Assert.Throws<InvalidOperationException>(() => payment.Confirm("pi_1", Now));
+        payment.OweRefund("pi_1", Now);
+
+        Assert.Equal((EntryPaymentStatus.RefundDue, "pi_1"), (payment.Status, payment.PaymentIntentId));
+        Assert.True(payment.IsSettled);
+        Assert.Contains(new EntryPaymentRefundDue(payment.Id), payment.DomainEvents);
+    }
+
+    [Fact]
+    public void APaymentWhosePageWasNeverOpenedIsAbandonedAlsoOnceExpired()
+    {
+        var payment = Reserve();
+        Assert.False(payment.IsAbandonedAt(Now));
+
+        payment.Expire();
+
+        Assert.True(payment.IsAbandonedAt(payment.ReservedUntil));
+    }
+
+    [Fact]
+    public void ABeerFollowsItsPayment()
+    {
+        var paid = Beer(BeerEntryStatus.PendingPayment, Now);
+        var late = Beer(BeerEntryStatus.PendingPayment, Now);
+        var withdrawn = Beer(BeerEntryStatus.Withdrawn);
+
+        paid.ConfirmPayment();
+        paid.ExpirePayment();
+        late.ExpirePayment();
+        withdrawn.ExpirePayment();
+
+        Assert.Equal((BeerEntryStatus.Registered, BeerEntryStatus.Expired, BeerEntryStatus.Withdrawn), (paid.Status, late.Status, withdrawn.Status));
+        late.ConfirmPayment();
+        Assert.Equal(BeerEntryStatus.Registered, late.Status);
+        Assert.Throws<InvalidOperationException>(withdrawn.ConfirmPayment);
+    }
+
+    [Fact]
     public void ABeerHoldsItsPlaceWhileRegisteredOrReserved()
     {
         var holds = PlaceHolding.At(Now).Compile();

@@ -187,6 +187,18 @@ describe('BrewerPaymentComponent', () => {
     expect(root.querySelector('a[href="/concursos/copa-dorada/cervezas"]')).not.toBeNull();
   });
 
+  it('says that a charge without beers will be returned, and never suggests paying again (FR-320)', () => {
+    api.get.mockReturnValue(of(payment({ status: 'RefundDue', canContinue: false })));
+
+    render();
+
+    expect(status()).toContain('no se han inscrito');
+    expect(status()).toContain('devolverte el dinero');
+    expect(button('Continuar al pago')).toBeUndefined();
+    expect(button('Retirar las cervezas')).toBeUndefined();
+    expect(root.querySelector('a[href="/concursos/copa-dorada/cervezas"]')).toBeNull();
+  });
+
   it('shows the new state when the time to pay ended before continuing', () => {
     render();
     api.openCheckout.mockReturnValue(refusal(409, 'urn:birrapoint:payment-expired'));
@@ -217,6 +229,10 @@ describe('BrewerPaymentComponent', () => {
   it.each([
     [refusal(409, 'urn:birrapoint:payment-not-pending', { status: 'Paid' }), 'se está confirmando'],
     [refusal(503, 'urn:birrapoint:payments-unavailable'), 'No se han retirado las cervezas'],
+    [
+      refusal(409, 'urn:birrapoint:payment-not-pending', { status: 'RefundDue' }),
+      'ya no está pendiente',
+    ],
   ])('says why the beers were not withdrawn', (answer, message) => {
     render();
     api.cancel.mockReturnValue(answer);
