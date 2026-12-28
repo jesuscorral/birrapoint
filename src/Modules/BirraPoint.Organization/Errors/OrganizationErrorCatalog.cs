@@ -23,5 +23,7 @@ internal static class OrganizationErrorCatalog
             [OrganizationError.CategoryInUse] = ("urn:birrapoint:category-in-use", StatusCodes.Status409Conflict, "Category in use"),
             [OrganizationError.EntryLocked] = ("urn:birrapoint:entry-locked", StatusCodes.Status409Conflict, "Entry locked"),
             [OrganizationError.ConcurrentEdit] = ("urn:birrapoint:concurrent-edit", StatusCodes.Status409Conflict, "Concurrent edit"),
+            [OrganizationError.InvalidWebhookSignature] = ("urn:birrapoint:invalid-webhook-signature", StatusCodes.Status400BadRequest, "Invalid webhook signature"),
+            [OrganizationError.PaymentsUnavailable] = ("urn:birrapoint:payments-unavailable", StatusCodes.Status503ServiceUnavailable, "Payments unavailable"),
         };
 }

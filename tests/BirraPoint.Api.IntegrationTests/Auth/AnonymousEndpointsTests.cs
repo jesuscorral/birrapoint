@@ -12,7 +12,7 @@ namespace BirraPoint.Api.IntegrationTests.Auth;
 public sealed partial class AnonymousEndpointsTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     [Fact]
-    public void OnlyHealthChecksAndThePublicCompetitionReadsAreAnonymous()
+    public void OnlyHealthChecksPublicCompetitionReadsAndTheSignedWebhookAreAnonymous()
     {
         var anonymous = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .Where(e => e.Metadata.GetMetadata<IAllowAnonymous>() is not null)
@@ -25,6 +25,7 @@ public sealed partial class AnonymousEndpointsTests(ApiFactory factory) : IClass
                 "* /health",
                 "GET /api/v1/public/competitions",
                 "GET /api/v1/public/competitions/{slug}",
+                "POST /api/v1/webhooks/stripe",
             ],
             anonymous);
     }

@@ -13,7 +13,10 @@ internal sealed class OrganizerConfiguration : IEntityTypeConfiguration<Organize
         builder.Property(o => o.FirstName).HasMaxLength(200);
         builder.Property(o => o.LastName).HasMaxLength(200);
 
+        builder.Property(o => o.StripeAccountId).HasMaxLength(255);
+
         builder.HasIndex(o => o.KeycloakUserId).IsUnique();
         builder.HasIndex(o => o.Email).IsUnique();
+        builder.HasIndex(o => o.StripeAccountId).IsUnique();
     }
 }

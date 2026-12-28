@@ -18,4 +18,38 @@ internal class Organizer : Entity
     public required string FirstName { get; set; }
 
     public required string LastName { get; set; }
+
+    /// <summary>The connected Stripe account, one for all the organizer's competitions (FR-277). Never sent to the
+    /// browser (FR-280).</summary>
+    public string? StripeAccountId { get; private set; }
+
+    /// <summary>Last known status in Stripe (FR-281).</summary>
+    public bool StripeDetailsSubmitted { get; private set; }
+
+    public bool StripeChargesEnabled { get; private set; }
+
+    public void ConnectStripeAccount(string accountId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(accountId);
+        if (StripeAccountId is not null)
+        {
+            throw new InvalidOperationException("The organizer already has a connected account.");
+        }
+
+        StripeAccountId = accountId;
+    }
+
+    /// <summary>True when the ability to charge changed.</summary>
+    public bool UpdateStripeStatus(bool detailsSubmitted, bool chargesEnabled)
+    {
+        if (StripeAccountId is null)
+        {
+            throw new InvalidOperationException("The organizer has no connected account.");
+        }
+
+        var changed = StripeChargesEnabled != chargesEnabled;
+        StripeDetailsSubmitted = detailsSubmitted;
+        StripeChargesEnabled = chargesEnabled;
+        return changed;
+    }
 }

@@ -1,6 +1,8 @@
 using BirraPoint.Organization.Domain;
+using BirraPoint.Organization.Errors;
 using BirraPoint.Organization.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace BirraPoint.Organization.Identity;
 
@@ -13,14 +15,16 @@ namespace BirraPoint.Organization.Identity;
 /// </summary>
 internal interface IOrganizerResolver
 {
+    /// <summary>Fails with <see cref="OrganizationError.EmailNotVerified"/> when the row could only be recognised by an
+    /// email the caller has not proven to own (FR-280).</summary>
     Task<Organizer> ResolveOrCreateAsync(
-        string sub, string? email, string? givenName, string? familyName, CancellationToken ct = default);
+        string sub, string? email, bool emailVerified, string? givenName, string? familyName, CancellationToken ct = default);
 }
 
 internal sealed class OrganizerResolver(OrganizationDbContext db) : IOrganizerResolver
 {
     public async Task<Organizer> ResolveOrCreateAsync(
-        string sub, string? email, string? givenName, string? familyName, CancellationToken ct = default)
+        string sub, string? email, bool emailVerified, string? givenName, string? familyName, CancellationToken ct = default)
     {
         var organizer = await db.Organizers.FirstOrDefaultAsync(o => o.KeycloakUserId == sub, ct);
         if (organizer is not null)
@@ -38,6 +42,13 @@ internal sealed class OrganizerResolver(OrganizationDbContext db) : IOrganizerRe
             organizer = await db.Organizers.FirstOrDefaultAsync(o => o.Email == email, ct);
             if (organizer is not null)
             {
+                // The row carries the connected Stripe account: only the proven owner of the address takes it over.
+                if (!emailVerified)
+                {
+                    throw new OrganizationException(
+                        OrganizationError.EmailNotVerified, "This email belongs to another organizer. Verify it to continue.");
+                }
+
                 organizer.KeycloakUserId = sub;
                 await db.SaveChangesAsync(ct);
                 return organizer;
@@ -56,7 +67,22 @@ internal sealed class OrganizerResolver(OrganizationDbContext db) : IOrganizerRe
         };
 
         db.Organizers.Add(organizer);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException exception)
+            when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // Two first uses at once (a double click, two tabs): the other one created the row.
+            db.Entry(organizer).State = EntityState.Detached;
+            if (await db.Organizers.FirstOrDefaultAsync(o => o.KeycloakUserId == sub, ct) is not { } created)
+            {
+                throw;
+            }
+
+            return created;
+        }
 
         return organizer;
     }

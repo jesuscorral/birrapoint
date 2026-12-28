@@ -65,6 +65,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 // The host reports started only once the receive endpoints (and their topic bindings) exist, so a
                 // publish right after start is not lost.
                 ["Messaging:WaitUntilStarted"] = "true",
+                // Set here so that the keys of a developer's own settings never reach the tests.
+                ["Payments:Provider"] = "Simulated",
+                ["Stripe:SecretKey"] = "",
+                ["Stripe:WebhookSecret"] = "whsec_simulated",
             });
         });
 
@@ -84,6 +88,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             // client, not a plain AddScoped) in Program.cs.
             services.RemoveAll<IKeycloakAdminClient>();
             services.AddSingleton<IKeycloakAdminClient, FakeKeycloakAdminClient>();
+
+            // The simulated provider, wrapped so that a test can make it fail.
+            FaultyPaymentGateway.Wrap(services);
 
             services.RemoveAll<IEmailSender>();
             services.AddSingleton<IEmailSender, FakeEmailSender>();

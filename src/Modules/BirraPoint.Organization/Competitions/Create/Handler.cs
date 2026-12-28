@@ -16,7 +16,7 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
         // yet on this, its first authenticated write). CreatedByUserId below stays the source of
         // truth for every existing ownership check; OrganizerId is additive (see Competition).
         var organizer = await organizerResolver.ResolveOrCreateAsync(
-            currentUser.Sub, currentUser.Email, currentUser.GivenName, currentUser.FamilyName, cancellationToken);
+            currentUser.Sub, currentUser.Email, currentUser.EmailVerified, currentUser.GivenName, currentUser.FamilyName, cancellationToken);
 
         var competition = new Competition(
             new CompetitionDetails(

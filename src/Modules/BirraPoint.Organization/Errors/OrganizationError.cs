@@ -22,4 +22,6 @@ internal enum OrganizationError
     CategoryInUse,
     EntryLocked,
     ConcurrentEdit,
+    InvalidWebhookSignature,
+    PaymentsUnavailable,
 }
