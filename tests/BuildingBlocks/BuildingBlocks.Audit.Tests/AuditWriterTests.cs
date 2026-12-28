@@ -41,6 +41,28 @@ public sealed class AuditWriterTests(PostgresFixture fixture) : IClassFixture<Po
     }
 
     [Fact]
+    public async Task RecordAsStoresTheGivenActorWithoutAskingForTheCaller()
+    {
+        await using var db = NewContext();
+        var entityId = Guid.NewGuid().ToString();
+        var writer = new AuditWriter<TestDbContext>(db, new NoActor(), new FixedTimeProvider(Now));
+
+        writer.RecordAs("provider-webhook", "AccountChanged", "Account", entityId, after: new { Enabled = true });
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        await using var verify = NewContext();
+        var stored = await verify.AuditLogs.AsNoTracking()
+            .SingleAsync(a => a.EntityId == entityId, TestContext.Current.CancellationToken);
+        Assert.Equal("provider-webhook", stored.ActorUserId);
+    }
+
+    /// <summary>What a request without a session does.</summary>
+    private sealed class NoActor : IAuditActorAccessor
+    {
+        public string ActorUserId => throw new InvalidOperationException("No caller.");
+    }
+
+    [Fact]
     public async Task RecordAcceptsANullBeforeForCreationStyleActions()
     {
         await using var db = NewContext();

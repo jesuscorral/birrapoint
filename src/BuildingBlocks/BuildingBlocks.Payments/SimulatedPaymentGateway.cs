@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Stripe;
@@ -7,14 +8,17 @@ namespace BuildingBlocks.Payments;
 
 /// <summary>
 /// In-memory provider for automated tests, with predictable ids and no network. It signs its notifications like the real
-/// one, so they are read through the real verification. It forgets everything when the process stops.
+/// one, so they are read through the real verification. It forgets everything when the process stops, except that an account
+/// id it gave out is still accepted afterwards, as an account that has not completed the onboarding.
 /// </summary>
 internal sealed class SimulatedPaymentGateway(string webhookSecret, TimeProvider time) : IPaymentGateway, IPaymentSimulator
 {
     public const string DefaultWebhookSecret = "whsec_simulated";
 
+    private const string AccountPrefix = "acct_sim_";
+
     private readonly Lock gate = new();
-    private readonly Dictionary<string, bool> accounts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (bool Charges, bool Details)> accounts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Page> pages = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Account, string Key), Page> pagesByKey = [];
     private int notifications;
@@ -31,9 +35,12 @@ internal sealed class SimulatedPaymentGateway(string webhookSecret, TimeProvider
         ArgumentNullException.ThrowIfNull(request);
         return Run(() =>
         {
-            var account = new ConnectedAccount(Id("acct", accounts.Count + 1));
-            accounts.Add(account.Id, false);
-            return account;
+            // Derived from the key, so that it is the same account after a restart too.
+            var id = request.IdempotencyKey is { } key
+                ? AccountPrefix + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..16]
+                : Id("acct", accounts.Count + 1);
+            accounts.TryAdd(id, default);
+            return new ConnectedAccount(id);
         }, cancellationToken);
     }
 
@@ -43,8 +50,8 @@ internal sealed class SimulatedPaymentGateway(string webhookSecret, TimeProvider
         ArgumentNullException.ThrowIfNull(request);
         return Run(() =>
         {
-            _ = CanCharge(request.ConnectedAccountId);
-            accounts[request.ConnectedAccountId] = true;
+            _ = Status(request.ConnectedAccountId);
+            accounts[request.ConnectedAccountId] = (true, true);
             return new OnboardingLink(
                 new Uri($"https://payments.simulated.invalid/onboarding/{request.ConnectedAccountId}"),
                 time.GetUtcNow().AddMinutes(5));
@@ -68,7 +75,7 @@ internal sealed class SimulatedPaymentGateway(string webhookSecret, TimeProvider
                     : throw Rejected("The idempotency key was used for another request.");
             }
 
-            if (!CanCharge(request.ConnectedAccountId))
+            if (!Status(request.ConnectedAccountId).ChargesEnabled)
             {
                 throw Rejected("The connected account cannot charge.");
             }
@@ -110,6 +117,15 @@ internal sealed class SimulatedPaymentGateway(string webhookSecret, TimeProvider
 
     public SignedNotification NotifyCheckoutExpired(string checkoutId) =>
         NotifyPage(checkoutId, "checkout.session.expired", PageState.Expired);
+
+    public void SetAccountStatus(string connectedAccountId, bool chargesEnabled, bool detailsSubmitted)
+    {
+        lock (gate)
+        {
+            _ = Status(connectedAccountId);
+            accounts[connectedAccountId] = (chargesEnabled, detailsSubmitted);
+        }
+    }
 
     public SignedNotification NotifyAccountUpdated(string connectedAccountId)
     {
@@ -171,13 +187,14 @@ internal sealed class SimulatedPaymentGateway(string webhookSecret, TimeProvider
         }
     }
 
-    private bool CanCharge(string account) =>
-        accounts.TryGetValue(account, out var canCharge) ? canCharge : throw Rejected("Unknown connected account.");
-
     private ConnectedAccountStatus Status(string account)
     {
-        var canCharge = CanCharge(account);
-        return new ConnectedAccountStatus(account, canCharge, canCharge);
+        if (!accounts.TryGetValue(account, out var status) && !account.StartsWith(AccountPrefix, StringComparison.Ordinal))
+        {
+            throw Rejected("Unknown connected account.");
+        }
+
+        return new ConnectedAccountStatus(account, status.Charges, status.Details);
     }
 
     private Page Find(string checkoutId) =>

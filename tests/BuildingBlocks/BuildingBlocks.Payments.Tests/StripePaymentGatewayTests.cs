@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Text.Json;
 
 #pragma warning disable CA2000 // The gateway owns and disposes its HttpClient.
 
@@ -18,21 +19,40 @@ public sealed class StripePaymentGatewayTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task CreatesAConnectedAccountWithOnlyWhatTheCallerAsksFor()
+    public async Task CreatesAConnectedAccountThatTakesCardsWithTheRequestedConditions()
     {
-        using var handler = StubHttpHandler.Json("""{"id":"acct_1","object":"account"}""");
+        using var handler = StubHttpHandler.Json("""{"id":"acct_1","object":"v2.core.account"}""");
         using var gateway = Gateway(handler);
 
         var account = await gateway.CreateConnectedAccountAsync(
-            new ConnectedAccountRequest("ES", "club@example.com", new ConnectedAccountController(Dashboard: "full")), Token);
+            new ConnectedAccountRequest("ES", "club@example.com", "full", "stripe", "stripe", CardPayments: true, IdempotencyKey: "organizer-1"), Token);
 
         Assert.Equal("acct_1", account.Id);
         var sent = Assert.Single(handler.Sent);
-        Assert.Equal("POST /v1/accounts", $"{sent.Method} {sent.Path}");
-        Assert.Equal("ES", sent.Form["country"]);
-        Assert.Equal("club@example.com", sent.Form["email"]);
-        Assert.Equal("full", sent.Form["controller[stripe_dashboard][type]"]);
-        Assert.DoesNotContain("type", sent.Form.Keys);
+        Assert.Equal("POST /v2/core/accounts", $"{sent.Method} {sent.Path}");
+        Assert.Equal("organizer-1", sent.Headers["Idempotency-Key"]);
+        using var body = JsonDocument.Parse(sent.Body);
+        var root = body.RootElement;
+        Assert.Equal("es", root.GetProperty("identity").GetProperty("country").GetString());
+        Assert.Equal("club@example.com", root.GetProperty("contact_email").GetString());
+        Assert.Equal("full", root.GetProperty("dashboard").GetString());
+        var responsibilities = root.GetProperty("defaults").GetProperty("responsibilities");
+        Assert.Equal("stripe", responsibilities.GetProperty("fees_collector").GetString());
+        Assert.Equal("stripe", responsibilities.GetProperty("losses_collector").GetString());
+        Assert.True(root.GetProperty("configuration").GetProperty("merchant").GetProperty("capabilities")
+            .GetProperty("card_payments").GetProperty("requested").GetBoolean());
+    }
+
+    [Fact]
+    public async Task SendsNothingTheCallerDidNotAskForWhenCreatingAnAccount()
+    {
+        using var handler = StubHttpHandler.Json("""{"id":"acct_1","object":"v2.core.account"}""");
+        using var gateway = Gateway(handler);
+
+        await gateway.CreateConnectedAccountAsync(new ConnectedAccountRequest(), Token);
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Sent).Body);
+        Assert.Empty(body.RootElement.EnumerateObject());
     }
 
     [Fact]

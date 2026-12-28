@@ -12,6 +12,9 @@ public interface IPaymentSimulator
     /// <summary>The page reached its expiry without payment.</summary>
     SignedNotification NotifyCheckoutExpired(string checkoutId);
 
+    /// <summary>Puts a connected account in a state, as if the provider had reviewed it.</summary>
+    void SetAccountStatus(string connectedAccountId, bool chargesEnabled, bool detailsSubmitted);
+
     /// <summary>The current state of a connected account.</summary>
     SignedNotification NotifyAccountUpdated(string connectedAccountId);
 }

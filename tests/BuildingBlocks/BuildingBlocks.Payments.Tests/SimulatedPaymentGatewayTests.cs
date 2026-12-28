@@ -35,6 +35,33 @@ public sealed class SimulatedPaymentGatewayTests
     }
 
     [Fact]
+    public async Task TheSameKeyGivesTheSameAccountAlsoAfterARestart()
+    {
+        var request = new ConnectedAccountRequest("ES", IdempotencyKey: "organizer-1");
+
+        var first = await gateway.CreateConnectedAccountAsync(request, Token);
+        var again = await gateway.CreateConnectedAccountAsync(request, Token);
+        var other = await gateway.CreateConnectedAccountAsync(request with { IdempotencyKey = "organizer-2" }, Token);
+        var restarted = new SimulatedPaymentGateway(SimulatedPaymentGateway.DefaultWebhookSecret, TimeProvider.System);
+
+        Assert.Equal(first, again);
+        Assert.NotEqual(first, other);
+        Assert.Equal(new ConnectedAccountStatus(first.Id, false, false), await restarted.GetAccountStatusAsync(first.Id, Token));
+        Assert.Equal(first, await restarted.CreateConnectedAccountAsync(request, Token));
+    }
+
+    [Fact]
+    public async Task AnAccountCanBeGivenAStatus()
+    {
+        var account = await ReadyAccountAsync();
+
+        gateway.SetAccountStatus(account, chargesEnabled: false, detailsSubmitted: true);
+
+        Assert.Equal(new ConnectedAccountStatus(account, false, true), await gateway.GetAccountStatusAsync(account, Token));
+        Assert.Equal(new ConnectedAccountStatus(account, false, true), Read(gateway.NotifyAccountUpdated(account)).Account);
+    }
+
+    [Fact]
     public async Task TheSameKeyGivesTheSamePage()
     {
         var request = TestData.Checkout(await ReadyAccountAsync());

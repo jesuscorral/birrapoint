@@ -18,12 +18,13 @@ internal sealed class StubHttpHandler(Func<HttpRequestMessage, CancellationToken
             request.Method.Method,
             request.RequestUri!.AbsolutePath,
             request.Headers.ToDictionary(h => h.Key, h => string.Join(',', h.Value), StringComparer.OrdinalIgnoreCase),
-            body.Split('&', StringSplitOptions.RemoveEmptyEntries)
+            (body.StartsWith('{') ? string.Empty : body).Split('&', StringSplitOptions.RemoveEmptyEntries)
                 .Select(pair => pair.Split('=', 2))
-                .ToDictionary(p => Uri.UnescapeDataString(p[0]), p => Uri.UnescapeDataString(p[1].Replace('+', ' ')), StringComparer.Ordinal)));
+                .ToDictionary(p => Uri.UnescapeDataString(p[0]), p => Uri.UnescapeDataString(p[1].Replace('+', ' ')), StringComparer.Ordinal),
+            body));
         return await respond(request, cancellationToken);
     }
 }
 
 internal sealed record SentRequest(
-    string Method, string Path, IReadOnlyDictionary<string, string> Headers, IReadOnlyDictionary<string, string> Form);
+    string Method, string Path, IReadOnlyDictionary<string, string> Headers, IReadOnlyDictionary<string, string> Form, string Body);

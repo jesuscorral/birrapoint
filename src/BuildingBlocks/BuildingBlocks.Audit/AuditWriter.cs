@@ -9,15 +9,19 @@ public sealed class AuditWriter<TContext>(TContext dbContext, IAuditActorAccesso
     : IAuditWriter
     where TContext : DbContext
 {
-    public void Record(string action, string entityType, string entityId, object? before = null, object? after = null)
+    public void Record(string action, string entityType, string entityId, object? before = null, object? after = null) =>
+        RecordAs(actorAccessor.ActorUserId, action, entityType, entityId, before, after);
+
+    public void RecordAs(string actor, string action, string entityType, string entityId, object? before = null, object? after = null)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(actor);
         ArgumentException.ThrowIfNullOrWhiteSpace(action);
         ArgumentException.ThrowIfNullOrWhiteSpace(entityType);
         ArgumentException.ThrowIfNullOrWhiteSpace(entityId);
 
         dbContext.Set<AuditLog>().Add(new AuditLog
         {
-            ActorUserId = actorAccessor.ActorUserId,
+            ActorUserId = actor,
             Action = action,
             EntityType = entityType,
             EntityId = entityId,
