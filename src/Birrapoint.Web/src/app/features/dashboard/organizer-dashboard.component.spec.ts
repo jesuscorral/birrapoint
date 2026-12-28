@@ -316,6 +316,22 @@ describe('OrganizerDashboardComponent', () => {
       expect(alert?.textContent).toContain('al menos una categoría con algún estilo');
     });
 
+    it('says that a price needs an account that can charge (FR-290)', () => {
+      fakeApi.changeState.mockReturnValue(
+        throwError(() =>
+          toApiError(409, { type: 'urn:birrapoint:payment-account-required', title: 'x' }),
+        ),
+      );
+      const fixture = createComponent();
+
+      clickAdvance(fixture, 'Publicar');
+      clickConfirm(fixture);
+
+      const alert = fixture.nativeElement.querySelector('[role="alert"]');
+      expect(alert?.textContent).toContain('No se puede publicar "Golden Ale Cup"');
+      expect(alert?.textContent).toContain('«Cobros»');
+    });
+
     it('shows no public link while the competition is a draft', () => {
       const fixture = createComponent();
 

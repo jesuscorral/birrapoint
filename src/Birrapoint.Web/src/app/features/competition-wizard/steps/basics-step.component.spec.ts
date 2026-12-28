@@ -17,6 +17,7 @@ function detailFixture(overrides: Partial<CompetitionDetail> = {}): CompetitionD
     description: null,
     logoUrl: null,
     entryLimit: null,
+    pricePerBeerCents: null,
     registrationStart: null,
     registrationEnd: null,
     state: 'Draft',
@@ -126,7 +127,11 @@ describe('BasicsStepComponent', () => {
     fixture.componentRef.setInput('competitionId', 'c1');
     fixture.componentRef.setInput(
       'initialValue',
-      detailFixture({ description: 'A friendly local competition', entryLimit: 40 }),
+      detailFixture({
+        description: 'A friendly local competition',
+        entryLimit: 40,
+        pricePerBeerCents: 850,
+      }),
     );
     fixture.detectChanges();
 
@@ -140,6 +145,7 @@ describe('BasicsStepComponent', () => {
       description: 'A friendly local competition',
       logoUrl: undefined,
       entryLimit: 40,
+      pricePerBeerCents: 850,
       registrationStart: undefined,
       registrationEnd: undefined,
     });

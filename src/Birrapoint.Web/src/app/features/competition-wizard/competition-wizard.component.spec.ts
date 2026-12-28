@@ -28,6 +28,7 @@ function detailFixture(overrides: Partial<CompetitionDetail> = {}): CompetitionD
     description: null,
     logoUrl: null,
     entryLimit: null,
+    pricePerBeerCents: null,
     registrationStart: null,
     registrationEnd: null,
     state: 'Draft',

@@ -1,4 +1,5 @@
 import type { ApiError } from '../../../core/api/api-error';
+import { formatCents } from '../../../shared/competitions/price';
 import { registrationMessage } from '../../../shared/competitions/public-competition-format';
 import type { RegistrationState } from '../../../shared/competitions/public-competition-format';
 import { BEER_FIELDS, BEER_SERVER_MESSAGES } from '../../../shared/entries/beer-form/beer.model';
@@ -74,7 +75,13 @@ function limitMessage(scope: unknown, available: number): string {
     : 'No se ha registrado ninguna cerveza: no quedan plazas en el concurso.';
 }
 
+export const PAYMENTS_PAUSED =
+  'La inscripción está en pausa: el concurso no puede recibir pagos ahora mismo. Vuelve a intentarlo más adelante.';
+
 export function describeRefusal(error: ApiError): string {
+  if (error.urn === 'urn:birrapoint:payments-unavailable') {
+    return 'No se ha podido abrir la página de pago. No se ha registrado ninguna cerveza ni se ha hecho ningún cobro. Inténtalo de nuevo en unos minutos: lo que has escrito sigue aquí.';
+  }
   if (error.status === 0 || error.status >= 500) {
     return 'No se ha podido enviar. Comprueba tu conexión e inténtalo de nuevo: lo que has escrito sigue aquí y las cervezas no se registrarán dos veces.';
   }
@@ -88,6 +95,16 @@ export function describeRefusal(error: ApiError): string {
       return limitMessage(error.extensions['scope'], Number(error.extensions['available'] ?? 0));
     case 'urn:birrapoint:email-not-verified':
       return 'Ya hay una inscripción en este concurso con tu correo. Verifica tu dirección de correo y vuelve a enviar el formulario.';
+    case 'urn:birrapoint:payments-paused':
+      return `No se ha registrado ninguna cerveza. ${PAYMENTS_PAUSED}`;
+    case 'urn:birrapoint:price-changed': {
+      const price = error.extensions['pricePerBeerCents'];
+      const now =
+        typeof price === 'number'
+          ? `ahora son ${formatCents(price)} por cerveza`
+          : 'ahora la inscripción es gratis';
+      return `No se ha registrado ninguna cerveza: el precio ha cambiado, ${now}. Revisa el importe y vuelve a enviar.`;
+    }
     case 'urn:birrapoint:validation':
       return 'No se ha registrado ninguna cerveza. Revisa los datos marcados.';
     default:

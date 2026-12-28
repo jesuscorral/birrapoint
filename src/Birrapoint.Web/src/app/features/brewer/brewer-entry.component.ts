@@ -32,7 +32,7 @@ import {
   validateBeer,
 } from '../../shared/entries/beer-form/beer.model';
 import type { BeerDraft, BeerErrors, BeerField } from '../../shared/entries/beer-form/beer.model';
-import { beerTitle, lockedMessage } from './brewer-format';
+import { beerTitle, ENTRY_STATUS, lockedMessage } from './brewer-format';
 import { BREWER_PAGE_STYLES } from './brewer.styles';
 import { SavedEntryNotice } from './saved-entry-notice';
 
@@ -131,6 +131,12 @@ function readFields(error: ApiError): { errors: BeerErrors; unknown: boolean } {
               detail.competitionName
             }}</a>
           </p>
+          @if (detail.entry.status === 'PendingPayment' && detail.entry.payment; as payment) {
+            <p>
+              Pendiente de pago.
+              <a [routerLink]="['/brewer/payments', payment.id]" class="text-link">Ver el pago</a>
+            </p>
+          }
           @if (detail.entry.lockedReason) {
             <p>
               <strong>{{ lockedText(detail.entry) }}</strong>
@@ -257,7 +263,7 @@ export class BrewerEntryComponent implements OnInit {
     }
     const date = (value?: string | null) => (value ? formatDate(value) : '');
     return [
-      { label: 'Estado', value: entry.status === 'Withdrawn' ? 'Retirada' : 'Inscrita' },
+      { label: 'Estado', value: ENTRY_STATUS[entry.status] },
       { label: 'Categoría', value: entry.categoryName },
       { label: 'Estilo', value: `${entry.styleCode} — ${entry.styleName}` },
       { label: BEER_FIELD_LABELS.abvPercent, value: String(entry.abvPercent).replace('.', ',') },

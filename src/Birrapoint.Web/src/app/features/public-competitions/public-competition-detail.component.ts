@@ -19,6 +19,7 @@ import {
   REGISTRATION_STATE_LABEL,
   registrationMessage,
 } from '../../shared/competitions/public-competition-format';
+import { formatCents } from '../../shared/competitions/price';
 import { PublicCompetitionsApiService } from '../../core/api/public-competitions-api.service';
 import type { PublicCompetitionDetail } from '../../core/api/public-competitions-api.service';
 import { BpPublicPageComponent } from '../../shared/components/bp-public-page/bp-public-page.component';
@@ -78,6 +79,8 @@ import { PUBLIC_PAGE_STYLES } from '../../shared/components/bp-public-page/bp-pu
             <dd>{{ dates() }}</dd>
             <dt>Plazo de inscripción</dt>
             <dd>{{ registrationWindow() }}</dd>
+            <dt>Precio por cerveza</dt>
+            <dd>{{ item.pricePerBeerCents ? cents(item.pricePerBeerCents) : 'Gratis' }}</dd>
             @if (item.entryLimit !== null) {
               <dt>Máximo de cervezas</dt>
               <dd>{{ item.entryLimit }}</dd>
@@ -170,6 +173,7 @@ export class PublicCompetitionDetailComponent {
   protected readonly competition = signal<PublicCompetitionDetail | null>(null);
   protected readonly notFound = signal(false);
   protected readonly failed = signal(false);
+  protected readonly cents = formatCents;
   protected readonly stateLabel = REGISTRATION_STATE_LABEL;
 
   // The entry limit counts beers, so a full competition still takes judges (FR-194).

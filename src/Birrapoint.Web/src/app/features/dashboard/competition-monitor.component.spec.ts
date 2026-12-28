@@ -38,6 +38,7 @@ function competitionFixture(overrides: Partial<CompetitionDetail> = {}): Competi
     description: null,
     logoUrl: null,
     entryLimit: null,
+    pricePerBeerCents: null,
     registrationStart: null,
     registrationEnd: null,
     state: 'InEvaluation',

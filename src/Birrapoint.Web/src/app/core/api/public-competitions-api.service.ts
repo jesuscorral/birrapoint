@@ -25,6 +25,8 @@ export interface PublicCompetitionDetail extends PublicCompetitionSummary {
   description: string | null;
   categories: { name: string; styles: { code: string; name: string }[] }[];
   entryLimit: number | null;
+  // Euro cents; null when free (FR-292).
+  pricePerBeerCents: number | null;
 }
 
 @Injectable({ providedIn: 'root' })
