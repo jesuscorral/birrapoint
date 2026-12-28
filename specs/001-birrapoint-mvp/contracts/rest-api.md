@@ -193,7 +193,7 @@ The two `POST` share a limit per account: `429 rate-limited`.
 
 | Method & Path | Role | Description |
 |---|---|---|
-| `POST /webhooks/stripe` | *anonymous*, signed | Called by Stripe only. Anonymous because Stripe has no session: the `Stripe-Signature` header is verified over the exact bytes of the body, at most 256 KB, before anything else (FR-283). `400 invalid-webhook-signature` without effects when it is missing, wrong or older than 5 minutes. `account.updated` makes the API read the account from Stripe again and store its status, once per event id. `200` without a body, also for repeated events, unknown types and accounts of no organizer. `503 payments-unavailable` when Stripe cannot be read: nothing is stored and Stripe repeats the event. |
+| `POST /webhooks/stripe` | *anonymous*, signed | Called by Stripe only. Anonymous because Stripe has no session: the `Stripe-Signature` header is verified over the exact bytes of the body, at most 256 KB (`413` above it), before anything else (FR-283). `400 invalid-webhook-signature` without effects when it is missing, wrong or older than 5 minutes. `account.updated` makes the API read the account from Stripe again and store its status, once per event id. `200` without a body, also for repeated events, unknown types and accounts of no organizer. `503 payments-unavailable` when Stripe cannot be read: nothing is stored and Stripe repeats the event. |
 
 ## Planned: self-service registration (NOT IMPLEMENTED)
 

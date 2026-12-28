@@ -198,8 +198,8 @@ smtp_from_address = "<verified sender>"
 
 ### Payment secrets (optional)
 
-Payments stay off without them, and nothing in the product uses them yet. Leave them unset until the
-Stripe webhook endpoint exists (#125).
+Payments stay off without them: organizers cannot connect a Stripe account ("Cobros" says it is not
+available). Nothing is charged yet (#124, #125).
 
 | Terraform variable | GitHub `aws-production` environment secret | Stored in Secrets Manager as |
 |---|---|---|
@@ -216,6 +216,20 @@ Stripe webhook endpoint exists (#125).
   GitHub secrets. An apply without the values deletes the stored secrets and turns payments off.
 - **Set them** with `gh secret set STRIPE_SECRET_KEY --env aws-production` and
   `gh secret set STRIPE_WEBHOOK_SECRET --env aws-production` (values prompted).
+
+**Stripe setup, once** (platform account, live mode):
+
+1. Enable Connect on the platform account.
+2. Create a webhook endpoint (event destination):
+
+   | Setting | Value |
+   |---|---|
+   | Address | `https://<web host>/api/v1/webhooks/stripe` (host of the `web_url` output; the web nginx proxies `/api`) |
+   | Events from | Connected accounts |
+   | Payload style | Snapshot |
+   | Events | `account.updated` (the `checkout.session.*` events come with #125) |
+
+3. Its signing secret is `stripe_webhook_secret`.
 
 **Turn on, rotate or turn off** (to turn off, delete both values and skip steps 1, 5 and 6):
 

@@ -43,6 +43,8 @@ Refinements from "Mis cervezas":
 9. **Withdrawing a paid entry** gives no automatic refund. The organizer decides and refunds by hand in Stripe.
 10. **Cards only.** The payment page offers no other method. Methods that confirm days later (SEPA debit, for example) would charge the brewer after the 30-minute reservation is gone, and the payment block does not read the `checkout.session.async_payment_*` events. Allowing them means reading both (`succeeded` and `failed`) and amending this ADR.
 
+**Account notifications.** Rule 5 is in place for `account.updated`: the `StripeWebhookEvents` table (Organization) holds the event id, written in the transaction of the change; events without effect are not stored. The status carried by the event is not used. It is read again from Stripe while the organizer's row is locked, so notifications that arrive out of order cannot leave an old status. The cost is a call to Stripe inside the transaction; if it fails, nothing is stored and Stripe repeats the event.
+
 ## Consequences
 
 - An abandoned payment holds its places for about half an hour. In a nearly full competition others see it as full for that time.

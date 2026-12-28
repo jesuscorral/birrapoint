@@ -61,7 +61,8 @@ Payments are off by default: the stack starts as usual and only an attempt to us
 Organizers connect their account on `/organizer/payments`; nothing is charged yet (#124).
 
 The procedure below has not been run against real Stripe yet. Without keys, payments are verified by
-`dotnet test tests/BuildingBlocks/BuildingBlocks.Payments.Tests` and by `npm run e2e:stack`, which uses the simulated provider.
+`dotnet test tests/BuildingBlocks/BuildingBlocks.Payments.Tests` and by `npm run e2e:stack`, which uses the simulated provider
+when it starts the stack itself. A stack started by hand needs `Payments__Provider=Simulated` in the environment of the AppHost.
 
 Needs a Stripe account in test mode with Connect enabled, and the Stripe CLI (`stripe login`).
 
