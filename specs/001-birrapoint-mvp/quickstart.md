@@ -58,7 +58,8 @@ direct endpoint for migrations; ADR-0021). The PWA reads `/config.json` at start
 ## Payments (optional, US52)
 
 Payments are off by default: the stack starts as usual and only an attempt to use them fails.
-Organizers connect their account on `/organizer/payments`; nothing is charged yet (#124).
+Organizers connect their account on `/organizer/payments`. A competition with a price sends brewers to Stripe, but the
+payment is not confirmed until #125.
 
 The procedure below has not been run against real Stripe yet. Without keys, payments are verified by
 `dotnet test tests/BuildingBlocks/BuildingBlocks.Payments.Tests` and by `npm run e2e:stack`, which uses the simulated provider

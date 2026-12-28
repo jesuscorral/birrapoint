@@ -21,7 +21,7 @@ In a paid competition a beer is registered only once it is paid. The brewer pays
 
 `Expired` and `Withdrawn` are final. A retry before expiry reopens the same Checkout Session and does not extend the reservation. After expiry the brewer registers again. The children's issues name only the other three states, so `Expired` is an addition.
 
-`Registered` and `Withdrawn` exist in the code so far (free competitions); entries get their blind code at registration. The other states come with the paid flow.
+`Registered`, `PendingPayment` and `Withdrawn` are stored today. A `PendingPayment` entry past its time limit is read as `Expired`. Confirming and storing `Expired` come with the webhook (#125).
 
 Refinements from "Mis cervezas":
 
@@ -39,17 +39,26 @@ Refinements from "Mis cervezas":
 5. **Idempotency, twice:** a `StripeWebhookEvent` table with a unique event id, written in the same transaction as the change, and a guard on the current state. A repeated event answers `200` and does nothing.
 6. **Before confirming**, the connected account, the amount and the currency must match the stored payment record. The price always comes from the server.
 7. **Creating a session** uses an idempotency key derived from the payment record, so a double click does not open two payments.
-8. **Withdrawing a `PendingPayment` entry** expires its Checkout Session in Stripe, so it can no longer be paid. If the payment got there first, rule 4 applies. How the other entries of the same payment continue is left to the spec of the paid flow.
+8. **Withdrawing a `PendingPayment` entry** expires its Checkout Session in Stripe, so it can no longer be paid. If the payment got there first, rule 4 applies. The whole payment is cancelled (see the notes).
 9. **Withdrawing a paid entry** gives no automatic refund. The organizer decides and refunds by hand in Stripe.
 10. **Cards only.** The payment page offers no other method. Methods that confirm days later (SEPA debit, for example) would charge the brewer after the 30-minute reservation is gone, and the payment block does not read the `checkout.session.async_payment_*` events. Allowing them means reading both (`succeeded` and `failed`) and amending this ADR.
 
 **Account notifications.** Rule 5 is in place for `account.updated`: the `StripeWebhookEvents` table (Organization) holds the event id, written in the transaction of the change; events without effect are not stored. The status carried by the event is not used. It is read again from Stripe while the organizer's row is locked, so notifications that arrive out of order cannot leave an old status. The cost is a call to Stripe inside the transaction; if it fails, nothing is stored and Stripe repeats the event.
 
+## Notes from the paid flow (#124)
+
+- **Blind code**: assigned when the entry is created, also while `PendingPayment`.
+- **One payment per form** (`EntryPayment`). Cancelling it, also by withdrawing one of its beers, closes the page in Stripe and withdraws all its beers. A beer waiting for payment cannot be withdrawn alone.
+- **Times** (refines rule 3): the page takes payment for 31 minutes, because Stripe counts its 30-minute minimum from when it creates the page. The place is kept 35.
+- **Expiry by time**: "holds a place" is `Registered`, or `PendingPayment` before its limit. Nothing has to run to free a place.
+- **No lock while Stripe answers**: the reservation is committed first. If the page cannot be opened, payment and entries are deleted.
+- **Price**: locked from the first entry that holds a place; it can change again when none does.
+- **Account that cannot charge**: registration is paused. The stored status is used; Stripe is not asked.
+
 ## Consequences
 
 - An abandoned payment holds its places for about half an hour. In a nearly full competition others see it as full for that time.
 - A charge without an entry is possible, though rare (rules 4 and 8). It needs a clear notice and a runbook step.
-- When the blind code is assigned is left to the spec of the paid flow.
 
 ## Alternatives considered
 

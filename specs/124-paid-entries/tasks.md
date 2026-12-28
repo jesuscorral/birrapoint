@@ -31,7 +31,7 @@
 
 - [ ] T014 (MS) `src/Birrapoint.Web/e2e/us68-paid-entries.spec.ts` for quickstart scenario 68, with axe and 360 px
 - [ ] T015 (MS) Check the screens in the browser: organizer at 1440 px, brewer at 360 px
-- [ ] T016 (DK) `Docs/arquitectura_viva.md`, `Docs/modules.md`, notes in ADR-0052 (blind code at creation, cancelling a whole payment, times)
+- [X] T016 (DK) `Docs/arquitectura_viva.md`, `Docs/modules.md`, notes in ADR-0052 (blind code at creation, cancelling a whole payment, times)
 - [ ] T017 (MS) Gates: affected tests, one full integration run, lint, format, `build:budget`, `e2e:smoke`, the new spec, us2, us46, us57 and us62
 
 ## Dependencies
