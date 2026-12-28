@@ -16,17 +16,27 @@ import { RouterLink } from '@angular/router';
 import { ApiError } from '../../core/api/api-error';
 import { BrewerEntriesApiService } from '../../core/api/brewer-entries-api.service';
 import type { MyCompetition, MyEntry } from '../../core/api/brewer-entries-api.service';
+import { EntryPaymentsApiService } from '../../core/api/entry-payments-api.service';
 import { BpPageShellComponent } from '../../core/layout/bp-page-shell/bp-page-shell.component';
+import { ExternalNavigation } from '../../core/navigation/external-navigation.service';
 import { afterLiveRegionRendered } from '../../shared/a11y/after-live-region-rendered';
+import { formatInstant } from '../../shared/competitions/public-competition-format';
 import { BpButtonComponent } from '../../shared/components/bp-button/bp-button.component';
 import { BpConfirmDialogComponent } from '../../shared/components/bp-confirm-dialog/bp-confirm-dialog.component';
-import { beerTitle, LOCKED_REASON, lockedMessage } from './brewer-format';
+import { beerTitle, ENTRY_STATUS, LOCKED_REASON, lockedMessage } from './brewer-format';
 import { BREWER_PAGE_STYLES } from './brewer.styles';
+import {
+  continueErrorMessage,
+  withdrawPaymentErrorMessage,
+  withdrawPaymentQuestion,
+} from './payment-messages';
 import { SavedEntryNotice } from './saved-entry-notice';
 
 interface Withdrawal {
   entry: MyEntry;
   competitionName: string;
+  // Every beer that goes with it: more than one only when they are paid together (FR-303).
+  beers: MyEntry[];
 }
 
 // "Mis cervezas": every beer of the signed-in brewer, by competition (US62, US64).
@@ -34,7 +44,8 @@ interface Withdrawal {
   selector: 'app-brewer-entries',
   imports: [RouterLink, BpPageShellComponent, BpButtonComponent, BpConfirmDialogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { lang: 'es' },
+  // Coming back with the browser's button can restore the page as it was left, with a button busy.
+  host: { lang: 'es', '(window:pageshow)': 'busyId.set(null); openingId.set(null)' },
   template: `
     <bp-page-shell homeLink="/brewer/entries">
       <div class="content">
@@ -78,12 +89,36 @@ interface Withdrawal {
                   }
                   <p>
                     Estado:
-                    <strong>{{ entry.status === 'Withdrawn' ? 'Retirada' : 'Inscrita' }}</strong>
+                    <strong>{{ statusName[entry.status] }}</strong>
                   </p>
+                  @if (entry.status === 'PendingPayment' && entry.payment; as payment) {
+                    <p>
+                      {{
+                        payment.canContinue
+                          ? 'Puedes pagarla hasta el ' + instant(payment.payUntil) + '.'
+                          : 'El plazo para pagar ha terminado.'
+                      }}
+                      <a
+                        class="text-link"
+                        [routerLink]="['/brewer/payments', payment.id]"
+                        [attr.aria-label]="'Ver el pago de ' + beerTitle(entry)"
+                        >Ver el pago</a
+                      >
+                    </p>
+                  }
                   @if (entry.lockedReason) {
                     <p class="muted">{{ reason[entry.lockedReason] }}</p>
                   }
                   <div class="actions">
+                    @if (entry.status === 'PendingPayment' && entry.payment?.canContinue) {
+                      <bp-button
+                        label="Continuar al pago"
+                        [ariaLabel]="'Continuar al pago de ' + beerTitle(entry)"
+                        [loading]="openingId() === entry.id"
+                        [disabled]="busyId() !== null"
+                        (clicked)="continuePayment(entry)"
+                      />
+                    }
                     <a
                       class="text-link"
                       [routerLink]="['/brewer/entries', entry.id]"
@@ -92,14 +127,14 @@ interface Withdrawal {
                       "
                       >{{ entry.lockedReason ? 'Ver datos' : 'Editar' }}</a
                     >
-                    @if (!entry.lockedReason) {
+                    @if (!entry.lockedReason || entry.status === 'PendingPayment') {
                       <bp-button
                         label="Retirar"
                         variant="secondary"
                         [ariaLabel]="'Retirar ' + beerTitle(entry)"
-                        [loading]="busyId() === entry.id"
+                        [loading]="busyId() === entry.id && openingId() === null"
                         [disabled]="busyId() !== null"
-                        (clicked)="confirming.set({ entry, competitionName: item.competitionName })"
+                        (clicked)="confirmWithdrawal(item, entry)"
                       />
                     }
                   </div>
@@ -121,16 +156,14 @@ interface Withdrawal {
 
     @if (confirming(); as target) {
       <bp-confirm-dialog
-        heading="Retirar cerveza"
-        [message]="
-          '¿Retirar «' +
-          beerTitle(target.entry) +
-          '» de ' +
-          target.competitionName +
-          '? Esta acción no se puede deshacer: no podrás recuperarla ni cambiarla, y su plaza quedará libre.'
+        [heading]="
+          target.entry.status === 'PendingPayment' ? 'Retirar cervezas' : 'Retirar cerveza'
         "
-        confirmLabel="Retirar cerveza"
-        (confirmed)="withdraw(target.entry)"
+        [message]="question(target)"
+        [confirmLabel]="
+          target.entry.status === 'PendingPayment' ? 'Retirar cervezas' : 'Retirar cerveza'
+        "
+        (confirmed)="withdraw(target)"
         (cancelled)="confirming.set(null)"
       />
     }
@@ -159,16 +192,22 @@ interface Withdrawal {
 })
 export class BrewerEntriesComponent implements OnInit {
   private readonly api = inject(BrewerEntriesApiService);
+  private readonly payments = inject(EntryPaymentsApiService);
+  private readonly external = inject(ExternalNavigation);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
 
   protected readonly reason = LOCKED_REASON;
   protected readonly beerTitle = beerTitle;
+  protected readonly statusName = ENTRY_STATUS;
+  protected readonly instant = formatInstant;
   protected readonly items = signal<MyCompetition[] | null>(null);
   protected readonly loadFailed = signal(false);
   protected readonly actionError = signal<string | null>(null);
   protected readonly busyId = signal<string | null>(null);
+  // The beer whose payment page is being opened; it is also the busy one.
+  protected readonly openingId = signal<string | null>(null);
   protected readonly confirming = signal<Withdrawal | null>(null);
 
   // Set when the brewer comes back from saving a change.
@@ -214,7 +253,43 @@ export class BrewerEntriesComponent implements OnInit {
       });
   }
 
-  protected withdraw(entry: MyEntry): void {
+  protected confirmWithdrawal(item: MyCompetition, entry: MyEntry): void {
+    const beers =
+      entry.status === 'PendingPayment'
+        ? item.entries.filter((other) => other.payment?.id === entry.payment?.id)
+        : [entry];
+    this.confirming.set({ entry, competitionName: item.competitionName, beers });
+  }
+
+  protected question({ entry, competitionName, beers }: Withdrawal): string {
+    return entry.status === 'PendingPayment'
+      ? withdrawPaymentQuestion(beers, competitionName)
+      : `¿Retirar «${beerTitle(entry)}» de ${competitionName}? Esta acción no se puede deshacer: no podrás recuperarla ni cambiarla, y su plaza quedará libre.`;
+  }
+
+  protected continuePayment(entry: MyEntry): void {
+    if (this.busyId() || !entry.payment) {
+      return;
+    }
+    this.busyId.set(entry.id);
+    this.openingId.set(entry.id);
+    this.announcement.set('');
+    this.actionError.set(null);
+    this.payments
+      .openCheckout(entry.payment.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        // Stays busy while the browser leaves.
+        next: ({ checkoutUrl }) => this.external.go(checkoutUrl),
+        error: (error: unknown) => {
+          this.openingId.set(null);
+          this.actionError.set(continueErrorMessage(error));
+          this.reload(entry.id);
+        },
+      });
+  }
+
+  protected withdraw({ entry, beers }: Withdrawal): void {
     this.confirming.set(null);
     if (this.busyId()) {
       return;
@@ -224,23 +299,27 @@ export class BrewerEntriesComponent implements OnInit {
     this.focusEntry(entry.id);
     this.announcement.set('');
     this.actionError.set(null);
-    this.api
-      .withdraw(entry.id)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: () => {
-          this.announcement.set(`Has retirado ${beerTitle(entry)}.`);
+    const paymentId = entry.status === 'PendingPayment' ? entry.payment?.id : undefined;
+    const request = paymentId ? this.payments.cancel(paymentId) : this.api.withdraw(entry.id);
+    request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.announcement.set(`Has retirado ${beers.map(beerTitle).join(', ')}.`);
+        this.reload(entry.id);
+      },
+      error: (error: unknown) => {
+        if (paymentId) {
+          this.actionError.set(withdrawPaymentErrorMessage(error));
           this.reload(entry.id);
-        },
-        error: (error: unknown) => {
-          const locked =
-            error instanceof ApiError && error.urn === 'urn:birrapoint:entry-locked'
-              ? ` ${lockedMessage(error.extensions['reason'])}`
-              : ' Inténtalo de nuevo.';
-          this.actionError.set(`No se ha podido retirar ${beerTitle(entry)}.${locked}`);
-          this.reload(entry.id);
-        },
-      });
+          return;
+        }
+        const locked =
+          error instanceof ApiError && error.urn === 'urn:birrapoint:entry-locked'
+            ? ` ${lockedMessage(error.extensions['reason'])}`
+            : ' Inténtalo de nuevo.';
+        this.actionError.set(`No se ha podido retirar ${beerTitle(entry)}.${locked}`);
+        this.reload(entry.id);
+      },
+    });
   }
 
   // The state of the other beers and the room to add more may have changed too.

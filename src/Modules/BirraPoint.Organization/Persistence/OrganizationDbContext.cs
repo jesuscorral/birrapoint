@@ -26,6 +26,8 @@ internal sealed class OrganizationDbContext(DbContextOptions<OrganizationDbConte
 
     public DbSet<BeerEntry> BeerEntries => Set<BeerEntry>();
 
+    public DbSet<EntryPayment> EntryPayments => Set<EntryPayment>();
+
     public DbSet<EntryCollaborator> EntryCollaborators => Set<EntryCollaborator>();
 
     public DbSet<BeerImportBatch> BeerImportBatches => Set<BeerImportBatch>();

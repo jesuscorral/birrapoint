@@ -4,6 +4,7 @@ using BirraPoint.Common.Persistence;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Contracts.Organization.IntegrationEvents;
 using BirraPoint.Organization.Entries.Jobs;
+using BirraPoint.Organization.Entries.Shared;
 using BirraPoint.Organization.Errors;
 using BirraPoint.Organization.Identity;
 using BirraPoint.Organization.Integration;
@@ -37,6 +38,7 @@ public sealed class OrganizationModule : IModule
         services.AddScoped<IResultRecipients, ResultRecipients>();
         services.AddScoped<BosFlagRecalculator>();
         services.AddScoped<StripeStatusUpdater>();
+        services.AddScoped<CheckoutOpener>();
         services.AddBirraPointConsumer<SendApplicationDecisionConsumer>();
 
         // SendInvitation is queued only by the explicit "Notify judges" action and a resend; account provisioning is
@@ -53,6 +55,7 @@ public sealed class OrganizationModule : IModule
         Accounts.Setup.MapEndpoints(endpoints);
         Competitions.Setup.MapEndpoints(endpoints);
         Entries.Setup.MapEndpoints(endpoints);
+        EntryPayments.Setup.MapEndpoints(endpoints);
         Import.Setup.MapEndpoints(endpoints);
         JudgeApplications.Setup.MapEndpoints(endpoints);
         Judges.Setup.MapEndpoints(endpoints);

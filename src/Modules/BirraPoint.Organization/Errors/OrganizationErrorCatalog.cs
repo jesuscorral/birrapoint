@@ -25,5 +25,11 @@ internal static class OrganizationErrorCatalog
             [OrganizationError.ConcurrentEdit] = ("urn:birrapoint:concurrent-edit", StatusCodes.Status409Conflict, "Concurrent edit"),
             [OrganizationError.InvalidWebhookSignature] = ("urn:birrapoint:invalid-webhook-signature", StatusCodes.Status400BadRequest, "Invalid webhook signature"),
             [OrganizationError.PaymentsUnavailable] = ("urn:birrapoint:payments-unavailable", StatusCodes.Status503ServiceUnavailable, "Payments unavailable"),
+            [OrganizationError.PaymentAccountRequired] = ("urn:birrapoint:payment-account-required", StatusCodes.Status409Conflict, "Payment account required"),
+            [OrganizationError.PriceLocked] = ("urn:birrapoint:price-locked", StatusCodes.Status409Conflict, "Price locked"),
+            [OrganizationError.PriceChanged] = ("urn:birrapoint:price-changed", StatusCodes.Status409Conflict, "Price changed"),
+            [OrganizationError.PaymentsPaused] = ("urn:birrapoint:payments-paused", StatusCodes.Status409Conflict, "Payments paused"),
+            [OrganizationError.PaymentExpired] = ("urn:birrapoint:payment-expired", StatusCodes.Status409Conflict, "Payment expired"),
+            [OrganizationError.PaymentNotPending] = ("urn:birrapoint:payment-not-pending", StatusCodes.Status409Conflict, "Payment not pending"),
         };
 }

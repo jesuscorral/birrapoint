@@ -17,6 +17,8 @@ export interface CompetitionPayload {
   entryLimit?: number;
   registrationStart?: string;
   registrationEnd?: string;
+  // Euro cents; leaving it out makes the competition free (FR-289).
+  pricePerBeerCents?: number;
 }
 
 export interface CompetitionDetail {
@@ -30,6 +32,8 @@ export interface CompetitionDetail {
   entryLimit: number | null;
   registrationStart: string | null;
   registrationEnd: string | null;
+  // Euro cents; null when free.
+  pricePerBeerCents: number | null;
   state: CompetitionState;
   // Public identifier; null while Draft, permanent once published (FR-184).
   slug: string | null;

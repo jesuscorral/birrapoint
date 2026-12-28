@@ -46,6 +46,12 @@ export const BIRRAPOINT_ERROR_URNS = [
   'urn:birrapoint:entry-locked',
   'urn:birrapoint:concurrent-edit',
   'urn:birrapoint:payments-unavailable',
+  'urn:birrapoint:payment-account-required',
+  'urn:birrapoint:price-locked',
+  'urn:birrapoint:price-changed',
+  'urn:birrapoint:payments-paused',
+  'urn:birrapoint:payment-expired',
+  'urn:birrapoint:payment-not-pending',
 ] as const;
 
 export type BirraPointErrorUrn = (typeof BIRRAPOINT_ERROR_URNS)[number];

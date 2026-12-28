@@ -84,6 +84,19 @@ public sealed record CheckoutRequest
 /// <summary>A hosted payment page.</summary>
 public sealed record CheckoutSession(string Id, Uri Url, DateTimeOffset ExpiresAt);
 
+/// <summary>Whether a payment page can still be paid.</summary>
+public enum CheckoutState
+{
+    /// <summary>It can be paid.</summary>
+    Open,
+
+    /// <summary>The buyer completed it.</summary>
+    Paid,
+
+    /// <summary>It expired or was closed without payment.</summary>
+    Expired,
+}
+
 /// <summary>What a notification is about.</summary>
 public enum PaymentNotificationType
 {

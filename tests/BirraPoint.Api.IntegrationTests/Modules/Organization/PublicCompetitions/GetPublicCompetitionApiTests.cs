@@ -13,7 +13,7 @@ public sealed class GetPublicCompetitionApiTests(ApiFactory factory) : PublicCom
 
     private static readonly string[] DetailFields =
     [
-        "categories", "description", "endDate", "entryLimit", "logoUrl", "name", "registrationEnd", "registrationStart",
+        "categories", "description", "endDate", "entryLimit", "logoUrl", "name", "pricePerBeerCents", "registrationEnd", "registrationStart",
         "registrationState", "slug", "startDate", "venue",
     ];
 

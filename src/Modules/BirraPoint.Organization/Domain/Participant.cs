@@ -49,9 +49,9 @@ internal class Participant : Entity
     }
 
     /// <summary>Copies a registration form onto this competition's participant, linking it to the account that sent it
-    /// (FR-246, FR-247) and asking for the confirmation of its beers (FR-244).</summary>
+    /// (FR-246, FR-247).</summary>
     public void RecordRegistration(
-        string keycloakUserId, BrewerDetails details, DateTimeOffset consentAt, string consentVersion, Guid submissionId)
+        string keycloakUserId, BrewerDetails details, DateTimeOffset consentAt, string consentVersion)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(keycloakUserId);
         ArgumentNullException.ThrowIfNull(details);
@@ -70,6 +70,8 @@ internal class Participant : Entity
         Phone = details.Phone;
         ConsentAt = consentAt;
         ConsentVersion = consentVersion;
-        Raise(new BeerEntriesRegistered(Id, submissionId));
     }
+
+    /// <summary>Asks for the confirmation of the beers of a form, once they are registered (FR-244, FR-293).</summary>
+    public void ConfirmBeers(Guid submissionId) => Raise(new BeerEntriesRegistered(Id, submissionId));
 }

@@ -26,6 +26,18 @@ export function formatInstantDate(isoInstant: string): string {
   return INSTANT_FORMAT.format(new Date(isoInstant));
 }
 
+const INSTANT_TIME_FORMAT = new Intl.DateTimeFormat('es-ES', {
+  day: 'numeric',
+  month: 'long',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+// Day and time for the viewer, for limits that are minutes away.
+export function formatInstant(isoInstant: string): string {
+  return INSTANT_TIME_FORMAT.format(new Date(isoInstant));
+}
+
 export const NO_REGISTRATION_DATES = 'Sin fechas de inscripción';
 
 export function formatDate(isoDate: string): string {

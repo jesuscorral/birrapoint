@@ -21,6 +21,11 @@ internal sealed class FaultyPaymentGateway(IPaymentGateway inner) : IPaymentGate
 
     public List<OnboardingLinkRequest> LinkRequests { get; } = [];
 
+    /// <summary>Runs when a payment page is asked for, before it is created.</summary>
+    public Func<CheckoutRequest, Task>? OnCheckoutRequested { get; set; }
+
+    public List<CheckoutRequest> CheckoutRequests { get; } = [];
+
     public static void Wrap(IServiceCollection services)
     {
         var original = services.Single(d => d.ServiceType == typeof(IPaymentGateway)).ImplementationFactory!;
@@ -71,11 +76,33 @@ internal sealed class FaultyPaymentGateway(IPaymentGateway inner) : IPaymentGate
         return status;
     }
 
-    public Task<CheckoutSession> CreateCheckoutAsync(CheckoutRequest request, CancellationToken cancellationToken = default) =>
-        inner.CreateCheckoutAsync(request, cancellationToken);
+    public async Task<CheckoutSession> CreateCheckoutAsync(CheckoutRequest request, CancellationToken cancellationToken = default)
+    {
+        Check();
+        lock (CheckoutRequests)
+        {
+            CheckoutRequests.Add(request);
+        }
 
-    public Task ExpireCheckoutAsync(string connectedAccountId, string checkoutId, CancellationToken cancellationToken = default) =>
-        inner.ExpireCheckoutAsync(connectedAccountId, checkoutId, cancellationToken);
+        if (OnCheckoutRequested is { } hook)
+        {
+            await hook(request);
+        }
+
+        return await inner.CreateCheckoutAsync(request, cancellationToken);
+    }
+
+    public Task ExpireCheckoutAsync(string connectedAccountId, string checkoutId, CancellationToken cancellationToken = default)
+    {
+        Check();
+        return inner.ExpireCheckoutAsync(connectedAccountId, checkoutId, cancellationToken);
+    }
+
+    public Task<CheckoutState> GetCheckoutStateAsync(string connectedAccountId, string checkoutId, CancellationToken cancellationToken = default)
+    {
+        Check();
+        return inner.GetCheckoutStateAsync(connectedAccountId, checkoutId, cancellationToken);
+    }
 
     public PaymentNotification ReadWebhook(ReadOnlyMemory<byte> payload, string? signatureHeader) =>
         inner.ReadWebhook(payload, signatureHeader);

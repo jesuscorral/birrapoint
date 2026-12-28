@@ -24,4 +24,10 @@ internal enum OrganizationError
     ConcurrentEdit,
     InvalidWebhookSignature,
     PaymentsUnavailable,
+    PaymentAccountRequired,
+    PriceLocked,
+    PriceChanged,
+    PaymentsPaused,
+    PaymentExpired,
+    PaymentNotPending,
 }

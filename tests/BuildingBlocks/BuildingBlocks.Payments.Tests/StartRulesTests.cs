@@ -47,6 +47,7 @@ public sealed class StartRulesTests
             await Assert.ThrowsAsync<PaymentException>(() => gateway.CreateConnectedAccountAsync(new ConnectedAccountRequest(), Token)),
             await Assert.ThrowsAsync<PaymentException>(() => gateway.CreateCheckoutAsync(TestData.Checkout(), Token)),
             await Assert.ThrowsAsync<PaymentException>(() => gateway.ExpireCheckoutAsync("acct_1", "cs_1", Token)),
+            await Assert.ThrowsAsync<PaymentException>(() => gateway.GetCheckoutStateAsync("acct_1", "cs_1", Token)),
             Assert.Throws<PaymentException>(() => gateway.ReadWebhook("{}"u8.ToArray(), "t=1,v1=a")),
         };
 

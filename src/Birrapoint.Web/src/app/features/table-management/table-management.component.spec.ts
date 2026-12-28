@@ -23,6 +23,7 @@ function competitionFixture(state: CompetitionState): CompetitionDetail {
     description: null,
     logoUrl: null,
     entryLimit: null,
+    pricePerBeerCents: null,
     registrationStart: null,
     registrationEnd: null,
     state,

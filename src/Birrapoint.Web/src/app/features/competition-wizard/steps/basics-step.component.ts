@@ -33,7 +33,12 @@ function endDateNotBeforeStartDate(group: AbstractControl): ValidationErrors | n
 
 type DetailFields = Pick<
   CompetitionPayload,
-  'description' | 'logoUrl' | 'entryLimit' | 'registrationStart' | 'registrationEnd'
+  | 'description'
+  | 'logoUrl'
+  | 'entryLimit'
+  | 'registrationStart'
+  | 'registrationEnd'
+  | 'pricePerBeerCents'
 >;
 
 // A PUT is a full replace (contracts/rest-api.md §Competitions) — re-submitting basics for an
@@ -49,6 +54,7 @@ function extractDetailFields(detail: CompetitionDetail | null): DetailFields {
     entryLimit: detail.entryLimit ?? undefined,
     registrationStart: detail.registrationStart ?? undefined,
     registrationEnd: detail.registrationEnd ?? undefined,
+    pricePerBeerCents: detail.pricePerBeerCents ?? undefined,
   };
 }
 

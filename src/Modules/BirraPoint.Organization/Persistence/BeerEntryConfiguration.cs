@@ -44,6 +44,12 @@ internal sealed class BeerEntryConfiguration : IEntityTypeConfiguration<BeerEntr
             .HasForeignKey(e => e.CompetitionCategoryId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        // Not Restrict: deleting a competition removes its payments and its beers in the same statement.
+        builder.HasOne<EntryPayment>()
+            .WithMany()
+            .HasForeignKey(e => e.PaymentId)
+            .OnDelete(DeleteBehavior.NoAction);
+
         builder.HasMany(e => e.Collaborators)
             .WithOne()
             .HasForeignKey(c => c.BeerEntryId)

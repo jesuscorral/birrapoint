@@ -156,6 +156,22 @@ public sealed class StripePaymentGatewayTests
     }
 
     [Theory]
+    [InlineData("open", CheckoutState.Open)]
+    [InlineData("complete", CheckoutState.Paid)]
+    [InlineData("expired", CheckoutState.Expired)]
+    public async Task ReadsTheStateOfAPaymentPageOnItsAccount(string status, CheckoutState expected)
+    {
+        using var handler = StubHttpHandler.Json($$"""{"id":"cs_test_1","object":"checkout.session","status":"{{status}}"}""");
+        using var gateway = Gateway(handler);
+
+        Assert.Equal(expected, await gateway.GetCheckoutStateAsync("acct_1", "cs_test_1", Token));
+
+        var sent = Assert.Single(handler.Sent);
+        Assert.Equal("GET /v1/checkout/sessions/cs_test_1", $"{sent.Method} {sent.Path}");
+        Assert.Equal("acct_1", sent.Headers["Stripe-Account"]);
+    }
+
+    [Theory]
     [InlineData(HttpStatusCode.BadRequest)]
     [InlineData(HttpStatusCode.Unauthorized)]
     [InlineData(HttpStatusCode.NotFound)]
@@ -185,6 +201,18 @@ public sealed class StripePaymentGatewayTests
         var exception = await Assert.ThrowsAsync<PaymentException>(() => gateway.GetAccountStatusAsync("acct_1", Token));
 
         Assert.Equal(PaymentError.ProviderUnavailable, exception.Error);
+    }
+
+    [Fact]
+    public async Task ARequestStillBeingAnsweredIsToldApart()
+    {
+        using var handler = StubHttpHandler.Json(
+            """{"error":{"type":"idempotency_error","code":"idempotency_key_in_use"}}""", HttpStatusCode.Conflict);
+        using var gateway = Gateway(handler);
+
+        var exception = await Assert.ThrowsAsync<PaymentException>(() => gateway.CreateCheckoutAsync(TestData.Checkout(), Token));
+
+        Assert.Equal(PaymentError.AlreadyInProgress, exception.Error);
     }
 
     [Fact]

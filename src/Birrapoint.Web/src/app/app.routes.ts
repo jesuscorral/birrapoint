@@ -115,6 +115,13 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/brewer/brewer-entry.component').then((m) => m.BrewerEntryComponent),
       },
+      {
+        path: 'payments/:id',
+        loadComponent: () =>
+          import('./features/brewer/brewer-payment.component').then(
+            (m) => m.BrewerPaymentComponent,
+          ),
+      },
       { path: '', pathMatch: 'full', redirectTo: 'entries' },
     ],
   },

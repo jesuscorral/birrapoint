@@ -13,6 +13,7 @@ internal sealed class Handler(OrganizationDbContext dbContext, IStyleCatalog sty
 {
     public async Task<Response?> Handle(Request request, CancellationToken cancellationToken)
     {
+        var holdsPlace = PlaceHolding.At(timeProvider.GetUtcNow());
         var competition = await dbContext.Competitions
             .AsNoTracking()
             .Where(c => c.Slug == request.Slug && c.State != CompetitionState.Draft)
@@ -29,7 +30,8 @@ internal sealed class Handler(OrganizationDbContext dbContext, IStyleCatalog sty
                 c.State,
                 c.Description,
                 c.EntryLimit,
-                EntryCount = dbContext.BeerEntries.Count(e => e.CompetitionId == c.Id && e.Status == BeerEntryStatus.Registered),
+                c.PricePerBeerCents,
+                EntryCount = dbContext.BeerEntries.Where(e => e.CompetitionId == c.Id).Count(holdsPlace),
                 Categories = dbContext.CompetitionCategories
                     .Where(category => category.CompetitionId == c.Id)
                     .OrderBy(category => category.DisplayOrder)
@@ -68,6 +70,7 @@ internal sealed class Handler(OrganizationDbContext dbContext, IStyleCatalog sty
                     category.Name,
                     [.. category.StyleCodes.Select(code => new StyleResponse(code, styles.TryGetValue(code, out var style) ? style.Name : code))])),
             ],
-            competition.EntryLimit);
+            competition.EntryLimit,
+            competition.PricePerBeerCents);
     }
 }

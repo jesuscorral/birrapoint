@@ -194,7 +194,8 @@ $groupId   # goes into key_vault_secrets_officer_principal_ids
 ### Payment secrets (optional)
 
 Payments stay off without them: organizers cannot connect a Stripe account ("Cobros" says it is not
-available). Nothing is charged yet (#124, #125).
+available). A price per beer sends brewers to Stripe, but payments are not confirmed until #125: do not set prices
+before that.
 
 | Terraform variable | GitHub `azure-production` environment secret | Stored in Key Vault as |
 |---|---|---|

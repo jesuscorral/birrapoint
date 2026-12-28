@@ -1,10 +1,18 @@
-import type { LockedReason, MyEntry } from '../../core/api/brewer-entries-api.service';
+import type { EntryStatus, LockedReason, MyEntry } from '../../core/api/brewer-entries-api.service';
+
+export const ENTRY_STATUS: Record<EntryStatus, string> = {
+  Registered: 'Inscrita',
+  Withdrawn: 'Retirada',
+  PendingPayment: 'Pendiente de pago',
+  Expired: 'Caducada',
+};
 
 // Why a beer can no longer be changed (FR-262, FR-265).
 export const LOCKED_REASON: Record<LockedReason, string> = {
   'registration-closed': 'La inscripción está cerrada: ya no se puede cambiar.',
   'at-table': 'Ya está asignada a una mesa.',
   withdrawn: 'La has retirado del concurso.',
+  expired: 'El plazo para pagarla terminó y su plaza quedó libre.',
 };
 
 // Imported beers may have no name; every mention of one goes through here.

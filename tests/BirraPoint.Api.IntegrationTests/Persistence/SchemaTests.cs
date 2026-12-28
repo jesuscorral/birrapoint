@@ -67,7 +67,7 @@ public sealed class SchemaTests(PostgresFixture fixture) : IClassFixture<Postgre
                 "Competitions", "Organizers", "CompetitionCategories", "CompetitionCategoryStyles", "Participants",
                 "BeerEntries", "EntryCollaborators", "ImportBatches", "ImportRows", "Judges", "Invitations",
                 "JudgeImportBatches", "JudgeImportRows",
-                "JudgeApplications", "JudgeProfiles", "BrewerProfiles", "StripeWebhookEvents",
+                "JudgeApplications", "JudgeProfiles", "BrewerProfiles", "StripeWebhookEvents", "EntryPayments",
             ],
             ["judging"] =
             [

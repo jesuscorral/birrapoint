@@ -11,4 +11,5 @@ internal sealed record CompetitionDetails(
     string? LogoUrl,
     int? EntryLimit,
     DateOnly? StartRegistration,
-    DateOnly? EndRegistration);
+    DateOnly? EndRegistration,
+    int? PricePerBeerCents = null);

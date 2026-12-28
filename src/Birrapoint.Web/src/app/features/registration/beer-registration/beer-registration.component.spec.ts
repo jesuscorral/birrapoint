@@ -1,11 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 
 import { ApiError } from '../../../core/api/api-error';
 import { BrewerEntriesApiService } from '../../../core/api/brewer-entries-api.service';
 import type { EntryForm } from '../../../core/api/brewer-entries-api.service';
+import { ExternalNavigation } from '../../../core/navigation/external-navigation.service';
 import { CATEGORIES, LIMITS } from '../../../shared/entries/beer-form/beer.fixtures';
 import { BeerRegistrationComponent } from './beer-registration.component';
 import { PRIVACY_TEXT_VERSION } from './privacy-text';
@@ -20,6 +21,8 @@ function form(overrides: Partial<EntryForm> = {}): EntryForm {
     limits: LIMITS,
     consentVersion: PRIVACY_TEXT_VERSION,
     email: 'ana@example.test',
+    pricePerBeerCents: null,
+    paymentsPaused: false,
     brewer: {},
     ...overrides,
   };
@@ -42,6 +45,7 @@ function apiError(status: number, urn: ApiError['urn'], rest: Partial<ApiError> 
 
 describe('BeerRegistrationComponent', () => {
   const api = { getForm: jest.fn(), register: jest.fn() };
+  const external = { go: jest.fn() };
   let uuid = 0;
   let fixture: ComponentFixture<BeerRegistrationComponent>;
   let root: HTMLElement;
@@ -49,6 +53,7 @@ describe('BeerRegistrationComponent', () => {
   beforeEach(() => {
     api.getForm.mockReset().mockReturnValue(of(form()));
     api.register.mockReset().mockReturnValue(registered);
+    external.go.mockReset();
     uuid = 0;
     Object.defineProperty(globalThis.crypto, 'randomUUID', {
       configurable: true,
@@ -58,6 +63,7 @@ describe('BeerRegistrationComponent', () => {
       providers: [
         provideRouter([]),
         { provide: BrewerEntriesApiService, useValue: api },
+        { provide: ExternalNavigation, useValue: external },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { paramMap: convertToParamMap({ slug: 'copa-dorada' }) } },
@@ -431,6 +437,115 @@ describe('BeerRegistrationComponent', () => {
     expect(summary().textContent).toContain(message);
     expect(beerField(0, 'beerName').value).toBe('La Primera');
     expect(field('brewer-fullName').value).toBe('Ana Cervecera');
+  });
+
+  describe('with a price per beer (US69)', () => {
+    const paid = (overrides: Partial<EntryForm> = {}) =>
+      form({ pricePerBeerCents: 850, ...overrides });
+    const text = () => root.textContent!.replace(/\s+/g, ' ');
+    const status = () => root.querySelector('[role="status"]')!.textContent;
+    const answer = (checkoutUrl: string | null, alreadyRegistered = false) =>
+      of({
+        entries: [{ id: 'e1', beerName: 'La Primera', status: 'PendingPayment' }],
+        payment: { id: 'p1', checkoutUrl },
+        alreadyRegistered,
+      });
+
+    it('shows the amount before sending and says that payment comes next', async () => {
+      await render(paid());
+      expect(text()).toContain('1 × 8,50 € = 8,50 €');
+
+      button('Añadir otra cerveza')!.click();
+      await settle();
+
+      expect(text()).toContain('2 × 8,50 € = 17,00 €');
+      expect(button('Continuar al pago')).toBeDefined();
+      expect(button('Enviar inscripción')).toBeUndefined();
+    });
+
+    it('sends the price that was shown and goes to the page of Stripe (FR-293, FR-294)', async () => {
+      api.register.mockReturnValue(answer('https://pay.example.test/1'));
+      await render(paid());
+      fillValid();
+
+      await submit();
+
+      expect(api.register.mock.calls[0][1]).toMatchObject({ pricePerBeerCents: 850 });
+      expect(external.go).toHaveBeenCalledWith('https://pay.example.test/1');
+      // Coming back with the browser's button must not offer the same form again.
+      expect(root.querySelector('form')).toBeNull();
+      expect(root.querySelector('a[href="/brewer/payments/p1"]')).not.toBeNull();
+    });
+
+    it('follows a payment that can no longer be opened in its own page', async () => {
+      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      api.register.mockReturnValue(answer(null, true));
+      await render(paid());
+      fillValid();
+
+      await submit();
+
+      expect(external.go).not.toHaveBeenCalled();
+      expect(navigate).toHaveBeenCalledWith(['/brewer/payments', 'p1']);
+    });
+
+    it('does not take the brewer to pay for a version without the last changes', async () => {
+      api.register
+        .mockReturnValueOnce(apiError(0, null))
+        .mockReturnValueOnce(answer('https://pay.example.test/1', true));
+      await render(paid());
+      fillValid();
+      await submit();
+      type(beerField(0, 'abvPercent').id, '6,1');
+
+      await submit();
+
+      expect(external.go).not.toHaveBeenCalled();
+      expect(status()).toContain('NO se han guardado');
+      expect(root.querySelector('a[href="/brewer/payments/p1"]')).not.toBeNull();
+    });
+
+    it('shows the new price when it changed, to send again on purpose', async () => {
+      api.register.mockReturnValue(
+        apiError(409, 'urn:birrapoint:price-changed', { extensions: { pricePerBeerCents: 1000 } }),
+      );
+      await render(paid());
+      fillValid();
+
+      await submit();
+
+      expect(summary().textContent!.replace(/\s/g, ' ')).toContain('10,00 €');
+      expect(text()).toContain('1 × 10,00 € = 10,00 €');
+      expect(beerField(0, 'beerName').value).toBe('La Primera');
+    });
+
+    it.each([
+      [409, 'urn:birrapoint:payments-paused' as const, 'en pausa'],
+      [
+        503,
+        'urn:birrapoint:payments-unavailable' as const,
+        'No se ha podido abrir la página de pago',
+      ],
+    ])(
+      'keeps what was typed when it cannot be paid: %p %p (FR-297)',
+      async (code, urn, message) => {
+        api.register.mockReturnValue(apiError(code, urn));
+        await render(paid());
+        fillValid();
+
+        await submit();
+
+        expect(summary().textContent).toContain(message);
+        expect(beerField(0, 'beerName').value).toBe('La Primera');
+      },
+    );
+
+    it('says that registration is paused instead of offering the form (FR-298)', async () => {
+      await render(paid({ paymentsPaused: true }));
+
+      expect(status()).toContain('en pausa');
+      expect(root.querySelector('form')).toBeNull();
+    });
   });
 
   it('asks to reload instead of sending consent for another version of the text', async () => {

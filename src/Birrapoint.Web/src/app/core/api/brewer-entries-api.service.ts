@@ -31,6 +31,10 @@ export interface EntryForm {
   consentVersion: string;
   // null for an account without an email.
   email: string | null;
+  // Euro cents; null when free (FR-292).
+  pricePerBeerCents: number | null;
+  // The organizer's account cannot charge now (FR-298).
+  paymentsPaused: boolean;
   brewer: Partial<{ [K in keyof BrewerDetails]: string | null }>;
 }
 
@@ -39,10 +43,16 @@ export interface RegisterEntriesRequest {
   brewer: BrewerDetails;
   beers: BeerPayload[];
   consent: { accepted: true; version: string };
+  // The price the brewer saw, never the amount charged (FR-294).
+  pricePerBeerCents?: number;
 }
 
+export type EntryStatus = 'Registered' | 'Withdrawn' | 'PendingPayment' | 'Expired';
+
 export interface RegisterEntriesResponse {
-  entries: { id: string; beerName: string; status: 'Registered' }[];
+  entries: { id: string; beerName: string; status: EntryStatus }[];
+  // null when free. Without `checkoutUrl` it can no longer be paid.
+  payment?: { id: string; checkoutUrl: string | null } | null;
 }
 
 export interface Registration extends RegisterEntriesResponse {
@@ -50,7 +60,7 @@ export interface Registration extends RegisterEntriesResponse {
   alreadyRegistered: boolean;
 }
 
-export type LockedReason = 'registration-closed' | 'at-table' | 'withdrawn';
+export type LockedReason = 'registration-closed' | 'at-table' | 'withdrawn' | 'expired';
 
 // A beer of the signed-in brewer (FR-262, FR-263). It carries no blind code, table or mark (FR-265).
 export interface MyEntry {
@@ -60,7 +70,8 @@ export interface MyEntry {
   categoryName?: string | null;
   styleCode: string;
   styleName: string;
-  status: 'Registered' | 'Withdrawn';
+  status: EntryStatus;
+  payment?: { id: string; payUntil: string; canContinue: boolean } | null;
   // null while it can be changed.
   lockedReason: LockedReason | null;
   version: number;

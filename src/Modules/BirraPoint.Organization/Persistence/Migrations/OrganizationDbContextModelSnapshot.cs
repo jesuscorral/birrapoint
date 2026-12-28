@@ -79,6 +79,12 @@ namespace BirraPoint.Organization.Persistence.Migrations
                     b.Property<Guid>("ParticipantId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("PaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ReservedUntil")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -112,6 +118,8 @@ namespace BirraPoint.Organization.Persistence.Migrations
                     b.HasIndex("CompetitionCategoryId");
 
                     b.HasIndex("ParticipantId");
+
+                    b.HasIndex("PaymentId");
 
                     b.HasIndex("StyleCode");
 
@@ -338,6 +346,9 @@ namespace BirraPoint.Organization.Persistence.Migrations
                     b.Property<Guid?>("OrganizerId")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("PricePerBeerCents")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Slug")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -373,6 +384,8 @@ namespace BirraPoint.Organization.Persistence.Migrations
                             t.HasCheckConstraint("CK_Competitions_EndDate", "\"EndDate\" >= \"StartDate\"");
 
                             t.HasCheckConstraint("CK_Competitions_EntryLimit", "\"EntryLimit\" IS NULL OR \"EntryLimit\" > 0");
+
+                            t.HasCheckConstraint("CK_Competitions_PricePerBeerCents", "\"PricePerBeerCents\" IS NULL OR \"PricePerBeerCents\" BETWEEN 50 AND 50000");
 
                             t.HasCheckConstraint("CK_Competitions_RegistrationWindow", "\"StartRegistration\" IS NULL OR \"EndRegistration\" IS NULL OR \"EndRegistration\" >= \"StartRegistration\"");
 
@@ -457,6 +470,77 @@ namespace BirraPoint.Organization.Persistence.Migrations
                     b.HasKey("BeerEntryId", "Email");
 
                     b.ToTable("EntryCollaborators", "organization");
+                });
+
+            modelBuilder.Entity("BirraPoint.Organization.Domain.EntryPayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CheckoutId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("CheckoutUrl")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("CompetitionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<Guid>("ParticipantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("PayUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ReservedUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("StripeAccountId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<Guid>("SubmissionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("UnitPriceCents")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CheckoutId")
+                        .IsUnique();
+
+                    b.HasIndex("CompetitionId");
+
+                    b.HasIndex("ParticipantId", "SubmissionId")
+                        .IsUnique();
+
+                    b.ToTable("EntryPayments", "organization", t =>
+                        {
+                            t.HasCheckConstraint("CK_EntryPayments_Amount", "\"UnitPriceCents\" > 0 AND \"Quantity\" > 0");
+                        });
                 });
 
             modelBuilder.Entity("BirraPoint.Organization.Domain.Invitation", b =>
@@ -972,6 +1056,11 @@ namespace BirraPoint.Organization.Persistence.Migrations
                         .HasForeignKey("ParticipantId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("BirraPoint.Organization.Domain.EntryPayment", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("BirraPoint.Organization.Domain.BeerImportBatch", b =>
@@ -1029,6 +1118,21 @@ namespace BirraPoint.Organization.Persistence.Migrations
                     b.HasOne("BirraPoint.Organization.Domain.BeerEntry", null)
                         .WithMany("Collaborators")
                         .HasForeignKey("BeerEntryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BirraPoint.Organization.Domain.EntryPayment", b =>
+                {
+                    b.HasOne("BirraPoint.Organization.Domain.Competition", null)
+                        .WithMany()
+                        .HasForeignKey("CompetitionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BirraPoint.Organization.Domain.Participant", null)
+                        .WithMany()
+                        .HasForeignKey("ParticipantId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

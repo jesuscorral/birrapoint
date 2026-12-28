@@ -138,6 +138,26 @@ internal sealed class StripePaymentGateway : IPaymentGateway, IDisposable
             .ConfigureAwait(false);
     }
 
+    public async Task<CheckoutState> GetCheckoutStateAsync(
+        string connectedAccountId, string checkoutId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectedAccountId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(checkoutId);
+        var requestOptions = new RequestOptions { StripeAccount = connectedAccountId };
+
+        var session = await CallAsync(
+            () => new SessionService(client).GetAsync(checkoutId, options: null, requestOptions, cancellationToken), cancellationToken)
+            .ConfigureAwait(false);
+        return session.Status switch
+        {
+            "open" => CheckoutState.Open,
+            "expired" => CheckoutState.Expired,
+            // Cards only: a completed page is a paid one.
+            "complete" => CheckoutState.Paid,
+            _ => throw new PaymentException(PaymentError.ProviderUnavailable, "The payment provider answered an unknown page state."),
+        };
+    }
+
     public PaymentNotification ReadWebhook(ReadOnlyMemory<byte> payload, string? signatureHeader) =>
         WebhookReader.Read(payload, signatureHeader, webhookSecret, time);
 
@@ -168,11 +188,16 @@ internal sealed class StripePaymentGateway : IPaymentGateway, IDisposable
         {
             var status = exception.HttpStatusCode;
             // Below 400 the provider did not refuse anything: its answer could not be understood.
-            var retryable = status is HttpStatusCode.TooManyRequests or HttpStatusCode.Conflict
-                || status is < HttpStatusCode.BadRequest or >= HttpStatusCode.InternalServerError;
+            var error = status switch
+            {
+                HttpStatusCode.Conflict => PaymentError.AlreadyInProgress,
+                HttpStatusCode.TooManyRequests or < HttpStatusCode.BadRequest or >= HttpStatusCode.InternalServerError =>
+                    PaymentError.ProviderUnavailable,
+                _ => PaymentError.Rejected,
+            };
             var code = exception.StripeError?.Code;
             throw new PaymentException(
-                retryable ? PaymentError.ProviderUnavailable : PaymentError.Rejected,
+                error,
                 $"The payment provider answered {(int)status}{(code is null ? string.Empty : $" ({code})")}.",
                 code);
         }

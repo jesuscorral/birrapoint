@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Organization.Competitions.SetCategories;
 
-internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser currentUser)
+internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser currentUser, TimeProvider timeProvider)
     : IRequestHandler<Request, CompetitionCategoriesDto?>
 {
     public async Task<CompetitionCategoriesDto?> Handle(Request request, CancellationToken cancellationToken)
@@ -30,7 +30,8 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
             .ToListAsync(cancellationToken);
 
         var inUse = await dbContext.BeerEntries
-            .Where(e => e.CompetitionId == competition.Id && e.CompetitionCategoryId != null && e.Status == BeerEntryStatus.Registered)
+            .Where(e => e.CompetitionId == competition.Id && e.CompetitionCategoryId != null)
+            .Where(PlaceHolding.At(timeProvider.GetUtcNow()))
             .Select(e => new { CategoryId = e.CompetitionCategoryId!.Value, e.StyleCode })
             .Distinct()
             .ToListAsync(cancellationToken);
@@ -40,14 +41,14 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
             current,
             [.. inUse.Select(use => new CategoryStyleUse(use.CategoryId, use.StyleCode))]);
 
-        // A withdrawn beer does not hold a category; it keeps its style and loses the link (FR-272).
+        // Beers in use were refused above, so only withdrawn and expired ones are left in these categories: they keep
+        // their style and lose the link (FR-272).
         var removed = current.Except(categories).ToList();
         var removedIds = removed.Select(category => (Guid?)category.Id).ToList();
-        var withdrawn = await dbContext.BeerEntries
-            .Where(e => e.CompetitionId == competition.Id && e.Status == BeerEntryStatus.Withdrawn
-                && removedIds.Contains(e.CompetitionCategoryId))
+        var released = await dbContext.BeerEntries
+            .Where(e => e.CompetitionId == competition.Id && removedIds.Contains(e.CompetitionCategoryId))
             .ToListAsync(cancellationToken);
-        foreach (var entry in withdrawn)
+        foreach (var entry in released)
         {
             entry.CompetitionCategoryId = null;
         }

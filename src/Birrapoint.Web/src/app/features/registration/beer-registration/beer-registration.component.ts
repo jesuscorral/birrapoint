@@ -12,12 +12,14 @@ import {
 } from '@angular/core';
 import type { OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { ApiError } from '../../../core/api/api-error';
 import { BrewerEntriesApiService } from '../../../core/api/brewer-entries-api.service';
 import type { BrewerDetails, EntryForm } from '../../../core/api/brewer-entries-api.service';
+import { ExternalNavigation } from '../../../core/navigation/external-navigation.service';
 import { afterLiveRegionRendered } from '../../../shared/a11y/after-live-region-rendered';
+import { formatCents } from '../../../shared/competitions/price';
 import { registrationMessage } from '../../../shared/competitions/public-competition-format';
 import { BpButtonComponent } from '../../../shared/components/bp-button/bp-button.component';
 import { BpInputComponent } from '../../../shared/components/bp-input/bp-input.component';
@@ -37,6 +39,7 @@ import {
   BREWER_FIELD_LABELS,
   CONSENT_MESSAGE,
   describeRefusal,
+  PAYMENTS_PAUSED,
   readFieldErrors,
 } from './registration-errors';
 import type { BrewerField, FieldError } from './registration-errors';
@@ -96,7 +99,20 @@ const EMPTY_BREWER: Record<BrewerField, string> = {
         </p>
         <button type="button" class="retry" (click)="load()">Reintentar</button>
       } @else if (data(); as form) {
-        @if (phase() === 'done') {
+        @if (phase() === 'paying') {
+          <section class="card">
+            <h2 #done tabindex="-1">Cervezas pendientes de pago</h2>
+            <p>
+              No estarán inscritas hasta que se confirme el pago. Guardamos sus plazas durante unos
+              30 minutos.
+            </p>
+            <p>
+              <a [routerLink]="['/brewer/payments', paymentId()]" class="text-link"
+                >Ver el estado del pago</a
+              >
+            </p>
+          </section>
+        } @else if (phase() === 'done') {
           <section class="card">
             <h2 #done tabindex="-1">Cervezas registradas</h2>
             <ul>
@@ -220,9 +236,23 @@ const EMPTY_BREWER: Record<BrewerField, string> = {
               }
             </section>
 
+            @if (form.pricePerBeerCents; as price) {
+              <section class="card" aria-labelledby="amount-title">
+                <h2 id="amount-title">Importe</h2>
+                <p>
+                  {{ beers().length }} × {{ cents(price) }} =
+                  <strong>{{ cents(beers().length * price) }}</strong>
+                </p>
+                <p>
+                  El pago se hace en la página segura de Stripe y lo recibe el organizador del
+                  concurso. Guardamos tus plazas unos 30 minutos mientras pagas.
+                </p>
+              </section>
+            }
+
             <bp-button
               type="submit"
-              label="Enviar inscripción"
+              [label]="form.pricePerBeerCents ? 'Continuar al pago' : 'Enviar inscripción'"
               [block]="true"
               [loading]="sending()"
             />
@@ -340,6 +370,8 @@ const EMPTY_BREWER: Record<BrewerField, string> = {
 })
 export class BeerRegistrationComponent implements OnInit {
   private readonly api = inject(BrewerEntriesApiService);
+  private readonly external = inject(ExternalNavigation);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
@@ -347,6 +379,7 @@ export class BeerRegistrationComponent implements OnInit {
   private readonly doneHeading = viewChild<ElementRef<HTMLElement>>('done');
 
   protected readonly slug = inject(ActivatedRoute).snapshot.paramMap.get('slug') ?? '';
+  protected readonly cents = formatCents;
   protected readonly privacyText = PRIVACY_TEXT;
   protected readonly outdatedMessage = OUTDATED_TEXT;
   protected readonly brewerLabels = BREWER_FIELD_LABELS;
@@ -357,9 +390,9 @@ export class BeerRegistrationComponent implements OnInit {
     { field: 'phone', type: 'tel', autocomplete: 'tel' },
   ] as const;
 
-  protected readonly phase = signal<'loading' | 'notFound' | 'failed' | 'ready' | 'done'>(
-    'loading',
-  );
+  protected readonly phase = signal<
+    'loading' | 'notFound' | 'failed' | 'ready' | 'done' | 'paying'
+  >('loading');
   protected readonly data = signal<EntryForm | null>(null);
   // Why the form is not offered. Set on load only: a later refusal keeps what was typed.
   protected readonly blocked = signal('');
@@ -371,6 +404,8 @@ export class BeerRegistrationComponent implements OnInit {
   protected readonly beerErrors = signal<Partial<Record<number, BeerErrors>>>({});
   protected readonly failure = signal<Failure | null>(null);
   protected readonly registered = signal<{ id: string; beerName: string }[]>([]);
+
+  protected readonly paymentId = signal('');
 
   private readonly rendered = signal(false);
   private nextKey = 1;
@@ -398,6 +433,8 @@ export class BeerRegistrationComponent implements OnInit {
         return 'Cargando formulario…';
       case 'notFound':
         return 'Este concurso ya no está disponible.';
+      case 'paying':
+        return this.changesNotSaved() ? CHANGES_NOT_SAVED : 'Te llevamos a la página de pago…';
       case 'done': {
         if (this.changesNotSaved()) {
           return CHANGES_NOT_SAVED;
@@ -494,6 +531,7 @@ export class BeerRegistrationComponent implements OnInit {
       brewer: this.brewerPayload(),
       beers: this.beers().map((row) => toBeerPayload(row.draft)),
       consent: { accepted: true as const, version: form.consentVersion },
+      pricePerBeerCents: form.pricePerBeerCents ?? undefined,
     };
     const payload = JSON.stringify(content);
     this.sent.push(payload);
@@ -501,13 +539,17 @@ export class BeerRegistrationComponent implements OnInit {
       .register(this.slug, { submissionId: this.submissionId, ...content })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: ({ entries, alreadyRegistered }) => {
+        next: ({ entries, payment, alreadyRegistered }) => {
           this.changesNotSaved.set(alreadyRegistered && this.sent.some((s) => s !== payload));
           this.submissionId = null;
           this.sent = [];
           this.sending.set(false);
           this.registered.set(entries);
-          this.phase.set('done');
+          if (payment) {
+            this.pay(payment);
+          } else {
+            this.phase.set('done');
+          }
           afterNextRender(() => this.doneHeading()?.nativeElement.focus(), {
             injector: this.injector,
           });
@@ -515,7 +557,11 @@ export class BeerRegistrationComponent implements OnInit {
         error: (error: unknown) => {
           this.sending.set(false);
           // A refusal stored nothing; without an answer the send may have been stored.
-          if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+          if (
+            error instanceof ApiError &&
+            ((error.status >= 400 && error.status < 500) ||
+              error.urn === 'urn:birrapoint:payments-unavailable')
+          ) {
             this.sent.pop();
           }
           this.showRefusal(
@@ -523,6 +569,21 @@ export class BeerRegistrationComponent implements OnInit {
           );
         },
       });
+  }
+
+  // The form goes away first: coming back with the browser's button must not offer to send it again.
+  private pay(payment: { id: string; checkoutUrl: string | null }): void {
+    this.paymentId.set(payment.id);
+    this.phase.set('paying');
+    if (this.changesNotSaved()) {
+      // The brewer decides whether to pay for the version that was stored.
+      return;
+    }
+    if (payment.checkoutUrl) {
+      this.external.go(payment.checkoutUrl);
+    } else {
+      void this.router.navigate(['/brewer/payments', payment.id]);
+    }
   }
 
   private start(form: EntryForm): void {
@@ -550,9 +611,10 @@ export class BeerRegistrationComponent implements OnInit {
     if (form.placesLeft === 0) {
       return registrationMessage('Full', null, null);
     }
-    return form.beersLeft <= 0
-      ? 'Ya has inscrito el máximo de cervezas por participante en este concurso.'
-      : '';
+    if (form.beersLeft <= 0) {
+      return 'Ya has inscrito el máximo de cervezas por participante en este concurso.';
+    }
+    return form.paymentsPaused ? PAYMENTS_PAUSED : '';
   }
 
   private newRow(): BeerRow {
@@ -594,6 +656,7 @@ export class BeerRegistrationComponent implements OnInit {
   private showRefusal(error: ApiError): void {
     const { fields, unknown } = readFieldErrors(error);
     this.updateMargins(error);
+    this.updatePrice(error);
     this.refuse(describeRefusal(error), fields, unknown);
     // The organizer may have changed the categories or the text while the form was open.
     const stale =
@@ -621,6 +684,15 @@ export class BeerRegistrationComponent implements OnInit {
           ? { beersLeft: available }
           : { placesLeft: available };
       this.data.set({ ...form, ...margin });
+    }
+  }
+
+  private updatePrice(error: ApiError): void {
+    if (error.urn === 'urn:birrapoint:price-changed') {
+      const price = error.extensions['pricePerBeerCents'];
+      this.data.update(
+        (form) => form && { ...form, pricePerBeerCents: typeof price === 'number' ? price : null },
+      );
     }
   }
 

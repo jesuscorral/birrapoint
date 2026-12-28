@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   effect,
+  ElementRef,
   inject,
   input,
   output,
@@ -9,7 +10,7 @@ import {
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import type { AbstractControl, ValidationErrors } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 import { ApiError } from '../../../core/api/api-error';
 import { CompetitionsApiService } from '../../../core/api/competitions-api.service';
@@ -18,6 +19,7 @@ import type {
   CompetitionPayload,
 } from '../../../core/api/competitions-api.service';
 import { describeMissingForPublication } from '../../../core/api/publication-missing';
+import { parsePrice, toPriceText } from '../../../shared/competitions/price';
 import { BpButtonComponent } from '../../../shared/components/bp-button/bp-button.component';
 import { BpStepActionsComponent } from '../../../shared/components/bp-step-actions/bp-step-actions.component';
 import { BpInputComponent } from '../../../shared/components/bp-input/bp-input.component';
@@ -31,6 +33,10 @@ function registrationEndNotBeforeStart(group: AbstractControl): ValidationErrors
     return null;
   }
   return end >= start ? null : { registrationEndBeforeStart: true };
+}
+
+function validPrice(control: AbstractControl): ValidationErrors | null {
+  return parsePrice(String(control.value ?? '')) === 'invalid' ? { price: true } : null;
 }
 
 type BasicFields = Pick<CompetitionPayload, 'name' | 'venue' | 'startDate' | 'endDate'>;
@@ -54,6 +60,7 @@ function toGenericApiError(error: unknown): ApiError {
   selector: 'app-details-step',
   imports: [
     ReactiveFormsModule,
+    RouterLink,
     BpButtonComponent,
     BpStepActionsComponent,
     BpInputComponent,
@@ -103,6 +110,21 @@ function toGenericApiError(error: unknown): ApiError {
           "
         ></bp-input>
 
+        <bp-input
+          id="details-price"
+          label="Precio por cerveza (€)"
+          inputMode="decimal"
+          formControlName="pricePerBeer"
+          placeholder="Gratis"
+          hint="Deja en blanco si es gratis. Para cobrar necesitas una cuenta de Stripe conectada en «Cobros». El precio no se podrá cambiar cuando haya cervezas inscritas."
+          [hasError]="!!fieldError('pricePerBeerCents') || form.controls.pricePerBeer.invalid"
+          [errorMessage]="
+            form.controls.pricePerBeer.invalid
+              ? 'Escribe un precio entre 0,50 € y 500 €, o deja el campo en blanco si es gratis.'
+              : fieldError('pricePerBeerCents') || ''
+          "
+        ></bp-input>
+
         <div class="field-row">
           <bp-input
             id="details-reg-start"
@@ -131,12 +153,18 @@ function toGenericApiError(error: unknown): ApiError {
         </div>
 
         @if (bannerError(); as message) {
-          <bp-alert type="error" title="No hemos podido guardar">{{ message }}</bp-alert>
+          <bp-alert type="error" title="No hemos podido guardar"
+            >{{ message }}
+            @if (needsAccount()) {
+              <a routerLink="/organizer/payments" class="account-link">Ir a Cobros</a>
+            }
+          </bp-alert>
         }
       </div>
 
       <!-- Every field on this step is optional, so "Siguiente" is never blocked: an invalid value
-           is simply left unsaved and the step advances anyway. Disabling it would trap the
+           is simply left unsaved and the step advances anyway, unless a new price would be lost
+           with it (see onSaveDraft()). Disabling it would trap the
            organizer with no way forward short of blanking the offending field. -->
       <bp-step-actions nextType="submit" [nextLoading]="submitting()" (back)="back.emit()">
         @if (!readOnly()) {
@@ -181,6 +209,11 @@ function toGenericApiError(error: unknown): ApiError {
         column-gap: var(--spacing-4);
       }
 
+      .account-link {
+        font-weight: 600;
+        text-decoration: underline;
+      }
+
       @media (max-width: 768px) {
         .field-row {
           grid-template-columns: 1fr;
@@ -192,6 +225,7 @@ function toGenericApiError(error: unknown): ApiError {
 export class DetailsStepComponent {
   private readonly api = inject(CompetitionsApiService);
   private readonly router = inject(Router);
+  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
 
   readonly competitionId = input.required<string>();
   readonly initialValue = input<CompetitionDetail | null>(null);
@@ -212,6 +246,7 @@ export class DetailsStepComponent {
       entryLimit: new FormControl<number | null>(null, { validators: [Validators.min(1)] }),
       registrationStart: new FormControl(''),
       registrationEnd: new FormControl(''),
+      pricePerBeer: new FormControl('', { validators: [validPrice] }),
     },
     { validators: [registrationEndNotBeforeStart] },
   );
@@ -229,6 +264,7 @@ export class DetailsStepComponent {
           entryLimit: value.entryLimit,
           registrationStart: value.registrationStart ?? '',
           registrationEnd: value.registrationEnd ?? '',
+          pricePerBeer: toPriceText(value.pricePerBeerCents ?? null),
         });
       }
     });
@@ -259,7 +295,17 @@ export class DetailsStepComponent {
     if (error.urn === 'urn:birrapoint:publication-incomplete') {
       return `Una competición publicada necesita ${describeMissingForPublication(error)}.`;
     }
+    if (error.urn === 'urn:birrapoint:payment-account-required') {
+      return 'Para poner un precio necesitas una cuenta de Stripe que pueda cobrar.';
+    }
+    if (error.urn === 'urn:birrapoint:price-locked') {
+      return 'El precio no se puede cambiar: ya hay cervezas inscritas o pendientes de pago.';
+    }
     return error.detail ?? error.title;
+  }
+
+  protected needsAccount(): boolean {
+    return this.apiError()?.urn === 'urn:birrapoint:payment-account-required';
   }
 
   // The action bar's forward button: save, then let the wizard advance to step 3. Every field here
@@ -275,6 +321,11 @@ export class DetailsStepComponent {
       return;
     }
     if (this.submitting()) {
+      return;
+    }
+    // The exception: with a new price lost, the competition could be published for free.
+    if (this.form.invalid && this.form.controls.pricePerBeer.dirty) {
+      this.host.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       return;
     }
     if (this.form.invalid) {
@@ -302,6 +353,7 @@ export class DetailsStepComponent {
     this.apiError.set(null);
 
     const raw = this.form.getRawValue();
+    const price = parsePrice(raw.pricePerBeer ?? '');
     const payload: CompetitionPayload = {
       ...extractBasicFields(this.initialValue()),
       description: raw.description ? raw.description : undefined,
@@ -309,6 +361,7 @@ export class DetailsStepComponent {
       entryLimit: raw.entryLimit ?? undefined,
       registrationStart: raw.registrationStart ? raw.registrationStart : undefined,
       registrationEnd: raw.registrationEnd ? raw.registrationEnd : undefined,
+      pricePerBeerCents: typeof price === 'number' ? price : undefined,
     };
 
     this.api.update(this.competitionId(), payload).subscribe({

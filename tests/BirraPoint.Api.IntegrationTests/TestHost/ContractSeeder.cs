@@ -33,7 +33,7 @@ internal sealed class ContractSeeder(IServiceProvider services)
         if (participantAccount is not null)
         {
             participant.RecordRegistration(
-                participantAccount, new BrewerDetails("Entrant Name", null, null, null), DateTimeOffset.UtcNow, "test", Guid.NewGuid());
+                participantAccount, new BrewerDetails("Entrant Name", null, null, null), DateTimeOffset.UtcNow, "test");
             participant.ClearDomainEvents();
         }
 

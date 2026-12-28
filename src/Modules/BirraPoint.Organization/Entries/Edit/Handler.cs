@@ -30,7 +30,7 @@ internal sealed class Handler(
 
         var registration = await dbContext.RegistrationStateAsync(competition, timeProvider, cancellationToken);
         var seated = await tableAssignments.GetByEntryAsync(competition.Id, [entry.Id], cancellationToken);
-        if (EntryLock.ReasonFor(entry.Status, registration, seated.ContainsKey(entry.Id)) is { } reason)
+        if (EntryLock.ReasonFor(entry.StatusAt(timeProvider.GetUtcNow()), registration, seated.ContainsKey(entry.Id)) is { } reason)
         {
             throw OrganizationException.EntryLocked(reason);
         }
@@ -67,7 +67,7 @@ internal sealed class Handler(
         await transaction.CommitAsync(cancellationToken);
 
         var views = await dbContext.EntryViewsAsync(
-            styleCatalog, tableAssignments, competition.Id, registration, [entry], cancellationToken);
+            styleCatalog, tableAssignments, competition.Id, registration, [entry], timeProvider.GetUtcNow(), cancellationToken);
         return views[0];
     }
 }

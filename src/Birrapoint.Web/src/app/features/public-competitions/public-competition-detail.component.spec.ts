@@ -22,6 +22,7 @@ function competition(overrides: Partial<PublicCompetitionDetail> = {}): PublicCo
     description: 'Cata a ciegas <b>anual</b>',
     categories: [{ name: 'Lupuladas', styles: [{ code: '21A', name: 'American IPA' }] }],
     entryLimit: 120,
+    pricePerBeerCents: null,
     ...overrides,
   };
 }
@@ -124,6 +125,15 @@ describe('PublicCompetitionDetailComponent', () => {
     press(fixture, label);
 
     expect(signUp.start).toHaveBeenCalledWith({ intent, competition: 'copa-dorada' });
+  });
+
+  it.each([
+    [850, '8,50 €'],
+    [null, 'Gratis'],
+  ])('shows the price per beer: %p (FR-292)', (pricePerBeerCents, shown) => {
+    api.getBySlug.mockReturnValue(of(competition({ pricePerBeerCents })));
+
+    expect(textOf(render().nativeElement as HTMLElement)).toContain(`Precio por cerveza${shown}`);
   });
 
   it('shows "not found" for an unknown or unpublished slug', () => {

@@ -571,6 +571,13 @@ export class OrganizerDashboardComponent {
       return;
     }
 
+    if (apiError.urn === 'urn:birrapoint:payment-account-required') {
+      this.advanceError.set(
+        `No se puede publicar "${name}": tiene un precio y tu cuenta de Stripe no puede cobrar. Revísala en «Cobros».`,
+      );
+      return;
+    }
+
     if (apiError.urn === 'urn:birrapoint:tables-still-open') {
       const openTableIds = apiError.extensions['openTableIds'];
       const count = Array.isArray(openTableIds) ? openTableIds.length : null;

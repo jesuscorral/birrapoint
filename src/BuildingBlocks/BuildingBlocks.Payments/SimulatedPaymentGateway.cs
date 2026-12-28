@@ -23,13 +23,6 @@ internal sealed class SimulatedPaymentGateway(string webhookSecret, TimeProvider
     private readonly Dictionary<(string Account, string Key), Page> pagesByKey = [];
     private int notifications;
 
-    private enum PageState
-    {
-        Open,
-        Paid,
-        Expired,
-    }
-
     public Task<ConnectedAccount> CreateConnectedAccountAsync(ConnectedAccountRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -37,7 +30,7 @@ internal sealed class SimulatedPaymentGateway(string webhookSecret, TimeProvider
         {
             // Derived from the key, so that it is the same account after a restart too.
             var id = request.IdempotencyKey is { } key
-                ? AccountPrefix + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..16]
+                ? AccountPrefix + Digest(key)
                 : Id("acct", accounts.Count + 1);
             accounts.TryAdd(id, default);
             return new ConnectedAccount(id);
@@ -86,7 +79,8 @@ internal sealed class SimulatedPaymentGateway(string webhookSecret, TimeProvider
                 throw Rejected("The expiry is out of range.");
             }
 
-            var id = Id("cs", pages.Count + 1);
+            // Not a counter: it would repeat ids after a restart.
+            var id = "cs_sim_" + Digest($"{request.ConnectedAccountId}/{request.IdempotencyKey}");
             var session = new CheckoutSession(id, new Uri($"https://payments.simulated.invalid/checkout/{id}"), request.ExpiresAt);
             var page = new Page(request, fingerprint, session);
             pages.Add(id, page);
@@ -98,25 +92,28 @@ internal sealed class SimulatedPaymentGateway(string webhookSecret, TimeProvider
     public Task ExpireCheckoutAsync(string connectedAccountId, string checkoutId, CancellationToken cancellationToken = default) =>
         Run(() =>
         {
-            var page = Find(checkoutId);
-            if (!string.Equals(page.Request.ConnectedAccountId, connectedAccountId, StringComparison.Ordinal)
-                || page.State != PageState.Open)
+            var page = Find(connectedAccountId, checkoutId);
+            if (page.State != CheckoutState.Open)
             {
                 throw Rejected("The page cannot be expired.");
             }
 
-            page.State = PageState.Expired;
+            page.State = CheckoutState.Expired;
             return true;
         }, cancellationToken);
+
+    public Task<CheckoutState> GetCheckoutStateAsync(
+        string connectedAccountId, string checkoutId, CancellationToken cancellationToken = default) =>
+        Run(() => Find(connectedAccountId, checkoutId).State, cancellationToken);
 
     public PaymentNotification ReadWebhook(ReadOnlyMemory<byte> payload, string? signatureHeader) =>
         WebhookReader.Read(payload, signatureHeader, webhookSecret, time);
 
     public SignedNotification NotifyCheckoutCompleted(string checkoutId) =>
-        NotifyPage(checkoutId, "checkout.session.completed", PageState.Paid);
+        NotifyPage(checkoutId, "checkout.session.completed", CheckoutState.Paid);
 
     public SignedNotification NotifyCheckoutExpired(string checkoutId) =>
-        NotifyPage(checkoutId, "checkout.session.expired", PageState.Expired);
+        NotifyPage(checkoutId, "checkout.session.expired", CheckoutState.Expired);
 
     public void SetAccountStatus(string connectedAccountId, bool chargesEnabled, bool detailsSubmitted)
     {
@@ -141,12 +138,12 @@ internal sealed class SimulatedPaymentGateway(string webhookSecret, TimeProvider
         }
     }
 
-    private SignedNotification NotifyPage(string checkoutId, string type, PageState state)
+    private SignedNotification NotifyPage(string checkoutId, string type, CheckoutState state)
     {
         lock (gate)
         {
             var page = Find(checkoutId);
-            if (page.State != PageState.Open && page.State != state)
+            if (page.State != CheckoutState.Open && page.State != state)
             {
                 throw Rejected("A page cannot be both paid and expired.");
             }
@@ -156,7 +153,7 @@ internal sealed class SimulatedPaymentGateway(string webhookSecret, TimeProvider
             return Sign(type, request.ConnectedAccountId, new
             {
                 id = checkoutId,
-                payment_status = state == PageState.Paid ? "paid" : "unpaid",
+                payment_status = state == CheckoutState.Paid ? "paid" : "unpaid",
                 amount_total = request.AmountPerUnitCents * request.Quantity,
                 currency = CheckoutRequestRules.Currency(request),
                 metadata = request.Metadata,
@@ -200,6 +197,17 @@ internal sealed class SimulatedPaymentGateway(string webhookSecret, TimeProvider
     private Page Find(string checkoutId) =>
         pages.TryGetValue(checkoutId, out var page) ? page : throw Rejected("Unknown payment page.");
 
+    private Page Find(string connectedAccountId, string checkoutId)
+    {
+        var page = Find(checkoutId);
+        return string.Equals(page.Request.ConnectedAccountId, connectedAccountId, StringComparison.Ordinal)
+            ? page
+            : throw Rejected("Unknown payment page.");
+    }
+
+    private static string Digest(string text) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
+
     private static string Id(string prefix, int number) => $"{prefix}_sim_{number.ToString(CultureInfo.InvariantCulture)}";
 
     private static PaymentException Rejected(string message) => new(PaymentError.Rejected, message);
@@ -212,6 +220,6 @@ internal sealed class SimulatedPaymentGateway(string webhookSecret, TimeProvider
 
         public CheckoutSession Session { get; } = session;
 
-        public PageState State { get; set; }
+        public CheckoutState State { get; set; }
     }
 }

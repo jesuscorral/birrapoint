@@ -18,6 +18,9 @@ internal sealed class DisabledPaymentGateway : IPaymentGateway
     public Task ExpireCheckoutAsync(string connectedAccountId, string checkoutId, CancellationToken cancellationToken = default) =>
         Task.FromException(NotConfigured());
 
+    public Task<CheckoutState> GetCheckoutStateAsync(string connectedAccountId, string checkoutId, CancellationToken cancellationToken = default) =>
+        Task.FromException<CheckoutState>(NotConfigured());
+
     public PaymentNotification ReadWebhook(ReadOnlyMemory<byte> payload, string? signatureHeader) => throw NotConfigured();
 
     private static PaymentException NotConfigured() => new(PaymentError.NotConfigured, "Payments are not configured.");

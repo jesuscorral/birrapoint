@@ -12,7 +12,7 @@
   contract/integration and E2E coverage (`quickstart.md` scenarios). Publishing and the public competition
   pages (US46–US48), the role granted by the sign-up path (US49–US51), judge applications (US54–US56) and brewer beer
   registration, free competitions only (US57–US59), judge allergy declarations (US60–US61) and "Mis cervezas" (US62–US64) are implemented too. An organizer can connect a
-  Stripe account (US65–US67); nothing is charged yet.
+  Stripe account (US65–US67) and charge per beer (US68–US71). A payment cannot be confirmed yet (see Known gaps).
 - **MVP complete**; new work is tracked as GitHub issues and specified per feature under
   `specs/<issue-number>-<slug>/` (spec-driven from the issue). `specs/001-birrapoint-mvp/` stays as
   the baseline spec.
@@ -167,9 +167,9 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   registration order; the catch-all `500` (no message or stack) is registered last, and repeated calls
   append mappings without adding a second fallback. Each module owns its errors
   (ADR-0038): `src/Modules/BirraPoint.<M>/Errors/{<M>Error,<M>ErrorCatalog,<M>Exception}.cs`, mapped in `<M>Module.AddServices`
-  (Organization 17, Judging 9; Catalog and Publication none). The host keeps `Common/Errors/{HostError,
+  (Organization 23, Judging 9; Catalog and Publication none). The host keeps `Common/Errors/{HostError,
   HostErrorCatalog}.cs` (Validation, RateLimited), `ErrorHandlingExtensions` and the `429` writer. The
-  union of the catalogs is the 27 rows of `contracts/rest-api.md` (`ErrorCatalogTests`);
+  union of the catalogs is the 33 rows of `contracts/rest-api.md` (`ErrorCatalogTests`);
   `invalid-state-transition` is declared in both Organization and Judging with identical status and title;
   `ModuleBoundaryTests` forbids modules from referencing the host errors namespace.
 - **Rate limiting** (`Extensions/RateLimitingExtensions.cs`): four policies, in memory, so exact only because the
@@ -239,9 +239,10 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
 - **Payments** (`BuildingBlocks.Payments`, ADR-0052; `Stripe.net`): registered with
   `AddPayments(configuration, isProduction)`; Organization is the only caller (below). `IPaymentGateway` creates
   connected accounts (Accounts v2) and onboarding links, reads whether an account
-  can charge (links, status and notifications use v1), creates (direct charge, idempotency key, cards only) and expires hosted payment pages, and verifies a
+  can charge (links, status and notifications use v1), creates (direct charge, idempotency key, cards only), expires and reads the state of hosted payment pages, and verifies a
   webhook over the raw bytes (5-minute tolerance, any API version) before reading it. Failures are a
   `PaymentException`: `Rejected`, `ProviderUnavailable` (10 s per attempt, SDK retries),
+  `AlreadyInProgress` (Stripe `409`: the same request is still being answered),
   `NotConfigured`, `InvalidNotification`.
 
   | Mode | When |
@@ -262,6 +263,19 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   `PaymentNotifications/Receive` is anonymous: it verifies the signature over the raw body (at most 256 KB, else `413`)
   and, for `account.updated` of a known organizer, writes `StripeWebhookEvents` (unique event id) and the status in one
   transaction. A Stripe failure stores nothing and answers `503 payments-unavailable`, so Stripe repeats it.
+- **Paid entries** (Organization, US68–US71, ADR-0052):
+  - `Competitions.PricePerBeerCents` (50 to 50000, `null` = free). Setting a price, or publishing with one, needs the
+    stored account status "can charge". The price is fixed while any beer holds a place. `PUT /competitions/{id}` takes
+    the competition row lock for this.
+  - A beer **holds a place** if `Registered`, or `PendingPayment` before `ReservedUntil` (`PlaceHolding.At`). This counts
+    for the entry limit, the brewer's 10, `Full`, categories in use and the price lock. Tables, conflicts, Best of
+    Show, results and the organizer's list see only `Registered`. Expiry is computed from time on read; nothing runs.
+  - Registration has two steps. It creates the beers (`PendingPayment`, blind code included) and one `EntryPayment`
+    under the competition lock and commits. Then, with no lock, `CheckoutOpener` asks Stripe for the page and stores it.
+    If the page cannot be opened, the payment and its beers are deleted. A repeated `submissionId` reuses the payment.
+  - The page takes payment for 31 minutes; the place is kept 35.
+  - Cancelling closes the page in Stripe first, then withdraws every beer of the payment. While the account cannot
+    charge, registration is paused (`409 payments-paused`).
 - **Realtime** (`Realtime/`): `CompetitionHub` at `/hubs/competition`, server → client only.
   `JoinCompetitionAsOrganizer` (role + ownership via `ICompetitionAccess.GetOwnedAsync`) and `JoinTable` (active `TableJudge`
   membership via Judging's `ITableMembership` and `IJudgeDirectory.FindJudgeIdsAsync`, by account or verified email), reading `Context.User`; no `DbSet` access. `IEventPublisher` emits after commit; enums serialize as
@@ -282,7 +296,7 @@ Writes go through aggregates; reads project with `AsNoTracking()`. One data cont
 | Module | Features | Entities |
 |---|---|---|
 | **Catalog** | Catalog | `BjcpStyle` (global read-only reference data, no dependencies) |
-| **Organization** | Accounts, Competitions, PublicCompetitions, Import, Entries, JudgeApplications, Judges, PaymentAccounts, PaymentNotifications | `Organizer`, `StripeWebhookEvent`, `Competition`, `CompetitionCategory`, `CompetitionCategoryStyle`, `Participant`, `BrewerProfile`, `BeerEntry`, `EntryCollaborator`, `Judge`, `JudgeApplication`, `JudgeProfile`, `Invitation`, import staging |
+| **Organization** | Accounts, Competitions, PublicCompetitions, Import, Entries, EntryPayments, JudgeApplications, Judges, PaymentAccounts, PaymentNotifications | `Organizer`, `StripeWebhookEvent`, `Competition`, `CompetitionCategory`, `CompetitionCategoryStyle`, `Participant`, `BrewerProfile`, `BeerEntry`, `EntryPayment`, `EntryCollaborator`, `Judge`, `JudgeApplication`, `JudgeProfile`, `Invitation`, import staging |
 | **Judging** | Tables, TastingOrder, Evaluations, Monitoring | `TastingTable`, `TableJudge`, `TableSample`, `Evaluation`, `DiscrepancyAlert` |
 | **Publication** | Dispatch | `GeneratedScoreSheet`, `ResultsArchive` |
 
@@ -312,15 +326,16 @@ Event flows (MassTransit outbox/inbox, ADR-0045; payloads and subscribers in `co
   registration, a beer registration, both import consolidations and an email correction, under the competition row lock.
 - **Conflict of interest (FR-017, FR-248)**: a judge and a participant are compared by account when both have one, by
   email otherwise; collaborators by email. Best of Show uses the same rule.
-- **Beer registration (FR-240 to FR-244)**: all beers of a form or none, in one transaction under the competition row
+- **Beer registration (FR-240 to FR-244)**: all beers of a form or none, reserved in one transaction under the competition row
   lock (also taken by beer consolidation and category changes). A repeated `submissionId` returns the stored entries.
   An imported participant with the account's email is linked only if the email is verified.
   `Participant.RecordRegistration` raises `BeerEntriesRegistered`, whose handler publishes `SendEntryConfirmation`
-  through the outbox.
+  through the outbox. Only free beers raise it.
 - **A brewer's beers (FR-262 to FR-275)**: `GET /me/entries` and `/me/entries/{id}`, `PUT` to edit, `POST …/withdraw`,
-  own account only (`404` otherwise). A beer is locked (`409 entry-locked`, `reason`) when it is `withdrawn`, the
+  own account only (`404` otherwise). A beer is locked (`409 entry-locked`, `reason`) when it is `withdrawn` or `expired`, the
   registration window is not open or the competition is not `Active` (`registration-closed`; full counts as open), or it
-  is at a table (`at-table`). `BeerEntry.Version`, grown by the brewer's edits, refuses stale changes
+  is at a table (`at-table`). A beer waiting for payment can be edited but not withdrawn (`payment-pending`): the
+  payment is cancelled instead. `BeerEntry.Version`, grown by the brewer's edits, refuses stale changes
   (`409 concurrent-edit`). Each edit and withdrawal is audited with field names only. A withdrawn beer counts for no
   limit and is left out of the organizer's list, tables, conflict of interest, Best of Show, results, recipients and
   public counts.
@@ -355,14 +370,14 @@ Boundary rule: project references (a module never references another module) plu
 Entities: `Organizer`, `Competition`, `CompetitionCategory`, `CompetitionCategoryStyle`,
 `BjcpStyle`, `Participant`, `BrewerProfile`, `BeerEntry`, `EntryCollaborator`, `Judge`, `JudgeApplication`, `JudgeProfile`, `Invitation`,
 `TastingTable`, `TableJudge`, `TableSample`, `Evaluation`, `DiscrepancyAlert`,
-`GeneratedScoreSheet`, `ResultsArchive`, `StripeWebhookEvent`, `AuditLog`. Slice-owned staging entities:
+`EntryPayment`, `GeneratedScoreSheet`, `ResultsArchive`, `StripeWebhookEvent`, `AuditLog`. Slice-owned staging entities:
 `BeerImportBatch`/`BeerImportRow` and `JudgeImportBatch`/`JudgeImportRow` (`src/Modules/BirraPoint.Organization/Domain/`;
 the beer pair maps to tables `ImportBatches`/`ImportRows`, ADR-0032). Full schema: `data-model.md`.
 
 **Publishing** (FR-182–FR-185): `Competition.Publish` is the only way from `Draft` to `Active`. It needs both
 registration dates and a category with a style (`409 publication-incomplete` lists all that is missing) and sets
 a permanent, unique `Slug` (`CompetitionSlug`: from the name, `-2`, `-3`… when taken, `concurso` if nothing is
-left). `ChangeState` takes a transaction advisory lock while publishing, so equal names cannot pick the same
+left). With a price, the account must also be able to charge (`409 payment-account-required`). `ChangeState` takes a transaction advisory lock while publishing, so equal names cannot pick the same
 slug. While `Active`, the dates cannot be cleared. The `CompetitionSlug` migration backfills
 `concurso-<end of id>` on competitions already past `Draft`. The registration state (`Open`, `Upcoming`, `Full`,
 `Closed`) is computed on read by `RegistrationWindow` in `Europe/Madrid`, never stored.
@@ -377,11 +392,12 @@ slices. Namespaces equal folders (IDE0130). Integration tests mirror the routes.
 |---|---|---|
 | **Catalog** | `GET /styles`, `GET /styles/{code}` (any authenticated) | list sorted by numeric category; detail = vital stats + guide text (FR-049) |
 | **Accounts** | `POST /me/roles` (any authenticated) | grants `ORGANIZER`, `JUDGE` or `BREWER` to the caller's own account, never removes one; nothing is stored in the database; other values `400`; a Keycloak failure is the generic `500` and safe to retry |
-| **Competitions** | `GET/POST /competitions`, `GET/PUT /competitions/{id}`, `POST /competitions/{id}/state`, `GET/PUT /competitions/{id}/categories`, `GET /competitions/{id}/entries` (`Competitions/ListEntries`, feeds the table wizard) (ORGANIZER) | new competitions are `Draft`; `Active` publishes (see Domain); `List`/`Get` return `slug`; edits only in `Draft`/`Active`; `CompetitionStateMachine` enforces FR-006 under a `FOR UPDATE` row lock (concurrent transitions: one wins, rest `409`); `Finalized` requires every table `Closed` (`409 tables-still-open`) and publishes `CompetitionFinalized` in the same transaction; emits `CompetitionStateChanged`. Categories (FR-052) are organizer-defined groups of BJCP styles, full-replace `PUT`, a style in at most one category. A category that keeps its name keeps its id; losing a category or style that has beers is `409 category-in-use` (FR-250) |
-| **PublicCompetitions** | `GET /public/competitions`, `GET /public/competitions/{slug}` (anonymous) | published competitions only (`Active` and later); a draft and an unknown slug give the same `404`. No ids, person or entry data, or entry counts; `logoUrl` only if `https`. Style names from `IStyleCatalog`. Rate limited (`PublicRead`) |
+| **Competitions** | `GET/POST /competitions`, `GET/PUT /competitions/{id}`, `POST /competitions/{id}/state`, `GET/PUT /competitions/{id}/categories`, `GET /competitions/{id}/entries` (`Competitions/ListEntries`, feeds the table wizard) (ORGANIZER) | new competitions are `Draft`; `Active` publishes (see Domain); `List`/`Get` return `slug`; edits only in `Draft`/`Active`; `CompetitionStateMachine` enforces FR-006 under a `FOR UPDATE` row lock (concurrent transitions: one wins, rest `409`); `Finalized` requires every table `Closed` (`409 tables-still-open`) and publishes `CompetitionFinalized` in the same transaction; emits `CompetitionStateChanged`. Categories (FR-052) are organizer-defined groups of BJCP styles, full-replace `PUT`, a style in at most one category. Create and update carry `pricePerBeerCents`, audited on change (`409 payment-account-required`, `price-locked`). A category that keeps its name keeps its id; losing a category or style that has beers is `409 category-in-use` (FR-250) |
+| **PublicCompetitions** | `GET /public/competitions`, `GET /public/competitions/{slug}` (anonymous) | published competitions only (`Active` and later); a draft and an unknown slug give the same `404`. The detail shows the price per beer. No ids, person or entry data, or entry counts; `logoUrl` only if `https`. Style names from `IStyleCatalog`. Rate limited (`PublicRead`) |
 | **Import** | `/competitions/{id}/imports/beers` and `/imports/judges` (ADR-0032): upload, get, `PUT rows/{n}`, `POST rows/{n}/exclude`, `consolidate`; `revalidate` beers only (ORGANIZER) | Beers: ACCE spreadsheet format (ADR-0011, `contracts/import-file.md`). Row statuses `Valid`, `StyleMismatch`, `CategoryMismatch`, `CategoryStyleMismatch`, `Invalid`, `Excluded`. Judges: roster format (`contracts/judge-import-file.md`), rows `Valid`/`Invalid`/`Excluded`; consolidate upserts `Judge` + `Invitation(Pending)` and publishes `ProvisionJudgeAccount`. One active batch per competition and kind. Full-row edit; `revalidate` re-checks against current categories. Consolidate blocks on unresolved rows, is one-shot, dedupes participants by email (last import wins) and generates unique blind codes |
-| **Entries** | `GET /competitions/by-slug/{slug}/entry-form`, `POST …/by-slug/{slug}/entries` (BREWER) | free competitions; 1 to 10 beers per form and per brewer and competition; consent version stored; each beer is an ordinary entry (`Status = Registered`) with a blind code the brewer never sees; `BrewerProfile` pre-fills the next form and is copied to `Participant`. Errors `registration-closed`, `entry-limit-reached`, `email-not-verified` |
-| **Entries** (own beers) | `GET /me/entries`, `GET`/`PUT /me/entries/{id}`, `POST /me/entries/{id}/withdraw` (BREWER) | grouped by competition, never a blind code, table or Best of Show mark; edits follow the registration rules and recalculate Best of Show; a withdrawal is final and keeps the row (`Status = Withdrawn`). Errors `entry-locked`, `concurrent-edit` |
+| **Entries** | `GET /competitions/by-slug/{slug}/entry-form`, `POST …/by-slug/{slug}/entries` (BREWER) | 1 to 10 beers per form and per brewer and competition; consent version stored; each beer gets a blind code the brewer never sees, and is `Registered` (free) or `PendingPayment` (with a price, answering the payment page); `BrewerProfile` pre-fills the next form and is copied to `Participant`. Errors `registration-closed`, `entry-limit-reached`, `email-not-verified`, `price-changed`, `payments-paused`, `payments-unavailable` |
+| **Entries** (own beers) | `GET /me/entries`, `GET`/`PUT /me/entries/{id}`, `POST /me/entries/{id}/withdraw` (BREWER) | grouped by competition, never a blind code, table or Best of Show mark; edits follow the registration rules and recalculate Best of Show; a withdrawal is final and keeps the row (`Status = Withdrawn`); beers waiting for payment or expired are listed too. Errors `entry-locked`, `concurrent-edit` |
+| **EntryPayments** | `GET /me/payments/{id}`, `POST …/checkout`, `POST …/cancel` (BREWER) | own payments only (`404` otherwise); no Stripe id or blind code. `GET` only reads. `checkout` returns the page already open. `cancel` withdraws every beer of the payment. Errors `payment-expired`, `payment-not-pending`, `payments-unavailable` |
 | **JudgeApplications** | `GET /competitions/by-slug/{slug}/judge-application`, `POST …/judge-applications`, `GET /me/judge-applications`, `POST /me/judge-applications/{id}/withdraw`, `PUT /me/judge-applications/{id}/allergies` (JUDGE); `GET /competitions/{id}/judge-applications`, `POST …/{applicationId}/decision` (ORGANIZER) | one application per account and competition, applying while registration is `Open` or `Full`; data, allergies included, copied from the form to `JudgeProfile` and the application. A `Judge` row means accepted (ADR-0054): accepting creates or links it, rejecting deletes it unless seated (`409 judge-seated`, `IJudgeSeats`). Decisions frozen from `InEvaluation`, audited and emailed. Judge data is visible only to its owner and the competition's organizer (FR-227) |
 | **Judges** | `/competitions/{id}/judges`: list, register (paste list), `PUT {judgeId}` (email), `POST {judgeId}/invitation` (resend), `POST notify` (ORGANIZER) | the list includes judges who applied (null invitation status; resend `404`) and their declared allergies; adding by email or roster skips an address with a pending or rejected application (`has-application`, ADR-0054); registration and roster import (US14, `Import/`) create `Judge` + `Invitation(Pending)` and `Judge.RequestAccount()` publishes `ProvisionJudgeAccount` (account created, no email, R-20). Emails go out only on explicit **Notify** (all `Pending`, FR-059) or per-judge resend (`Invitation.Resend()`), both publishing `SendInvitation`. Notify locks the competition row (`FOR UPDATE`) and queues only `Pending` invitations with no `SendQueuedAt`, so overlapping calls never double-send; it no longer reads `DispatchJobs`. `UpdateJudgeEmail` is rejected once the judge has logged in (`409 judge-already-active`) |
 | **PaymentAccounts** | `GET /me/organizer/stripe`, `POST …/onboarding`, `POST …/refresh` (ORGANIZER) | own account only; `GET` returns the stored status and never calls Stripe; `refresh` answers `refreshed: false` when Stripe does not. `503 payments-unavailable` (`retryable`) |
@@ -429,7 +445,7 @@ Initial bundle ≈ 251 kB gzip (budget 500 kB).
   fixed "Cambiar rol" (several roles only), "Ajustes" and "Cerrar sesión" actions.
 - **`api/`**: `ApiClient` (`get/post/put/delete/getBlob` → `ApiError` from ProblemDetails; the closed
   URN list in `problem-details.model.ts`) and the shared API services (competitions, public competitions, catalog,
-  entries, brewer entries, tables, monitoring, dispatch, import, judge management, judge applications, payment account).
+  entries, brewer entries, entry payments, tables, monitoring, dispatch, import, judge management, judge applications, payment account).
 - **`navigation/`**: `ExternalNavigation`, the testable way to leave the app (Stripe's pages).
 - **`realtime/`**: `CompetitionHubService` — token via `accessTokenFactory`, automatic
   reconnect, re-joins tracked groups on reconnect, typed `on<K>()` streams. Features re-fetch
@@ -449,10 +465,11 @@ Initial bundle ≈ 251 kB gzip (budget 500 kB).
 | `/auth/return` | `features/auth/auth-return` (lazy, no guard) | end of every sign-up path: activating, confirm, retry, invalid link, not signed in |
 | `/concursos` · `/concursos/:slug` | `features/public-competitions` (lazy, no guard) | anonymous listing and detail, mobile first, linked from the welcome page. The judge and beer registration buttons start the sign-up path |
 | `/concursos/:slug/juez` | `features/registration` (lazy) | judge application form, pre-filled from the profile, or the application's status with withdraw (`JUDGE`, otherwise redirect to `/concursos/:slug`). The form asks the optional allergy question (`shared/judges/allergies-field`) |
-| `/concursos/:slug/cervezas` | `features/registration/beer-registration` (lazy) | brewer details pre-filled from the profile, 1 to 10 beers, privacy consent, confirmation; one submission id per attempt, typed data kept after a refusal (`BREWER`, same redirect). The beer fields are `shared/entries/beer-form` |
+| `/concursos/:slug/cervezas` | `features/registration/beer-registration` (lazy) | brewer details pre-filled from the profile, 1 to 10 beers, privacy consent, confirmation; one submission id per attempt, typed data kept after a refusal; with a price it shows the total and goes to Stripe, and says when payments are paused (`BREWER`, same redirect). The beer fields are `shared/entries/beer-form` |
 | `/judge/applications` | `features/judge-applications` (lazy) | "Mis solicitudes", linked from "Mis mesas"; declared allergies, correctable until the evaluation starts (`JUDGE`) |
-| `/brewer/entries` | `features/brewer` (lazy) | "Mis cervezas": beers by competition with status and lock reason, withdraw with confirmation, link to the registration form to add more (`BREWER`) |
+| `/brewer/entries` | `features/brewer` (lazy) | "Mis cervezas": beers by competition with status and lock reason, continue or cancel a pending payment, withdraw with confirmation, link to the registration form to add more (`BREWER`) |
 | `/brewer/entries/:id` | `features/brewer` (lazy) | edit with `shared/entries/beer-form`, or read-only data with the reason; a stale save offers to load the current data (`BREWER`) |
+| `/brewer/payments/:id` | `features/brewer` (lazy) | return page from Stripe: pending, paid, expired or cancelled, with beers and total; continue or cancel; polls every 3 s for 2 minutes, then offers a button (`BREWER`) |
 | `/select-role` | `features/auth/role-select` | picker among the roles held |
 | `/settings` | `features/settings` | profile from `keycloak-js` (no backend) |
 | `/organizer/dashboard` | `features/dashboard` | own competitions with state badge, advance-state action with confirm (FR-051; the first one is "Publicar" and names what is missing), public link with copy button, link to "Cobros"; routes `Draft`/`Active` to the wizard, `InEvaluation`/`Finalized` to the monitor |
@@ -492,14 +509,19 @@ E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`
 - **Proxy hop count unverified** (ADR-0053): 3 is deduced from platform documentation. Run the post-deploy check
   in `Docs/deployment/{azure,aws}.md`. In Azure, a workload inside the Container Apps environment that skips
   nginx can choose its own client address.
+- **Paid entries cannot be confirmed yet**: `Paid` is unreachable until the webhook of #125, so a real payment would be
+  charged and the beers never registered. Do not release #124 without #125. #125 must also set `Expired`, raise the
+  registration event (confirmation email), recalculate Best of Show on confirmation and handle late payments.
 - **Withdrawn beers**: a withdrawal is final; neither it nor an edit sends an email. The organizer does not see which
   beers were withdrawn until #132.
 - **Privacy text is provisional** (`features/registration/beer-registration/privacy-text.ts`, consent version
   `provisional-1`). The final legal text is needed before production; changing it needs a new version in the PWA and in
   `PrivacyText`.
-- **Beer registration has no rate limit of its own**: only the maximum of 10 beers per brewer and competition bounds it.
+- **Beer registration and payments have no rate limit of their own**: only the maximum of 10 beers per brewer and
+  competition bounds them. A brewer can hold places without paying by cancelling and registering again (ADR-0052).
 - **Beer import beside registration** (until #180): consolidation ignores the entry limit and overwrites the name and
-  details of a registered participant with the same email.
+  details of a registered participant with the same email. In a competition with a price, imported beers are registered
+  without payment.
 - **Judge allergies**: the consent text is provisional (`shared/judges/allergy-consent-text.ts`, version
   `provisional-1`, also in `AllergyConsentText`) and needs the final legal text before production. The data stays in
   finished competitions and backups until erasure exists (#193). Withdrawn and rejected applications keep it too:
@@ -510,7 +532,7 @@ E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`
   `stripe listen` procedure (`quickstart.md`) and the deployed webhook endpoint need a Stripe test account with Connect.
 - **Disconnected Stripe account**: an organizer can disconnect BirraPoint from their own Stripe Dashboard. The API ignores
   `account.application.deauthorized` and can no longer read the account, so the stored status stays "can charge".
-  Must be handled before publishing depends on it (#124).
+  A price and publishing are still accepted, and registrations fail with `503 payments-unavailable`.
 - **Publish/edit race**: clearing the registration dates at the same instant as publishing can leave a published
   competition without a window. It shows as closed; the organizer can set the dates again.
 - **SC-010 usability study** (judge scoring flow, human participants) was never run.

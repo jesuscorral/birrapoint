@@ -10,6 +10,7 @@ internal sealed record EntryResponse(
     string StyleCode,
     string StyleName,
     BeerEntryStatus Status,
+    PendingPaymentResponse? Payment,
     string? LockedReason,
     int Version,
     decimal AbvPercent,
@@ -22,3 +23,6 @@ internal sealed record EntryResponse(
     string? EntryInstructions,
     IReadOnlyList<string> CollaboratorEmails,
     DateTimeOffset SubmittedAt);
+
+/// <summary>The payment a beer waits for (FR-305).</summary>
+internal sealed record PendingPaymentResponse(Guid Id, DateTimeOffset PayUntil, bool CanContinue);
