@@ -236,12 +236,17 @@ beers, the `Full` registration state, the categories in use and the price lock. 
 | UnitPriceCents, Quantity | int | > 0; copied when created. The total is their product |
 | Currency | string(3) | `EUR` |
 | StripeAccountId | string(255) | the account charged; never returned |
-| Status | enum | `Pending` → `Paid` (#125) \| `Expired` (#125) \| `Cancelled`; `Pending` past `ReservedUntil` is read as `Expired` |
+| Status | enum | `Pending` → `Paid` \| `Expired` \| `Cancelled` \| `RefundDue`; `Expired` → `Paid` \| `RefundDue` (a late confirmation, FR-317, FR-318); `Cancelled` → `RefundDue`. `Paid` and `RefundDue` are final. `Pending` past `ReservedUntil` is read as `Expired` |
+| PaymentIntentId | string(255)? | Stripe's reference of the charge; only in the email to the organizer (FR-312, FR-319) |
+| ConfirmedAt | DateTimeOffset? | when the confirmation was applied |
 | CheckoutId, CheckoutUrl | string(255)?, text? | `null` only while the page is being opened. `CheckoutId` is unique and never returned |
 | PayUntil, ReservedUntil | DateTimeOffset | 31 and 35 minutes after the reservation, to the second |
 | CreatedAt | DateTimeOffset | |
 
 If the page cannot be opened the row and its beers are deleted.
+
+The beers follow the payment in the same transaction: `Paid` → `Registered`, `Expired` → `Expired`; with `RefundDue` they end `Expired`, or stay `Withdrawn`.
+A late confirmation needs the competition `Active`, room for all the beers (entry limit and the brewer's 10) and their categories and styles still offered.
 
 ### EntryCollaborator
 
