@@ -17,7 +17,7 @@ shared history no longer exists (a database that still has it is refused at star
 | Schema | Owner | Tables |
 |---|---|---|
 | `catalog` | Catalog module | `BjcpStyles` |
-| `organization` | Organization module | `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BrewerProfiles`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `JudgeApplications`, `JudgeProfiles`, `Invitations`, `JudgeImportBatches`, `JudgeImportRows`, `StripeWebhookEvents` |
+| `organization` | Organization module | `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BrewerProfiles`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `JudgeApplications`, `JudgeProfiles`, `Invitations`, `JudgeImportBatches`, `JudgeImportRows`, `StripeWebhookEvents`, `EntryPayments` |
 | `judging` | Judging module | `TastingTables`, `TableJudges`, `TableSamples`, `Evaluations`, `DiscrepancyAlerts` |
 | `publication` | Publication module | `GeneratedScoreSheets`, `ResultsArchives` |
 | `audit` | `BuildingBlocks.Audit` (set by the host) | `AuditLogs` |
@@ -47,6 +47,7 @@ database. `FK → X` marks a same-schema foreign key.
 | EntryLimit | int? | optional, > 0 |
 | StartRegistration | DateOnly? | optional |
 | EndRegistration | DateOnly? | optional; `>= StartRegistration` when both set (DB check constraint) |
+| PricePerBeerCents | int? | euro cents, 50 to 50000 (DB check constraint); `null` = free (FR-289). Fixed while a beer holds a place (FR-291) |
 | State | enum `CompetitionState` | `Draft` \| `Active` \| `InEvaluation` \| `Finalized` |
 | Slug | string(100)? | public identifier (FR-184); null while `Draft`, set on publishing, unique, never changes. DB check: a competition past `Draft` has one |
 | CreatedByUserId | string | Keycloak subject of the organizer; remains the source of truth for every existing ownership check (`c.CreatedByUserId == currentUser.Sub`) |
@@ -218,8 +219,29 @@ One row per account: `KeycloakUserId` (unique), `FullName`, `AcceMemberNumber`, 
 check, Best of Show mark or result includes it. A withdrawn beer loses `CompetitionCategoryId` if its category is removed. Seating a beer and
 withdrawing it lock its row, so it is never in both states.
 
-*(FR-242, FR-243, ADR-0052)* Also `Status` enum, `Registered` or `Withdrawn` for now, and `SubmissionId` Guid?, indexed: the form that registered it,
+*(FR-299 to FR-301)* A beer of a competition with a price is born `PendingPayment` with `PaymentId` Guid? (FK → EntryPayment) and `ReservedUntil`
+DateTimeOffset?. It **holds a place** while `Registered`, or `PendingPayment` before `ReservedUntil`; that rule counts for the entry limit, the brewer's 10
+beers, the `Full` registration state, the categories in use and the price lock. Everything else sees only `Registered`.
+
+*(FR-242, FR-243, ADR-0052)* Also `Status` enum, `Registered`, `PendingPayment`, `Expired` or `Withdrawn`, and `SubmissionId` Guid?, indexed: the form that registered it,
 `null` when imported.
+
+### EntryPayment *(FR-293 to FR-303, ADR-0052)*
+
+| Field | Type | Constraints |
+|-------|------|-------------|
+| Id | Guid | PK; the only identifier in the addresses Stripe returns to |
+| CompetitionId, ParticipantId | Guid | FK, cascade |
+| SubmissionId | Guid | the form; **unique (ParticipantId, SubmissionId)** |
+| UnitPriceCents, Quantity | int | > 0; copied when created. The total is their product |
+| Currency | string(3) | `EUR` |
+| StripeAccountId | string(255) | the account charged; never returned |
+| Status | enum | `Pending` → `Paid` (#125) \| `Expired` (#125) \| `Cancelled`; `Pending` past `ReservedUntil` is read as `Expired` |
+| CheckoutId, CheckoutUrl | string(255)?, string(2048)? | `null` only while the page is being opened. `CheckoutId` is unique and never returned |
+| PayUntil, ReservedUntil | DateTimeOffset | 31 and 35 minutes after the reservation, to the second |
+| CreatedAt | DateTimeOffset | |
+
+If the page cannot be opened the row and its beers are deleted.
 
 ### EntryCollaborator
 
@@ -625,6 +647,7 @@ Module ownership (ADR-0033/0034): Catalog = `BjcpStyle`; Organization = organize
 ```text
 Organizer 1─* Competition (OrganizerId, additive alongside the existing CreatedByUserId claim check)
 Competition 1─* Participant 1─* BeerEntry *─1 BjcpStyle
+Participant 1─* EntryPayment 1─* BeerEntry (only with a price)
 Competition 1─* CompetitionCategory 1─* CompetitionCategoryStyle *─1 BjcpStyle (style in ≤1 category per competition)
 Competition 1─* BeerImportBatch 1─* BeerImportRow (staging; consolidates into Participant/BeerEntry/EntryCollaborator)
 Competition 1─* JudgeImportBatch 1─* JudgeImportRow (staging; consolidates into Judge — added US14/FR-055)
