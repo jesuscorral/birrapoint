@@ -163,7 +163,8 @@ test.describe('US68-US71: paid entries', () => {
     await submitKeycloakLogin(page, brewer.email, brewer.password);
 
     const pay = page.getByRole('button', { name: 'Continuar al pago', exact: true });
-    await expect(pay).toBeVisible();
+    // The first visit grants the role in Keycloak, which is slow on a stack that has just started.
+    await expect(pay).toBeVisible({ timeout: 20_000 });
     await page.getByRole('textbox', { name: 'Nombre y apellidos', exact: true }).fill('Ana Gómez');
     await fillBeer(page, 1, 'Lúpulo Feroz', '21A');
     await page.getByRole('button', { name: 'Añadir otra cerveza' }).click();

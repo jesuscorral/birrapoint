@@ -26,7 +26,9 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
             .SingleAsync(cancellationToken);
         var beers = await dbContext.BeerEntries
             .Where(e => e.PaymentId == payment.Id)
-            .OrderBy(e => e.Id)
+            // Ids of the same millisecond have no order, and the page asks again and again.
+            .OrderBy(e => e.BeerName)
+            .ThenBy(e => e.Id)
             .Select(e => new PaidBeer(e.Id, e.BeerName))
             .ToListAsync(cancellationToken);
 

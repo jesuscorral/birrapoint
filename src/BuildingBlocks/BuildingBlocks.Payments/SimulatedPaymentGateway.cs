@@ -30,7 +30,7 @@ internal sealed class SimulatedPaymentGateway(string webhookSecret, TimeProvider
         {
             // Derived from the key, so that it is the same account after a restart too.
             var id = request.IdempotencyKey is { } key
-                ? AccountPrefix + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..16]
+                ? AccountPrefix + Digest(key)
                 : Id("acct", accounts.Count + 1);
             accounts.TryAdd(id, default);
             return new ConnectedAccount(id);
@@ -79,7 +79,8 @@ internal sealed class SimulatedPaymentGateway(string webhookSecret, TimeProvider
                 throw Rejected("The expiry is out of range.");
             }
 
-            var id = Id("cs", pages.Count + 1);
+            // Not a counter: it would repeat ids after a restart.
+            var id = "cs_sim_" + Digest($"{request.ConnectedAccountId}/{request.IdempotencyKey}");
             var session = new CheckoutSession(id, new Uri($"https://payments.simulated.invalid/checkout/{id}"), request.ExpiresAt);
             var page = new Page(request, fingerprint, session);
             pages.Add(id, page);
@@ -203,6 +204,9 @@ internal sealed class SimulatedPaymentGateway(string webhookSecret, TimeProvider
             ? page
             : throw Rejected("Unknown payment page.");
     }
+
+    private static string Digest(string text) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
 
     private static string Id(string prefix, int number) => $"{prefix}_sim_{number.ToString(CultureInfo.InvariantCulture)}";
 

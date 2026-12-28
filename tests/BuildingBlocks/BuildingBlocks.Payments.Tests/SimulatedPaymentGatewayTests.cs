@@ -61,6 +61,22 @@ public sealed class SimulatedPaymentGatewayTests
         Assert.Equal(new ConnectedAccountStatus(account, false, true), Read(gateway.NotifyAccountUpdated(account)).Account);
     }
 
+    // The database of a local stack outlives the provider, and a page id is unique there.
+    [Fact]
+    public async Task APageOpenedAfterARestartDoesNotRepeatAnEarlierId()
+    {
+        var request = TestData.Checkout(await ReadyAccountAsync());
+        var before = await gateway.CreateCheckoutAsync(request, Token);
+        var restarted = new SimulatedPaymentGateway(SimulatedPaymentGateway.DefaultWebhookSecret, TimeProvider.System);
+        var account = await restarted.CreateConnectedAccountAsync(new ConnectedAccountRequest("ES"), Token);
+        restarted.SetAccountStatus(account.Id, chargesEnabled: true, detailsSubmitted: true);
+
+        var after = await restarted.CreateCheckoutAsync(
+            request with { ConnectedAccountId = account.Id, IdempotencyKey = "payment-2" }, Token);
+
+        Assert.NotEqual(before.Id, after.Id);
+    }
+
     [Fact]
     public async Task TheSameKeyGivesTheSamePage()
     {
@@ -70,9 +86,9 @@ public sealed class SimulatedPaymentGatewayTests
         var again = await gateway.CreateCheckoutAsync(request, Token);
         var other = await gateway.CreateCheckoutAsync(request with { IdempotencyKey = "payment-2" }, Token);
 
-        Assert.Equal("cs_sim_1", first.Id);
+        Assert.StartsWith("cs_sim_", first.Id, StringComparison.Ordinal);
         Assert.Equal(first, again);
-        Assert.Equal("cs_sim_2", other.Id);
+        Assert.NotEqual(first.Id, other.Id);
     }
 
     [Fact]
