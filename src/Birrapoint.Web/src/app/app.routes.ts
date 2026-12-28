@@ -123,6 +123,13 @@ export const routes: Routes = [
     canActivate: [organizerGuard],
     children: [
       { path: 'dashboard', component: OrganizerDashboardComponent },
+      {
+        path: 'payments',
+        loadComponent: () =>
+          import('./features/organizer-payments/organizer-payments.component').then(
+            (m) => m.OrganizerPaymentsComponent,
+          ),
+      },
       { path: 'competitions/new', component: CompetitionWizardComponent },
       { path: 'competitions/:id', component: CompetitionWizardComponent },
       { path: 'competitions/:id/judges', component: JudgeManagementComponent },

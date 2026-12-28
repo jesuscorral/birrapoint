@@ -53,6 +53,11 @@ export function stopCommand(platform, pid) {
   };
 }
 
+/** The suite runs with the simulated payment provider: no keys, no network. */
+export function appHostEnv(env) {
+  return { ...env, ASPIRE_ALLOW_UNSECURED_TRANSPORT: 'true', Payments__Provider: 'Simulated' };
+}
+
 export function summarizeReadiness(results, logPath) {
   const missing = results.filter((r) => !r.ready).map((r) => r.name);
   return `Stack not ready, no answer from: ${missing.join(', ')}. AppHost log: ${logPath}`;
@@ -181,7 +186,7 @@ function startAppHost(logPath) {
     ['run', '--project', 'src/Aspire/BirraPoint.AppHost', '--launch-profile', 'http'],
     {
       cwd: resolve(webDir, '..', '..'),
-      env: { ...process.env, ASPIRE_ALLOW_UNSECURED_TRANSPORT: 'true' },
+      env: appHostEnv(process.env),
       detached: process.platform !== 'win32',
       stdio: ['ignore', 'pipe', 'pipe'],
     },

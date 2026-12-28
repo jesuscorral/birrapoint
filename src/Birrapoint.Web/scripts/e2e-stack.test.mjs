@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
+  appHostEnv,
   DEFAULT_LOG_PATH,
   DEFAULTS,
   newSessionContainers,
@@ -89,4 +90,10 @@ test('isExternalStack is true when any service the AppHost starts per session an
   // Keycloak runs in a persistent container that outlives the AppHost: it says nothing.
   assert.equal(isExternalStack(results(['Keycloak realm'])), false);
   assert.equal(isExternalStack(results([])), false);
+});
+
+test('appHostEnv keeps the environment and selects the simulated payment provider', () => {
+  const env = appHostEnv({ PATH: 'x', Payments__Provider: 'Stripe' });
+  assert.equal(env.PATH, 'x');
+  assert.equal(env.Payments__Provider, 'Simulated');
 });
