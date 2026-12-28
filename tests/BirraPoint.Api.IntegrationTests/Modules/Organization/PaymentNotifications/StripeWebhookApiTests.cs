@@ -67,6 +67,26 @@ public sealed class StripeWebhookApiTests(ApiFactory factory) : IClassFixture<Ap
     }
 
     [Fact]
+    public async Task TheLogsHoldNeitherTheSignatureNorTheBodyNorTheSecret()
+    {
+        var (_, accountId) = await ConnectedAsync();
+        var id = NewEventId();
+        var body = AccountUpdated(id, accountId, accountId);
+        var genuine = Sign(body, Secret);
+        var forged = Sign(body, "whsec_other");
+        using var logs = CapturedLogs.Of(factory);
+
+        using (await SendAsync(Encoding.UTF8.GetBytes(body), forged))
+        using (await SendAsync(Encoding.UTF8.GetBytes(body), genuine))
+        {
+            Assert.Contains("StripeWebhookEvents", logs.Text, StringComparison.Ordinal);
+            Assert.All(
+                [genuine, forged, Secret, id, accountId, body],
+                sensitive => Assert.DoesNotContain(sensitive, logs.Text, StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
     public async Task ARepeatedNotificationHasNoSecondEffect()
     {
         var (account, accountId) = await ConnectedAsync();
