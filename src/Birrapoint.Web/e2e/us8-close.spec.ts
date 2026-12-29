@@ -1,15 +1,10 @@
-import path from 'node:path';
 import { test, expect, Page, Locator } from '@playwright/test';
 import { createJudgeUser, deleteUser, ProvisionedJudge } from './support/keycloak-admin';
 import { goToLogin, submitKeycloakLogin, loginAsJudge } from './support/auth';
+import { registerBeersOfNewBrewer, SETUP_STYLES } from './support/brewers';
 import { API_BASE_URL } from './support/env';
 import { publishWithJudges } from './support/judges';
-import {
-  createCompetition,
-  blindCodeForStyle,
-  defineCategory,
-  importEntries,
-} from './support/organizer-wizard';
+import { createCompetition, blindCodeForStyle, defineCategory } from './support/organizer-wizard';
 import { captureBearerToken } from './support/api';
 import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 
@@ -49,12 +44,9 @@ import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 const ORGANIZER_USERNAME = 'organizer';
 const ORGANIZER_PASSWORD = 'organizer';
 
-const FIXTURE_PATH = path.resolve(__dirname, 'fixtures/tables-assignment.xlsx');
-
-// Same fixture as us6/us7's "neutral" entry: a style whose owning participant doesn't match this
-// spec's freshly-provisioned judge email, so there's no COI/BOS interaction to account for — this
-// spec only needs one sample, since the point of US8 is completing *all* of a table's evaluations
-// (trivially true with one), not sequencing multiple (already covered by us6/us7).
+// The beers belong to a brewer who does not judge, so there's no COI/BOS interaction to account
+// for — this spec only needs one sample, since the point of US8 is completing *all* of a table's
+// evaluations (trivially true with one), not sequencing multiple (already covered by us6/us7).
 const NEUTRAL_STYLE_CODE = '1A';
 
 const ORIGINAL_SECTIONS = [
@@ -167,7 +159,7 @@ test.describe('US8 — table closing and score immutability', () => {
       // late-sync assertions comfortably exceeds Playwright's 30s default.
       test.setTimeout(120_000);
 
-      // --- Organizer: create competition, import entries, consolidate, register the judge, create
+      // --- Organizer: create and publish a competition, get its judge and beers, create
       // one table, assign the judge + a single entry onto it ---
       await goToLogin(page);
       await submitKeycloakLogin(page, ORGANIZER_USERNAME, ORGANIZER_PASSWORD);
@@ -176,16 +168,11 @@ test.describe('US8 — table closing and score immutability', () => {
       const competitionName = uniqueCompetitionName();
       const competitionId = await createCompetition(page, competitionName);
 
-      // Beer import is wizard step 4; the fixture's rows all declare this category and use the
-      // three styles below, so it has to exist and own them before any row can be Valid
-      // (FR-052/FR-053).
-      await defineCategory(page, competitionId, 'Estilos clásicos', ['21A', '20C', '1A']);
-      await importEntries(page, competitionId, FIXTURE_PATH, 3);
-      await expect(page.getByText('Importadas: 3.')).toBeVisible();
+      await defineCategory(page, competitionId, 'Estilos clásicos', SETUP_STYLES);
+      await publishWithJudges(page, browser, competitionId, [judge]);
+      await registerBeersOfNewBrewer(page, browser, competitionId);
 
       const blindCode = await blindCodeForStyle(page, competitionId, NEUTRAL_STYLE_CODE);
-
-      await publishWithJudges(page, browser, competitionId, [judge]);
 
       await page.goto(`/organizer/competitions/${competitionId}/tables`);
       await expect(page.getByRole('heading', { name: 'Table management' })).toBeVisible();

@@ -1,15 +1,10 @@
-import path from 'node:path';
 import { test, expect, Page, Locator, Request } from '@playwright/test';
 import { createJudgeUser, deleteUser, ProvisionedJudge } from './support/keycloak-admin';
 import { goToLogin, submitKeycloakLogin, loginAsJudge } from './support/auth';
+import { registerBeersOfNewBrewer, SETUP_STYLES } from './support/brewers';
 import { publishWithJudges } from './support/judges';
 import { waitForDraftWithComments, waitForOutboxEmpty } from './support/offline';
-import {
-  createCompetition,
-  blindCodeForStyle,
-  defineCategory,
-  importEntries,
-} from './support/organizer-wizard';
+import { createCompetition, blindCodeForStyle, defineCategory } from './support/organizer-wizard';
 import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 
 // quickstart.md scenario 7 / spec.md US7 (FR-022/FR-023/FR-025/FR-026/FR-027, SC-003): a judge
@@ -54,12 +49,8 @@ import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 const ORGANIZER_USERNAME = 'organizer';
 const ORGANIZER_PASSWORD = 'organizer';
 
-const FIXTURE_PATH = path.resolve(__dirname, 'fixtures/tables-assignment.xlsx');
-
-// Same fixture/styles as us6-order.spec.ts's "neutral" pair: two distinct-style entries whose
-// owning participants don't match this spec's freshly-provisioned judge email, so there's no
-// COI/BOS interaction to account for — this spec's only concern is the offline dance on one of
-// the two samples.
+// Two distinct-style beers of a brewer who does not judge, so there's no COI/BOS interaction to
+// account for — this spec's only concern is the offline dance on one of the two samples.
 const STYLE_CODE_A = '1A';
 const STYLE_CODE_B = '20C';
 
@@ -183,8 +174,8 @@ test.describe('US7 — offline-first validated evaluation sheet', () => {
       // dance comfortably exceeds Playwright's 30s default.
       test.setTimeout(120_000);
 
-      // --- Organizer: create competition, import 2 distinct-style entries, consolidate, register
-      // the judge, create one table, assign the judge + both entries onto it ---
+      // --- Organizer: create and publish a competition, get its judge and beers,
+      // create one table, assign the judge + both entries onto it ---
       await goToLogin(page);
       await submitKeycloakLogin(page, ORGANIZER_USERNAME, ORGANIZER_PASSWORD);
       await page.waitForURL('**/organizer/dashboard');
@@ -192,17 +183,12 @@ test.describe('US7 — offline-first validated evaluation sheet', () => {
       const competitionName = uniqueCompetitionName();
       const competitionId = await createCompetition(page, competitionName);
 
-      // Beer import is wizard step 4; the fixture's rows all declare this category and use the
-      // three styles below, so it has to exist and own them before any row can be Valid
-      // (FR-052/FR-053).
-      await defineCategory(page, competitionId, 'Estilos clásicos', ['21A', '20C', '1A']);
-      await importEntries(page, competitionId, FIXTURE_PATH, 3);
-      await expect(page.getByText('Importadas: 3.')).toBeVisible();
+      await defineCategory(page, competitionId, 'Estilos clásicos', SETUP_STYLES);
+      await publishWithJudges(page, browser, competitionId, [judge]);
+      await registerBeersOfNewBrewer(page, browser, competitionId);
 
       const blindCodeA = await blindCodeForStyle(page, competitionId, STYLE_CODE_A);
       const blindCodeB = await blindCodeForStyle(page, competitionId, STYLE_CODE_B);
-
-      await publishWithJudges(page, browser, competitionId, [judge]);
 
       await page.goto(`/organizer/competitions/${competitionId}/tables`);
       await expect(page.getByRole('heading', { name: 'Table management' })).toBeVisible();

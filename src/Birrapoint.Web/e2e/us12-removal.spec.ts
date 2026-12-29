@@ -1,15 +1,10 @@
-import path from 'node:path';
 import { test, expect, Page, Locator } from '@playwright/test';
 import { createJudgeUser, deleteUser, ProvisionedJudge } from './support/keycloak-admin';
 import { goToLogin, submitKeycloakLogin, loginAsJudge } from './support/auth';
+import { registerBeersOfNewBrewer, SETUP_STYLES } from './support/brewers';
 import { publishWithJudges } from './support/judges';
 import { waitForDraftWithComments } from './support/offline';
-import {
-  createCompetition,
-  blindCodeForStyle,
-  defineCategory,
-  importEntries,
-} from './support/organizer-wizard';
+import { createCompetition, blindCodeForStyle, defineCategory } from './support/organizer-wizard';
 import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 
 // quickstart.md scenario 12 / spec.md US12 (FR-039): the organizer removes a judge from a live
@@ -30,11 +25,8 @@ import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 const ORGANIZER_USERNAME = 'organizer';
 const ORGANIZER_PASSWORD = 'organizer';
 
-const FIXTURE_PATH = path.resolve(__dirname, 'fixtures/tables-assignment.xlsx');
-
-// Same two entries us6/us7/us8/us11 reuse from this fixture, neither of which collides with a
-// fresh @birrapoint.local judge email -- no COI/BOS interaction to account for here, just two
-// distinct beers for one table.
+// The beers belong to a brewer who does not judge -- no COI/BOS interaction to account for here,
+// just two distinct beers for one table.
 const FIRST_STYLE_CODE = '1A';
 const SECOND_STYLE_CODE = '20C';
 
@@ -258,7 +250,7 @@ test.describe('US12 — live judge removal', () => {
     // cycles comfortably exceeds Playwright's 30s default.
     test.setTimeout(150_000);
 
-    // --- Organizer: create competition, import entries, consolidate, register both judges, one
+    // --- Organizer: create and publish a competition, get both judges and its beers, one
     // table with two samples assigned to both judges ---
     await goToLogin(page);
     await submitKeycloakLogin(page, ORGANIZER_USERNAME, ORGANIZER_PASSWORD);
@@ -267,17 +259,12 @@ test.describe('US12 — live judge removal', () => {
     const competitionName = uniqueCompetitionName();
     const competitionId = await createCompetition(page, competitionName);
 
-    // Beer import is wizard step 4; the fixture's rows all declare this category and use the
-    // three styles below, so it has to exist and own them before any row can be Valid
-    // (FR-052/FR-053).
-    await defineCategory(page, competitionId, 'Estilos clásicos', ['21A', '20C', '1A']);
-    await importEntries(page, competitionId, FIXTURE_PATH, 3);
-    await expect(page.getByText('Importadas: 3.')).toBeVisible();
+    await defineCategory(page, competitionId, 'Estilos clásicos', SETUP_STYLES);
+    await publishWithJudges(page, browser, competitionId, [judgeA, judgeB]);
+    await registerBeersOfNewBrewer(page, browser, competitionId);
 
     const firstBlindCode = await blindCodeForStyle(page, competitionId, FIRST_STYLE_CODE);
     const secondBlindCode = await blindCodeForStyle(page, competitionId, SECOND_STYLE_CODE);
-
-    await publishWithJudges(page, browser, competitionId, [judgeA, judgeB]);
 
     await page.goto(`/organizer/competitions/${competitionId}/tables`);
     await expect(page.getByRole('heading', { name: 'Table management' })).toBeVisible();

@@ -1,11 +1,7 @@
 import { expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 
-// The organizer console's standalone `/organizer/competitions/:id/import` route was
-// folded into the competition wizard as step 4, and the whole wizard was translated. Eleven specs
-// had their own copy of the old flow — `page.goto(.../import)` plus `Upload` / `Consolidate` — so
-// every one of them died on the redirect long before reaching what it actually tested. The flow
-// lives here now, once.
+// The organizer's side of the setup that most specs share, through the competition wizard.
 //
 // Note for whoever changes the wizard next: these helpers arrange preconditions. They deliberately
 // assert only enough to fail loudly at the right step; the specs that call them own the real
@@ -16,7 +12,7 @@ export const WIZARD_STEPS = {
   basics: 'Datos básicos',
   details: 'Detalles',
   styles: 'Estilos',
-  importEntries: 'Importar cervezas',
+  beers: 'Cervezas',
   judges: 'Jueces',
   tables: 'Mesas',
 } as const;
@@ -94,11 +90,8 @@ export async function setRegistrationWindow(
 /**
  * Names the competition's first category and assigns the given BJCP styles to it (wizard step 3).
  *
- * This is a precondition for importing, not an optional nicety: `Categoria` is a required column
- * that must exact-match one of the competition's own categories, and FR-053 additionally requires
- * the row's style to be assigned to that category — otherwise every row lands
- * CategoryMismatch/CategoryStyleMismatch and "Subir archivo" stays disabled on a category-less
- * competition.
+ * Publishing needs a category with a style, and a beer is registered in one of the styles of its
+ * category (FR-053).
  */
 export async function defineCategory(
   page: Page,
@@ -137,67 +130,22 @@ export async function defineCategory(
   await expect(panel).toBeHidden();
 }
 
-/**
- * Uploads an entries `.xlsx` on wizard step 4 and consolidates it. `expectedValidRows` asserts
- * every row landed Valid before consolidating, which is what the fixtures used for setup expect —
- * pass 0 for a fixture whose rows deliberately need correcting, and drive the corrections in the
- * spec itself.
- */
-export async function importEntries(
-  page: Page,
-  competitionId: string,
-  fixturePath: string,
-  expectedValidRows: number,
-): Promise<void> {
-  await goToWizardStep(page, competitionId, WIZARD_STEPS.importEntries);
-
-  await page.getByLabel('Archivo de inscripciones (.xlsx)').setInputFiles(fixturePath);
-  await page.getByRole('button', { name: 'Subir archivo' }).click();
-
-  const rows = page.getByRole('region', { name: 'Filas importadas' });
-  // The upload is a network round trip, so it gets an explicit budget above the 5 s default.
-  await expect(rows).toBeVisible({ timeout: 60_000 });
-  // Count rows carrying the Valid status label, not rows present: `#N` renders for every row
-  // whatever its status, so asserting on it would wave through a batch full of
-  // CategoryMismatch/Invalid rows and fail later somewhere unrelated.
-  await expect(rows.locator('.import-row').filter({ hasText: 'Válida' })).toHaveCount(
-    expectedValidRows,
-  );
-
-  const consolidate = page.getByRole('button', { name: 'Consolidar' });
-  await expect(consolidate).toBeEnabled();
-  await consolidate.click();
-
-  await expect(page.getByText('Importación consolidada')).toBeVisible();
-}
-
-/**
- * Blind codes of the competition's entries, keyed by BJCP style code.
- *
- * The consolidation result itself no longer lists them: the old standalone import screen rendered
- * a "Consolidation summary" table of created entries, and the wizard step that replaced it shows
- * only counts. The codes are still on step 4 — in its "Cervezas ya importadas" section, which
- * lists what is already imported whenever the step loads without a pending batch — so this
- * re-enters the step to read them.
- */
+/** Blind codes of the registered beers, keyed by BJCP style code, as the beers step lists them. */
 export async function blindCodesByStyle(
   page: Page,
   competitionId: string,
 ): Promise<Map<string, string[]>> {
   await page.goto(`/organizer/competitions/${competitionId}`);
-  await goToWizardStep(page, competitionId, WIZARD_STEPS.importEntries);
+  await goToWizardStep(page, competitionId, WIZARD_STEPS.beers);
 
-  const section = page.getByRole('region', { name: 'Cervezas ya importadas' });
-  await expect(section).toBeVisible();
+  const rows = page.getByRole('region', { name: /^Cervezas inscritas/ }).locator('tbody tr');
+  await expect(rows.first()).toBeVisible();
 
-  const items = section.locator('li');
   const byStyle = new Map<string, string[]>();
-  for (let i = 0; i < (await items.count()); i++) {
-    const item = items.nth(i);
-    const blindCode = (await item.locator('.existing-entries__code').innerText()).trim();
+  for (const row of await rows.all()) {
+    const blindCode = (await row.getByRole('rowheader').innerText()).trim();
     // Rendered as "21A — American IPA"; the style code is everything before the dash.
-    const styleText = (await item.locator('.existing-entries__style').innerText()).trim();
-    const styleCode = styleText.split('—')[0].trim();
+    const styleCode = (await row.getByRole('cell').last().innerText()).split('—')[0].trim();
     byStyle.set(styleCode, [...(byStyle.get(styleCode) ?? []), blindCode]);
   }
   return byStyle;
@@ -213,7 +161,7 @@ export async function blindCodeForStyle(
   const [blindCode] = byStyle.get(styleCode) ?? [];
   if (!blindCode) {
     throw new Error(
-      `No imported entry with style ${styleCode}. Found: ${[...byStyle.keys()].join(', ') || '(none)'}`,
+      `No registered beer with style ${styleCode}. Found: ${[...byStyle.keys()].join(', ') || '(none)'}`,
     );
   }
   return blindCode;

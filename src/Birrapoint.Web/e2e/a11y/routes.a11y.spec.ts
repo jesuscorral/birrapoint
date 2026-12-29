@@ -1,4 +1,3 @@
-import path from 'node:path';
 import { test, expect, Browser, Page, Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {
@@ -9,6 +8,7 @@ import {
   ProvisionedJudge,
 } from '../support/keycloak-admin';
 import { goToLogin, submitKeycloakLogin, loginAsJudge } from '../support/auth';
+import { openBeersStep, registerBeersOfNewBrewer } from '../support/brewers';
 import { openJudgesStep, publicLink, publishWithJudges } from '../support/judges';
 import {
   blindCodesByStyle,
@@ -22,10 +22,9 @@ import { addTable, dropBeerOnTable, pointerDrag } from '../support/board';
 // SC-009: WCAG 2.1 AA sweep (Constitution Principle VIII) across every public, organizer and
 // judge-facing route in src/app/app.routes.ts. One continuous, realistic journey — reusing the
 // exact login/setup helpers other US* specs already use — rather than 12 independent tests each
-// re-paying full Keycloak+import+table setup, since axe-core's own check is cheap relative to
-// that setup cost. Every `test.step` below scans exactly once per distinct route:
+// re-paying full Keycloak+registration+table setup, since axe-core's own check is cheap relative
+// to that setup cost. Every `test.step` below scans exactly once per distinct route:
 //   /organizer/dashboard, /organizer/competitions/new, /organizer/competitions/:id,
-//   /organizer/competitions/:id/import,
 //   /organizer/competitions/:id/tables, /organizer/competitions/:id/monitor,
 //   /organizer/competitions/:id/dispatch, /concursos, /concursos/:slug, /judge/tables,
 //   /judge/tables/:tableId,
@@ -35,8 +34,6 @@ import { addTable, dropBeerOnTable, pointerDrag } from '../support/board';
 
 const ORGANIZER_USERNAME = 'organizer';
 const ORGANIZER_PASSWORD = 'organizer';
-
-const FIXTURE_PATH = path.resolve(__dirname, '../fixtures/entries-with-errors.xlsx');
 
 const SECTIONS = [
   { legend: 'Aroma', score: 10, comment: 'Citrus and pine hop aroma, moderate intensity.' },
@@ -249,44 +246,11 @@ test.describe('WCAG 2.1 AA sweep — every organizer and judge route', () => {
     await expect(page.getByRole('region', { name: 'Catálogo de estilos BJCP' })).toBeVisible();
     await scanOrganizer('wizard step 3 (Estilos)');
 
-    // The import step needs a category owning the fixture's styles before any row can be Valid.
     await defineCategory(page, competitionId, 'Estilos clásicos', ['21A', '20C']);
 
-    // --- wizard step 4 (Importar cervezas), empty ---
-    await expect(page.getByLabel('Archivo de inscripciones (.xlsx)')).toBeVisible();
-    await scanOrganizer('wizard step 4 (empty)');
-
-    await page.getByLabel('Archivo de inscripciones (.xlsx)').setInputFiles(FIXTURE_PATH);
-    await page.getByRole('button', { name: 'Subir archivo' }).click();
-
-    const rows = page.getByRole('region', { name: 'Filas importadas' });
-    await expect(rows).toBeVisible({ timeout: 60_000 });
-    const row = (n: number) => rows.locator('.import-row').nth(n - 1);
-    await expect(row(3)).toContainText('Estilo no reconocido');
-    await expect(row(4)).toContainText('Incompleta');
-    await scanOrganizer('wizard step 4 (results, correction UI)');
-
-    // The row editor is its own a11y surface (the catalog picker lives inside it now).
-    await page.getByRole('button', { name: 'Editar fila #3' }).click();
-    const editor = page.locator('.import-row__editor');
-    await scanOrganizer('wizard step 4 (row editor)');
-    await editor.getByLabel('Filter styles').fill('American IPA');
-    await editor.locator('app-style-picker select').selectOption('21A');
-    await editor.getByRole('button', { name: 'Assign style' }).click();
-    await page.getByRole('button', { name: 'Guardar fila' }).click();
-    await expect(row(3)).toContainText('Válida');
-
-    await page.getByRole('button', { name: 'Excluir fila #4' }).click();
-    await expect(row(4)).toContainText('Excluida');
-
-    const consolidateButton = page.getByRole('button', { name: 'Consolidar' });
-    await expect(consolidateButton).toBeEnabled();
-    await consolidateButton.click();
-    await expect(page.getByText('Importación consolidada')).toBeVisible();
-    await scanOrganizer('wizard step 4 (consolidated)');
-
-    const byStyle = await blindCodesByStyle(page, competitionId);
-    const [beerBlindCodeA, beerBlindCodeB] = [...byStyle.values()].flat();
+    // --- wizard step 4 (Cervezas), in a draft ---
+    await openBeersStep(page, competitionId);
+    await scanOrganizer('wizard step 4 (draft)');
 
     // --- wizard step 5 (Jueces), in a draft and once published ---
     await openJudgesStep(page, competitionId);
@@ -296,6 +260,15 @@ test.describe('WCAG 2.1 AA sweep — every organizer and judge route', () => {
     await publishWithJudges(page, browser, competitionId, [judgeA, judgeB]);
     await expect(publicLink(page)).toBeVisible();
     await scanOrganizer('wizard step 5 (published, accepted judges)');
+
+    // --- wizard step 4 again, with the link and two registered beers ---
+    await registerBeersOfNewBrewer(page, browser, competitionId, [
+      { style: '21A' },
+      { style: '20C' },
+    ]);
+    const byStyle = await blindCodesByStyle(page, competitionId);
+    const [beerBlindCodeA, beerBlindCodeB] = [...byStyle.values()].flat();
+    await scanOrganizer('wizard step 4 (published, registered beers)');
 
     // --- /organizer/competitions/:id/tables ---
     await page.goto(`/organizer/competitions/${competitionId}/tables`);
