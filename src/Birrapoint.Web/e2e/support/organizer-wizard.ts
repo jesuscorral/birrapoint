@@ -138,14 +138,19 @@ export async function blindCodesByStyle(
   await page.goto(`/organizer/competitions/${competitionId}`);
   await goToWizardStep(page, competitionId, WIZARD_STEPS.beers);
 
-  const rows = page.getByRole('region', { name: /^Cervezas inscritas/ }).locator('tbody tr');
+  // The list also has the beers that are not in the competition any more, or not yet.
+  const rows = page
+    .getByRole('region', { name: /^Cervezas inscritas/ })
+    .locator('tbody tr')
+    .filter({ has: page.getByRole('cell', { name: 'Inscrita', exact: true }) });
   await expect(rows.first()).toBeVisible();
 
   const byStyle = new Map<string, string[]>();
   for (const row of await rows.all()) {
     const blindCode = (await row.getByRole('rowheader').innerText()).trim();
     // Rendered as "21A — American IPA"; the style code is everything before the dash.
-    const styleCode = (await row.getByRole('cell').last().innerText()).split('—')[0].trim();
+    const style = row.getByRole('cell').filter({ hasText: /^\s*\w+ — / });
+    const styleCode = (await style.innerText()).split('—')[0].trim();
     byStyle.set(styleCode, [...(byStyle.get(styleCode) ?? []), blindCode]);
   }
   return byStyle;
