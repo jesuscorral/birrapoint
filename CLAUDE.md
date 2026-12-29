@@ -3,7 +3,7 @@
 ## Project
 
 BirraPoint: PWA for beer competitions with blind tastings. Organizer: competition wizard (drafts,
-`.xlsx` entry import validated against BJCP 2021), judge invitations, tasting tables with
+`.xlsx` entry import validated against BJCP 2021), judge applications, tasting tables with
 conflict-of-interest protection, real-time dashboard, immutable closing with PDF/ZIP/email
 dispatch. Judge: offline-first evaluation, shared fixed tasting order, BJCP score caps,
 discrepancy consensus. Out of scope: Best of Show, tie-breaks (only `NotValidForBos` flag).
@@ -19,7 +19,7 @@ Current system state and known debt: `Docs/arquitectura_viva.md`.
 3. Baseline `specs/001-birrapoint-mvp/`: `spec.md` (US1–US14, FR-001–FR-065, SC-001–SC-013),
    `research.md` (R-01–R-22), `quickstart.md` (one validation scenario per story) and the
    **living contracts** every feature amends in place: `data-model.md`, `contracts/`
-   (`rest-api.md`, `signalr-hub.md`, `integration-events.md`, `import-file.md`, `judge-import-file.md`).
+   (`rest-api.md`, `signalr-hub.md`, `integration-events.md`, `import-file.md`).
 
 No implementation without approved spec + plan + tasks. Requirement changes go into the spec
 first, never silently into code. New `FR-`/`SC-`/`US` ids continue the global sequence.
@@ -156,8 +156,8 @@ tests/perf/      k6 API budgets (api-budgets.js)
   (namespace = folder) is a build error; `dotnet build` stays the final check.
 - SignalR: one `CompetitionHub`, server→client only; groups `competition:{id}:organizers`,
   `table:{tableId}`; emit after commit; clients re-fetch on reconnect.
-- Background: Organization work (`ProvisionJudgeAccount`, `SendInvitation`) = module-internal MassTransit messages, consumers in `<Area>/Jobs/`, published by domain-event handlers via the outbox; failed attempts via `IIsolatedWriter` (ADR-0047). Publication follows the same pattern (`GeneratePdfs`, `BundleZip`, `SendResultEmail`, `RefreshResults`; consumers publish the next step through `IOutboxPublisher`, status in `ResultsPipeline`/`ResultEmailDelivery`).
-- Judges provisioned via Keycloak Admin API (temp password + `UPDATE_PASSWORD`); emails via MailKit.
+- Background: Organization work (e.g. `SendApplicationDecision`) = module-internal MassTransit messages, consumers in `<Area>/Jobs/`, published by domain-event handlers via the outbox; failed attempts via `IIsolatedWriter` (ADR-0047). Publication follows the same pattern (`GeneratePdfs`, `BundleZip`, `SendResultEmail`, `RefreshResults`; consumers publish the next step through `IOutboxPublisher`, status in `ResultsPipeline`/`ResultEmailDelivery`).
+- Judges come only from accepted applications (ADR-0055); the Keycloak Admin API only grants roles; emails via MailKit.
 
 ## Frontend conventions
 

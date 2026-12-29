@@ -45,7 +45,7 @@ FROM quay.io/keycloak/keycloak:${KEYCLOAK_VERSION}
 # default (`ispn`) the JDBC_PING cluster discovery starts despite the image having been built local.
 ENV KC_CACHE=local
 # Production has no admin console UI: `admin` is the console UI, `admin-api` (the Admin REST API
-# used by the API's judge provisioning) stays enabled. A build-time option, repeated here so the
+# used by the API to grant roles) stays enabled. A build-time option, repeated here so the
 # optimized start sees the same value. Admin tasks go through kcadm.sh (deployment runbooks).
 ENV KC_FEATURES_DISABLED=admin
 COPY --from=builder /opt/keycloak/ /opt/keycloak/

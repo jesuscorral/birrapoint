@@ -1,6 +1,6 @@
 # 0032 - Unified import feature
 
-**Status:** Accepted
+**Status:** Accepted; the judge roster flow was removed by [ADR-0055](0055-applications-as-only-source-of-judges.md)
 **Date:** 2026-11-01
 
 ## Context
@@ -18,3 +18,7 @@ Two organizer import flows exist: beer entries (`.xlsx` ACCE format, FR-011) and
 - Breaking API change for any client of the old paths. Acceptable pre-release; the wizard is the only consumer and is updated in the same change.
 - Existing migrations still name the old CLR types (`ImportBatch`/`ImportRow`). This is harmless: migrations are history and the snapshot is authoritative.
 - Completed `tasks.md` entries keep their old paths (see the note there).
+
+## Amendment (2026-12-29): beer import only
+
+[ADR-0055](0055-applications-as-only-source-of-judges.md) removes the judge roster import (`/imports/judges`, `JudgeImport*`) and the `Judges/Jobs` handlers. The beer side keeps the folder, routes and `Beer` prefix decided here.

@@ -104,6 +104,8 @@ Alternatives considered.
 
 ## R-10: Judge provisioning & invitations — Keycloak Admin API + app-side SMTP
 
+**Superseded (ADR-0055)**: the API no longer creates accounts, temporary passwords or invitations. Judges come only from accepted applications.
+
 - **Decision**: The Judges slice calls the Keycloak Admin REST API (service account with
   `manage-users`) to create users with a generated temporary password and required action
   `UPDATE_PASSWORD`. Invitation emails (branded, with credentials and competition context) are
@@ -249,6 +251,8 @@ Alternatives considered.
   provisioning); Microsoft Entra External ID (re-plan of US1/US4 and a constitution rewrite).
 
 ## R-20: Judge roster import & deferred notification — split account provisioning from email dispatch *(added 2026-08-02, User Story 14 / FR-055–FR-059)*
+
+**Superseded (ADR-0055)**: the roster import, account provisioning and judge notification are removed. Judges come only from accepted applications.
 
 - **Decision**: No new dependency. Reuses R-04 (ClosedXML) verbatim for the judge-roster `.xlsx`
   and R-10 (Keycloak Admin API + MailKit) verbatim for account creation and email — but splits

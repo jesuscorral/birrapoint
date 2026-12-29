@@ -1,6 +1,6 @@
 # 0026 - Production Keycloak hardening
 
-**Status:** Accepted
+**Status:** Accepted; amended by [ADR-0055](0055-applications-as-only-source-of-judges.md) (see below)
 **Date:** 2026-10-11
 **Note (ADR-0046):** The runbook is `Docs/deployment/keycloak-admin.md` (was `infra/keycloak/admin-runbook.md`).
 
@@ -24,3 +24,7 @@ The production realm was the dev realm minus the seeded account and local secret
 - Realm import runs on first start only. Existing environments must get the hardening applied through REST or be wiped and redeployed.
 - The `master` realm is not covered by the realm import (it already exists at first start), so its brute-force protection (same thresholds, temporary lockout) is a mandatory runbook step done with the permanent admin, not automated at image start: a post-start `kcadm` hook would race the server boot and need the bootstrap credentials in the entrypoint. Until an operator runs it, the public `admin-cli` password grant on `master` has no lockout. The permanent admin password must be long and random.
 - A stronger password policy (classes, history) is blocked until the temporary-password generator is changed.
+
+## Amendment (2026-12-29): no temporary passwords
+
+The API no longer creates accounts or passwords ([ADR-0055](0055-applications-as-only-source-of-judges.md)), so the temporary-password generator no longer limits the password policy and the `admin-api` feature is no longer used for judge provisioning. The policy itself is unchanged.

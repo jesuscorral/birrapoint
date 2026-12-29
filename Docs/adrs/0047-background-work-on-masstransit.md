@@ -1,6 +1,6 @@
 # 0047 - Background work on MassTransit consumers
 
-**Status:** Accepted, fully implemented (follow-up of [ADR-0045](0045-masstransit-for-integration-events.md); supersedes the job queue of [ADR-0037](0037-building-blocks-phase-2.md) and [ADR-0024](0024-lease-based-dispatchjob-claim.md); constitution v1.7.1)
+**Status:** Accepted, fully implemented (follow-up of [ADR-0045](0045-masstransit-for-integration-events.md); supersedes the job queue of [ADR-0037](0037-building-blocks-phase-2.md) and [ADR-0024](0024-lease-based-dispatchjob-claim.md); constitution v1.7.1). Amended by [ADR-0055](0055-applications-as-only-source-of-judges.md) (see below)
 **Date:** 2026-12-19
 
 ## Context
@@ -78,3 +78,7 @@ Constraints: no new dependency; `rest-api.md` and `signalr-hub.md` unchanged; sl
   avoids it; see `Docs/deployment/{azure,aws}.md`.
 - Retrying failed result emails locks the selected deliveries, so concurrent retries stage one send.
 - Background messages are visible as queues in the `transport` schema; no operator UI (as for integration events).
+
+## Amendment (2026-12-29): judge messages removed
+
+[ADR-0055](0055-applications-as-only-source-of-judges.md) removes `ProvisionJudgeAccount`, `SendInvitation`, their consumers and decision 5 (invitations), with the related consequences. The pattern (message, consumer, outbox, `IIsolatedWriter`) stands. Their queues stay in an existing database without a consumer.

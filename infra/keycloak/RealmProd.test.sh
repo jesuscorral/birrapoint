@@ -32,9 +32,9 @@ check(prod.get("waitIncrementSeconds", 0) > 0 and prod.get("maxFailureWaitSecond
 policy = prod.get("passwordPolicy", "")
 for part in ("length(12)", "notUsername", "notEmail"):
     check(part in policy, "passwordPolicy lacks " + part + ": " + repr(policy))
-# The API's temporary password is 24 random base64 chars: no character-class rule may be required.
+# Length over composition (NIST SP 800-63B): no character-class rule may be required.
 for bad in ("upperCase", "lowerCase", "digits", "specialChars"):
-    check(bad not in policy, "passwordPolicy must not require " + bad + " (temp password is random base64)")
+    check(bad not in policy, "passwordPolicy must not require " + bad + " (length over composition)")
 check(prod.get("verifyEmail") is True, "verifyEmail must be true (anyone can self-register: the address must be proven)")
 check(prod.get("registrationAllowed") is True, "registration must stay enabled")
 check(not [u for u in prod["users"] if u["username"] == "organizer"], "seed organizer must be removed")

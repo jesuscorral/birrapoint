@@ -94,7 +94,7 @@ Create them in this order.
 | 7 | **Docker Hub** | Account (user or organization = image namespace) | Image hosting | `image_namespace` in `prod.tfvars`; GitHub variable `IMAGE_NAMESPACE` |
 | 8 | Docker Hub | **Personal access token, Read & Write** | `ci.yml`, `release.yml` push images | GitHub secrets `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` |
 | 9 | Docker Hub | **Read-only** access token (required: the apps always pull with credentials to avoid anonymous rate limits) | Container Apps pull; `deploy-azure.yml` image check | `dockerhub_token` (secrets file, see [Secrets and variables](#secrets-and-variables)); GitHub secret `DOCKERHUB_READ_TOKEN` |
-| 10 | **SMTP provider** | Any SMTP relay: host, port (587 with STARTTLS), user name, password and a **verified sender address** | API emails (judge invitations, results) | `smtp_*` in `prod.tfvars`; password in the secrets file / GitHub secret `SMTP_PASSWORD` |
+| 10 | **SMTP provider** | Any SMTP relay: host, port (587 with STARTTLS), user name, password and a **verified sender address** | API emails (judge application decisions, entries, results) | `smtp_*` in `prod.tfvars`; password in the secrets file / GitHub secret `SMTP_PASSWORD` |
 | 11 | **Microsoft Entra ID** | App registration `birrapoint-github-deploy` with a federated credential (OIDC, no password) | `deploy-azure.yml` logs in to Azure | GitHub secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` |
 | 12 | Microsoft Entra ID | *Recommended:* security group `birrapoint-terraform-operators` holding you and the deploy identity | Key Vault Secrets Officer for everyone who runs Terraform | `key_vault_secrets_officer_principal_ids` in `prod.tfvars` |
 | 13 | **GitHub** | Repository admin; `azure-production` environment with required reviewers | `deploy-azure.yml` approval gate | Repository settings |
@@ -462,7 +462,8 @@ az containerapp revision list -g birrapoint-prod-rg -n birrapoint-prod-api -o ta
 
 1. Open `web_url` and create an organizer with the welcome page's "Crear cuenta de organizador" button (no seeded
    account exists in production: the image strips the local-dev `organizer`/`organizer` user; registering from the
-   plain sign-in screen grants no role). Then send one judge invitation to check SMTP.
+   plain sign-in screen grants no role). Then publish a competition, apply as a judge and accept the application
+   to check the API's SMTP.
 2. Replace the temporary bootstrap Keycloak admin with a permanent one and delete it. The production image has no
    admin console (Admin REST API only): follow [`keycloak-admin.md`](keycloak-admin.md).
 3. Check that `verifyEmail` works: the self-registration in step 1 must send a verification e-mail (the production
@@ -743,6 +744,17 @@ judge no longer sees its tables. The queries below only read.
      WHERE q.name LIKE 'UpdateBosFlagsOnTableJudgesChanged%' GROUP BY q.name;
      ```
 
+### Judges without an account
+
+Migration `RemoveJudgeProvisioning` (Organization, ADR-0055) refuses to run, and the API does not start, while a judge
+has no account. This includes the duplicate rows that the `JudgeApplications` migration above leaves without one. The
+application has no real data yet, so recreate the database instead of repairing rows. To check before a deploy (expect
+`0`):
+
+```sql
+SELECT count(*) FROM organization."Judges" WHERE "KeycloakUserId" IS NULL;
+```
+
 ### Neon branch check before enabling messaging
 
 Human step, once, before the first deploy that runs the messaging transport (the PostgreSQL transport keeps one
@@ -776,8 +788,8 @@ so no old poll masks the `LISTEN` effect. Variables (TimeSpan `hh:mm:ss`, `00:00
 - **Secrets are read once at startup**: a rotated secret reaches an app on its next revision or restart.
 - **Realm changes after the first start are not applied.** `--import-realm` skips a realm that already exists, so
   rotating `random_password.api_admin_client_secret` or changing the web URL (e.g. a custom domain) does not reach
-  Keycloak: update the client through the Admin REST API too ([`keycloak-admin.md`](keycloak-admin.md)), or judge
-  provisioning / login redirects break.
+  Keycloak: update the client through the Admin REST API too ([`keycloak-admin.md`](keycloak-admin.md)), or role
+  grants / login redirects break.
 - **Revision rollout overlap.** Even in `Single` revision mode ACA briefly runs the old and the new API revision
   together, and both consume messages. Consumers are idempotent and the bus redelivers unacknowledged messages, so a message in
   flight is not lost; deploy outside a live competition.
@@ -816,7 +828,7 @@ so no old poll masks the `LISTEN` effect. Variables (TimeSpan `hh:mm:ss`, `00:00
 - [ ] SMTP credentials + verified sender
 - [ ] `prod.tfvars` filled and merged (`image_namespace`, `smtp_*`, operators group)
 - [ ] Git-ignored `terraform.tfvars` (or `TF_VAR_*`) with `smtp_password`, `dockerhub_username`, `dockerhub_token`
-- [ ] First local `init` + `apply`; app reachable, invitation email received
+- [ ] First local `init` + `apply`; app reachable, application decision email received
 - [ ] Keycloak `admin` password changed
 - [ ] Client-address check: both parts pass
 - [ ] Entra app registration + federated credential + roles; added to operators group

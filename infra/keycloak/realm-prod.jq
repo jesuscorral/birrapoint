@@ -4,8 +4,8 @@
 #  - drop the local-dev fallback of the API admin client secret (API_ADMIN_CLIENT_SECRET or nothing);
 #  - brute-force detection: temporary lockout (never permanent: it would let anyone lock an
 #    organizer out for good), doubling wait up to 15 min after 5 failures;
-#  - password policy: 12+ chars, not the username/email. No character-class rules on purpose: the
-#    API's temporary judge password is 24 random base64 characters and must always satisfy it;
+#  - password policy: 12+ chars, not the username/email. No character-class rules on purpose:
+#    length protects better than composition (NIST SP 800-63B);
 #  - verifyEmail: anyone can self-register and then obtain a role (FR-198, ADR-0049), so the
 #    address must be proven (needs SMTP).
 .users |= map(select(.username != "organizer"))

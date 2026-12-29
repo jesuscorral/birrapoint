@@ -20,12 +20,12 @@
 
 ## Phase 3: End to end and polish
 
-- [ ] T011 (MS) E2E support: judges with a permanent password, helper to apply and be accepted; delete the old helpers
-- [ ] T012 (MS) Setup of us5, us6, us7, us8, us9, us10, us11, us12, us45, us57 and `a11y/routes`; step name in us54 and us60; delete us4, us14 and the temporary password part of us1 (SC-112)
-- [ ] T013 [US75] (MS) `src/Birrapoint.Web/e2e/us75-judges-step.spec.ts` for quickstart scenario 75, with axe (SC-110, SC-113)
-- [ ] T014 [P] (MS) Texts that mention invitations or temporary passwords in `infra/` (comments, theme) and `.claude/`
-- [ ] T015 (DK) `Docs/arquitectura_viva.md`, `Docs/modules.md`, `Docs/deployment/`, `CLAUDE.md`; new ADR for the removal; notes in ADR-0029, 0032, 0047 and 0054
-- [ ] T016 (MS) Search for leftovers (SC-111); gates: affected tests, one full integration run, lint, format, `build:budget`, `e2e:smoke` and the changed E2E files
+- [X] T011 (MS) E2E support: judges with a permanent password, helper to apply and be accepted; delete the old helpers
+- [X] T012 (MS) Setup of us5, us6, us7, us8, us9, us10, us11, us12, us45, us57 and `a11y/routes`; step name in us54 and us60; delete us4, us14 and the temporary password part of us1 (SC-112)
+- [X] T013 [US75] (MS) `src/Birrapoint.Web/e2e/us75-judges-step.spec.ts` for quickstart scenario 75, with axe (SC-110, SC-113)
+- [X] T014 [P] (MS) Texts that mention invitations or temporary passwords in `infra/` (comments, theme) and `.claude/`
+- [X] T015 (DK) `Docs/arquitectura_viva.md`, `Docs/modules.md`, `Docs/deployment/`, `CLAUDE.md`; new ADR for the removal; notes in ADR-0029, 0032, 0047 and 0054
+- [X] T016 (MS) Search for leftovers (SC-111); gates: affected tests, one full integration run, lint, format, `build:budget`, `e2e:smoke` and the changed E2E files
 
 ## Dependencies
 

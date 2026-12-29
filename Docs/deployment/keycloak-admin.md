@@ -7,18 +7,16 @@ hardened; this page lists what that means for operators.
 
 - **No admin console UI.** The `admin` feature is disabled at build time (`KC_FEATURES_DISABLED=admin`):
   `<keycloak_url>/admin/` and `/admin/master/console/` answer 404. The **Admin REST API stays on**
-  (`admin-api` feature): the API's service account `birrapoint-api-admin` provisions judges and grants
-  the sign-up path roles through it, and operators use it for the steps below.
+  (`admin-api` feature): the API's service account `birrapoint-api-admin` grants the sign-up
+  path roles through it, and operators use it for the steps below.
 - **Realm (`realm-prod.jq`, applied to `birrapoint-realm.json`)**: brute-force detection with temporary
   lockout (5 failures, 1 min doubling to 15 min, never permanent); password policy
   `length(12) and notUsername and notEmail`; `verifyEmail=true` (anyone can self-register and then obtain
   `ORGANIZER`, `JUDGE` or `BREWER` by a sign-up path, so the address must be proven, ADR-0049); no seeded `organizer` account; the API admin client secret comes only from `API_ADMIN_CLIENT_SECRET`.
-  The password policy deliberately has no character-class rules: the temporary judge password the API
-  generates (`BuildingBlocks.Keycloak.Admin` `KeycloakAdminClient.GenerateTemporaryPassword`, 24 random base64 characters) does not
-  always contain digits or symbols. Adding class rules requires changing that generator first.
+  The password policy deliberately has no character-class rules (ADR-0026).
 - **`verifyEmail` needs working SMTP.** Both Terraform roots require `smtp_host` and
   `smtp_from_address`, but cannot prove the relay works: with a wrong relay nobody can complete
-  registration. Check SMTP (a judge invitation, or a self-registration) after the first deploy.
+  registration. Check SMTP (a self-registration) after the first deploy.
 - **Fail-fast**: the container refuses to start when `API_ADMIN_CLIENT_SECRET` is unset or blank
   (after the Dapr secrets are loaded), instead of running with a client nobody can authenticate as.
 - **Existing environments**: the realm is imported on the first start only (`IGNORE_EXISTING`). The

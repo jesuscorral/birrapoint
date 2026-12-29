@@ -177,8 +177,8 @@ dotnet ef migrations add VerifyNoSchemaChange --project src/BirraPoint.Common --
 | DaprSecrets | `keycloak-dapr-secrets` CI job; API starts locally without `Dapr:SecretStore` | No sidecar needed locally; cloud secret names unchanged |
 | Keycloak | Scenarios 1 and 49 below | Sign-in, role landing and the role of each sign-up path behave as before |
 | ProblemDetails / Validation | Error-catalog contract tests | Same `type`, `status`, `title` and `errors` for every catalogued error |
-| Spreadsheet | Scenarios 3 and 14 below | Same row-level results and `invalid-import-file` cases |
-| Jobs | Scenarios 4, 10 and 14 below; `DispatchConcurrencyTests` | Jobs claimed once, retried with backoff, `DispatchProgress` unchanged |
+| Spreadsheet | Scenario 3 below | Same row-level results and `invalid-import-file` cases |
+| Jobs | Scenario 10 below; `DispatchConcurrencyTests` | Jobs claimed once, retried with backoff, `DispatchProgress` unchanged |
 
 ## End-to-end validation scenarios
 

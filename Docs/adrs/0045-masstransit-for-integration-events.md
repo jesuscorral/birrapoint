@@ -1,6 +1,6 @@
 # 0045 - MassTransit for integration events, PostgreSQL transport and EF Core outbox
 
-**Status:** Accepted (supersedes [ADR-0042](0042-integration-events-outbox.md); constitution v1.7.0). `judging.table-judges-changed`, listed below, was removed by [ADR-0054](0054-judge-applications-as-source-of-accepted-judges.md)
+**Status:** Accepted (supersedes [ADR-0042](0042-integration-events-outbox.md); constitution v1.7.0). `judging.table-judges-changed`, listed below, was removed by [ADR-0054](0054-judge-applications-as-source-of-accepted-judges.md). `organization.judge-email-changed` was removed by [ADR-0055](0055-applications-as-only-source-of-judges.md). Stripe de-duplication amended below
 **Date:** 2026-12-03
 
 ## Context
@@ -122,3 +122,7 @@ Options weighed:
   superseded; `Docs/arquitectura_viva.md`, `contracts/` (message names, envelope) and
   `CLAUDE.md` updated with the implementation. Delivered by #108 (rescoped).
 - Still open from ADR-0042: a `GeneratePdfs` run in progress when a correction lands can write an old-score PDF.
+
+## Amendment (2026-12-29): Stripe webhook de-duplication
+
+The webhook (`PaymentNotifications/Receive`) does not derive a `MessageId` or use the consumer inbox. It is an HTTP endpoint that records the provider event id in `organization."StripeWebhookEvents"` (unique `EventId`) in the transaction that applies the change.

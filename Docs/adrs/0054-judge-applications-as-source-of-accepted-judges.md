@@ -1,6 +1,6 @@
 # 0054 - Judge applications are the source of accepted judges
 
-**Status:** Accepted (refines [ADR-0051](0051-account-profiles-and-competition-copies.md))
+**Status:** Accepted (refines [ADR-0051](0051-account-profiles-and-competition-copies.md)); amended by [ADR-0055](0055-applications-as-only-source-of-judges.md) (see below)
 **Date:** 2026-12-25
 
 ## Context
@@ -32,3 +32,12 @@ Judges now apply from the public page and the organizer accepts or rejects them 
 - **A status on `Judge`**: every judge query would have to filter it.
 - **Keeping the flag tied to seats**: the organizer would not see it until seating, and it needs the callback and the event.
 - **A seats copy in Organization, fed by events**: eventually consistent, so a judge could be rejected while being seated.
+
+## Amendment (2026-12-29): applications are the only source
+
+[ADR-0055](0055-applications-as-only-source-of-judges.md) removes the organizer's email and roster paths:
+
+- Decision 1: accepting creates the judge or reuses the one of the same account. It no longer links by email. An address used by a judge of another account is still refused.
+- Decision 5: the lock no longer orders judge registration or roster imports.
+- Decision 6: a judge is matched by account only. Every judge has one.
+- Consequences about organizer-added judges (deletion by email on rejection, linking by email, `has-application`) no longer apply.

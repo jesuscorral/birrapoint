@@ -1,6 +1,6 @@
 # 0029 - Notify-judges rate limit and duplicate-invitation guard
 
-**Status:** Accepted
+**Status:** Superseded by [ADR-0055](0055-applications-as-only-source-of-judges.md): the notify endpoint, its rate limit and the invitations are removed
 **Date:** 2026-10-25
 
 ## Context
