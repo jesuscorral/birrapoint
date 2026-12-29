@@ -18,7 +18,7 @@ import { BpPageShellComponent } from '../../core/layout/bp-page-shell/bp-page-sh
 import { BasicsStepComponent } from './steps/basics-step.component';
 import { CategoriesStepComponent } from './steps/categories-step.component';
 import { DetailsStepComponent } from './steps/details-step.component';
-import { BeerImportStepComponent } from './steps/beer-import-step.component';
+import { BeersStepComponent } from './steps/beers-step.component';
 import { JudgesStepComponent } from './steps/judges-step.component';
 import { TablesStepComponent } from './steps/tables-step.component';
 
@@ -32,7 +32,7 @@ import { TablesStepComponent } from './steps/tables-step.component';
     BasicsStepComponent,
     DetailsStepComponent,
     CategoriesStepComponent,
-    BeerImportStepComponent,
+    BeersStepComponent,
     JudgesStepComponent,
     TablesStepComponent,
   ],
@@ -143,14 +143,12 @@ import { TablesStepComponent } from './steps/tables-step.component';
                 />
               }
               @case (4) {
-                <app-beer-import-step
+                <app-beers-step
                   [competitionId]="competitionId()!"
-                  [importId]="importId()"
-                  [readOnly]="readOnly()"
-                  (importIdChange)="importId.set($event)"
-                  (saved)="onImportSaved()"
+                  [state]="competition()?.state ?? 'Draft'"
+                  [slug]="competition()?.slug ?? null"
+                  (saved)="onBeersSaved()"
                   (back)="onBack()"
-                  (dirtyChange)="stepDirty.set($event)"
                   (statusChange)="onStepStatus(4, $event)"
                 />
               }
@@ -206,9 +204,8 @@ import { TablesStepComponent } from './steps/tables-step.component';
             Este paso tiene cambios que no se han guardado. Si continúas, se perderán.
           </p>
           @if (currentStep() <= 3) {
-            <!-- Only steps 1-3 offer "Guardar borrador" as their own action -- step 4 has
-                 "Subir archivo"/"Consolidar" instead, and steps 5/6 have no save action at all, so this
-                 hint would name a button that isn't on screen. -->
+            <!-- Only steps 1-3 offer "Guardar borrador" as their own action -- the
+                 others have no save action, so this hint would name a button that isn't on screen. -->
             <p class="modal-hint" id="unsaved-changes-hint">
               Para conservarlos, usa «Guardar borrador» antes de salir.
             </p>
@@ -495,7 +492,7 @@ export class CompetitionWizardComponent {
     { number: 1, label: 'Datos básicos' },
     { number: 2, label: 'Detalles' },
     { number: 3, label: 'Estilos' },
-    { number: 4, label: 'Importar cervezas' },
+    { number: 4, label: 'Cervezas' },
     { number: 5, label: 'Jueces' },
     { number: 6, label: 'Mesas' },
   ];
@@ -505,11 +502,6 @@ export class CompetitionWizardComponent {
   protected readonly competition = signal<CompetitionDetail | null>(null);
   protected readonly loading = signal(false);
   protected readonly loadError = signal(false);
-  // Hoisted here (rather than left as BeerImportStepComponent local state) because @switch
-  // destroys/recreates the non-matching step child on every navigation — this signal is the only
-  // thing that survives a step-4 -> step-3 -> step-4 round trip (e.g. to fix a category/style
-  // assignment) so the import step can revalidate its pending batch instead of losing it.
-  protected readonly importId = signal<string | null>(null);
   // FR-007: the currently-mounted step's own notion of "has unsaved edits", reported via its
   // dirtyChange output. Read by attemptNavigate() before a Back/stepper jump actually switches
   // currentStep — @switch destroys the leaving step's instance immediately, so this is the only
@@ -529,13 +521,13 @@ export class CompetitionWizardComponent {
   protected readonly visitedSteps = signal<ReadonlySet<number>>(new Set([1]));
 
   // Steps 3-6 report their own completeness (each depends on data this shell doesn't otherwise
-  // load — categories/styles, import rows, judge applications, table assignments) via a statusChange
+  // load — categories/styles, beers, judge applications, table assignments) via a statusChange
   // output, same pattern as the existing dirtyChange wiring. Defaults to 'partial' until the step
   // has actually mounted and reported in, and — because @switch destroys/recreates the
   // non-matching step on every navigation — keeps whatever it last reported after the organizer
   // navigates away.
   protected readonly categoriesStatus = signal<'complete' | 'partial'>('partial');
-  protected readonly importStatus = signal<'complete' | 'partial'>('partial');
+  protected readonly beersStatus = signal<'complete' | 'partial'>('partial');
   protected readonly judgesStatus = signal<'complete' | 'partial'>('partial');
   protected readonly tablesStatus = signal<'complete' | 'partial'>('partial');
 
@@ -665,7 +657,7 @@ export class CompetitionWizardComponent {
     this.advanceTo(4);
   }
 
-  protected onImportSaved(): void {
+  protected onBeersSaved(): void {
     this.advanceTo(5);
   }
 
@@ -716,7 +708,7 @@ export class CompetitionWizardComponent {
           case 3:
             return this.categoriesStatus();
           case 4:
-            return this.importStatus();
+            return this.beersStatus();
           case 5:
             return this.judgesStatus();
           case 6:
@@ -733,7 +725,7 @@ export class CompetitionWizardComponent {
         this.categoriesStatus.set(status);
         break;
       case 4:
-        this.importStatus.set(status);
+        this.beersStatus.set(status);
         break;
       case 5:
         this.judgesStatus.set(status);

@@ -23,8 +23,8 @@ export interface TableSample {
   abvLow: number | null;
   abvHigh: number | null;
   notValidForBos: boolean;
-  // The organizer-defined competition category (wizard step 3) this entry was imported
-  // under — null for entries created outside the import flow.
+  // The organizer-defined competition category (wizard step 3) the beer was
+  // registered in.
   competitionCategoryName: string | null;
   // The BJCP taxonomy's own category (e.g. "21"/"IPA") — an independent axis from
   // competitionCategoryName; null only when styleCode has no catalog row.

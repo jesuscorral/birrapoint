@@ -13,7 +13,7 @@ export interface BeerTokenData {
   notValidForBos: boolean;
   styleName: string;
   abvPercent: number;
-  // Organizer-defined competition category (wizard step 3); null outside the import flow.
+  // Organizer-defined competition category (wizard step 3).
   competitionCategoryName: string | null;
   // BJCP taxonomy category — an independent axis from competitionCategoryName.
   bjcpCategoryNumber: string | null;

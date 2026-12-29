@@ -15,7 +15,7 @@ export const LOCKED_REASON: Record<LockedReason, string> = {
   expired: 'El plazo para pagarla terminó y su plaza quedó libre.',
 };
 
-// Imported beers may have no name; every mention of one goes through here.
+// Beers from the retired import may have no name; every mention of one goes through here.
 export function beerTitle(entry: Pick<MyEntry, 'beerName'>): string {
   return entry.beerName || 'Cerveza sin nombre';
 }

@@ -86,8 +86,8 @@ function parseTableId(containerId: string, prefix: string, unassignedId: string)
 // The organizer table-management board — "Unassigned" source column plus
 // one MesaCard per tasting table, click-to-detail with a keyboard-accessible reassignment
 // fallback, and CDK drag-and-drop between the unassigned column and any table (or between two
-// tables). Every mutation goes through the same PUT /tables/{id} full-desired-state contract as
-// entry-import's mutation calls (contracts/rest-api.md §Tables).
+// tables). Every mutation goes through the same PUT /tables/{id} full-desired-state contract
+// (contracts/rest-api.md §Tables).
 //
 // Extracted out of table-management.component.ts (now a thin route-bound wrapper around
 // this component) into a route-agnostic, `input()`-driven component so wizard step 6 ("Mesas")

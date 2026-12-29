@@ -248,7 +248,7 @@ describe('MesaCardComponent', () => {
 
   // The seated (mini) token's background is resolved from the board-supplied
   // categoryColorMap, falling back to UNCATEGORIZED_COLOR for a category not in the map or a
-  // null competitionCategoryName (entries created outside the import flow).
+  // null competitionCategoryName.
   describe('category color', () => {
     it("resolves a seated beer's token background from a known category in the map", () => {
       const fixture = createComponent(tableFixture(), new Map([['Estilos clásicos', '#d7e6f4']]));

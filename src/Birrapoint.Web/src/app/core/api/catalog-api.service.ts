@@ -43,7 +43,7 @@ export interface StyleDetail {
 }
 
 // GET /styles response shape (contracts/rest-api.md §Catalog) — the lightweight catalog list,
-// also used by the entry-import wizard step's style picker/correction UI.
+// used by the wizard's category step.
 export interface StyleSummary {
   code: string;
   name: string;
@@ -54,8 +54,8 @@ export interface StyleSummary {
 /**
  * BJCP 2021 catalog reference data (FR-049) — cross-cutting, not owned by any one feature:
  * `GET /styles/{code}` (full detail) lands here because it's consumed judge-side too (the
- * evaluation-sheet style reference panel). `GET /styles` (lightweight list) is used by both the
- * competition-wizard's step-3 category picker and its step-4 entry-import style picker.
+ * evaluation-sheet style reference panel). `GET /styles` (lightweight list) is used by the
+ * competition-wizard's step-3 category picker.
  */
 @Injectable({ providedIn: 'root' })
 export class CatalogApiService {
