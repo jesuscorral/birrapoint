@@ -236,7 +236,7 @@ import { TablesStepComponent } from './steps/tables-step.component';
       /* The organizer console is desktop-first. The shell now spans the viewport (capped so
          it does not sprawl on ultrawide displays) and each step decides its own inner measure —
          the form steps wrap their fields in .step-form to keep a readable column, while the
-         import and table-assignment steps use the full width they actually need. */
+         beers and table-assignment steps use the full width they actually need. */
       .wizard-container {
         width: 100%;
         max-width: 88rem;

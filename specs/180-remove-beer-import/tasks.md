@@ -26,7 +26,7 @@
 - [X] T014 [US77] (MS) `src/Birrapoint.Web/e2e/us77-beers-step.spec.ts` for quickstart scenario 77, with axe (SC-114, SC-117)
 - [X] T015 [P] (MS) nginx limit and comments in `infra/`, `src/` and `README.md` that mention the files (R-180-8)
 - [X] T016 (DK) `Docs/arquitectura_viva.md`, `Docs/modules.md`, `Docs/deployment/`, `CLAUDE.md`; new ADR that supersedes ADR-0011 and ADR-0032
-- [ ] T017 (MS) Search for leftovers (SC-115); gates: affected tests, one full integration run, lint, format, `build:budget`, `e2e:smoke` and the changed E2E files
+- [X] T017 (MS) Search for leftovers (SC-115); gates: affected tests, one full integration run, lint, format, `build:budget`, `e2e:smoke` and the changed E2E files
 
 ## Dependencies
 

@@ -94,7 +94,7 @@ export function describeRefusal(error: ApiError): string {
     case 'urn:birrapoint:entry-limit-reached':
       return limitMessage(error.extensions['scope'], Number(error.extensions['available'] ?? 0));
     case 'urn:birrapoint:email-not-verified':
-      return 'Ya hay una inscripción en este concurso con tu correo. Verifica tu dirección de correo y vuelve a enviar el formulario.';
+      return 'No se ha registrado ninguna cerveza: ya hay una inscripción en este concurso hecha con otra cuenta que usa tu mismo correo. Entra con esa cuenta o contacta con la organización.';
     case 'urn:birrapoint:payments-paused':
       return `No se ha registrado ninguna cerveza. ${PAYMENTS_PAUSED}`;
     case 'urn:birrapoint:price-changed': {

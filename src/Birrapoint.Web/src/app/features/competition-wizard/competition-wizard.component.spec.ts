@@ -330,7 +330,7 @@ describe('CompetitionWizardComponent', () => {
     expect(fixture.nativeElement.querySelector('app-categories-step')).toBeTruthy();
   });
 
-  it('advances to step 4 and renders the import step once categories is saved, marking step 3 reached', () => {
+  it('advances to step 4 and renders the beers step once categories is saved, marking step 3 reached', () => {
     configure('c1');
     fakeApi.getById.mockReturnValue(of(detailFixture()));
     const fixture = TestBed.createComponent(CompetitionWizardComponent);

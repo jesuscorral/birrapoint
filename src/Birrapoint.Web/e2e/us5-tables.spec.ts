@@ -129,7 +129,7 @@ test.describe('US5 — table management: COI protection, BOS flagging, detail mo
     'rejects a COI assignment and supports detail modals plus drag-and-drop',
     { tag: '@smoke' },
     async ({ page }) => {
-      // Organizer setup (category, import, judges, tables) plus the drag-and-drop checks exceed the
+      // Organizer setup (category, beers, judges, tables) plus the drag-and-drop checks exceed the
       // 30 s default.
       test.setTimeout(120_000);
 

@@ -9,8 +9,6 @@ import { goToWizardStep, WIZARD_STEPS } from './organizer-wizard';
 
 export interface BeerToRegister {
   style: string;
-  /** Email of somebody who helped with the beer. */
-  collaborator?: string;
 }
 
 export interface Brewer {
@@ -63,10 +61,6 @@ export async function registerBeers(
         .selectOption({ index: 1 });
       await group.getByRole('combobox', { name: 'Estilo', exact: true }).selectOption(beer.style);
       await textbox('Alcohol (% vol.)').fill('6,2');
-      if (beer.collaborator) {
-        await group.getByText('Datos opcionales').click();
-        await textbox('Correos de colaboradores').fill(beer.collaborator);
-      }
     }
     await page.getByRole('checkbox', { name: 'He leído y acepto el texto de privacidad' }).check();
     await page.getByRole('button', { name: 'Enviar inscripción' }).click();
