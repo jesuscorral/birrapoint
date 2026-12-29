@@ -20,7 +20,7 @@
 
 - [X] T008 (MS) `blindCodesByStyle` in `e2e/support/organizer-wizard.ts`; new `us79-entries-list.spec.ts` with axe (SC-121)
 - [X] T009 (DK) `Docs/arquitectura_viva.md`, `Docs/modules.md`, `CLAUDE.md`, ADR-0057
-- [ ] T010 (MS) Measure SC-119; gates: affected tests, one full integration run, lint, format, `build:budget`, `e2e:smoke`, the new spec and those that read blind codes
+- [X] T010 (MS) Measure SC-119; gates: affected tests, one full integration run, lint, format, `build:budget`, `e2e:smoke`, the new spec and those that read blind codes
 
 ## Dependencies
 
