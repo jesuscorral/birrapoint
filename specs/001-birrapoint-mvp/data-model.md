@@ -17,7 +17,7 @@ shared history no longer exists (a database that still has it is refused at star
 | Schema | Owner | Tables |
 |---|---|---|
 | `catalog` | Catalog module | `BjcpStyles` |
-| `organization` | Organization module | `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BrewerProfiles`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `JudgeApplications`, `JudgeProfiles`, `Invitations`, `JudgeImportBatches`, `JudgeImportRows`, `StripeWebhookEvents`, `EntryPayments` |
+| `organization` | Organization module | `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BrewerProfiles`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `JudgeApplications`, `JudgeProfiles`, `StripeWebhookEvents`, `EntryPayments` |
 | `judging` | Judging module | `TastingTables`, `TableJudges`, `TableSamples`, `Evaluations`, `DiscrepancyAlerts` |
 | `publication` | Publication module | `GeneratedScoreSheets`, `ResultsArchives` |
 | `audit` | `BuildingBlocks.Audit` (set by the host) | `AuditLogs` |
@@ -311,44 +311,6 @@ current `CompetitionCategoryStyle` allow-list. `Invalid` and `Excluded` rows are
 failure/exclusion is unrelated to category/style state). No-op (returns the batch unchanged) once
 `BeerImportBatch.Status` is `Consolidated`.
 
-### JudgeImportBatch *(slice-owned staging area, src/Modules/BirraPoint.Organization/Domain — added US14/FR-055)*
-
-Mirrors `BeerImportBatch` exactly, same semantics (`contracts/judge-import-file.md` §Semantics): at
-most one `Pending` batch per competition, a new upload discards the prior unconsolidated one.
-
-| Field | Type | Constraints |
-|-------|------|-------------|
-| Id | Guid | PK |
-| CompetitionId | Guid | FK → Competition |
-| Status | enum `JudgeImportBatchStatus` | `Pending` \| `Consolidated`; **at most one `Pending` batch per competition** (partial unique index on `Status = 'Pending'`) |
-
-### JudgeImportRow *(slice-owned staging area, src/Modules/BirraPoint.Organization/Domain — added US14/FR-055)*
-
-Mirrors the judge-roster `.xlsx` column set 1:1 (`contracts/judge-import-file.md`). Simpler than
-`BeerImportRow`: no catalog resolution happens for any judge-roster field, so there is no
-mismatch/unresolved-reference status — only whether the two required fields are present.
-
-| Field | Type | Constraints |
-|-------|------|-------------|
-| Id | Guid | PK |
-| JudgeImportBatchId | Guid | FK → JudgeImportBatch; **unique (JudgeImportBatchId, RowNumber)** |
-| RowNumber | int | 1-based position among the file's data rows (excludes the header row) |
-| Status | enum `JudgeImportRowStatus` | `Valid` \| `Invalid` \| `Excluded` — `Invalid` when `Name` or `Email` is missing/malformed (FR-056); `Valid` and `Excluded` never block consolidation, `Invalid` does (FR-056) |
-| Name | string(200)? | raw parsed "Nombre y apellidos" cell, may be null/malformed when Status = `Invalid` |
-| Email | string(320)? | raw parsed "Correo electrónico" cell |
-| BjcpRank | string(100)? | raw parsed "Rango BJCP" cell |
-| BjcpId | string(50)? | raw parsed "BJCP ID" cell, stored verbatim (incl. the `Pte` placeholder) |
-| PreferredCategory | string(200)? | raw parsed "Categoría preferida" cell |
-| Preferences | string(2000)? | raw parsed "Preferencias" cell, stored verbatim as plain text (never interpreted as markup — R-20) |
-| ErrorMessage | string(1000)? | present for `Invalid`; null once resolved |
-
-On consolidation (FR-057), every `Valid` row upserts a `Judge` (matched by email within the
-competition — an existing row's `BjcpRank`/`BjcpId`/`PreferredCategory`/`Preferences` are updated
-from the row, last-import-wins, same policy as `Participant` in beer-entry consolidation) +
-`Invitation{Status=Pending}` if one doesn't already exist, and enqueues a `ProvisionJudgeAccount`
-job (R-20); `Excluded` rows are skipped. Duplicate emails within the same file resolve to a single
-upsert, reported the same way `BeerImportBatch` consolidation reports beer-entry duplicates (FR-058).
-
 ### Judge *(competition-scoped judge profile)*
 
 | Field | Type | Constraints |
@@ -356,16 +318,14 @@ upsert, reported the same way `BeerImportBatch` consolidation reports beer-entry
 | Id | Guid | PK |
 | CompetitionId | Guid | FK → Competition; **unique (CompetitionId, Email)** |
 | Email | string(320) | required; COI key vs `Participant` (account when both have one, else email) and `EntryCollaborator.Email` |
-| KeycloakUserId | string? | set when an application is linked, or on the first visit of an organizer-added judge (verified email); unique per competition when set |
-| DisplayName | string(200) | defaults to email local-part until first login |
-| BjcpRank | string(100)? | *(added US14/FR-057)* free text, club vocabulary (e.g. "Certificado", "Reconocido", "Pendiente de Rango") — not a controlled catalog |
-| BjcpId | string(50)? | *(added US14/FR-057)* stored verbatim; observed formats include `E####`, bare numeric, and the placeholder `Pte` ("not yet assigned") — never parsed or validated |
-| PreferredCategory | string(200)? | *(added US14/FR-057)* free text; informational only, not cross-checked against this competition's `CompetitionCategory` names (spec.md Assumptions) |
-| Preferences | string(2000)? | *(added US14/FR-057)* free-text notes (table-mate requests, availability, aversions); rendered as plain text only — never interpreted as markup, even when the source cell contains literal `<br>`-style text |
+| KeycloakUserId | string(255) | required; the account that applied; **unique (CompetitionId, KeycloakUserId)** (FR-328) |
+| DisplayName | string(200) | copied from the application |
+| BjcpRank | string(100)? | free text, club vocabulary (e.g. "Certificado", "Reconocido", "Pendiente de Rango") — not a controlled catalog |
+| BjcpId | string(50)? | stored verbatim; observed formats include `E####`, bare numeric, and the placeholder `Pte` ("not yet assigned") — never parsed or validated |
+| PreferredCategory | string(200)? | free text; informational only, not cross-checked against this competition's `CompetitionCategory` names (spec.md Assumptions) |
+| Preferences | string(2000)? | free-text notes (table-mate requests, availability, aversions); rendered as plain text only — never interpreted as markup, even when the source cell contains literal `<br>`-style text |
 
-Judges created via either provisioning path — the email-list flow (FR-014) or the roster import
-(FR-057) — are the same entity; `BjcpRank`/`BjcpId`/`PreferredCategory`/`Preferences` are simply
-null for judges created via the simpler email-list flow, which doesn't collect them.
+Created only by accepting a `JudgeApplication` (FR-326), from which every field is copied.
 
 ### JudgeProfile *(FR-216, ADR-0051)*
 
@@ -389,39 +349,12 @@ Copied from the application to the judge as it is, also when empty. Health data:
 | Status | enum | `Pending` → `Accepted` \| `Rejected` \| `Withdrawn`; `Accepted` ↔ `Rejected` until `InEvaluation`; `Withdrawn` → `Pending` by applying again |
 | SubmittedAt, DecidedAt | DateTimeOffset, DateTimeOffset? | |
 
-A `Judge` row means an accepted judge: accepting creates or links it, rejecting deletes it (with its `Invitation`). `Judge.KeycloakUserId`
-is unique per competition when set. Judges created by the organizer have no application unless they apply too; judges who applied have no
-`Invitation`.
+A `Judge` row means an accepted judge: accepting creates it, rejecting deletes it.
+
+The `RemoveJudgeProvisioning` migration stops, without changes, if a judge without an account exists (FR-329).
 
 The `JudgeApplications` migration keeps the account link only in the most recently updated of two judge rows of one account in the same
 competition, and recalculates `NotValidForBos` for `Draft` and `Active` competitions only.
-
-### Invitation
-
-| Field | Type | Constraints |
-|-------|------|-------------|
-| Id | Guid | PK |
-| JudgeId | Guid | FK → Judge |
-| Status | enum | `Pending` \| `Sent` \| `Failed` |
-| Attempts | int | default 0 |
-| LastError | string? | last SMTP failure |
-| SentAt | DateTimeOffset? | |
-| SendQueuedAt | DateTimeOffset? | *(added FR-140, #151)* set when an invitation email is queued (`Notify`, per-judge resend); cleared on `Sent` and on the final failed attempt. Notify queues only `Pending` invitations with `SendQueuedAt` null, under the competition row lock, so overlapping notifies never double-send. The `organization.send-invitation` message carries this stamp (`queuedAt`, truncated to whole microseconds); the consumer sends only while the stamp equals the current value, so a resend makes older in-flight messages no-ops. Not exposed by the API. |
-
-Background work (FR-134, ADR-0047): the provisioning and invitation steps below run as the module-internal messages
-`organization.provision-judge-account` and `organization.send-invitation` ([integration-events.md §Background
-messages](./contracts/integration-events.md#background-messages)); "enqueue a job" means "publish that message
-through the shared outbox". Every failed send attempt sets `Failed`, increments `Attempts` and stores `LastError`
-(written outside the rolled-back attempt), as before.
-
-**Behavior change (Session 2026-08-02, R-20)**: `Pending` no longer auto-progresses to `Sent`
-shortly after `Judge` creation. Both provisioning paths (FR-014, FR-057) create the `Judge` +
-`Invitation{Status=Pending}` row and enqueue a `ProvisionJudgeAccount` job (creates the Keycloak
-account only, no email); `Status` stays `Pending` until the organizer's explicit "Notify judges"
-action (FR-059) enqueues `SendInvitation` for every `Pending` judge in the competition, which sends
-the email and transitions to `Sent`/`Failed` exactly as it does today. The existing per-judge
-resend (`POST .../judges/{judgeId}/invitation`) is unchanged and still applies after a `Failed` or
-already-`Sent` invitation.
 
 ### TastingTable
 
@@ -647,7 +580,7 @@ the UI surfaces via the offline badge (FR-027).
 
 ## Relationship overview
 
-Module ownership (ADR-0033/0034): Catalog = `BjcpStyle`; Organization = organizers, competitions, categories, participants, entries, judges, invitations, import staging; Judging = tables, table judges, samples, evaluations, discrepancy alerts; Publication = generated score sheets, results archive; shared kernel = `DispatchJob`; `AuditLog` comes from `BuildingBlocks.Audit` (ADR-0035).
+Module ownership (ADR-0033/0034): Catalog = `BjcpStyle`; Organization = organizers, competitions, categories, participants, entries, judges, judge applications, import staging; Judging = tables, table judges, samples, evaluations, discrepancy alerts; Publication = generated score sheets, results archive; shared kernel = `DispatchJob`; `AuditLog` comes from `BuildingBlocks.Audit` (ADR-0035).
 
 ```text
 Organizer 1─* Competition (OrganizerId, additive alongside the existing CreatedByUserId claim check)
@@ -655,8 +588,7 @@ Competition 1─* Participant 1─* BeerEntry *─1 BjcpStyle
 Participant 1─* EntryPayment 1─* BeerEntry (only with a price)
 Competition 1─* CompetitionCategory 1─* CompetitionCategoryStyle *─1 BjcpStyle (style in ≤1 category per competition)
 Competition 1─* BeerImportBatch 1─* BeerImportRow (staging; consolidates into Participant/BeerEntry/EntryCollaborator)
-Competition 1─* JudgeImportBatch 1─* JudgeImportRow (staging; consolidates into Judge — added US14/FR-055)
-Competition 1─* Judge 1─* Invitation
+Competition 1─* JudgeApplication ; Competition 1─* Judge
 Competition 1─* TastingTable 1─* TableJudge *─1 Judge
 TastingTable 1─* TableSample *─1 BeerEntry (entry in at most one table)
 TastingTable 1─* Evaluation *─1 Judge ; Evaluation *─1 BeerEntry

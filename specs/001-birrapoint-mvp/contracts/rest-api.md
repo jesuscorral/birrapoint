@@ -29,7 +29,7 @@ Conventions: `404` for resources outside the caller's scope (never reveal existe
 
 ## Beer Entry Import
 
-*(Routes live under `/imports/beers`; they replaced the older `/imports` paths, ADR-0032. The judge-roster import is `/imports/judges`, below.)*
+*(Routes live under `/imports/beers`; they replaced the older `/imports` paths, ADR-0032.)*
 
 | Method & Path | Role | Description |
 |---|---|---|
@@ -50,27 +50,7 @@ Conventions: `404` for resources outside the caller's scope (never reveal existe
 
 | Method & Path | Role | Description |
 |---|---|---|
-| `POST /competitions/{id}/judges` | ORGANIZER | Body: `{ emails: [string] }`. Creates missing profiles and enqueues `ProvisionJudgeAccount` per new judge (Keycloak account created in the background, no email sent — Session 2026-08-02/R-20, supersedes the originally-automatic `SendInvitation` enqueue). → `201` `{ created: [{ id, email }], skipped: [{ email, reason: "duplicate-in-list" \| "already-registered" \| "has-application" }] }` (FR-014/FR-015). `has-application`: the address belongs to a `Pending` or `Rejected` application of this competition and to no judge; nothing is created, the organizer decides on the application (FR-220). |
-| `GET /competitions/{id}/judges` | ORGANIZER | `[{ id, email, displayName, bjcpRank, bjcpId, preferredCategory, preferences, allergies, invitationStatus, attempts, lastError, sentAt }]`. `allergies` as in §Judge applications; `null` means that nothing was declared, not that there are none (FR-258). `invitationStatus` is `null` for judges who applied themselves. The four roster fields are `null` for judges created via the plain email-list flow above. |
-| `PUT /competitions/{id}/judges/{judgeId}` | ORGANIZER | Correct a judge's email before first login (edge case: bounced invitation). Body: `{ email }`. Re-validates uniqueness (FR-015), updates the Keycloak account. `allergies` in the answer is `null`: a judge without an account has declared none. `409 judge-already-active` once the judge has authenticated. *(FR-082)* In the same transaction, BOS flags (FR-018) are recomputed for the entries owned by the old and the new address, and `organization.judge-email-changed` is published ([integration-events.md](./integration-events.md)). A judge already seated at a table holding an entry they now own stays seated, and organizers get `JudgeConflictDetected` (signalr-hub.md). The response is unchanged. |
-| `POST /competitions/{id}/judges/{judgeId}/invitation` | ORGANIZER | Re-send invitation to this one judge (edge case: bounced email after correction). Enqueues `SendInvitation` regardless of current `invitationStatus`. A judge who applied themselves has no invitation: `404`. |
-| `POST /competitions/{id}/judges/notify` | ORGANIZER | *(added FR-059)* Enqueues `SendInvitation` for every judge in the competition whose `invitationStatus` is `Pending` — the explicit "Notify judges" action, decoupled from both provisioning paths above. → `200` `{ queued: [{ id, email }] }`. A judge already `Sent`/`Failed` is untouched by this bulk action (use the per-judge resend above for those). No-op (`queued: []`) when nothing is `Pending`. Judges that already have a queued or running `SendInvitation` job are skipped, so repeat calls never send a second invitation (FR-065). *(FR-065)* Rate-limited per organizer (default 2 calls / 30 s): beyond the limit → `429 rate-limited` with `Retry-After` (seconds), nothing enqueued. |
-
-## Judge Roster Import
-
-*(Routes live under `/imports/judges`; they replaced the older `/judge-imports` paths, ADR-0032.)*
-
-*(added US14 — FR-055–FR-058. Mirrors Beer Entry Import above 1:1; same upload → correction → consolidate*
-*shape, `contracts/judge-import-file.md` for the file format. On consolidation, see FR-057/R-20 —*
-*profiles persist and `ProvisionJudgeAccount` is enqueued per judge; no invitation is sent here.)*
-
-| Method & Path | Role | Description |
-|---|---|---|
-| `POST /competitions/{id}/imports/judges` | ORGANIZER | Multipart `.xlsx` upload (schema: [judge-import-file.md](./judge-import-file.md)). Competition must be `Draft`/`Active` (`409 invalid-state-transition` otherwise, same gate as `POST .../imports/beers`). → `201` `{ importId, rows: [{ rowNumber, status: "Valid" \| "Invalid", data, error? }] }` where `data` is `{ name, email, bjcpRank, bjcpId, preferredCategory, preferences }`. Malformed/empty file → `400 invalid-import-file`. A prior unconsolidated judge-roster batch for the competition is discarded (single active batch, same rule as beer-entry import). |
-| `GET /competitions/{id}/imports/judges/{importId}` | ORGANIZER | Current row states — `status` may additionally be `Excluded` for rows resolved via the exclude action below. |
-| `PUT /competitions/{id}/imports/judges/{importId}/rows/{rowNumber}` | ORGANIZER | Full-replace edit of the row's `data` shape (see above). `status` recomputes to `Valid` once `name` and `email` are both present and well-formed, `Invalid` otherwise. Rejected with `400 invalid-import-file` on an already-`Excluded` row (terminal). |
-| `POST /competitions/{id}/imports/judges/{importId}/rows/{rowNumber}/exclude` | ORGANIZER | One-way: sets `status: "Excluded"`, terminal for the row. |
-| `POST /competitions/{id}/imports/judges/{importId}/consolidate` | ORGANIZER | `409 unresolved-import-rows` while any row is `Invalid` (FR-056). `409 invalid-state-transition` if the batch was already consolidated. On success `200` `{ created: [{ id, email }], updated: [{ id, email }], excluded: number, skipped: [{ email, reason }] }` — `updated` covers a `Valid` row whose email matches an existing judge in this competition (last-import-wins on the roster fields, same policy as beer-entry `Participant` matching); `created`/`updated` judges each get a `ProvisionJudgeAccount` job enqueued (FR-057), no email sent — except an `updated` judge whose invitation has already left `Pending` (already `Sent`/`Failed`), which is a no-op (re-provisioning would reset a password that may already have been delivered; see R-20). `skipped` reports rows dropped as duplicate emails within the same file (FR-058, same policy/shape as `POST /competitions/{id}/judges` `skipped` — `reason: "duplicate-in-list"`); the later row's values still win on the resulting judge (last-import-wins), only earlier same-email rows are reported as skipped. A row matching a judge who applied (own account, no invitation) updates the roster fields and is listed in `updated`, but creates no invitation and requests no account (FR-224). A row whose address has a `Pending` or `Rejected` application and no judge creates nothing and is listed once in `skipped` with `reason: "has-application"` (FR-220). |
+| `GET /competitions/{id}/judges` | ORGANIZER | The accepted judges. `[{ id, email, displayName, bjcpRank, bjcpId, preferredCategory, preferences, allergies }]`. `allergies` as in §Judge applications; `null` means that nothing was declared, not that there are none (FR-258). |
 
 ## Tables (organizer)
 
@@ -141,9 +121,7 @@ entrant, brewer, organizer or entry data, internal ids or entry counts (FR-190).
 
 ## Judge applications
 
-Accepting an application makes its judge one of the competition's judges (`GET .../judges`, table board), linking the judge the organizer had
-added with the same account or email if there is one. Rejecting removes them (FR-220, FR-224), and also an organizer-added judge with the same
-email and no account, even when the application was still pending. A decision is audit-logged and emailed once (FR-222).
+Accepting an application is the only way to create a judge (`GET .../judges`, table board); rejecting removes them (FR-220, FR-224, FR-326). A decision is audit-logged and emailed once (FR-222).
 
 `allergies` is `null` when nothing was declared, otherwise `{ allergens, other }`: `allergens` holds any of `Gluten`, `Crustaceans`, `Eggs`, `Fish`,
 `Peanuts`, `Soybeans`, `Milk`, `Nuts`, `Celery`, `Mustard`, `Sesame`, `Sulphites`, `Lupin`, `Molluscs`, and `other` is a text of up to 200 characters
@@ -153,7 +131,7 @@ other endpoint, hub event, integration event, email or audit entry contains it (
 | Method & Path | Role | Description |
 |---|---|---|
 | `GET /competitions/by-slug/{slug}/judge-application` | JUDGE | What the form needs. `200` → `{ competitionName, registrationState, canApply, profile: { bjcpRank?, bjcpId?, preferredCategory?, preferences?, allergies }, allergiesConsentVersion, application?: { id, status, selectionClosed, submittedAt, decidedAt? } }`. `selectionClosed` means the same as in `GET /me/judge-applications`. `profile` is the account's last data. Unknown slug → `404`. |
-| `POST /competitions/by-slug/{slug}/judge-applications` | JUDGE | Body: the four profile fields and `allergies`, all optional. `400 validation` with the keys `allergies.allergens`, `allergies.other`, `allergies.consent.accepted` and `allergies.consent.version` for an unknown or repeated allergen, a long text, missing consent or an outdated text. → `201` `{ id, status }`, `Pending`, or `Accepted` when the organizer had already added this person (same account, or same verified email with no account); an application born accepted sends no email and leaves no audit record. Also sends a withdrawn application again. `409 registration-closed` unless `Open` or `Full`, `409 already-applied`. |
+| `POST /competitions/by-slug/{slug}/judge-applications` | JUDGE | Body: the four profile fields and `allergies`, all optional. `400 validation` with the keys `allergies.allergens`, `allergies.other`, `allergies.consent.accepted` and `allergies.consent.version` for an unknown or repeated allergen, a long text, missing consent or an outdated text. → `201` `{ id, status: "Pending" }`. Also sends a withdrawn application again. `409 registration-closed` unless `Open` or `Full`, `409 already-applied`. |
 | `GET /me/judge-applications` | JUDGE | `[{ id, competitionName, competitionSlug, status: "Pending" \| "Accepted" \| "Rejected" \| "Withdrawn", selectionClosed, submittedAt, decidedAt?, allergies, allergiesEditable }]`, newest first. `allergiesEditable` is true while `Pending` or `Accepted` and the evaluation has not started. |
 | `PUT /me/judge-applications/{id}/allergies` | JUDGE | Body: `{ allergies }`, with consent as above → `204`. Replaces the declaration of the application, of its judge when accepted and of the account; `null` or empty clears it. `409 selection-frozen` from `InEvaluation` on, `409 invalid-state-transition` when `Rejected` or `Withdrawn`, `400 validation` as when applying. Another person's → `404`. |
 | `POST /me/judge-applications/{id}/withdraw` | JUDGE | `204`. `409 invalid-state-transition` unless `Pending`. Another person's → `404`. |
@@ -227,7 +205,7 @@ Mapped only with `Payments:Provider=Simulated`, which a production host refuses 
 | `type` URN (`urn:birrapoint:…`) | HTTP | Raised by |
 |---|---|---|
 | `validation` | 400 | any FluentValidation failure (`errors` field map) |
-| `invalid-import-file` | 400 | unreadable/empty/mis-schema’d upload (beer-entry or judge-roster, `POST .../imports/beers` or `.../imports/judges`) |
+| `invalid-import-file` | 400 | unreadable/empty/mis-schema’d upload (`POST .../imports/beers`) |
 | `invalid-state-transition` | 409 | FR-006 gates (skip/reverse/edit in wrong state) |
 | `conflict-of-interest` | 409 | FR-017 table assignment |
 | `unresolved-import-rows` | 409 | FR-011 consolidation (beer-entry); FR-056 consolidation (judge-roster) |
@@ -239,7 +217,6 @@ Mapped only with `Payments:Provider=Simulated`, which a production host refuses 
 | `evaluations-incomplete` | 409 | FR-033 close precondition |
 | `discrepancy-open` | 409 | FR-032 close precondition |
 | `tables-still-open` | 409 | FR-036 finalize precondition |
-| `judge-already-active` | 409 | judge email correction after first login |
 | `publication-incomplete` | 409 | FR-183 publish precondition; FR-185 edit of a published competition (`missing`) |
 | `registration-closed` | 409 | FR-215 application, FR-235 beer registration, when registration does not take them (`registrationState`) |
 | `already-applied` | 409 | FR-217 second application |
@@ -258,7 +235,7 @@ Mapped only with `Payments:Provider=Simulated`, which a production host refuses 
 | `category-in-use` | 409 | FR-250 `PUT .../categories` that would lose a category or style with beers (`categories`: their names) |
 | `entry-locked` | 409 | FR-266 the beer can no longer be changed (`reason`) |
 | `concurrent-edit` | 409 | FR-268 the beer changed since it was loaded |
-| `rate-limited` | 429 | FR-065 per-organizer limit on `POST .../judges/notify`; FR-192 per-client limit on `/public/**`; FR-197 per-account limit on `POST /me/roles`; per-account limit on the payment account; response carries `Retry-After` |
+| `rate-limited` | 429 | FR-192 per-client limit on `/public/**`; FR-197 per-account limit on `POST /me/roles`; per-account limit on the payment account; response carries `Retry-After` |
 
 Breaking changes to any of the above require a spec amendment and a `/api/v2` decision
 (Constitution Principle VI).
