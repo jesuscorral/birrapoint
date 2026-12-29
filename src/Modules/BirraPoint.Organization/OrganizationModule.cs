@@ -38,6 +38,7 @@ public sealed class OrganizationModule : IModule
         services.AddScoped<BosFlagRecalculator>();
         services.AddScoped<StripeStatusUpdater>();
         services.AddScoped<CheckoutOpener>();
+        services.AddScoped<CompetitionRegistrations>();
         services.AddScoped<PaymentSettler>();
         services.AddBirraPointConsumer<SendApplicationDecisionConsumer>();
         services.AddBirraPointConsumer<SendEntryConfirmationConsumer>();

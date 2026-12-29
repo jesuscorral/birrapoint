@@ -16,12 +16,15 @@ public sealed class EntryEndpointsTests(ApiFactory factory) : IClassFixture<ApiF
             .Where(e => e.RoutePattern.RawText?.StartsWith("/api/v1/competitions/{competitionId:guid}/", StringComparison.Ordinal) == true)
             .SelectMany(e => e.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Select(m => $"{m} {e.RoutePattern.RawText}"))
             .Where(address => address.Split('/') is var parts
-                && (parts.Contains("entries", StringComparer.Ordinal) || parts.Contains("imports", StringComparer.Ordinal)));
+                && (parts.Contains("entries", StringComparer.Ordinal) || parts.Contains("registrations", StringComparer.Ordinal)
+                    || parts.Contains("imports", StringComparer.Ordinal)));
 
         Assert.Equal(
             [
                 "GET /api/v1/competitions/{competitionId:guid}/entries/",
                 "GET /api/v1/competitions/{competitionId:guid}/entries/{entryId:guid}/evaluations",
+                "GET /api/v1/competitions/{competitionId:guid}/registrations/",
+                "GET /api/v1/competitions/{competitionId:guid}/registrations/export",
             ],
             addresses.Order(StringComparer.Ordinal));
     }
