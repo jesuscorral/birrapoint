@@ -1,7 +1,6 @@
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Errors;
-using BirraPoint.Organization.Integration;
 using BirraPoint.Organization.JudgeApplications.Shared;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
@@ -14,8 +13,7 @@ using Npgsql;
 namespace BirraPoint.Organization.JudgeApplications.Submit;
 
 internal sealed class Handler(
-    OrganizationDbContext dbContext, ICurrentUser currentUser, TimeProvider timeProvider,
-    IConflictOfInterestChecker conflictChecker, BosFlagRecalculator bosFlagRecalculator)
+    OrganizationDbContext dbContext, ICurrentUser currentUser, TimeProvider timeProvider)
     : IRequestHandler<Request, Response?>
 {
     private const int DisplayNameMaxLength = 200; // matches JudgeApplicationConfiguration.DisplayName
@@ -66,7 +64,6 @@ internal sealed class Handler(
         }
 
         await SaveProfileAsync(applicant.KeycloakUserId, data, cancellationToken);
-        var (judgeId, ownedBefore) = await AcceptIfAlreadyAJudgeAsync(application, now, cancellationToken);
 
         try
         {
@@ -76,15 +73,6 @@ internal sealed class Handler(
             when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             throw new OrganizationException(OrganizationError.AlreadyApplied, "There is already an application for this competition.");
-        }
-
-        // Linking changes which beers the judge owns (FR-248), and with that their Best of Show flags (FR-226).
-        if (judgeId is { } id)
-        {
-            var ownedAfter = await conflictChecker.GetEntriesOwnedByJudgesAsync(competition.Id, [id], cancellationToken);
-            await bosFlagRecalculator.RecalculateAsync(
-                competition.Id, ownedBefore.Concat(ownedAfter[id]).ToHashSet(), cancellationToken);
-            await dbContext.SaveChangesAsync(cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -132,28 +120,5 @@ internal sealed class Handler(
         {
             profile.Update(data);
         }
-    }
-
-    /// <summary>A person the organizer had already added is accepted from the start: by account, or by an email the
-    /// token proves.</summary>
-    private async Task<(Guid? JudgeId, IReadOnlySet<Guid> OwnedBefore)> AcceptIfAlreadyAJudgeAsync(
-        JudgeApplication application, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var judge = await dbContext.FindByAccountAsync(application, cancellationToken);
-        if (judge is null && currentUser.EmailVerified)
-        {
-            judge = await dbContext.FindByEmailAsync(application, withoutAccountOnly: true, cancellationToken);
-        }
-
-        if (judge is null)
-        {
-            return (null, new HashSet<Guid>());
-        }
-
-        var owned = await conflictChecker.GetEntriesOwnedByJudgesAsync(
-            application.CompetitionId, [judge.Id], cancellationToken);
-        application.AcceptAsExistingJudge(now);
-        judge.LinkTo(application);
-        return (judge.Id, owned[judge.Id]);
     }
 }

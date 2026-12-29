@@ -1,6 +1,5 @@
 using BirraPoint.Common.Persistence;
 using BirraPoint.Contracts.Organization;
-using BirraPoint.Organization.Identity;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -8,15 +7,15 @@ using Microsoft.EntityFrameworkCore;
 namespace BirraPoint.Organization.Integration;
 
 internal sealed class JudgeDirectory(
-    OrganizationDbContext dbContext, ICurrentUser currentUser, IJudgeResolver judgeResolver, SharedTransaction sharedTransaction) : IJudgeDirectory
+    OrganizationDbContext dbContext, ICurrentUser currentUser, SharedTransaction sharedTransaction) : IJudgeDirectory
 {
     public async Task<IReadOnlyList<JudgeSummary>> GetSignedInJudgesAsync(CancellationToken cancellationToken = default)
     {
-        var judges = await judgeResolver.ResolveAndBackfillAsync(
-            currentUser.Sub, currentUser.Email, currentUser.EmailVerified, currentUser.Name, cancellationToken);
-        return judges
+        return await dbContext.Judges
+            .AsNoTracking()
+            .Where(j => j.KeycloakUserId == currentUser.Sub)
             .Select(j => new JudgeSummary(j.Id, j.CompetitionId, j.Email, j.DisplayName, j.BjcpRank))
-            .ToList();
+            .ToListAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyDictionary<Guid, string>> GetDisplayNamesAsync(
@@ -52,15 +51,15 @@ internal sealed class JudgeDirectory(
     }
 
     public async Task<IReadOnlyList<Guid>> FindJudgeIdsAsync(
-        string keycloakUserId, string? verifiedEmail, CancellationToken cancellationToken = default)
+        string keycloakUserId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(keycloakUserId);
 
-        var matched = await dbContext.Judges
+        return await dbContext.Judges
             .AsNoTracking()
-            .Where(JudgeIdentity.Matches(keycloakUserId, verifiedEmail))
+            .Where(j => j.KeycloakUserId == keycloakUserId)
+            .Select(j => j.Id)
             .ToListAsync(cancellationToken);
-        return [.. JudgeIdentity.Own(keycloakUserId, matched).Select(j => j.Id)];
     }
 
     public async Task<IReadOnlySet<Guid>> LockCompetitionJudgesAsync(

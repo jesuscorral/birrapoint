@@ -154,7 +154,7 @@ public abstract class TablesApiTestBase(ApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        var judge = new Judge { CompetitionId = competitionId, Email = email, DisplayName = email.Split('@')[0] };
+        var judge = new Judge { CompetitionId = competitionId, Email = email, DisplayName = email.Split('@')[0], KeycloakUserId = $"kc-{Guid.NewGuid():N}" };
         db.Judges.Add(judge);
         await db.SaveChangesAsync();
         return judge.Id;

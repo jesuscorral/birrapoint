@@ -8,10 +8,9 @@ namespace BirraPoint.Organization.Identity;
 
 /// <summary>
 /// Resolves the <see cref="Organizer"/> row for the current caller, creating it lazily on first
-/// use. Unlike <see cref="IJudgeResolver"/> — which only ever backfills a pre-existing invited
-/// row — no Organizer row can exist before an organizer's first authenticated action, since
-/// organizers self-register in Keycloak (registrationAllowed) rather than being provisioned ahead
-/// of time. Takes the caller's claims as primitives, like <see cref="JudgeResolver"/>.
+/// use: no Organizer row can exist before an organizer's first authenticated action, since
+/// organizers self-register in Keycloak (registrationAllowed). Takes the caller's claims as primitives, so it stays a
+/// plain data operation with no request-scoped dependency.
 /// </summary>
 internal interface IOrganizerResolver
 {

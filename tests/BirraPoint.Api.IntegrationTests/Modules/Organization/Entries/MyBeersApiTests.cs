@@ -251,7 +251,7 @@ public sealed class MyBeersApiTests(ApiFactory factory) : IClassFixture<ApiFacto
         await using (var seed = factory.Services.CreateAsyncScope())
         {
             var db = seed.ServiceProvider.GetTestDb();
-            db.Judges.Add(new Judge { CompetitionId = competition.Id, Email = judgeEmail, DisplayName = "Juez" });
+            db.Judges.Add(new Judge { CompetitionId = competition.Id, Email = judgeEmail, DisplayName = "Juez", KeycloakUserId = $"kc-{Guid.NewGuid():N}" });
             await db.SaveChangesAsync(token);
         }
 

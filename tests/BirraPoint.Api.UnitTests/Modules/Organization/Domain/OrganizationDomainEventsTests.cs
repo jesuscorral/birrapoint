@@ -45,16 +45,4 @@ public sealed class OrganizationDomainEventsTests
 
         Assert.Empty(competition.DomainEvents);
     }
-
-    [Fact]
-    public void ChangingTheEmailRaisesTheEventAndKeepsTheNewAddress()
-    {
-        var competitionId = Guid.NewGuid();
-        var judge = new Judge { CompetitionId = competitionId, Email = "old@brew.example", DisplayName = "old" };
-
-        judge.ChangeEmail("new@brew.example");
-
-        Assert.Equal("new@brew.example", judge.Email);
-        Assert.Equal([new JudgeEmailChangedEvent(competitionId, judge.Id)], judge.DomainEvents);
-    }
 }

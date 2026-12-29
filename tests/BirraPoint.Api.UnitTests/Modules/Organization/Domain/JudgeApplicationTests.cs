@@ -145,19 +145,7 @@ public sealed class JudgeApplicationTests
     }
 
     [Fact]
-    public void AnApplicationOfAnAlreadyAddedJudgeIsAcceptedWithoutAnnouncingADecision()
-    {
-        var application = NewApplication();
-
-        application.AcceptAsExistingJudge(Now);
-
-        Assert.Equal(JudgeApplicationStatus.Accepted, application.Status);
-        Assert.Equal(Now, application.DecidedAt);
-        Assert.Empty(application.DomainEvents);
-    }
-
-    [Fact]
-    public void AJudgeOfAnotherAccountCannotBeLinkedToAnApplication()
+    public void AJudgeNeverTakesTheApplicationOfAnotherAccount()
     {
         var application = NewApplication();
         var judge = new Judge
@@ -168,8 +156,8 @@ public sealed class JudgeApplicationTests
             KeycloakUserId = "another-sub",
         };
 
-        Assert.Throws<InvalidOperationException>(() => judge.LinkTo(application));
+        Assert.Throws<InvalidOperationException>(() => judge.UpdateFrom(application));
 
-        Assert.Equal("another-sub", judge.KeycloakUserId);
+        Assert.Equal("Other", judge.DisplayName);
     }
 }

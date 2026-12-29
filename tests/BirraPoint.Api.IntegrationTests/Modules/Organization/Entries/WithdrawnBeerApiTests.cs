@@ -124,7 +124,7 @@ public sealed class WithdrawnBeerApiTests(ApiFactory factory) : IClassFixture<Ap
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        var judge = new Judge { CompetitionId = competitionId, Email = email, DisplayName = "Juez" };
+        var judge = new Judge { CompetitionId = competitionId, Email = email, DisplayName = "Juez", KeycloakUserId = $"kc-{Guid.NewGuid():N}" };
         db.Judges.Add(judge);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         return judge.Id;

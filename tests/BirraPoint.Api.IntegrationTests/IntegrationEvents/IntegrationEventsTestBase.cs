@@ -151,11 +151,6 @@ public abstract class IntegrationEventsTestBase(ApiFactory factory)
             $"/api/v1/competitions/{competitionId}/tables/{tableId}", new { name, judgeIds, beerEntryIds },
             TestContext.Current.CancellationToken);
 
-    private protected static Task<HttpResponseMessage> UpdateJudgeEmailAsync(
-        HttpClient organizer, Guid competitionId, Guid judgeId, string email) =>
-        organizer.PutAsJsonAsync(
-            $"/api/v1/competitions/{competitionId}/judges/{judgeId}", new { email }, TestContext.Current.CancellationToken);
-
     private protected static Task<HttpResponseMessage> CorrectEvaluationAsync(
         HttpClient organizer, Guid competitionId, Guid evaluationId)
     {
@@ -229,10 +224,9 @@ public abstract class IntegrationEventsTestBase(ApiFactory factory)
                 CompetitionId = competitionId,
                 Email = email,
                 DisplayName = email.Split('@')[0],
-                KeycloakUserId = keycloakUserId,
+                KeycloakUserId = keycloakUserId ?? $"kc-{Guid.NewGuid():N}",
             };
             db.Judges.Add(judge);
-            db.Invitations.Add(new Invitation { JudgeId = judge.Id });
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             return judge.Id;
         });
@@ -319,5 +313,38 @@ public abstract class IntegrationEventsTestBase(ApiFactory factory)
         Assert.Equal(HttpStatusCode.OK, (await TransitionAsync(organizer, competitionId, "Active")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await TransitionAsync(organizer, competitionId, "InEvaluation")).StatusCode);
         return new ClosedCompetition(competitionId, name, tableId, judgeId, judgeSub, entries);
+    }
+
+    private static readonly TimeSpan ConflictAlertTimeout = TimeSpan.FromSeconds(15);
+
+    private protected sealed record Seat(Guid TableId, Guid JudgeId, Guid EntryId);
+
+    /// <summary>The judge sits at a table whose only sample is the only beer of the participant at <paramref name="ownerEmail"/>.</summary>
+    private protected static async Task<Seat> SeedSeatedJudgeAsync(
+        IServiceProvider services, Guid competitionId, string judgeEmail, string ownerEmail, string judgeAccount)
+    {
+        var judgeId = await SeedJudgeAsync(services, competitionId, judgeEmail, judgeAccount);
+        var participantId = await SeedParticipantAsync(services, competitionId, "Secret Brewer", ownerEmail);
+        var entryId = await SeedEntryAsync(services, competitionId, participantId, "Secret Brew");
+        var tableId = await SeedTableAsync(services, competitionId, "Table A");
+        await SeedTableSeatAsync(services, tableId, judgeId);
+        await SeedTableSampleAsync(services, tableId, entryId);
+        return new Seat(tableId, judgeId, entryId);
+    }
+
+    private protected static async Task<HubTestClient> OrganizerHubAsync(WebApplicationFactory<Program> host, string organizerSub, Guid competitionId)
+    {
+        var hub = await HubTestClient.ConnectAsync(host.Server, TestJwtIssuer.IssueToken(organizerSub, null, "ORGANIZER"));
+        await hub.InvokeAsync("JoinCompetitionAsOrganizer", competitionId);
+        return hub;
+    }
+
+    private protected static async Task AssertAlertAsync(HubTestClient hub, Seat seat)
+    {
+        var alert = await hub.NextAsync("JudgeConflictDetected", ConflictAlertTimeout);
+        Assert.NotNull(alert);
+        Assert.Equal(seat.TableId, alert.Value.GetProperty("tableId").GetGuid());
+        Assert.Equal(seat.JudgeId, alert.Value.GetProperty("judgeId").GetGuid());
+        Assert.Equal([seat.EntryId], alert.Value.GetProperty("beerEntryIds").EnumerateArray().Select(e => e.GetGuid()));
     }
 }

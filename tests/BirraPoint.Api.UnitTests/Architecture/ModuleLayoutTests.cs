@@ -79,8 +79,6 @@ public class ModuleLayoutTests
     [InlineData("BeerEntry", "Organization")]
     [InlineData("EntryCollaborator", "Organization")]
     [InlineData("Judge", "Organization")]
-    [InlineData("Invitation", "Organization")]
-    [InlineData("InvitationStatus", "Organization")]
     [InlineData("TastingTable", "Judging")]
     [InlineData("TableState", "Judging")]
     [InlineData("TableJudge", "Judging")]
@@ -111,10 +109,6 @@ public class ModuleLayoutTests
     [InlineData("BeerImportBatchStatus")]
     [InlineData("BeerImportRow")]
     [InlineData("BeerImportRowStatus")]
-    [InlineData("JudgeImportBatch")]
-    [InlineData("JudgeImportBatchStatus")]
-    [InlineData("JudgeImportRow")]
-    [InlineData("JudgeImportRowStatus")]
     public void ImportStagingTypesLiveInTheOrganizationDomain(string typeName)
     {
         var type = Assert.Single(ApiTypes(), t => t.Name == typeName);

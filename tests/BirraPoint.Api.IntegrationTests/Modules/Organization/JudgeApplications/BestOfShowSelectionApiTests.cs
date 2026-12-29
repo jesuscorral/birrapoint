@@ -76,32 +76,6 @@ public sealed class BestOfShowSelectionApiTests(ApiFactory factory) : ImportApiT
         Assert.True(entry.NotValidForBos);
     }
 
-    [Fact]
-    public async Task AJudgeAddedByTheOrganizerCountsAndSoDoesTheirCorrectedEmail()
-    {
-        using var organizer = JudgeApplicationsApi.OrganizerClient(Factory);
-        var competition = await PublishAsync(organizer);
-        var (first, second) = (NewEmail("first"), NewEmail("second"));
-        var firstEntry = await SeedEntryAsync(Factory, competition.Id, first);
-        var secondEntry = await SeedEntryAsync(Factory, competition.Id, second);
-
-        using var registered = await organizer.PostAsJsonAsync(
-            $"/api/v1/competitions/{competition.Id}/judges",
-            new { emails = new[] { first } },
-            TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Created, registered.StatusCode);
-        Assert.True(await NotValidForBosAsync(Factory, firstEntry));
-
-        var judgeId = await JudgeIdAsync(organizer, competition.Id, first);
-        using var corrected = await organizer.PutAsJsonAsync(
-            $"/api/v1/competitions/{competition.Id}/judges/{judgeId}",
-            new { email = second },
-            TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, corrected.StatusCode);
-        Assert.False(await NotValidForBosAsync(Factory, firstEntry));
-        Assert.True(await NotValidForBosAsync(Factory, secondEntry));
-    }
-
     private async Task<Guid> ApplyAsAsync(Account account, JudgeApplicationsApi.Competition competition)
     {
         using var judge = ClientFor(Factory, account);

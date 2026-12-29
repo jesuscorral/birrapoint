@@ -10,7 +10,6 @@ internal enum OrganizationError
     InvalidImportFile,
     UnresolvedImportRows,
     TablesStillOpen,
-    JudgeAlreadyActive,
     InvalidStateTransition,
     PublicationIncomplete,
     RegistrationClosed,

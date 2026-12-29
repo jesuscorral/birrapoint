@@ -52,7 +52,7 @@ builder.Services.AddHealthChecks()
 // audience validation pinned to Keycloak:ApiAudience via the birrapoint-spa audience mapper (ADR-0009).
 builder.Services.AddKeycloakAuthentication(builder.Configuration, builder.Environment.IsDevelopment());
 
-// Per-account throttles on POST .../judges/notify (FR-065), POST /me/roles (FR-197) and the payment account, and a per-client one on the
+// Per-account throttles on POST /me/roles (FR-197) and the payment account, and a per-client one on the
 // public reads (FR-192).
 builder.Services.ConfigureRateLimiting();
 
@@ -80,7 +80,7 @@ builder.Services.AddMediatRWithValidation(typeof(Program).Assembly, typeof(Catal
 // Immutable audit trail writer (BuildingBlocks.Audit, ADR-0035); the actor is the Keycloak subject.
 builder.Services.AddAudit<AuditDbContext, CurrentUserAuditActor>();
 
-// Invitation/result email delivery (R-10, BuildingBlocks.EmailSender, ADR-0035): MailKit against
+// Email delivery (R-10, BuildingBlocks.EmailSender, ADR-0035): MailKit against
 // Smtp:Host/Smtp:Port (Mailpit locally); Smtp:From defaults to BirraPoint's no-reply sender unless configured.
 builder.Services.AddEmailSender(
     builder.Configuration.GetSection(SmtpOptions.DefaultSectionName),
@@ -98,12 +98,12 @@ builder.Services.AddSignalR()
     .AddJsonProtocol(options => options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddSingleton<IEventPublisher, EventPublisher>();
 
-// Judge provisioning (R-10): Keycloak Admin REST API via a typed HttpClient (client-credentials
+// Role grants (FR-197): Keycloak Admin REST API via a typed HttpClient (client-credentials
 // grant against Keycloak:AdminClientId/AdminClientSecret).
 builder.Services.AddKeycloakAdmin(builder.Configuration.GetSection("Keycloak"), BirraPointKeycloak.ConfigureAdmin);
 
 // Module registrations: contract implementations plus the module's MassTransit consumers: Organization
-// (SendInvitation, judge account provisioning, R-20/US14); Publication (results pipeline GeneratePdfs -> BundleZip ->
+// (decision, registration and payment emails, expiry of unpaid entries); Publication (results pipeline GeneratePdfs -> BundleZip ->
 // SendResultEmail, FR-036/FR-040/FR-041).
 foreach (var module in modules)
 {
@@ -157,7 +157,7 @@ if (app.Environment.IsDevelopment())
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Enforces the NotifyJudges (FR-065), GrantRole (FR-197), PaymentAccount and PublicRead (FR-192) limits; all other endpoints are
+// Enforces the GrantRole (FR-197), PaymentAccount and PublicRead (FR-192) limits; all other endpoints are
 // unthrottled.
 app.UseRateLimiter();
 

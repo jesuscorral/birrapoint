@@ -88,7 +88,7 @@ var keycloak = builder.AddContainer("keycloak", "quay.io/keycloak/keycloak", "26
     .WaitFor(keycloakDb);
 var keycloakHttp = keycloak.GetEndpoint("http");
 
-// Mailpit SMTP sink (invitations/results land here locally; UI/REST API on the http endpoint,
+// Mailpit SMTP sink (every email lands here locally; UI/REST API on the http endpoint,
 // pinned to :8025 like Keycloak's :8081 above — quickstart.md documents it and the E2E needs
 // a deterministic address to reach Mailpit's REST API).
 var mailpit = builder.AddMailPit("mailpit", httpPort: 8025);
@@ -96,7 +96,7 @@ var smtp = mailpit.GetEndpoint("smtp");
 
 // Keycloak's own "Forgot Password" flow (resetPasswordAllowed in the realm) sends its email
 // directly from the Keycloak server — it needs the realm's smtpServer block below wired to
-// Mailpit too, separately from the api project's Smtp__Host/Port above (app-side invitations).
+// Mailpit too, separately from the api project's Smtp__Host/Port above (app-side emails).
 keycloak
     .WithEnvironment("SMTP_HOST", ReferenceExpression.Create($"{smtp.Property(EndpointProperty.Host)}"))
     .WithEnvironment("SMTP_PORT", ReferenceExpression.Create($"{smtp.Property(EndpointProperty.Port)}"))
@@ -114,12 +114,8 @@ var api = builder.AddProject<Projects.BirraPoint_Host>("api")
     .WithEnvironment("Smtp__Host", ReferenceExpression.Create($"{smtp.Property(EndpointProperty.Host)}"))
     .WithEnvironment("Smtp__Port", ReferenceExpression.Create($"{smtp.Property(EndpointProperty.Port)}"))
     // Fixed dev port (matches the SPA's :4200 below and its Keycloak redirect URIs) — used to
-    // build the login link in invitation/result emails.
+    // build the links in emails.
     .WithEnvironment("Frontend__BaseUrl", "http://localhost:4200")
-    // Relaxed notify-judges limit for local/E2E (FR-065): the Playwright suite logs in as one
-    // shared `organizer` with fullyParallel and hits notify from several specs, so the cloud
-    // default (2 per 30 s) would flake. Cloud deployments keep the default.
-    .WithEnvironment("RateLimiting__NotifyJudges__PermitLimit", "1000")
     .WithExternalHttpEndpoints();
 
 // Payments are off unless these user secrets are set (FR-212). The parameters are declared only then: a declared

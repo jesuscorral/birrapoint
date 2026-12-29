@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using BirraPoint.Api.IntegrationTests.Modules.Organization.Entries;
 using BirraPoint.Api.IntegrationTests.TestHost;
 
 namespace BirraPoint.Api.IntegrationTests.IntegrationEvents;
@@ -21,7 +22,6 @@ public sealed class IntegrationEventAnonymityTests(ApiFactory factory) : Integra
     private static readonly Dictionary<string, string[]> AllowedKeys = new(StringComparer.Ordinal)
     {
         ["organization.competition-finalized"] = ["competitionid"],
-        ["organization.judge-email-changed"] = ["competitionid", "judgeid"],
         ["organization.judge-ownership-changed"] = ["competitionid", "judgeid"],
         ["judging.evaluation-corrected"] = ["competitionid", "beerentryid", "evaluationid"],
     };
@@ -51,23 +51,15 @@ public sealed class IntegrationEventAnonymityTests(ApiFactory factory) : Integra
         Assert.Equal(HttpStatusCode.OK, (await CorrectEvaluationAsync(organizer, closed.CompetitionId, closed.Entries[0].EvaluationId)).StatusCode);
         competitionIds.Add(closed.CompetitionId);
 
-        // judge-email-changed, for a judge already seated.
-        var competitionId = await CreateCompetitionAsync(organizer, "AnonymityTables");
-        var participantId = await SeedParticipantAsync(services, competitionId, SecretParticipant, secretEmail);
-        var entryId = await SeedEntryAsync(services, competitionId, participantId, SecretBeer);
-        var judgeId = await SeedJudgeAsync(services, competitionId, NewEmail("judge"));
-        var tableName = $"Table {Guid.NewGuid():N}";
-        var tableId = await ReadIdAsync(await CreateTableAsync(organizer, competitionId, tableName, [judgeId], []));
-        Assert.Equal(HttpStatusCode.OK, (await UpdateTableAsync(organizer, competitionId, tableId, tableName, [judgeId], [entryId])).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await UpdateJudgeEmailAsync(organizer, competitionId, judgeId, secretEmail)).StatusCode);
-        competitionIds.Add(competitionId);
-
-        // judge-ownership-changed, by the first visit of a judge the organizer added.
-        var visitorSub = $"judge-{Guid.NewGuid():N}";
-        await SeedJudgeAsync(services, competitionId, $"{visitorSub}@brew.example");
-        using var visitor = JudgeClient(held.Factory, visitorSub);
-        using var visit = await visitor.GetAsync(Urls.Rel("/api/v1/me/tables"), TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, visit.StatusCode);
+        // judge-ownership-changed, by the registration of a brewer who is also a judge.
+        var competition = await EntriesApi.PublishAsync(organizer);
+        var brewer = EntriesApi.NewAccount() with { Email = secretEmail };
+        await SeedJudgeAsync(services, competition.Id, NewEmail("judge"), brewer.Sub);
+        var participantId = await SeedParticipantAsync(services, competition.Id, SecretParticipant, secretEmail);
+        await SeedEntryAsync(services, competition.Id, participantId, SecretBeer);
+        using var brewerClient = EntriesApi.ClientFor(held.Factory, brewer);
+        await EntriesApi.RegisterOkAsync(brewerClient, competition.Slug, [EntriesApi.Beer(competition)]);
+        competitionIds.Add(competition.Id);
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (entityName, allowed) in AllowedKeys)

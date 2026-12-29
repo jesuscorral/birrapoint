@@ -11,7 +11,6 @@ internal static class OrganizationErrorCatalog
             [OrganizationError.InvalidImportFile] = ("urn:birrapoint:invalid-import-file", StatusCodes.Status400BadRequest, "Invalid import file"),
             [OrganizationError.UnresolvedImportRows] = ("urn:birrapoint:unresolved-import-rows", StatusCodes.Status409Conflict, "Unresolved import rows"),
             [OrganizationError.TablesStillOpen] = ("urn:birrapoint:tables-still-open", StatusCodes.Status409Conflict, "Tables still open"),
-            [OrganizationError.JudgeAlreadyActive] = ("urn:birrapoint:judge-already-active", StatusCodes.Status409Conflict, "Judge already active"),
             [OrganizationError.InvalidStateTransition] = ("urn:birrapoint:invalid-state-transition", StatusCodes.Status409Conflict, "Invalid state transition"),
             [OrganizationError.PublicationIncomplete] = ("urn:birrapoint:publication-incomplete", StatusCodes.Status409Conflict, "Publication incomplete"),
             [OrganizationError.RegistrationClosed] = ("urn:birrapoint:registration-closed", StatusCodes.Status409Conflict, "Registration closed"),

@@ -66,8 +66,6 @@ internal sealed class TestDb : IAsyncDisposable
 
     public DbSet<BirraPoint.Organization.Domain.Judge> Judges => Organization.Judges;
 
-    public DbSet<BirraPoint.Organization.Domain.Invitation> Invitations => Organization.Invitations;
-
     // Judging
     public DbSet<BirraPoint.Judging.Domain.TastingTable> TastingTables => Judging.TastingTables;
 

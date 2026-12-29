@@ -5,9 +5,6 @@ namespace BirraPoint.Common.Security;
 /// <summary>BirraPoint's choices for the reusable Keycloak admin block.</summary>
 public static class BirraPointKeycloak
 {
-    /// <summary>Realm role every provisioned judge account is granted; the realm's default roles never include it.</summary>
-    public const string JudgeRole = "JUDGE";
-
     /// <summary>Local-dev secret injected by the AppHost and the dev realm import; never valid outside dev.</summary>
     public const string LocalDevPlaceholder = "dev-only-secret-change-me";
 
