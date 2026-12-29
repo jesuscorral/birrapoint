@@ -1,11 +1,4 @@
-import type { EntryStatus, LockedReason, MyEntry } from '../../core/api/brewer-entries-api.service';
-
-export const ENTRY_STATUS: Record<EntryStatus, string> = {
-  Registered: 'Inscrita',
-  Withdrawn: 'Retirada',
-  PendingPayment: 'Pendiente de pago',
-  Expired: 'Caducada',
-};
+import type { LockedReason, MyEntry } from '../../core/api/brewer-entries-api.service';
 
 // Why a beer can no longer be changed (FR-262, FR-265).
 export const LOCKED_REASON: Record<LockedReason, string> = {

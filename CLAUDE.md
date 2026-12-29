@@ -195,7 +195,7 @@ tests/perf/      k6 API budgets (api-budgets.js)
 ## Stack (pinned; extra deps need plan justification, no micro-deps)
 
 - Backend: .NET 10 / C# 14, Minimal APIs, MediatR 12.5.x, FluentValidation, EF Core + Npgsql
-  (Postgres 16, code-first migrations), MassTransit 8.5.x (pinned, Apache 2.0; PostgreSQL transport + EF outbox), SignalR, QuestPDF Community, MailKit, `Stripe.net` (only in BuildingBlocks.Payments), Aspire,
+  (Postgres 16, code-first migrations), MassTransit 8.5.x (pinned, Apache 2.0; PostgreSQL transport + EF outbox), SignalR, QuestPDF Community, ClosedXML (only in Organization, writes the entries file), MailKit, `Stripe.net` (only in BuildingBlocks.Payments), Aspire,
   `Dapr.Extensions.Configuration` (prod secrets only).
 - Frontend: Angular 20, `@angular/pwa`, Dexie, Tailwind, `@angular/cdk/drag-drop`,
   `keycloak-angular`/`keycloak-js`, `@microsoft/signalr`.

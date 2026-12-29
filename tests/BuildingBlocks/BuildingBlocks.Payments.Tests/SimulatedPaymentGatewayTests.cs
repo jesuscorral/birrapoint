@@ -157,6 +157,17 @@ public sealed class SimulatedPaymentGatewayTests
         Assert.Null(notification.Checkout.PaymentIntentId);
     }
 
+    /// <summary>The database outlives the process and ignores an event it has seen before.</summary>
+    [Fact]
+    public async Task ARestartedGatewayNeverRepeatsTheIdOfANotification()
+    {
+        var account = await ReadyAccountAsync();
+        var restarted = new SimulatedPaymentGateway(SimulatedPaymentGateway.DefaultWebhookSecret, TimeProvider.System);
+        await restarted.GetAccountStatusAsync(account, Token);
+
+        Assert.NotEqual(Read(gateway.NotifyAccountUpdated(account)).Id, Read(restarted.NotifyAccountUpdated(account)).Id);
+    }
+
     [Fact]
     public async Task ThePageTellsWhetherItIsOpenPaidOrExpired()
     {

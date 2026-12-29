@@ -11,8 +11,11 @@ internal static class RegistrationWindow
     public static DateOnly Today(TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
-        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), Zone).DateTime);
+        return DateOnly.FromDateTime(LocalTime(timeProvider.GetUtcNow()));
     }
+
+    /// <summary>The clock time in <c>Europe/Madrid</c>.</summary>
+    public static DateTime LocalTime(DateTimeOffset moment) => TimeZoneInfo.ConvertTime(moment, Zone).DateTime;
 
     /// <summary>The first matching rule wins: closed, upcoming, full, open.</summary>
     public static RegistrationState StateOn(

@@ -70,7 +70,7 @@ A beer enters a competition only when a brewer registers it from their account.
 **The beers step**
 
 - **FR-331**: The beers step MUST show the public link of a published competition until the evaluation starts, with an action that copies it and announces the result. In a draft it MUST say that brewers can register once the competition is published.
-- **FR-332**: The beers step MUST list the registered beers with blind code, name, category, style and total, read-only and for the organizer only. A failed load MUST be told apart from an empty list.
+- **FR-332** *(amended by FR-338: every entry with its status)*: The beers step MUST list the registered beers with blind code, name, category, style and total, read-only and for the organizer only. A failed load MUST be told apart from an empty list.
 - **FR-333**: The step MUST count as complete when at least one beer is registered, and MUST never block moving on.
 
 **Removal**
