@@ -32,7 +32,8 @@ import {
   validateBeer,
 } from '../../shared/entries/beer-form/beer.model';
 import type { BeerDraft, BeerErrors, BeerField } from '../../shared/entries/beer-form/beer.model';
-import { beerTitle, ENTRY_STATUS, lockedMessage } from './brewer-format';
+import { beerTitle, lockedMessage } from './brewer-format';
+import { ENTRY_STATUS } from '../../shared/entries/entry-status';
 import { BREWER_PAGE_STYLES } from './brewer.styles';
 import { CHARGED_NOT_REGISTERED } from './payment-messages';
 import { SavedEntryNotice } from './saved-entry-notice';

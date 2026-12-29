@@ -23,7 +23,8 @@ import { afterLiveRegionRendered } from '../../shared/a11y/after-live-region-ren
 import { formatInstant } from '../../shared/competitions/public-competition-format';
 import { BpButtonComponent } from '../../shared/components/bp-button/bp-button.component';
 import { BpConfirmDialogComponent } from '../../shared/components/bp-confirm-dialog/bp-confirm-dialog.component';
-import { beerTitle, ENTRY_STATUS, LOCKED_REASON, lockedMessage } from './brewer-format';
+import { beerTitle, LOCKED_REASON, lockedMessage } from './brewer-format';
+import { ENTRY_STATUS } from '../../shared/entries/entry-status';
 import { BREWER_PAGE_STYLES } from './brewer.styles';
 import {
   continueErrorMessage,

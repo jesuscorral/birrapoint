@@ -9,6 +9,7 @@ import type { DispatchStatusRow } from '../../core/api/dispatch-api.service';
 import { CompetitionHubService } from '../../core/realtime/competition-hub.service';
 import type { DispatchProgressEvent } from '../../core/realtime/competition-hub.events';
 import { BpPageShellComponent } from '../../core/layout/bp-page-shell/bp-page-shell.component';
+import { downloadBlob } from '../../shared/download-blob';
 
 function toGenericApiError(error: unknown): ApiError {
   return error instanceof ApiError
@@ -287,7 +288,7 @@ export class ResultsDispatchComponent implements OnInit, OnDestroy {
       next: (result) => {
         this.downloading.set(false);
         if (result.ready) {
-          this.triggerBlobDownload(result.blob);
+          downloadBlob(result.blob, `results-${this.competitionId}.zip`);
         } else {
           this.archiveNotReadyMessage.set(
             `Results archive is still being generated (${result.status}). Try again shortly.`,
@@ -299,26 +300,6 @@ export class ResultsDispatchComponent implements OnInit, OnDestroy {
         this.archiveNotReadyMessage.set(errorMessage(toGenericApiError(error)));
       },
     });
-  }
-
-  // Appends the anchor to the DOM (some engines, notably Firefox, don't reliably fire a click on
-  // a detached element) and defers the revoke to a macrotask instead of doing it synchronously
-  // right after click() (some engines, including iOS Safari — this PWA's stated offline-engine
-  // constraint, R-08 — can cancel a still-in-flight download if the object URL is revoked too
-  // eagerly). Chromium (the only E2E browser) tolerates both shortcuts, which is how this shipped
-  // originally.
-  private triggerBlobDownload(blob: Blob): void {
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `results-${this.competitionId}.zip`;
-    anchor.style.display = 'none';
-    document.body.appendChild(anchor);
-    anchor.click();
-    setTimeout(() => {
-      document.body.removeChild(anchor);
-      URL.revokeObjectURL(url);
-    }, 0);
   }
 
   private clearRetrying(participantId: string): void {

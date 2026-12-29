@@ -42,7 +42,7 @@ describe('CompetitionWizardComponent', () => {
     getCategories: jest.Mock;
   };
   let fakeCatalogApi: { getStyles: jest.Mock };
-  let fakeEntriesApi: { getEntries: jest.Mock };
+  let fakeEntriesApi: { getEntries: jest.Mock; getRegistrations: jest.Mock };
   let fakeTableManagementApi: {
     getTables: jest.Mock;
     getJudges: jest.Mock;
@@ -58,7 +58,10 @@ describe('CompetitionWizardComponent', () => {
       getCategories: jest.fn().mockReturnValue(of({ categories: [] })),
     };
     fakeCatalogApi = { getStyles: jest.fn().mockReturnValue(of([])) };
-    fakeEntriesApi = { getEntries: jest.fn().mockReturnValue(of([])) };
+    fakeEntriesApi = {
+      getEntries: jest.fn().mockReturnValue(of([])),
+      getRegistrations: jest.fn().mockReturnValue(of([])),
+    };
     fakeTableManagementApi = {
       getTables: jest.fn().mockReturnValue(of([])),
       getJudges: jest.fn().mockReturnValue(of([])),

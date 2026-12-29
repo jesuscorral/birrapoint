@@ -53,4 +53,25 @@ describe('EntriesApiService', () => {
 
     expect(await result).toEqual(entries);
   });
+
+  it('getRegistrations() gets every entry for the organizer', async () => {
+    const result = firstValueFrom(service.getRegistrations('c1'));
+
+    httpMock
+      .expectOne(`${TEST_APP_CONFIG.apiBaseUrl}/api/v1/competitions/c1/registrations`)
+      .flush([]);
+
+    expect(await result).toEqual([]);
+  });
+
+  it('exportRegistrations() gets the file', async () => {
+    const file = new Blob(['x']);
+    const result = firstValueFrom(service.exportRegistrations('c1'));
+
+    httpMock
+      .expectOne(`${TEST_APP_CONFIG.apiBaseUrl}/api/v1/competitions/c1/registrations/export`)
+      .flush(file);
+
+    expect(await result).toBe(file);
+  });
 });

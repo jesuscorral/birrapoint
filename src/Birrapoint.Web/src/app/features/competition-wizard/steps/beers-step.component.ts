@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   inject,
   input,
@@ -12,16 +13,22 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import type { CompetitionState } from '../../../core/api/competitions-api.service';
 import { EntriesApiService } from '../../../core/api/entries-api.service';
-import type { EntryListItem } from '../../../core/api/entries-api.service';
+import type { Registration } from '../../../core/api/entries-api.service';
 import { BpButtonComponent } from '../../../shared/components/bp-button/bp-button.component';
 import { BpStepActionsComponent } from '../../../shared/components/bp-step-actions/bp-step-actions.component';
+import { RegistrationsListComponent } from './registrations-list.component';
 import { ShareLinkComponent } from './share-link.component';
 
 // Brewers register their own beers on the public page, so the organizer only shares its address and
-// reads what has been registered (FR-331 to FR-334). Nothing here blocks moving on.
+// reads what has been registered (FR-331 to FR-341). Nothing here blocks moving on.
 @Component({
   selector: 'app-beers-step',
-  imports: [BpButtonComponent, BpStepActionsComponent, ShareLinkComponent],
+  imports: [
+    BpButtonComponent,
+    BpStepActionsComponent,
+    RegistrationsListComponent,
+    ShareLinkComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { lang: 'es' },
   template: `
@@ -39,8 +46,8 @@ import { ShareLinkComponent } from './share-link.component';
     <section class="beers" aria-labelledby="beers-title">
       <h2 id="beers-title">
         Cervezas inscritas
-        @if (beers(); as list) {
-          ({{ list.length }})
+        @if (beers()) {
+          ({{ registered() }})
         }
       </h2>
 
@@ -51,31 +58,7 @@ import { ShareLinkComponent } from './share-link.component';
         @if (list.length === 0) {
           <p class="muted">Todavía no hay cervezas inscritas.</p>
         } @else {
-          <div class="table-scroll" role="group" aria-labelledby="beers-title" tabindex="0">
-            <table>
-              <caption class="sr-only">
-                Cervezas inscritas
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Código ciego</th>
-                  <th scope="col">Nombre</th>
-                  <th scope="col">Categoría</th>
-                  <th scope="col">Estilo</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (beer of list; track beer.id) {
-                  <tr>
-                    <th scope="row">{{ beer.blindCode }}</th>
-                    <td>{{ beer.beerName || '—' }}</td>
-                    <td>{{ beer.competitionCategoryName || '—' }}</td>
-                    <td>{{ beer.styleCode }} — {{ beer.styleName }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
+          <app-registrations-list [competitionId]="competitionId()" [registrations]="list" />
         }
       } @else {
         <p class="muted" role="status">Cargando cervezas…</p>
@@ -103,24 +86,6 @@ import { ShareLinkComponent } from './share-link.component';
       margin: 0 0 var(--spacing-3);
     }
 
-    .table-scroll {
-      overflow-x: auto;
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.875rem;
-    }
-
-    th,
-    td {
-      padding: var(--spacing-2) var(--spacing-3);
-      border-bottom: 1px solid var(--color-bp-border);
-      text-align: left;
-      overflow-wrap: anywhere;
-    }
-
     .muted {
       color: var(--color-bp-text-muted);
     }
@@ -143,8 +108,11 @@ export class BeersStepComponent implements OnInit {
   private readonly api = inject(EntriesApiService);
   private readonly destroyRef = inject(DestroyRef);
 
-  // null until the first load; only registered beers come back.
-  protected readonly beers = signal<EntryListItem[] | null>(null);
+  // null until the first load; every entry comes back, whatever its status.
+  protected readonly beers = signal<Registration[] | null>(null);
+  protected readonly registered = computed(
+    () => this.beers()?.filter((beer) => beer.status === 'Registered').length ?? 0,
+  );
   protected readonly loadFailed = signal(false);
 
   ngOnInit(): void {
@@ -155,12 +123,12 @@ export class BeersStepComponent implements OnInit {
     this.loadFailed.set(false);
     this.beers.set(null);
     this.api
-      .getEntries(this.competitionId())
+      .getRegistrations(this.competitionId())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (beers) => {
           this.beers.set(beers);
-          this.statusChange.emit(beers.length > 0 ? 'complete' : 'partial');
+          this.statusChange.emit(this.registered() > 0 ? 'complete' : 'partial');
         },
         error: () => this.loadFailed.set(true),
       });
