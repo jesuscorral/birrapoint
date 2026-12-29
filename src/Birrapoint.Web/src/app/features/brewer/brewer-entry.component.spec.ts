@@ -173,6 +173,25 @@ describe('BrewerEntryComponent', () => {
     expect(root.textContent).toContain('Ya está asignada a una mesa.');
   });
 
+  it('says that the money of one that was not registered has to be returned (FR-320)', async () => {
+    const payment = {
+      id: 'p1',
+      status: 'RefundDue' as const,
+      canContinue: false,
+      payUntil: '2026-05-10T10:31:00Z',
+    };
+    api.getMine.mockReturnValue(
+      of(detail({ entry: entry({ status: 'Expired', lockedReason: 'expired', payment }) })),
+    );
+
+    await render();
+
+    expect(root.textContent).toContain('devolverte el dinero');
+    expect(root.textContent).not.toContain('El plazo para pagarla terminó');
+    expect(root.querySelector('a[href="/brewer/payments/p1"]')).not.toBeNull();
+    expect(root.querySelector('form')).toBeNull();
+  });
+
   it('keeps what was typed and stops saving when the beer got locked meanwhile', async () => {
     api.update.mockReturnValue(
       refusal(409, 'urn:birrapoint:entry-locked', {

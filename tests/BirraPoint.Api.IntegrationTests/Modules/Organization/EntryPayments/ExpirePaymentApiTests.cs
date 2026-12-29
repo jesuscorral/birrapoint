@@ -45,11 +45,11 @@ public sealed class ExpirePaymentApiTests(ApiFactory factory) : IClassFixture<Ap
 
         // The registration itself left the message for the end of the reservation.
         await EventualAssert.OutboxDrainedAsync(factory.ConnectionString);
-        var due = await DueAsync(payment.Id);
-        Assert.InRange(due, reservedUntil.AddSeconds(-1), reservedUntil.AddSeconds(30));
+        Assert.Equal(1, await DueAtAsync(payment.Id, reservedUntil));
 
+        // One that arrives early is sent again for the time left.
         await PublishExpiryAsync(payment.Id);
-        await EventualAssert.OutboxDrainedAsync(factory.ConnectionString);
+        await EventualAssert.EqualAsync(2, () => DueAtAsync(payment.Id, reservedUntil), "the early message was sent again");
         Assert.Equal(("Pending", "PendingPayment"), await StateAsync(factory, payment.Id));
 
         await ElapseAsync(factory, payment.Id, 36);
@@ -118,16 +118,19 @@ public sealed class ExpirePaymentApiTests(ApiFactory factory) : IClassFixture<Ap
     private Task PublishExpiryAsync(Guid paymentId) =>
         factory.Services.GetRequiredService<IBus>().Publish(new ExpireEntryPayment(paymentId), TestContext.Current.CancellationToken);
 
-    /// <summary>When the transport will hand over the message of the payment.</summary>
-    private async Task<DateTimeOffset> DueAsync(Guid paymentId)
+    /// <summary>How many messages of the payment the transport will hand over at that time.</summary>
+    private async Task<int> DueAtAsync(Guid paymentId, DateTimeOffset time)
     {
         await using var connection = new NpgsqlConnection(factory.ConnectionString);
         await connection.OpenAsync(TestContext.Current.CancellationToken);
         await using var command = new NpgsqlCommand(
-            "SELECT d.enqueue_time FROM transport.message_delivery d JOIN transport.message m USING (transport_message_id) " +
-            "JOIN transport.queue q ON q.id = d.queue_id WHERE q.type = 1 AND m.body::text LIKE @id",
+            "SELECT count(*) FROM transport.message_delivery d JOIN transport.message m USING (transport_message_id) " +
+            "JOIN transport.queue q ON q.id = d.queue_id WHERE q.type = 1 AND m.body::text LIKE @id " +
+            "AND d.enqueue_time BETWEEN @from AND @to",
             connection);
         command.Parameters.AddWithValue("id", $"%{paymentId}%");
-        return new DateTimeOffset((DateTime)(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken))!);
+        command.Parameters.AddWithValue("from", time.AddSeconds(-1));
+        command.Parameters.AddWithValue("to", time.AddSeconds(30));
+        return (int)(long)(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken))!;
     }
 }

@@ -236,7 +236,7 @@ beers, the `Full` registration state, the categories in use and the price lock. 
 | UnitPriceCents, Quantity | int | > 0; copied when created. The total is their product |
 | Currency | string(3) | `EUR` |
 | StripeAccountId | string(255) | the account charged; never returned |
-| Status | enum | `Pending` → `Paid` \| `Expired` \| `Cancelled` \| `RefundDue`; `Expired` → `Paid` \| `RefundDue` (a late confirmation, FR-317, FR-318); `Cancelled` → `RefundDue`. `Paid` and `RefundDue` are final. `Pending` past `ReservedUntil` is read as `Expired` |
+| Status | enum | `Pending` → `Paid` \| `Expired` \| `Cancelled` \| `RefundDue`; `Expired` → `Paid` \| `RefundDue` (a late confirmation, FR-317, FR-318) \| `Cancelled` (a cancellation whose own closed page was notified first, FR-303); `Cancelled` → `RefundDue`. `Paid` and `RefundDue` are final. `Pending` past `ReservedUntil` is read as `Expired` |
 | PaymentIntentId | string(255)? | Stripe's reference of the charge; only in the email to the organizer (FR-312, FR-319) |
 | ConfirmedAt | DateTimeOffset? | when the confirmation was applied |
 | CheckoutId, CheckoutUrl | string(255)?, text? | `null` only while the page is being opened. `CheckoutId` is unique and never returned |

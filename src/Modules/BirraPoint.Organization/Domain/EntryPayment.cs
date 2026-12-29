@@ -148,10 +148,11 @@ internal class EntryPayment : Entity
         return true;
     }
 
-    /// <summary>False when it was not pending. The caller withdraws its beers.</summary>
-    public bool Cancel()
+    /// <summary>False when there was nothing to cancel. The caller withdraws its beers. An expired payment is cancelled only
+    /// by the cancellation that closed its page: the notification of that may have come first (ADR-0052).</summary>
+    public bool Cancel(bool pageClosed = false)
     {
-        if (Status != EntryPaymentStatus.Pending)
+        if (Status != EntryPaymentStatus.Pending && !(pageClosed && Status == EntryPaymentStatus.Expired))
         {
             return false;
         }

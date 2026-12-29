@@ -66,12 +66,13 @@ public sealed class EntryPaymentTests
 
         Assert.True(payment.Expire());
         Assert.False(payment.Expire());
+        Assert.False(payment.Cancel());
         payment.Confirm("pi_1", Now);
 
         Assert.Equal((EntryPaymentStatus.Paid, "pi_1", Now), (payment.Status, payment.PaymentIntentId, payment.ConfirmedAt));
         Assert.True(payment.IsSettled);
         Assert.False(payment.Expire());
-        Assert.False(payment.Cancel());
+        Assert.False(payment.Cancel(pageClosed: true));
         Assert.Throws<InvalidOperationException>(() => payment.Confirm("pi_2", Now));
         Assert.Throws<InvalidOperationException>(() => payment.OweRefund("pi_2", Now));
     }

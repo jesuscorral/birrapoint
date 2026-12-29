@@ -306,7 +306,7 @@ export class BrewerPaymentComponent implements OnInit {
       case 'Paid':
         return 'Pago confirmado: tus cervezas están inscritas.';
       case 'Expired':
-        return 'Este pago ha caducado y las plazas han quedado libres.';
+        return 'Este pago ha caducado y las plazas han quedado libres. Si llegaste a pagar, no pagues otra vez: se confirmará o te avisaremos.';
       case 'RefundDue':
         return 'Hemos recibido tu pago, pero tus cervezas no se han inscrito, porque llegó cuando ya no se podían aceptar. La organización ya está avisada y tiene que devolverte el dinero. No pagues otra vez.';
       case 'Cancelled':

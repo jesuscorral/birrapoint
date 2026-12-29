@@ -177,12 +177,13 @@ describe('BrewerPaymentComponent', () => {
     expect(external.go).toHaveBeenCalledWith('https://pay.example.test/1');
   });
 
-  it('offers to register again once expired', () => {
+  it('offers to register again once expired, but not to who already paid', () => {
     api.get.mockReturnValue(of(payment({ status: 'Expired', canContinue: false })));
 
     render();
 
     expect(status()).toContain('caducado');
+    expect(status()).toContain('no pagues otra vez');
     expect(button('Continuar al pago')).toBeUndefined();
     expect(root.querySelector('a[href="/concursos/copa-dorada/cervezas"]')).not.toBeNull();
   });

@@ -1,6 +1,15 @@
 <!--
 Sync Impact Report
 ==================
+Version change: 1.8.0 → 1.9.0 (MINOR — third anonymous exception: endpoints that production never maps)
+Modified principles: VII (Security by Default) — development and test aids may be anonymous if they are never mapped in
+  production (the simulated payment page, the OpenAPI document).
+Modified sections: none
+Templates: none affected. CLAUDE.md version reference ✅ updated.
+Migration impact: none; the code already complies (ADR-0052, ADR-0053).
+Follow-up TODOs: none
+
+Previous report (v1.8.0):
 Version change: 1.7.1 → 1.8.0 (MINOR — self-service registration: BREWER role, anonymous public listing, Stripe)
 Modified principles: VII (Security by Default) — third role `BREWER`; roles granted only in Keycloak after an explicit
   user action; the two approved anonymous exceptions are named; payment data never reaches BirraPoint.
@@ -245,7 +254,9 @@ endpoints, are:
 
 - the public listing and detail of **published** competitions: read-only, rate limited per client,
   and without any judge, entrant or entry data;
-- the payment provider's webhook, which MUST verify the provider's signature before any effect.
+- the payment provider's webhook, which MUST verify the provider's signature before any effect;
+- development and test aids that production never maps. They MUST expose no personal data and change
+  no state themselves.
 
 Roles exist only in Keycloak and are granted through its Admin API as the result of an explicit user
 action (the sign-up path, ADR-0049); the API never issues or alters tokens. A brewer never reaches an
@@ -377,4 +388,4 @@ be updated.
   Definition of Done above. Runtime development guidance for agents lives in `CLAUDE.md` and must
   stay consistent with this document.
 
-**Version**: 1.8.0 | **Ratified**: 2026-07-06 | **Last Amended**: 2026-12-22
+**Version**: 1.9.0 | **Ratified**: 2026-07-06 | **Last Amended**: 2026-12-29

@@ -16,7 +16,7 @@ The signed webhook of #123 also reads the notifications of payment pages. A conf
 
 | Gate | Status |
 |---|---|
-| Security (VII) | Pass: only a signed notification confirms, and account, page, amount and currency are compared with what was stored. No Stripe identifier reaches a brewer or the logs. |
+| Security (VII) | Pass with v1.9.0, which approves anonymous endpoints that production never maps (R-125-13): only a signed notification confirms, and account, page, amount and currency are compared with what was stored. No Stripe identifier reaches a brewer or the logs. |
 | Contract-first / TDD | Pass. |
 | Anonymity (BR-01) | Pass: no judge payload changes; the emails carry no blind codes. |
 | Accessibility (VIII) | Pass: axe on the new states. |
@@ -40,6 +40,7 @@ The signed webhook of #123 also reads the notifications of payment pages. A conf
 | R-125-11 | One message per recipient of the refund notice (`organization.send-refund-notice` with `Organizer` or `Brewer`) | If one email fails, repeating it does not send the other again (FR-319) |
 | R-125-12 | `GET /me/entries` returns `payment` with its `status` for every beer whose payment is pending, paid or to be returned | The page needs it for FR-320 and for the warning of FR-321 |
 | R-125-13 | `POST /api/v1/simulated-payments/{checkoutId}/{paid\|expired}`, mapped only with the simulated provider, returns the signed notification that Stripe would send. The caller posts it to the webhook | Without it no E2E or local test can pay. The simulated provider is refused in production at startup (FR-212), and nothing changes until the webhook verifies the signature |
+| R-125-14 | A cancellation that closed the page also moves `Expired` to `Cancelled` | Stripe notifies the page that the cancellation closed, maybe before it ends; the brewer withdrew, so the beers end `Withdrawn` and it is audited |
 
 ## Approach
 

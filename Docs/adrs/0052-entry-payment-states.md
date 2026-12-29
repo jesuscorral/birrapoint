@@ -19,8 +19,9 @@ In a paid competition a beer is registered only once it is paid. The brewer pays
 | `PendingPayment` | `Expired` | `checkout.session.expired`, or the expiry message |
 | `Expired` | `Registered` | late confirmation with room (rule 4) |
 | `PendingPayment`, `Registered` | `Withdrawn` | the brewer, while editing is allowed |
+| `Expired` | `Withdrawn` | the brewer's own cancellation, whose page expired first (see the amendment) |
 
-`Withdrawn` is final; `Expired` is left only by rule 4. A retry before expiry reopens the same Checkout Session and does not extend the reservation. After expiry the brewer registers again. The children's issues name only the other three states, so `Expired` is an addition.
+`Withdrawn` is final; `Expired` is left only by rule 4 and by that cancellation. A retry before expiry reopens the same Checkout Session and does not extend the reservation. After expiry the brewer registers again. The children's issues name only the other three states, so `Expired` is an addition.
 
 A `PendingPayment` entry past its time limit is read as `Expired`, stored as such or not yet.
 
@@ -60,7 +61,8 @@ Refinements from "Mis cervezas":
 
 Rule 4 used to refuse every late confirmation. The places of a late payer are often still free, and registering then avoids a manual refund.
 
-- **Payment states**: `Pending` to `Paid`, `Expired`, `Cancelled` or `RefundDue`; `Expired` to `Paid` or `RefundDue`; `Cancelled` to `RefundDue`. `Paid` and `RefundDue` are final. BirraPoint does not read refunds, so `RefundDue` stays after the money is returned.
+- **Payment states**: `Pending` to `Paid`, `Expired`, `Cancelled` or `RefundDue`; `Expired` to `Paid`, `RefundDue` or `Cancelled`; `Cancelled` to `RefundDue`. `Paid` and `RefundDue` are final. BirraPoint does not read refunds, so `RefundDue` stays after the money is returned.
+- **Cancelling** closes the page, which makes Stripe notify that it expired. If that is applied before the cancellation ends, `Expired` becomes `Cancelled`, because the brewer withdrew. Only a cancellation already under way does this; cancelling an expired payment changes nothing.
 - **In time** needs no new count of places, but the competition must still be `Active`; if not, the payment is `RefundDue`.
 - **Expiry by delayed message**: `organization.expire-entry-payment` is staged with the reservation and delivered at `ReservedUntil`. A periodic job would keep the cloud database awake (ADR-0025). Where the transport polls every 10 minutes, the stored state can lag that much; the places are free on time, because that is computed.
 

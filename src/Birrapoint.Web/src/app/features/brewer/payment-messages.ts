@@ -8,6 +8,10 @@ const PAID_MEANWHILE = 'El pago ya se ha hecho y se está confirmando.';
 export const MONEY_NOT_RETURNED =
   'El dinero que pagaste no se devuelve automáticamente: para pedirlo, habla con la organización del concurso.';
 
+/** A charge whose beers were not registered (FR-320). */
+export const CHARGED_NOT_REGISTERED =
+  'Se cobró, pero no se ha inscrito. La organización ya está avisada y tiene que devolverte el dinero.';
+
 function notPending(error: unknown): boolean {
   return error instanceof ApiError && error.urn === 'urn:birrapoint:payment-not-pending';
 }

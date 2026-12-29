@@ -27,6 +27,7 @@ import { beerTitle, ENTRY_STATUS, LOCKED_REASON, lockedMessage } from './brewer-
 import { BREWER_PAGE_STYLES } from './brewer.styles';
 import {
   continueErrorMessage,
+  CHARGED_NOT_REGISTERED,
   MONEY_NOT_RETURNED,
   withdrawPaymentErrorMessage,
   withdrawPaymentQuestion,
@@ -109,8 +110,7 @@ interface Withdrawal {
                   }
                   @if (entry.payment?.status === 'RefundDue') {
                     <p>
-                      Se cobró, pero no se ha inscrito. La organización ya está avisada y tiene que
-                      devolverte el dinero.
+                      {{ chargedNotRegistered }}
                       <a
                         class="text-link"
                         [routerLink]="['/brewer/payments', entry.payment!.id]"
@@ -211,6 +211,7 @@ export class BrewerEntriesComponent implements OnInit {
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
 
   protected readonly reason = LOCKED_REASON;
+  protected readonly chargedNotRegistered = CHARGED_NOT_REGISTERED;
   protected readonly beerTitle = beerTitle;
   protected readonly statusName = ENTRY_STATUS;
   protected readonly instant = formatInstant;

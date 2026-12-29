@@ -9,7 +9,7 @@ Constitution v1.8.0 (VII) approves anonymous reading of published competitions, 
 
 ## Decision
 
-- **Surface.** Only `GET /api/v1/public/competitions`, `GET /api/v1/public/competitions/{slug}` and the webhook below, besides health, the Development-only OpenAPI document and the simulated-payments endpoint, mapped only with the simulated provider, which production refuses (ADR-0052). The DTOs of the two reads carry no person data, entry data or internal ids. `AnonymousEndpointsTests` lists every anonymous endpoint and fails on a new one.
+- **Surface.** Only `GET /api/v1/public/competitions`, `GET /api/v1/public/competitions/{slug}` and the webhook below, besides health, the Development-only OpenAPI document and the simulated-payments endpoint, mapped only with the simulated provider, which production refuses (ADR-0052; constitution v1.9.0 approves endpoints that production never maps). The DTOs of the two reads carry no person data, entry data or internal ids. `AnonymousEndpointsTests` lists every anonymous endpoint and fails on a new one.
 - **Client address.** `X-Forwarded-For` gets its own limit, `ForwardedHeaders:ClientIpHops` (default 1; both Terraform roots set 3). `X-Forwarded-Proto` and `X-Forwarded-Host` keep limit 1. Entries a client invents stay to the left of the counted hops and are never read. Known proxies and networks stay cleared, because the clouds' internal ranges are not stable.
 
   | Cloud | Proxies, visitor first |

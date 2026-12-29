@@ -102,7 +102,7 @@ internal sealed class Handler(
                 new PaymentException(PaymentError.ProviderUnavailable, "The payment page was being opened."));
         }
 
-        if (!payment.Cancel())
+        if (!payment.Cancel(pageClosed: read.CheckoutId is not null))
         {
             // Another request got here first; only a payment made meanwhile matters.
             if (payment.IsSettled)
