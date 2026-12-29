@@ -41,6 +41,7 @@ Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/
 | `Competitions` | `POST/GET /competitions`; `GET/PUT /competitions/{id}`; `POST /competitions/{id}/state`; `GET/PUT /competitions/{id}/categories`; `GET /competitions/{competitionId}/entries` | `ORGANIZER` |
 | `PublicCompetitions` | `GET /public/competitions`; `GET /public/competitions/{slug}` | anonymous, rate limited (`PublicRead`, ADR-0053) |
 | `Entries` | `GET /competitions/by-slug/{slug}/entry-form`; `POST .../by-slug/{slug}/entries`; `GET /me/entries`; `GET/PUT /me/entries/{id}`; `POST /me/entries/{id}/withdraw` | `BREWER` |
+| `Entries` | `GET /competitions/{competitionId}/registrations`; `GET .../registrations/export` (`.xlsx`) | `ORGANIZER` |
 | `EntryPayments` | `GET /me/payments/{id}`; `POST /me/payments/{id}/checkout`; `POST /me/payments/{id}/cancel` | `BREWER` |
 | `JudgeApplications` | `GET /competitions/by-slug/{slug}/judge-application`; `POST .../by-slug/{slug}/judge-applications`; `GET /me/judge-applications`; `POST /me/judge-applications/{id}/withdraw`; `PUT /me/judge-applications/{id}/allergies` | `JUDGE` |
 | `JudgeApplications` | `GET /competitions/{competitionId}/judge-applications`; `POST .../judge-applications/{applicationId}/decision` | `ORGANIZER` |
@@ -54,6 +55,7 @@ Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/
 | Payments | `BuildingBlocks.Payments` (ADR-0052). Connected account and last status on `Organizers`; `StripeStatusUpdater` reads Stripe under the organizer row lock (`Persistence/OrganizerLock.cs`) |
 | Paid entries | `Competitions/{Create,Update,ChangeState}` check the price against the stored account status (`Competitions/Shared/ChargingAccounts`); `Update` locks the competition row. `Entries/Register` reserves and commits, then `Entries/Shared/CheckoutOpener` opens the page with no lock held (deleting payment and beers if it cannot). `PlaceHolding.At` decides which beers hold a place |
 | Payment end | `EntryPayments/Shared/PaymentSettler` confirms or expires a payment with its beers (competition lock, then payment), used by `PaymentNotifications/Receive` and the expiry consumer. A charge that cannot register is `RefundDue` |
+| Entries file | ClosedXML writes the organizer's `.xlsx` (`Entries/Shared/RegistrationsWorkbook`, ADR-0057); list and file share `Entries/Shared/CompetitionRegistrations` |
 | Value objects | `AllergyDeclaration` on `JudgeProfile`, `JudgeApplication` and `Judge` (health data: judge and organizer only, in no contract). `FromSql` cannot materialize these three: lock first, read afterwards |
 | Beer rules | `BeerEntry.Edit`/`Withdraw`, `Version`; locked when `withdrawn`, `expired`, `registration-closed` or `at-table` (`EntryLock`); `payment-pending` blocks only withdrawal. Withdrawn beers count nowhere. Lock order: competition, judges, beers by id (payments: competition, then payment); seating locks beers through `IEntryDirectory.LockCompetitionEntriesAsync` |
 | Contracts exposed | `ICompetitionAccess`, `IConflictOfInterestChecker`, `IEntryDirectory`, `IJudgeDirectory`, `IResultRecipients` (`Integration/`) |

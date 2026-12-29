@@ -1,6 +1,6 @@
 # 0056 - A brewer's registration is the only source of a beer
 
-**Status:** Accepted (supersedes [ADR-0011](0011-fold-entry-import-into-wizard-step-4-with-acce-format.md) and [ADR-0032](0032-unified-import-feature.md); amends [ADR-0017](0017-same-origin-nginx-proxy-and-runtime-config-json.md), [ADR-0037](0037-building-blocks-phase-2.md), [ADR-0038](0038-per-module-domain-errors.md), [ADR-0045](0045-masstransit-for-integration-events.md), [ADR-0051](0051-account-profiles-and-competition-copies.md), [ADR-0054](0054-judge-applications-as-source-of-accepted-judges.md) and [ADR-0055](0055-applications-as-only-source-of-judges.md))
+**Status:** Accepted; ClosedXML returns, to write only, in [ADR-0057](0057-closedxml-to-write-the-entries-file.md) (supersedes [ADR-0011](0011-fold-entry-import-into-wizard-step-4-with-acce-format.md) and [ADR-0032](0032-unified-import-feature.md); amends [ADR-0017](0017-same-origin-nginx-proxy-and-runtime-config-json.md), [ADR-0037](0037-building-blocks-phase-2.md), [ADR-0038](0038-per-module-domain-errors.md), [ADR-0045](0045-masstransit-for-integration-events.md), [ADR-0051](0051-account-profiles-and-competition-copies.md), [ADR-0054](0054-judge-applications-as-source-of-accepted-judges.md) and [ADR-0055](0055-applications-as-only-source-of-judges.md))
 **Date:** 2026-12-29
 
 ## Context
