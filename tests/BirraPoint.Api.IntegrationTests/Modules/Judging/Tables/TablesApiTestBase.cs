@@ -97,7 +97,7 @@ public abstract class TablesApiTestBase(ApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        var participant = new Participant { CompetitionId = competitionId, Name = name, Email = email };
+        var participant = new Participant { CompetitionId = competitionId, Name = name, Email = email, KeycloakUserId = SeedAccount.For(email) };
         db.Participants.Add(participant);
         await db.SaveChangesAsync();
         return participant.Id;
@@ -154,7 +154,7 @@ public abstract class TablesApiTestBase(ApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        var judge = new Judge { CompetitionId = competitionId, Email = email, DisplayName = email.Split('@')[0], KeycloakUserId = $"kc-{Guid.NewGuid():N}" };
+        var judge = new Judge { CompetitionId = competitionId, Email = email, DisplayName = email.Split('@')[0], KeycloakUserId = SeedAccount.For(email) };
         db.Judges.Add(judge);
         await db.SaveChangesAsync();
         return judge.Id;

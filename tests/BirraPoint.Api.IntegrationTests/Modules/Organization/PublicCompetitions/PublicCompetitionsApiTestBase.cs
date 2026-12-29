@@ -76,7 +76,7 @@ public abstract class PublicCompetitionsApiTestBase(ApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        var participant = new Participant { CompetitionId = competitionId, Name = participantName, Email = email };
+        var participant = new Participant { CompetitionId = competitionId, Name = participantName, Email = email, KeycloakUserId = SeedAccount.For(email) };
         db.Participants.Add(participant);
         db.Organization.Add(new BeerEntry
         {

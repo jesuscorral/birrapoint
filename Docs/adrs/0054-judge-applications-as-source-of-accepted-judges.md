@@ -1,6 +1,6 @@
 # 0054 - Judge applications are the source of accepted judges
 
-**Status:** Accepted (refines [ADR-0051](0051-account-profiles-and-competition-copies.md)); amended by [ADR-0055](0055-applications-as-only-source-of-judges.md) (see below)
+**Status:** Accepted (refines [ADR-0051](0051-account-profiles-and-competition-copies.md)); amended by [ADR-0055](0055-applications-as-only-source-of-judges.md) (see below). The competition row lock no longer orders beer imports ([ADR-0056](0056-registration-as-only-source-of-beers.md))
 **Date:** 2026-12-25
 
 ## Context

@@ -2,8 +2,8 @@ using System.Text.RegularExpressions;
 
 namespace BirraPoint.Organization.Domain;
 
-/// <summary>The limits of an entry and of its brewer (FR-238): those of the import file contract, defined once for the
-/// import, the registration form and the answer that tells the form what they are.</summary>
+/// <summary>The limits of an entry and of its brewer (FR-238), defined once for
+/// the registration form and the answer that tells the form what they are.</summary>
 internal static class EntryRules
 {
     public const int FullNameMaxLength = 200;

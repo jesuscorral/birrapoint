@@ -22,7 +22,7 @@ truth: the feature's `specs/NNN-<slug>/` (spec, plan, tasks) and baseline `specs
 
 1. **Locate with CodeGraph first** (`codegraph_explore` with component/service names), then read
    only what's missing. Reuse existing `shared/components` (`bp-button`, `bp-input`, `bp-alert`,
-   `bp-step-actions`, `bp-file-dropzone`, …) and `core/api` services before creating new ones.
+   `bp-step-actions`, …) and `core/api` services before creating new ones.
 2. **Conventions**: standalone + Signals, `@if`/`@for`, `OnPush`; an API service used by ≥ 2
    features lives in `core/api/`; `shared/` never imports `core/` (ADR-0014). UI copy in Spain
    Spanish. Organizer screens are desktop-first; judge screens mobile/tablet-first.

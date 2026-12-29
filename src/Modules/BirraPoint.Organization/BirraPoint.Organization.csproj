@@ -25,7 +25,6 @@
     <ProjectReference Include="..\..\BuildingBlocks\BuildingBlocks.Keycloak.Admin\BuildingBlocks.Keycloak.Admin.csproj" />
     <ProjectReference Include="..\..\BuildingBlocks\BuildingBlocks.Payments\BuildingBlocks.Payments.csproj" />
     <ProjectReference Include="..\..\BuildingBlocks\BuildingBlocks.ProblemDetails\BuildingBlocks.ProblemDetails.csproj" />
-    <ProjectReference Include="..\..\BuildingBlocks\BuildingBlocks.Spreadsheet\BuildingBlocks.Spreadsheet.csproj" />
     <ProjectReference Include="..\..\BuildingBlocks\BuildingBlocks.Validation.MediatR\BuildingBlocks.Validation.MediatR.csproj" />
   </ItemGroup>
 </Project>

@@ -1,21 +1,15 @@
-import path from 'node:path';
 import { test, expect, Page, Locator } from '@playwright/test';
 import { createJudgeUser, deleteUser, ProvisionedJudge } from './support/keycloak-admin';
 import { loginAsJudge, loginAsOrganizer } from './support/auth';
+import { registerBeersOfNewBrewer, SETUP_STYLES } from './support/brewers';
 import { publishWithJudges } from './support/judges';
-import {
-  createCompetition,
-  blindCodeForStyle,
-  defineCategory,
-  importEntries,
-} from './support/organizer-wizard';
+import { createCompetition, blindCodeForStyle, defineCategory } from './support/organizer-wizard';
 import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 
 // US45 / SC-065: the last submission of another judge enables "Cerrar mesa" on a
 // judge's open table page in 1 s or less, without a reload.
 
-const FIXTURE_PATH = path.resolve(__dirname, 'fixtures/tables-assignment.xlsx');
-// A style whose participant matches neither judge, so no conflict of interest applies.
+// The beers belong to a brewer who does not judge, so no conflict of interest applies.
 const NEUTRAL_STYLE_CODE = '1A';
 const SECTIONS = ['Aroma', 'Apariencia', 'Sabor', 'Sensación en boca', 'Impresión general'];
 // Totals 20 and 23: within 7 points, so no discrepancy keeps the table blocked.
@@ -131,12 +125,10 @@ test.describe('US45 — close-table readiness', () => {
     await loginAsOrganizer(page);
     const competitionName = `E2E Readiness Comp ${Date.now()}-${crypto.randomUUID()}`;
     const competitionId = await createCompetition(page, competitionName);
-    await defineCategory(page, competitionId, 'Estilos clásicos', ['21A', '20C', '1A']);
-    await importEntries(page, competitionId, FIXTURE_PATH, 3);
-    await expect(page.getByText('Importadas: 3.')).toBeVisible();
-    const blindCode = await blindCodeForStyle(page, competitionId, NEUTRAL_STYLE_CODE);
-
+    await defineCategory(page, competitionId, 'Estilos clásicos', SETUP_STYLES);
     await publishWithJudges(page, browser, competitionId, [judgeA, judgeB]);
+    await registerBeersOfNewBrewer(page, browser, competitionId);
+    const blindCode = await blindCodeForStyle(page, competitionId, NEUTRAL_STYLE_CODE);
 
     await page.goto(`/organizer/competitions/${competitionId}/tables`);
     await addTable(page, 'Mesa 1');

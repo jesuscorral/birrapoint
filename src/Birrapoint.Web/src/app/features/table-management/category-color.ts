@@ -1,4 +1,4 @@
-// Uncategorized (competitionCategoryName === null — entries created outside the import flow).
+// Uncategorized (competitionCategoryName === null).
 export const UNCATEGORIZED_COLOR = 'var(--color-bp-hueso-100)';
 
 // 8 pastel tints (HSL L=90, S=58, hues spaced round the wheel), ink text stays the single dark

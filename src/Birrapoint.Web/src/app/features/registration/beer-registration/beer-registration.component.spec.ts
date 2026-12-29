@@ -426,7 +426,7 @@ describe('BeerRegistrationComponent', () => {
       { scope: 'brewer', available: 2 },
       'Puedes añadir 2 cervezas más',
     ],
-    ['urn:birrapoint:email-not-verified' as const, {}, 'Verifica tu dirección de correo'],
+    ['urn:birrapoint:email-not-verified' as const, {}, 'con otra cuenta que usa tu mismo correo'],
   ])('explains %s and keeps the form filled', async (urn, extensions, message) => {
     api.register.mockReturnValue(apiError(409, urn, { extensions }));
     await render();

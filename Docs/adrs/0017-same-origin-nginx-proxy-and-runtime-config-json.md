@@ -1,6 +1,6 @@
 # 0017 - Same-origin nginx reverse proxy and runtime `/config.json` for the PWA
 
-**Status:** Accepted
+**Status:** Accepted. The upload size setting is gone ([ADR-0056](0056-registration-as-only-source-of-beers.md))
 **Date:** 2026-09-24
 
 ## Context

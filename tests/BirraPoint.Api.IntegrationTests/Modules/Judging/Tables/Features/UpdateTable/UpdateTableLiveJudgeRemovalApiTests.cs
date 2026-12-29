@@ -68,7 +68,7 @@ public sealed class UpdateTableLiveJudgeRemovalApiTests(ApiFactory factory) : IC
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        var participant = new Participant { CompetitionId = competitionId, Name = name, Email = email };
+        var participant = new Participant { CompetitionId = competitionId, Name = name, Email = email, KeycloakUserId = SeedAccount.For(email) };
         db.Participants.Add(participant);
         await db.SaveChangesAsync();
         return participant.Id;

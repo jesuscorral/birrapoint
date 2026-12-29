@@ -5,7 +5,7 @@ namespace BirraPoint.Organization.Persistence;
 
 /// <summary>
 /// The competition row lock that puts in one order everything that races on the choice of judges and the Best of Show
-/// flags and the entry limit: applications, decisions, state changes, judge registration, imports, brewer registrations and
+/// flags and the entry limit: applications, decisions, state changes, brewer registrations and
 /// category changes. Call it inside a transaction and
 /// before the row is otherwise read, so the tracked instance is the locked one.
 /// </summary>

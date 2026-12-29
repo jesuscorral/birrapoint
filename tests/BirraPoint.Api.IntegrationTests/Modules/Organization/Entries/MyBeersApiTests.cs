@@ -40,15 +40,13 @@ public sealed class MyBeersApiTests(ApiFactory factory) : IClassFixture<ApiFacto
         Assert.All(stored, e => Assert.DoesNotContain(e.BlindCode, body.GetRawText(), StringComparison.Ordinal));
 
     [Fact]
-    public async Task AnImportedBeerWithoutANameIsListedAndNeedsOneToBeSaved()
+    public async Task ABeerWithoutANameIsListedAndNeedsOneToBeSaved()
     {
         using var organizer = OrganizerClient(factory);
         var competition = await PublishAsync(organizer);
         var account = NewAccount();
-        var entryId = await ImportNamelessAsync(competition, account.Email);
+        var entryId = await SeedNamelessAsync(competition, account);
         using var brewer = ClientFor(factory, account);
-        // The first registration links the imported participant to the account (FR-247).
-        await RegisterOneAsync(brewer, competition.Slug, Beer(competition));
 
         Assert.Null(Text(await MineAsync(brewer, entryId), "beerName"));
         var detail = await GetJsonAsync(brewer, $"{MinePath}/{entryId}");
@@ -66,11 +64,12 @@ public sealed class MyBeersApiTests(ApiFactory factory) : IClassFixture<ApiFacto
         await WithdrawOkAsync(brewer, entryId);
     }
 
-    private async Task<Guid> ImportNamelessAsync(Competition competition, string email)
+    /// <summary>What the retired import left: no form asks for a beer without a name.</summary>
+    private async Task<Guid> SeedNamelessAsync(Competition competition, Account account)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        var participant = new Participant { CompetitionId = competition.Id, Name = "Imported Name", Email = email };
+        var participant = new Participant { CompetitionId = competition.Id, Name = "Ana Gomez", Email = account.Email, KeycloakUserId = account.Sub };
         var entry = new BeerEntry
         {
             CompetitionId = competition.Id,

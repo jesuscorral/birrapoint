@@ -1,5 +1,4 @@
 using BirraPoint.Organization.Domain;
-using BirraPoint.Organization.Import.Shared;
 
 namespace BirraPoint.Api.UnitTests.Modules.Organization.Domain;
 

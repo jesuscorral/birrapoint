@@ -1,19 +1,15 @@
-import path from 'node:path';
 import { test, expect, Page, Locator } from '@playwright/test';
 import { goToLogin, submitKeycloakLogin } from './support/auth';
+import {
+  brewersLink,
+  openBeersStep,
+  registerBeers,
+  registerBeersOfNewBrewer,
+  SETUP_STYLES,
+} from './support/brewers';
 import { publishWithJudges } from './support/judges';
-import {
-  createJudgeUser,
-  deleteUser,
-  deleteUserByEmail,
-  ProvisionedJudge,
-} from './support/keycloak-admin';
-import {
-  createCompetition,
-  blindCodeForStyle,
-  defineCategory,
-  importEntries,
-} from './support/organizer-wizard';
+import { createJudgeUser, deleteUser, ProvisionedJudge } from './support/keycloak-admin';
+import { createCompetition, blindCodeForStyle, defineCategory } from './support/organizer-wizard';
 import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 
 // quickstart.md scenario 5 / spec.md US5 (FR-016/FR-017/FR-018), extended with:
@@ -26,12 +22,9 @@ import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 const ORGANIZER_USERNAME = 'organizer';
 const ORGANIZER_PASSWORD = 'organizer';
 
-const FIXTURE_PATH = path.resolve(__dirname, 'fixtures/tables-assignment.xlsx');
-
-// Matches the fixture's rows (src/Birrapoint.Web/e2e/fixtures/tables-assignment.xlsx). The addresses
-// are fixed, so the accounts are created once for the whole file, which runs in series.
-const COI_PARTICIPANT_EMAIL = 'coi.participant@brew.example';
-const BOS_PARTICIPANT_EMAIL = 'bos.participant@brew.example';
+// Two judges who also take part with a beer.
+const COI_PARTICIPANT_EMAIL = `us5-coi-${crypto.randomUUID()}@birrapoint.local`;
+const BOS_PARTICIPANT_EMAIL = `us5-bos-${crypto.randomUUID()}@birrapoint.local`;
 const COI_JUDGE_DISPLAY_NAME = 'Test Coi';
 const BOS_JUDGE_DISPLAY_NAME = 'Test Bos';
 
@@ -56,20 +49,21 @@ function mesaCard(page: Page, name: string): Locator {
 async function prepareTables(page: Page, judges: ProvisionedJudge[]) {
   const competitionId = await createCompetition(page, uniqueCompetitionName());
 
-  // --- Import 3 clean, distinct-style entries (no correction needed) and capture blind codes ---
-  // Beer import is wizard step 4; the fixture's rows all declare this category and use the
-  // three styles below, so it has to exist and own them before any row can be Valid
-  // (FR-052/FR-053).
-  await defineCategory(page, competitionId, 'Estilos clásicos', ['21A', '20C', '1A']);
-  await importEntries(page, competitionId, FIXTURE_PATH, 3);
-  await expect(page.getByText('Importadas: 3. Excluidas: 0.')).toBeVisible();
+  const browser = page.context().browser()!;
+  await defineCategory(page, competitionId, 'Estilos clásicos', SETUP_STYLES);
+  await publishWithJudges(page, browser, competitionId, judges);
 
-  const coiBeerBlindCode = await blindCodeForStyle(page, competitionId, '21A'); // owned by coi.participant
-  const bosBeerBlindCode = await blindCodeForStyle(page, competitionId, '20C'); // owned by bos.participant
-  const neutralBeerBlindCode = await blindCodeForStyle(page, competitionId, '1A'); // unrelated to either judge
+  // --- Each judge registers a beer of their own, and a brewer who does not judge a third one ---
+  await openBeersStep(page, competitionId);
+  const url = (await brewersLink(page).innerText()).trim();
+  const [coiJudge, bosJudge] = judges;
+  await registerBeers(browser, url, coiJudge, [{ style: '21A' }]);
+  await registerBeers(browser, url, bosJudge, [{ style: '20C' }]);
+  await registerBeersOfNewBrewer(page, browser, competitionId, [{ style: '1A' }]);
 
-  // --- Accept the two judges whose emails match the COI/BOS participants ---
-  await publishWithJudges(page, page.context().browser()!, competitionId, judges);
+  const coiBeerBlindCode = await blindCodeForStyle(page, competitionId, '21A');
+  const bosBeerBlindCode = await blindCodeForStyle(page, competitionId, '20C');
+  const neutralBeerBlindCode = await blindCodeForStyle(page, competitionId, '1A');
 
   // --- Table management ---
   await page.goto(`/organizer/competitions/${competitionId}/tables`);
@@ -115,14 +109,8 @@ test.describe('US5 — table management: COI protection, BOS flagging, detail mo
   const judges: ProvisionedJudge[] = [];
 
   test.beforeAll(async () => {
-    for (const [email, lastName] of [
-      [COI_PARTICIPANT_EMAIL, 'Coi'],
-      [BOS_PARTICIPANT_EMAIL, 'Bos'],
-    ]) {
-      // Left over from a run that was interrupted.
-      await deleteUserByEmail(email);
-      judges.push(await createJudgeUser(email, lastName));
-    }
+    judges.push(await createJudgeUser(COI_PARTICIPANT_EMAIL, 'Coi'));
+    judges.push(await createJudgeUser(BOS_PARTICIPANT_EMAIL, 'Bos'));
   });
 
   test.afterAll(async () => {
@@ -141,7 +129,7 @@ test.describe('US5 — table management: COI protection, BOS flagging, detail mo
     'rejects a COI assignment and supports detail modals plus drag-and-drop',
     { tag: '@smoke' },
     async ({ page }) => {
-      // Organizer setup (category, import, judges, tables) plus the drag-and-drop checks exceed the
+      // Organizer setup (category, beers, judges, tables) plus the drag-and-drop checks exceed the
       // 30 s default.
       test.setTimeout(120_000);
 

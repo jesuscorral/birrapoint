@@ -503,8 +503,8 @@ CloudFront may need up to ~15 minutes after the apply before the new `*.cloudfro
   prefix) for placement or scheduler connection retries; if present, add the flags that disable them.
 - **Cloud Map**: the web tasks reach the API at `api.birrapoint-prod.local`; the PWA loading data proves the private
   DNS name resolves (`aws servicediscovery list-namespaces`).
-- **60 s edge timeout**: both origins use `origin_read_timeout = 60`; a very large `.xlsx` import longer than that
-  returns a 504 from CloudFront (request a quota increase in Service Quotas).
+- **60 s edge timeout**: both origins use `origin_read_timeout = 60`; a longer request returns a 504 from CloudFront
+  (request a quota increase in Service Quotas).
 - **Security group quota**: a first apply that fails with `RulesPerSecurityGroupLimitExceeded` needs a Service Quotas
   increase for "rules per security group" (the CloudFront managed prefix list counts one rule per entry).
 
@@ -800,9 +800,8 @@ so no old poll masks the `LISTEN` effect. Variables (TimeSpan `hh:mm:ss`, `00:00
   policy (max-age one year, no subdomains, override) on both distributions. The public URLs the API needs come from
   `Frontend__BaseUrl` and `Keycloak__Authority`.
 - **60 s limit at the edge**: both CloudFront origins use `origin_read_timeout = 60`, the maximum without a quota
-  increase (default 30 s). nginx allows 120 s on `/api/`, so a request that takes longer than 60 s (a very large
-  `.xlsx` import) gets a 504 from CloudFront; request an increase of the "Response timeout per origin" quota (Service
-  Quotas) if that happens.
+  increase (default 30 s). nginx allows 120 s on `/api/`, so a request that takes longer than 60 s gets a 504 from
+  CloudFront; request an increase of the "Response timeout per origin" quota (Service Quotas) if that happens.
 - **daprd on Fargate (first apply check)**: the sidecar runs with `--enable-metrics=false` and loopback-only
   listeners. Flags to disable the placement/scheduler connection in standalone mode could not be confirmed for Dapr
   1.16, so none are set: on the first real apply, check the `daprd` log group for placement or scheduler connection

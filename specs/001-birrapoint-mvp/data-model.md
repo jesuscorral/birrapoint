@@ -17,7 +17,7 @@ shared history no longer exists (a database that still has it is refused at star
 | Schema | Owner | Tables |
 |---|---|---|
 | `catalog` | Catalog module | `BjcpStyles` |
-| `organization` | Organization module | `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BrewerProfiles`, `BeerEntries`, `EntryCollaborators`, `ImportBatches`, `ImportRows`, `Judges`, `JudgeApplications`, `JudgeProfiles`, `StripeWebhookEvents`, `EntryPayments` |
+| `organization` | Organization module | `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BrewerProfiles`, `BeerEntries`, `EntryCollaborators`, `Judges`, `JudgeApplications`, `JudgeProfiles`, `StripeWebhookEvents`, `EntryPayments` |
 | `judging` | Judging module | `TastingTables`, `TableJudges`, `TableSamples`, `Evaluations`, `DiscrepancyAlerts` |
 | `publication` | Publication module | `GeneratedScoreSheets`, `ResultsArchives` |
 | `audit` | `BuildingBlocks.Audit` (set by the host) | `AuditLogs` |
@@ -61,9 +61,9 @@ Draft ──► Active ──► InEvaluation ──► Finalized
 
 | State | Gates |
 |-------|-------|
-| Draft | Organizer setup only (wizard, import, judges, tables); invisible to judges |
+| Draft | Organizer setup only (wizard, tables); invisible to judges |
 | Active | **Published** (FR-182): on the public pages from here on. Entering needs both registration dates and a category with at least one style, and the dates cannot be cleared afterwards (FR-183/FR-185). Judges see assignments; order can be fixed; sheets locked; setup still editable |
-| InEvaluation | Sheets unlock (subject to fixed order); imports & wizard edits rejected (409) |
+| InEvaluation | Sheets unlock (subject to fixed order); wizard edits rejected (409) |
 | Finalized | Everything read-only; dispatch pipeline runs. Requires all tables `Closed` |
 
 **Registration state** (FR-189; computed on read in `Europe/Madrid`, never stored; first match wins): `Closed` past `Active`, after
@@ -167,12 +167,8 @@ require a cross-table subquery.
 | StyleCode | string(20) | PK (composite), ref → BjcpStyle (id only; validated through `IStyleCatalog`) |
 | CompetitionId | Guid | denormalized FK → Competition, `NoAction` delete (the CompetitionCategory cascade already handles cleanup — two independent cascade paths to Competitions from this table would conflict); **unique (CompetitionId, StyleCode)** enforces "at most one category per style per competition" |
 
-Import validates the "Categoria" cell against `CompetitionCategory.Name` (import-file.md) and sets
-`BeerEntry.CompetitionCategoryId` at consolidation. It also cross-checks that the row's resolved
-style is one of that category's assigned styles via this join table (FR-053): a style that is
-BJCP-valid but not assigned to the resolved category yields `BeerImportRowStatus.CategoryStyleMismatch`
-instead of `Valid`. This check runs at initial parse, at the full-row edit, and at revalidation
-(see `BeerImportRow.Status` below).
+A brewer's registration takes only a style assigned to the chosen category through this join table (FR-053), and sets
+`BeerEntry.CompetitionCategoryId`.
 
 ### Participant *(brewer — never exposed to judges)*
 
@@ -182,12 +178,12 @@ instead of `Valid`. This check runs at initial parse, at the full-row edit, and 
 | CompetitionId | Guid | FK → Competition |
 | Name | string(200) | required |
 | Email | string(320) | required; **unique (CompetitionId, Email)** |
-| AcceMemberNumber | string(50)? | ACCE club membership number (import-file.md); stored as text |
+| AcceMemberNumber | string(50)? | ACCE club membership number; stored as text |
 | DateOfBirth | DateOnly? | |
 | Phone | string(30)? | |
 
-*(FR-239, FR-247)* Also `KeycloakUserId` string(255)?, **unique (CompetitionId, KeycloakUserId)** when set; `ConsentAt` DateTimeOffset? and
-`ConsentVersion` string(20)?. The three are `null` for imported participants.
+*(FR-239, FR-247)* Also `KeycloakUserId` string(255), required (FR-335), **unique (CompetitionId, KeycloakUserId)**; `ConsentAt` DateTimeOffset? and
+`ConsentVersion` string(20)?. The brewer's registration sets the three.
 
 ### BrewerProfile *(FR-246, ADR-0051)*
 
@@ -200,11 +196,11 @@ One row per account: `KeycloakUserId` (unique), `FullName`, `AcceMemberNumber`, 
 | Id | Guid | PK |
 | CompetitionId | Guid | FK → Competition |
 | ParticipantId | Guid | FK → Participant |
-| BeerName | string(200)? | optional — the ACCE import format has no beer-name column; always null coming out of import, organizer-editable afterward. **Never serialized into judge-facing DTOs** |
+| BeerName | string(200)? | the form requires it; `null` only in a beer that came from the retired import. **Never serialized into judge-facing DTOs** |
 | StyleCode | string(20) | ref → BjcpStyle (id only; validated through `IStyleCatalog`) |
-| BlindCode | string(10) | system-generated at consolidation or registration; **unique (CompetitionId, BlindCode)** |
-| CompetitionCategoryId | Guid? | FK → CompetitionCategory, `Restrict` delete (a category referenced by entries can't be deleted out from under them). Nullable only because entries seeded outside the Import slice predate this field; Import consolidation and registration always set it |
-| SubmittedAt | DateTimeOffset | when the entry form was submitted ("Marca temporal" for imports) |
+| BlindCode | string(10) | system-generated at registration; **unique (CompetitionId, BlindCode)** |
+| CompetitionCategoryId | Guid? | FK → CompetitionCategory, `Restrict` delete (a category referenced by entries can't be deleted out from under them). Registration always sets it; it becomes `null` when a withdrawn beer's category is removed |
+| SubmittedAt | DateTimeOffset | when the registration form was accepted |
 | AbvPercent | decimal(4,2) | "Grado alcohol: (%)" |
 | BrewDate | DateOnly? | "Fecha de elaboración" |
 | BottlingDate | DateOnly? | "Fecha de embotellado" |
@@ -224,7 +220,7 @@ DateTimeOffset?. It **holds a place** while `Registered`, or `PendingPayment` be
 beers, the `Full` registration state, the categories in use and the price lock. Everything else sees only `Registered`.
 
 *(FR-242, FR-243, ADR-0052)* Also `Status` enum, `Registered`, `PendingPayment`, `Expired` or `Withdrawn`, and `SubmissionId` Guid?, indexed: the form that registered it,
-`null` when imported.
+`null` only in a beer that came from the retired import.
 
 ### EntryPayment *(FR-293 to FR-303, ADR-0052)*
 
@@ -255,61 +251,7 @@ A late confirmation needs the competition `Active`, room for all the beers (entr
 | BeerEntryId | Guid | composite PK, FK → BeerEntry |
 | Email | string(320) | composite PK; used for COI matching (FR-017) |
 
-Populated by brewer registration (at most 5 per beer, lower-cased, without the brewer's own address). The ACCE import
-format has no collaborators column.
-
-### BeerImportBatch *(slice-owned staging area, src/Modules/BirraPoint.Organization/Domain; table `ImportBatches`/`ImportRows`, ADR-0032)*
-
-| Field | Type | Constraints |
-|-------|------|-------------|
-| Id | Guid | PK |
-| CompetitionId | Guid | FK → Competition |
-| Status | enum `BeerImportBatchStatus` | `Pending` \| `Consolidated`; **at most one `Pending` batch per competition** (partial unique index on `Status = 'Pending'`) — a new upload discards the prior unconsolidated batch (import-file.md §Semantics) |
-
-### BeerImportRow *(slice-owned staging area, src/Modules/BirraPoint.Organization/Domain; table `ImportBatches`/`ImportRows`, ADR-0032)*
-
-Mirrors the ACCE `.xlsx` column set 1:1 (import-file.md) so the Mapping & Correction screen
-operates purely off staged data before consolidation.
-
-| Field | Type | Constraints |
-|-------|------|-------------|
-| Id | Guid | PK |
-| BeerImportBatchId | Guid | FK → BeerImportBatch (DB column `ImportBatchId`, unchanged); **unique (BeerImportBatchId, RowNumber)** |
-| RowNumber | int | 1-based position among the file's data rows (excludes the header row) |
-| Status | enum `BeerImportRowStatus` | `Valid` \| `StyleMismatch` \| `CategoryMismatch` \| `CategoryStyleMismatch` \| `Invalid` \| `Excluded` — the first five are parse-time outcomes (import-file.md; `CategoryStyleMismatch` per FR-053 — category and style each individually valid, but the style isn't assigned to that category); `Excluded` is a resolution outcome set only via `POST .../rows/{rowNumber}/exclude`. `Valid` and `Excluded` never block consolidation; the other four do (FR-011) |
-| ParticipantName | string(200)? | raw parsed cell, may be null/malformed when Status = `Invalid` |
-| ParticipantEmail | string(320)? | raw parsed cell |
-| AcceMemberNumberText | string(50)? | raw parsed cell, stored as plain digits when the source cell was numeric |
-| DateOfBirth | DateOnly? | raw parsed cell |
-| Phone | string(30)? | raw parsed cell, stored as plain digits when the source cell was numeric |
-| CategoryText | string(200)? | raw "Categoria" cell text — may not match any of this competition's CompetitionCategory names |
-| ResolvedCompetitionCategoryId | Guid? | FK → CompetitionCategory (not DB-enforced, staging data); set at parse time when CategoryText matched, or by the organizer via the full row edit |
-| StyleText | string(200)? | raw "Estilo" cell text as read from the file — may not match any catalog style |
-| ResolvedStyleCode | string(20)? | FK → BjcpStyle.Code (not DB-enforced, staging data); set at parse time when Estilo matched, or by the organizer via the full row edit |
-| SubmittedAt | DateTimeOffset? | raw parsed "Marca temporal" cell |
-| AbvPercent | decimal(4,2)? | raw parsed "Grado alcohol: (%)" cell |
-| BrewDate | DateOnly? | raw parsed cell |
-| BottlingDate | DateOnly? | raw parsed cell |
-| Malts, Hops, Yeast, OtherIngredients, EntryInstructions | string(1000)? each | raw parsed cells |
-| BeerName | string(200)? | always null coming out of import; purely organizer-editable via the full row edit |
-| ErrorMessage | string(1000)? | present for `StyleMismatch`/`CategoryMismatch`/`Invalid`; null once resolved |
-
-These two entities are staging data only — never referenced outside the Import slice. On
-consolidation (FR-013), every `Valid` row becomes a `Participant` (matched by email within the
-competition — an existing row's Name/AcceMemberNumber/DateOfBirth/Phone are updated from the row,
-last-import-wins; otherwise a new row is created) + `BeerEntry` (with a generated unique
-`BlindCode` and `CompetitionCategoryId` set from `ResolvedCompetitionCategoryId`); `Excluded` rows
-are simply skipped.
-
-**Revalidation** (FR-054, `POST .../imports/beers/{importId}/revalidate`) re-runs category/style/allow-
-list resolution for every row currently `Valid`/`StyleMismatch`/`CategoryMismatch`/
-`CategoryStyleMismatch` (categories can change after staging: one that keeps its name keeps its id, FR-250, but a
-removed or renamed one leaves a previously-resolved `CompetitionCategoryId` pointing at a deleted id). Per row: if the currently-resolved
-category id still exists it is kept, otherwise it is re-matched by the row's raw `CategoryText`;
-same for style by `ResolvedStyleCode`/`StyleText`; the two are then cross-checked against the
-current `CompetitionCategoryStyle` allow-list. `Invalid` and `Excluded` rows are skipped (their
-failure/exclusion is unrelated to category/style state). No-op (returns the batch unchanged) once
-`BeerImportBatch.Status` is `Consolidated`.
+Populated by brewer registration (at most 5 per beer, lower-cased, without the brewer's own address).
 
 ### Judge *(competition-scoped judge profile)*
 
@@ -317,7 +259,7 @@ failure/exclusion is unrelated to category/style state). No-op (returns the batc
 |-------|------|-------------|
 | Id | Guid | PK |
 | CompetitionId | Guid | FK → Competition; **unique (CompetitionId, Email)** |
-| Email | string(320) | required; COI key vs `Participant` (account when both have one, else email) and `EntryCollaborator.Email` |
+| Email | string(320) | required; compared with `EntryCollaborator.Email` for conflicts of interest; the participant is compared by account (FR-248) |
 | KeycloakUserId | string(255) | required; the account that applied; **unique (CompetitionId, KeycloakUserId)** (FR-328) |
 | DisplayName | string(200) | copied from the application |
 | BjcpRank | string(100)? | free text, club vocabulary (e.g. "Certificado", "Reconocido", "Pendiente de Rango") — not a controlled catalog |
@@ -381,7 +323,7 @@ competition, and recalculates `NotValidForBos` for `Draft` and `Active` competit
 | RemovedAt | DateTimeOffset? | set on live removal (FR-039); rows are never hard-deleted once evaluations exist |
 
 **COI invariant (FR-017, FR-248):** insert rejected if the judge is the participant of any `TableSample` entry at this
-table (same account when both have one, else same email) or their email is one of its collaborators — checked
+table (same account) or their email is one of its collaborators — checked
 transactionally at assignment.
 
 ### TableSample
@@ -564,8 +506,8 @@ JudgeSampleDto { BeerEntryId, BlindCode, StyleCode, StyleName, SequenceOrder?, E
 ```
 
 `BeerName`, `Participant.*`, `EntryCollaborator.*` are never referenced by any judge-facing
-query. `EntryInstructions` is the one deliberate exception to this boundary (import-file.md) —
-free text the organizer enters per entry, alongside BlindCode/StyleCode. Contract tests assert the
+query. `EntryInstructions` is the one deliberate exception to this boundary:
+free text the brewer enters per entry, alongside BlindCode/StyleCode. Contract tests assert the
 serialized payloads contain none of the entrant fields, while still surfacing EntryInstructions.
 
 ## Client-side stores (Dexie / IndexedDB — R-08)
@@ -580,14 +522,13 @@ the UI surfaces via the offline badge (FR-027).
 
 ## Relationship overview
 
-Module ownership (ADR-0033/0034): Catalog = `BjcpStyle`; Organization = organizers, competitions, categories, participants, entries, judges, judge applications, import staging; Judging = tables, table judges, samples, evaluations, discrepancy alerts; Publication = generated score sheets, results archive; shared kernel = `DispatchJob`; `AuditLog` comes from `BuildingBlocks.Audit` (ADR-0035).
+Module ownership (ADR-0033/0034): Catalog = `BjcpStyle`; Organization = organizers, competitions, categories, participants, entries, judges, judge applications; Judging = tables, table judges, samples, evaluations, discrepancy alerts; Publication = generated score sheets, results archive; shared kernel = `DispatchJob`; `AuditLog` comes from `BuildingBlocks.Audit` (ADR-0035).
 
 ```text
 Organizer 1─* Competition (OrganizerId, additive alongside the existing CreatedByUserId claim check)
 Competition 1─* Participant 1─* BeerEntry *─1 BjcpStyle
 Participant 1─* EntryPayment 1─* BeerEntry (only with a price)
 Competition 1─* CompetitionCategory 1─* CompetitionCategoryStyle *─1 BjcpStyle (style in ≤1 category per competition)
-Competition 1─* BeerImportBatch 1─* BeerImportRow (staging; consolidates into Participant/BeerEntry/EntryCollaborator)
 Competition 1─* JudgeApplication ; Competition 1─* Judge
 Competition 1─* TastingTable 1─* TableJudge *─1 Judge
 TastingTable 1─* TableSample *─1 BeerEntry (entry in at most one table)

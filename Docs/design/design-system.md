@@ -160,7 +160,7 @@ Components are Angular standalone components under `src/Birrapoint.Web/src/app/s
 | Textarea | `bp-textarea` | see component |
 | Checkbox | `bp-checkbox` | `checked`, `disabled` |
 | Alert | `bp-alert` | `type` (`error`, `info`, `success`), `title`, `role` (`alert`, `status`) |
-| File dropzone, step actions, top bar | `bp-file-dropzone`, `bp-step-actions`, `bp-topbar` | see components |
+| Step actions, top bar | `bp-step-actions`, `bp-topbar` | see components |
 
 ### Button
 

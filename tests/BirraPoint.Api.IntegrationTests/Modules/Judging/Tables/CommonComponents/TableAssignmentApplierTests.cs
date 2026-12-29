@@ -38,7 +38,7 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
         var participant = await db.Participants.SingleOrDefaultAsync(p => p.CompetitionId == competitionId && p.Email == ownerEmail);
         if (participant is null)
         {
-            participant = new Participant { CompetitionId = competitionId, Name = "Owner", Email = ownerEmail };
+            participant = new Participant { CompetitionId = competitionId, Name = "Owner", Email = ownerEmail, KeycloakUserId = SeedAccount.For(ownerEmail) };
             db.Participants.Add(participant);
             await db.SaveChangesAsync();
         }
@@ -71,7 +71,7 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
             CompetitionId = competitionId,
             Email = email,
             DisplayName = email.Split('@')[0],
-            KeycloakUserId = $"kc-{Guid.NewGuid():N}",
+            KeycloakUserId = SeedAccount.For(email),
         };
         db.Judges.Add(judge);
         await db.SaveChangesAsync();
@@ -206,22 +206,6 @@ public sealed class TableAssignmentApplierTests(ApiFactory factory) : IClassFixt
         var conflict = Assert.Single(ConflictsOf(ex));
         Assert.Equal(judgeId, conflict["judgeId"]);
         Assert.Equal([entryId], Assert.IsAssignableFrom<IReadOnlyList<Guid>>(conflict["beerEntryIds"]));
-        await AssertNothingPersistedAsync(tableId, entryId);
-    }
-
-    [Fact]
-    public async Task MatchingIsCaseInsensitive()
-    {
-        var competitionId = await SeedCompetitionAsync();
-        var suffix = Guid.NewGuid().ToString("N");
-        var judgeId = await SeedJudgeAsync(competitionId, $"Owner-{suffix}@Example.com");
-        var entryId = await SeedEntryAsync(competitionId, $"owner-{suffix}@example.com");
-        var tableId = await SeedTableAsync(competitionId);
-
-        var ex = await Assert.ThrowsAsync<JudgingException>(() => ApplyAsync(tableId, [judgeId], [entryId]));
-
-        Assert.Equal(JudgingError.ConflictOfInterest, ex.ErrorType);
-        Assert.Single(ConflictsOf(ex));
         await AssertNothingPersistedAsync(tableId, entryId);
     }
 

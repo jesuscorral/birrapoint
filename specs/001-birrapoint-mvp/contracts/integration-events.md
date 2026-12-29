@@ -33,7 +33,6 @@ Rules:
 | Type (v1) | Publisher (outbox) | Payload | Subscribers (inbox): reaction |
 |---|---|---|---|
 | `organization.competition-finalized` | Organization: `PUT /competitions/{id}/state` to `Finalized` | `{ competitionId }` | Publication: creates the competition's `ResultsPipeline` and publishes `publication.generate-pdfs` (FR-036, FR-136) |
-| `organization.judge-ownership-changed` | Organization: a brewer registration changes the account or address of a participant (one message per judge who now matches it) | `{ competitionId, judgeId }` | Organization: recomputes the BOS flags of the competition's entries under the competition lock (FR-226, FR-248). Judging: if the judge sits at a table holding an entry they now own, sends `JudgeConflictDetected` to the competition's organizers (FR-082, FR-084). Nothing is unseated. |
 | `judging.evaluation-corrected` | Judging: `PUT /competitions/{id}/evaluations/{evaluationId}` on a `Finalized` competition | `{ competitionId, beerEntryId, evaluationId }` | Publication: publishes `publication.refresh-results` (regenerate the entry PDF, rebuild the ZIP, no emails; FR-083, FR-139) |
 
 ## Delivery

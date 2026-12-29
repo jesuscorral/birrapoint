@@ -1,8 +1,8 @@
-import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, Browser, Locator, Page } from '@playwright/test';
 import { loginAsOrganizer, submitKeycloakLogin } from './support/auth';
 import { addTable, pointerDrag } from './support/board';
+import { registerBeers, registerBeersOfNewBrewer, SETUP_STYLES } from './support/brewers';
 import { BASE_URL } from './support/env';
 import { createUserWithoutRole, deleteUser } from './support/keycloak-admin';
 import {
@@ -21,8 +21,6 @@ import {
 
 // quickstart.md scenario 54 (US54-US56): judges apply from the public page and the organizer
 // accepts or rejects them.
-
-const FIXTURE_PATH = path.resolve(__dirname, 'fixtures/tables-assignment.xlsx');
 
 interface Account {
   id: string;
@@ -43,34 +41,10 @@ function madridDay(offsetDays: number): string {
   );
 }
 
-/** Imports the three fixture beers, making the first one belong to `ownerEmail`. */
-async function importBeersOwnedBy(
-  page: Page,
-  competitionId: string,
-  ownerEmail: string,
-): Promise<void> {
-  await goToWizardStep(page, competitionId, WIZARD_STEPS.importEntries);
-  await page.getByLabel('Archivo de inscripciones (.xlsx)').setInputFiles(FIXTURE_PATH);
-  await page.getByRole('button', { name: 'Subir archivo' }).click();
-  const rows = page.getByRole('region', { name: 'Filas importadas' });
-  await expect(rows).toBeVisible({ timeout: 60_000 });
-
-  await page.getByRole('button', { name: 'Editar fila #1' }).click();
-  await page.locator('.import-row__editor').getByLabel('Correo electrónico').fill(ownerEmail);
-  await page.getByRole('button', { name: 'Guardar fila' }).click();
-  await expect(rows.locator('.import-row').filter({ hasText: 'Válida' })).toHaveCount(3);
-
-  await page.getByRole('button', { name: 'Consolidar' }).click();
-  await expect(page.getByText('Importación consolidada')).toBeVisible();
-}
-
-async function publishCompetition(page: Page, ownerEmail?: string): Promise<Competition> {
+async function publishCompetition(page: Page): Promise<Competition> {
   const name = `E2E Judges ${Date.now()}-${crypto.randomUUID()}`;
   const id = await createCompetition(page, name);
-  await defineCategory(page, id, 'Estilos clásicos', ['21A', '20C', '1A']);
-  if (ownerEmail) {
-    await importBeersOwnedBy(page, id, ownerEmail);
-  }
+  await defineCategory(page, id, 'Estilos clásicos', SETUP_STYLES);
   await setRegistrationWindow(page, id, madridDay(-30), madridDay(30));
 
   await page.goto('/organizer/dashboard');
@@ -168,7 +142,7 @@ test.describe('US54-US56 — judge applications', () => {
 
       const organizer = await newPage(browser);
       await loginAsOrganizer(organizer);
-      const first = await publishCompetition(organizer, accepted.email);
+      const first = await publishCompetition(organizer);
       const second = await publishCompetition(organizer);
 
       // --- Apply, on a phone ---
@@ -234,6 +208,8 @@ test.describe('US54-US56 — judge applications', () => {
       await expectStatus(other, 'Rechazada');
 
       // --- Only the accepted judge is on the board, and their beer is marked before any seat ---
+      await registerBeers(browser, `/concursos/${first.slug}`, accepted, [{ style: '21A' }]);
+      await registerBeersOfNewBrewer(organizer, browser, first.id, [{ style: '20C' }]);
       await organizer.goto(`/organizer/competitions/${first.id}/tables`);
       await addTable(organizer, 'Mesa 1');
       const mesa = organizer.locator('article.mesa-card').filter({ hasText: 'Mesa 1' });

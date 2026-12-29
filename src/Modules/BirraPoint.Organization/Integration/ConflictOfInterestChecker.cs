@@ -6,8 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BirraPoint.Organization.Integration;
 
 /// <summary>FR-017, FR-248: a judge owns an entry as its participant or as a collaborator. The participant is compared by
-/// account when both sides have one, and by e-mail otherwise; a collaborator has no account, so always by e-mail
-/// (case-insensitive). Everything is scoped to one competition.</summary>
+/// account; a collaborator has none, so by e-mail (case-insensitive). Everything is scoped to one competition.</summary>
 internal sealed class ConflictOfInterestChecker(OrganizationDbContext dbContext) : IConflictOfInterestChecker
 {
     public async Task<IReadOnlyList<JudgeEntryConflict>> FindConflictsAsync(
@@ -107,7 +106,7 @@ internal sealed class ConflictOfInterestChecker(OrganizationDbContext dbContext)
                 && (ids == null || ids.Contains(e.Id)));
 
         var participantRows = entries
-            .Join(dbContext.Participants, e => e.ParticipantId, p => p.Id, (e, p) => new { EntryId = e.Id, p.Email, Account = p.KeycloakUserId });
+            .Join(dbContext.Participants, e => e.ParticipantId, p => p.Id, (e, p) => new { EntryId = e.Id, p.Email, Account = (string?)p.KeycloakUserId });
         var collaboratorRows = entries
             .Join(dbContext.EntryCollaborators, e => e.Id, c => c.BeerEntryId, (e, c) => new { EntryId = e.Id, c.Email, Account = (string?)null });
 
@@ -118,11 +117,12 @@ internal sealed class ConflictOfInterestChecker(OrganizationDbContext dbContext)
             .ToDictionary(group => group.Key, group => group.Select(row => new Person(row.Email, row.Account)).ToList());
     }
 
+    /// <summary>A judge or an owner of an entry; only a collaborator has no account.</summary>
     private sealed record Person(string Email, string? Account)
     {
-        public bool Is(Person other) =>
-            Account is not null && other.Account is not null
-                ? string.Equals(Account, other.Account, StringComparison.Ordinal)
-                : string.Equals(Email, other.Email, StringComparison.OrdinalIgnoreCase);
+        public bool Is(Person owner) =>
+            owner.Account is not null
+                ? string.Equals(Account, owner.Account, StringComparison.Ordinal)
+                : string.Equals(Email, owner.Email, StringComparison.OrdinalIgnoreCase);
     }
 }

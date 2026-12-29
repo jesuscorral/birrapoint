@@ -3,7 +3,7 @@
 ## Project
 
 BirraPoint: PWA for beer competitions with blind tastings. Organizer: competition wizard (drafts,
-`.xlsx` entry import validated against BJCP 2021), judge applications, tasting tables with
+BJCP 2021 categories and styles), brewer beer registration, judge applications, tasting tables with
 conflict-of-interest protection, real-time dashboard, immutable closing with PDF/ZIP/email
 dispatch. Judge: offline-first evaluation, shared fixed tasting order, BJCP score caps,
 discrepancy consensus. Out of scope: Best of Show, tie-breaks (only `NotValidForBos` flag).
@@ -19,7 +19,7 @@ Current system state and known debt: `Docs/arquitectura_viva.md`.
 3. Baseline `specs/001-birrapoint-mvp/`: `spec.md` (US1–US14, FR-001–FR-065, SC-001–SC-013),
    `research.md` (R-01–R-22), `quickstart.md` (one validation scenario per story) and the
    **living contracts** every feature amends in place: `data-model.md`, `contracts/`
-   (`rest-api.md`, `signalr-hub.md`, `integration-events.md`, `import-file.md`).
+   (`rest-api.md`, `signalr-hub.md`, `integration-events.md`).
 
 No implementation without approved spec + plan + tasks. Requirement changes go into the spec
 first, never silently into code. New `FR-`/`SC-`/`US` ids continue the global sequence.
@@ -124,7 +124,7 @@ src/Modules/BirraPoint.<M>/     ADR-0044: Catalog, Organization, Judging, Public
                           integration-event handlers) + `<Area>/DomainEvents/` handlers + flat slices `<Area>/<Slice>/{Endpoint,Request,Handler,Response}.cs`
                           + `<Area>/Setup.cs` (route groups, policies) + `<Area>/Shared/` + `<Area>/Jobs/` (background messages + consumers).
                           Module reference: Docs/modules.md. Compiler + architecture tests forbid module-to-module references
-src/BuildingBlocks/BuildingBlocks.<X>/   ADR-0035/0037: reusable cross-cutting blocks (Audit, DaprSecrets, EmailSender, Identity, Keycloak.Authentication, Keycloak.Admin, ProblemDetails, Validation.MediatR, Spreadsheet, Payments), no BirraPoint
+src/BuildingBlocks/BuildingBlocks.<X>/   ADR-0035/0037: reusable cross-cutting blocks (Audit, DaprSecrets, EmailSender, Identity, Keycloak.Authentication, Keycloak.Admin, ProblemDetails, Validation.MediatR, Payments), no BirraPoint
                  reference, public API in BuildingBlocks.<X>; tests in tests/BuildingBlocks/
 tests/   BirraPoint.Api.UnitTests (incl. Architecture/) + BirraPoint.Api.IntegrationTests (names kept after the host rename)
 src/Birrapoint.Web/src/app/  FSD: core/ (auth, api, realtime, offline, layout), features/, shared/
@@ -195,7 +195,7 @@ tests/perf/      k6 API budgets (api-budgets.js)
 ## Stack (pinned; extra deps need plan justification, no micro-deps)
 
 - Backend: .NET 10 / C# 14, Minimal APIs, MediatR 12.5.x, FluentValidation, EF Core + Npgsql
-  (Postgres 16, code-first migrations), MassTransit 8.5.x (pinned, Apache 2.0; PostgreSQL transport + EF outbox), SignalR, ClosedXML, QuestPDF Community, MailKit, `Stripe.net` (only in BuildingBlocks.Payments), Aspire,
+  (Postgres 16, code-first migrations), MassTransit 8.5.x (pinned, Apache 2.0; PostgreSQL transport + EF outbox), SignalR, QuestPDF Community, MailKit, `Stripe.net` (only in BuildingBlocks.Payments), Aspire,
   `Dapr.Extensions.Configuration` (prod secrets only).
 - Frontend: Angular 20, `@angular/pwa`, Dexie, Tailwind, `@angular/cdk/drag-drop`,
   `keycloak-angular`/`keycloak-js`, `@microsoft/signalr`.

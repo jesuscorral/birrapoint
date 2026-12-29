@@ -66,7 +66,7 @@ export type LockedReason = 'registration-closed' | 'at-table' | 'withdrawn' | 'e
 // A beer of the signed-in brewer (FR-262, FR-263). It carries no blind code, table or mark (FR-265).
 export interface MyEntry {
   id: string;
-  // null for an imported beer without a name (FR-247).
+  // null only in a beer that came from the retired import.
   beerName: string | null;
   categoryName?: string | null;
   styleCode: string;

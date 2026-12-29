@@ -1,14 +1,9 @@
-import path from 'node:path';
 import { test, expect, Page, Locator } from '@playwright/test';
 import { createJudgeUser, deleteUser, ProvisionedJudge } from './support/keycloak-admin';
 import { goToLogin, submitKeycloakLogin, loginAsJudge } from './support/auth';
+import { beerName, registerBeersOfNewBrewer, SETUP_STYLES } from './support/brewers';
 import { publishWithJudges } from './support/judges';
-import {
-  createCompetition,
-  blindCodeForStyle,
-  defineCategory,
-  importEntries,
-} from './support/organizer-wizard';
+import { createCompetition, blindCodeForStyle, defineCategory } from './support/organizer-wizard';
 import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 
 // quickstart.md scenario 6 / spec.md US6 (FR-020/FR-021): two judge browser sessions on the same
@@ -22,18 +17,9 @@ import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 const ORGANIZER_USERNAME = 'organizer';
 const ORGANIZER_PASSWORD = 'organizer';
 
-const FIXTURE_PATH = path.resolve(__dirname, 'fixtures/tables-assignment.xlsx');
-
-// Reused from the fixture's rows (src/Birrapoint.Web/e2e/fixtures/tables-assignment.xlsx, see
-// us5-tables.spec.ts) purely to get two distinct-style beer entries into a table — this spec has
-// no COI/BOS concern of its own, since the two judges provisioned below use fresh
-// @birrapoint.local emails that don't match any fixture participant.
-const NEUTRAL_ENTRY_NAME = 'Neutral Beer';
-const NEUTRAL_PARTICIPANT_NAME = 'Neutral Participant';
-const NEUTRAL_PARTICIPANT_EMAIL = 'neutral.participant@brew.example';
-const BOS_ENTRY_NAME = 'BOS Beer';
-const BOS_PARTICIPANT_NAME = 'Bos Participant';
-const BOS_PARTICIPANT_EMAIL = 'bos.participant@brew.example';
+const NEUTRAL_STYLE_CODE = '1A';
+const BOS_STYLE_CODE = '20C';
+const BREWER_NAME = 'Brewer Participant';
 
 function uniqueCompetitionName(): string {
   return `E2E Order Comp ${Date.now()}-${crypto.randomUUID()}`;
@@ -82,28 +68,29 @@ test.describe('US6 — blind table dynamics: shared fixed order', () => {
     // exceeds Playwright's 30s default.
     test.setTimeout(120_000);
 
-    // --- Organizer: create competition, import 2 entries, consolidate, register both judges ---
+    // --- Organizer: a published competition with both judges accepted and two beers registered ---
     await goToLogin(page);
     await submitKeycloakLogin(page, ORGANIZER_USERNAME, ORGANIZER_PASSWORD);
     await page.waitForURL('**/organizer/dashboard');
 
     const competitionId = await createCompetition(page, uniqueCompetitionName());
 
-    // Beer import is wizard step 4; the fixture's rows all declare this category and use the
-    // three styles below, so it has to exist and own them before any row can be Valid
-    // (FR-052/FR-053).
-    await defineCategory(page, competitionId, 'Estilos clásicos', ['21A', '20C', '1A']);
-    await importEntries(page, competitionId, FIXTURE_PATH, 3);
-    await expect(page.getByText('Importadas: 3.')).toBeVisible();
-
-    // Neither of these two entries' owning participant matches either provisioned judge's email,
-    // so no COI/BOS interaction is expected while assigning them below.
-    const neutralBlindCode = await blindCodeForStyle(page, competitionId, '1A');
-    const bosBlindCode = await blindCodeForStyle(page, competitionId, '20C');
+    await defineCategory(page, competitionId, 'Estilos clásicos', SETUP_STYLES);
 
     // Draft -> Active, so /me/tables surfaces the table to both judges and POST .../order is
     // accepted (409 invalid-state-transition otherwise).
     await publishWithJudges(page, browser, competitionId, [judgeA, judgeB]);
+
+    // The brewer does not judge, so no COI/BOS interaction is expected while assigning the beers.
+    const brewerEmail = await registerBeersOfNewBrewer(
+      page,
+      browser,
+      competitionId,
+      [{ style: NEUTRAL_STYLE_CODE }, { style: BOS_STYLE_CODE }],
+      BREWER_NAME,
+    );
+    const neutralBlindCode = await blindCodeForStyle(page, competitionId, NEUTRAL_STYLE_CODE);
+    const bosBlindCode = await blindCodeForStyle(page, competitionId, BOS_STYLE_CODE);
 
     // --- Table setup: one table, both judges, both entries ---
     await page.goto(`/organizer/competitions/${competitionId}/tables`);
@@ -165,12 +152,10 @@ test.describe('US6 — blind table dynamics: shared fixed order', () => {
       for (const p of [pageA, pageB]) {
         const listText = await p.locator('ol.sample-order-list').innerText();
         for (const leaked of [
-          NEUTRAL_ENTRY_NAME,
-          NEUTRAL_PARTICIPANT_NAME,
-          NEUTRAL_PARTICIPANT_EMAIL,
-          BOS_ENTRY_NAME,
-          BOS_PARTICIPANT_NAME,
-          BOS_PARTICIPANT_EMAIL,
+          beerName(NEUTRAL_STYLE_CODE),
+          beerName(BOS_STYLE_CODE),
+          BREWER_NAME,
+          brewerEmail,
         ]) {
           expect(listText).not.toContain(leaked);
         }

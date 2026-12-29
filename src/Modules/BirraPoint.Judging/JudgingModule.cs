@@ -4,7 +4,6 @@ using BirraPoint.Common.Persistence;
 using BirraPoint.Contracts.Judging;
 using BirraPoint.Contracts.Judging.IntegrationEvents;
 using BirraPoint.Contracts.Organization;
-using BirraPoint.Contracts.Organization.IntegrationEvents;
 using BirraPoint.Judging.Errors;
 using BirraPoint.Judging.Evaluations.Shared;
 using BirraPoint.Judging.Integration;
@@ -41,8 +40,6 @@ public sealed class JudgingModule : IModule
         services.AddScoped<TableProjector>();
         services.AddScoped<DiscrepancyViewBuilder>();
         services.AddScoped<TableCloseFactsLoader>();
-        services.AddScoped<JudgeConflictAlerts>();
-        services.AddBirraPointConsumer<AlertOrganizersOnJudgeConflict>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

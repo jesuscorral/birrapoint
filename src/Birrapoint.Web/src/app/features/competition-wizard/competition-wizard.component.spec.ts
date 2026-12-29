@@ -9,11 +9,10 @@ import { CatalogApiService } from '../../core/api/catalog-api.service';
 import { CompetitionsApiService } from '../../core/api/competitions-api.service';
 import type { CompetitionDetail } from '../../core/api/competitions-api.service';
 import { EntriesApiService } from '../../core/api/entries-api.service';
-import { BeerImportApiService } from '../../core/api/beer-import-api.service';
 import { JudgeApplicationsApiService } from '../../core/api/judge-applications-api.service';
 import { TableManagementApiService } from '../table-management/table-management-api.service';
 import { CompetitionWizardComponent } from './competition-wizard.component';
-import { BeerImportStepComponent } from './steps/beer-import-step.component';
+import { BeersStepComponent } from './steps/beers-step.component';
 import { JudgesStepComponent } from './steps/judges-step.component';
 
 function detailFixture(overrides: Partial<CompetitionDetail> = {}): CompetitionDetail {
@@ -43,14 +42,6 @@ describe('CompetitionWizardComponent', () => {
     getCategories: jest.Mock;
   };
   let fakeCatalogApi: { getStyles: jest.Mock };
-  let fakeImportApi: {
-    upload: jest.Mock;
-    getImport: jest.Mock;
-    editRow: jest.Mock;
-    excludeRow: jest.Mock;
-    consolidate: jest.Mock;
-    revalidate: jest.Mock;
-  };
   let fakeEntriesApi: { getEntries: jest.Mock };
   let fakeTableManagementApi: {
     getTables: jest.Mock;
@@ -67,14 +58,6 @@ describe('CompetitionWizardComponent', () => {
       getCategories: jest.fn().mockReturnValue(of({ categories: [] })),
     };
     fakeCatalogApi = { getStyles: jest.fn().mockReturnValue(of([])) };
-    fakeImportApi = {
-      upload: jest.fn(),
-      getImport: jest.fn(),
-      editRow: jest.fn(),
-      excludeRow: jest.fn(),
-      consolidate: jest.fn(),
-      revalidate: jest.fn().mockReturnValue(of({ importId: 'i1', rows: [] })),
-    };
     fakeEntriesApi = { getEntries: jest.fn().mockReturnValue(of([])) };
     fakeTableManagementApi = {
       getTables: jest.fn().mockReturnValue(of([])),
@@ -90,7 +73,6 @@ describe('CompetitionWizardComponent', () => {
         },
         { provide: CompetitionsApiService, useValue: fakeApi },
         { provide: CatalogApiService, useValue: fakeCatalogApi },
-        { provide: BeerImportApiService, useValue: fakeImportApi },
         { provide: EntriesApiService, useValue: fakeEntriesApi },
         { provide: JudgeApplicationsApiService, useValue: { list: () => of([]) } },
         { provide: TableManagementApiService, useValue: fakeTableManagementApi },
@@ -348,7 +330,7 @@ describe('CompetitionWizardComponent', () => {
     expect(fixture.nativeElement.querySelector('app-categories-step')).toBeTruthy();
   });
 
-  it('advances to step 4 and renders the import step once categories is saved, marking step 3 reached', () => {
+  it('advances to step 4 and renders the beers step once categories is saved, marking step 3 reached', () => {
     configure('c1');
     fakeApi.getById.mockReturnValue(of(detailFixture()));
     const fixture = TestBed.createComponent(CompetitionWizardComponent);
@@ -362,14 +344,14 @@ describe('CompetitionWizardComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.componentInstance['currentStep']()).toBe(4);
-    expect(fixture.nativeElement.querySelector('app-beer-import-step')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('app-beers-step')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('app-categories-step')).toBeFalsy();
 
     const items = fixture.nativeElement.querySelectorAll('.stepper__item');
     expect(items[2].classList.contains('is-reached')).toBe(true);
   });
 
-  it('advances to step 5 when the import step emits saved (real wiring, not a direct call)', () => {
+  it('advances to step 5 when the beers step emits saved (real wiring, not a direct call)', () => {
     configure('c1');
     fakeApi.getById.mockReturnValue(of(detailFixture()));
     const fixture = TestBed.createComponent(CompetitionWizardComponent);
@@ -381,14 +363,14 @@ describe('CompetitionWizardComponent', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance['currentStep']()).toBe(4);
 
-    const importStepDebugEl = fixture.debugElement.query(By.directive(BeerImportStepComponent));
-    importStepDebugEl.componentInstance.saved.emit();
+    const beersStepDebugEl = fixture.debugElement.query(By.directive(BeersStepComponent));
+    beersStepDebugEl.componentInstance.saved.emit();
     fixture.detectChanges();
 
     expect(fixture.componentInstance['currentStep']()).toBe(5);
     expect(fixture.nativeElement.querySelector('app-judges-step')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('app-judge-applications-review')).toBeTruthy();
-    expect(fixture.nativeElement.querySelector('app-beer-import-step')).toBeFalsy();
+    expect(fixture.nativeElement.querySelector('app-beers-step')).toBeFalsy();
   });
 
   it('renders the judges step when navigating to step 5 via the stepper, marking step 4 reached', () => {
@@ -410,14 +392,14 @@ describe('CompetitionWizardComponent', () => {
 
     expect(fixture.componentInstance['currentStep']()).toBe(5);
     expect(fixture.nativeElement.querySelector('app-judges-step')).toBeTruthy();
-    expect(fixture.nativeElement.querySelector('app-beer-import-step')).toBeFalsy();
+    expect(fixture.nativeElement.querySelector('app-beers-step')).toBeFalsy();
 
     const items = fixture.nativeElement.querySelectorAll('.stepper__item');
     expect(items[3].classList.contains('is-reached')).toBe(true);
     expect(step4Button).toBeTruthy();
   });
 
-  it('labels steps 5 and 6 "Jueces" and "Mesas"', () => {
+  it('labels steps 4 to 6 "Cervezas", "Jueces" and "Mesas"', () => {
     configure('c1');
     fakeApi.getById.mockReturnValue(of(detailFixture()));
     const fixture = TestBed.createComponent(CompetitionWizardComponent);
@@ -426,6 +408,7 @@ describe('CompetitionWizardComponent', () => {
     const markers = fixture.nativeElement.querySelectorAll('.stepper__marker');
     const labels = fixture.nativeElement.querySelectorAll('.stepper__label');
     expect(markers[5].textContent?.trim()).toBe('6');
+    expect(labels[3].textContent?.trim()).toBe('Cervezas');
     expect(labels[4].textContent?.trim()).toBe('Jueces');
     expect(labels[5].textContent?.trim()).toBe('Mesas');
   });
@@ -494,37 +477,6 @@ describe('CompetitionWizardComponent', () => {
     const [step1After, step2After] = stepButtons(fixture);
     expect(step1After.getAttribute('aria-current')).toBeNull();
     expect(step2After.getAttribute('aria-current')).toBe('step');
-  });
-
-  it('hoists the import batch id emitted by the import step and re-supplies it after navigating away and back (bug: local import-step state was lost on step navigation)', () => {
-    configure('c1');
-    fakeApi.getById.mockReturnValue(of(detailFixture()));
-    const fixture = TestBed.createComponent(CompetitionWizardComponent);
-    fixture.detectChanges();
-
-    fixture.componentInstance['onDetailsSaved'](detailFixture());
-    fixture.detectChanges();
-    fixture.componentInstance['onCategoriesSaved']();
-    fixture.detectChanges();
-    expect(fixture.componentInstance['currentStep']()).toBe(4);
-
-    let importStepDebugEl = fixture.debugElement.query(By.directive(BeerImportStepComponent));
-    expect(importStepDebugEl.componentInstance.importId()).toBeNull();
-
-    importStepDebugEl.componentInstance.importIdChange.emit('imp-1');
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance['importId']()).toBe('imp-1');
-
-    // Navigate back to step 3 (destroys the app-beer-import-step instance) and forward again — the
-    // wizard-held signal, not the child's local state, is what must survive this round trip.
-    fixture.componentInstance['onBack']();
-    fixture.detectChanges();
-    fixture.componentInstance['onCategoriesSaved']();
-    fixture.detectChanges();
-
-    importStepDebugEl = fixture.debugElement.query(By.directive(BeerImportStepComponent));
-    expect(importStepDebugEl.componentInstance.importId()).toBe('imp-1');
   });
 
   describe('unsaved-edits confirmation (FR-007)', () => {
@@ -793,7 +745,7 @@ describe('CompetitionWizardComponent', () => {
       fixture.detectChanges();
 
       expect(fixture.componentInstance['currentStep']()).toBe(4);
-      expect(fixture.nativeElement.querySelector('app-beer-import-step')).toBeTruthy();
+      expect(fixture.nativeElement.querySelector('app-beers-step')).toBeTruthy();
     });
 
     it('falls back to step 1 when ?step is out of range', () => {

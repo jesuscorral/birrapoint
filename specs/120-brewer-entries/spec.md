@@ -88,7 +88,7 @@ A judge can never be seated at a table with a beer they registered, whatever ema
 - **FR-235**: A signed-in brewer MUST be able to register beers in a published competition while its registration is open (FR-189).
 - **FR-236**: The form MUST ask once for the full name (required) and, optionally, ACCE member number, date of birth and phone. The email MUST come from the account.
 - **FR-237**: One form MUST take from 1 to 10 beers. Each needs a name, a competition category, a BJCP style allowed in it and the alcohol content; brewing date, bottling date, malts, hops, yeast, other ingredients, instructions and the emails of collaborators are optional. A brewer MAY send more forms, up to 10 beers in total per competition.
-- **FR-238**: The limits MUST be those of the import file contract, defined once and applied by both the form and the server.
+- **FR-238** *(amended by FR-334)*: The limits MUST be defined once and applied by both the form and the server.
 - **FR-239**: The brewer MUST accept the privacy text. The moment and the version of the text MUST be stored.
 
 **Registering**
@@ -107,8 +107,8 @@ A judge can never be seated at a table with a beer they registered, whatever ema
 **Account**
 
 - **FR-246**: The brewer's details MUST be kept on the account, pre-fill the next form and be copied to each competition. Changing them MUST NOT change other competitions.
-- **FR-247**: There MUST be one participant per account and competition.
-- **FR-248**: Conflict of interest (FR-017) and Best of Show (FR-226) MUST compare accounts when both sides have one, and emails otherwise. Collaborators are compared by email.
+- **FR-247** *(amended by FR-335)*: There MUST be one participant per account and competition.
+- **FR-248** *(amended by FR-335)*: Conflict of interest (FR-017) and Best of Show (FR-226) MUST compare the accounts of the judge and the brewer. Collaborators are compared by email.
 - **FR-249**: The form MUST be in Spanish, for mobile first, and meet WCAG 2.1 AA.
 
 **Amended**: FR-202 — the beer registration page holds the form.

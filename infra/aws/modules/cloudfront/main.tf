@@ -55,7 +55,7 @@ resource "aws_cloudfront_distribution" "web" {
       origin_protocol_policy = "http-only"
       origin_ssl_protocols   = ["TLSv1.2"]
       # 60 s is the most CloudFront allows without a quota increase (default 30 s): nginx allows
-      # 120 s on /api/ (large .xlsx imports) and SignalR long polling holds ~90 s; see the deployment docs.
+      # 120 s on /api/ and SignalR long polling holds ~90 s; see the deployment docs.
       origin_read_timeout      = 60
       origin_keepalive_timeout = 5
     }
@@ -113,7 +113,7 @@ resource "aws_cloudfront_distribution" "keycloak" {
       origin_protocol_policy = "http-only"
       origin_ssl_protocols   = ["TLSv1.2"]
       # 60 s is the most CloudFront allows without a quota increase (default 30 s): nginx allows
-      # 120 s on /api/ (large .xlsx imports) and SignalR long polling holds ~90 s; see the deployment docs.
+      # 120 s on /api/ and SignalR long polling holds ~90 s; see the deployment docs.
       origin_read_timeout      = 60
       origin_keepalive_timeout = 5
     }

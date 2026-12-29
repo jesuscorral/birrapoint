@@ -7,14 +7,10 @@ import AdmZip from 'adm-zip';
 import { test, expect, Page, Locator } from '@playwright/test';
 import { createJudgeUser, deleteUser, ProvisionedJudge } from './support/keycloak-admin';
 import { goToLogin, submitKeycloakLogin, loginAsJudge } from './support/auth';
+import { registerBeersOfNewBrewer, SETUP_STYLES } from './support/brewers';
 import { fetchMailpitMessageDetail, searchMailpitMessagesTo } from './support/mailpit';
 import { publishWithJudges } from './support/judges';
-import {
-  createCompetition,
-  blindCodeForStyle,
-  defineCategory,
-  importEntries,
-} from './support/organizer-wizard';
+import { createCompetition, blindCodeForStyle, defineCategory } from './support/organizer-wizard';
 import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 
 // quickstart.md scenario 10 / spec.md US10 (FR-036/FR-040/FR-041): finalizing a competition with
@@ -33,12 +29,8 @@ const ORGANIZER_PASSWORD = 'organizer';
 const DISPATCH_POLL_TIMEOUT_MS = 45_000;
 const DISPATCH_POLL_INTERVAL_MS = 1_000;
 
-const FIXTURE_PATH = path.resolve(__dirname, 'fixtures/tables-assignment.xlsx');
-
-// The fixture always imports all 3 of its rows in one go (Coi/Bos/Neutral Participant, one entry
-// each). Only two of the three ("Neutral"/"Bos", as in us8/us9) get assigned to the table this
-// spec drives through evaluation and close -- the third ("Coi") is deliberately left unassigned,
-// same as us8/us9 do, so there's no COI/BOS interaction to account for from the judge's side.
+// Three brewers register one beer each. Only two of the three get assigned to the table this spec
+// drives through evaluation and close -- the third is deliberately left unassigned.
 // GeneratePdfsHandler/BundleZipHandler/GetDispatchStatus all operate over every participant/entry
 // in the *competition*, not just those seated at a table, so that third, never-tasted entry still
 // gets its own (zero-evaluation) score sheet, ZIP folder, and result email -- this test asserts on
@@ -47,9 +39,6 @@ const FIXTURE_PATH = path.resolve(__dirname, 'fixtures/tables-assignment.xlsx');
 const FIRST_STYLE_CODE = '1A';
 const SECOND_STYLE_CODE = '20C';
 const THIRD_STYLE_CODE = '21A';
-const FIRST_PARTICIPANT_EMAIL = 'neutral.participant@brew.example';
-const SECOND_PARTICIPANT_EMAIL = 'bos.participant@brew.example';
-const THIRD_PARTICIPANT_EMAIL = 'coi.participant@brew.example';
 
 const SECTIONS = [
   { legend: 'Aroma', score: 10, comment: 'Citrus and pine hop aroma, moderate intensity.' },
@@ -181,7 +170,7 @@ test.describe('US10 — finalize and automated results dispatch', () => {
       // 30s default.
       test.setTimeout(180_000);
 
-      // --- Organizer: create competition, import entries, consolidate, register the judge, create
+      // --- Organizer: create and publish a competition, get its judge and beers, create
       // one table, assign the judge + both entries onto it ---
       await goToLogin(page);
       await submitKeycloakLogin(page, ORGANIZER_USERNAME, ORGANIZER_PASSWORD);
@@ -190,18 +179,17 @@ test.describe('US10 — finalize and automated results dispatch', () => {
       const competitionName = uniqueCompetitionName();
       const competitionId = await createCompetition(page, competitionName);
 
-      // Beer import is wizard step 4; the fixture's rows all declare this category and use the
-      // three styles below, so it has to exist and own them before any row can be Valid
-      // (FR-052/FR-053).
-      await defineCategory(page, competitionId, 'Estilos clásicos', ['21A', '20C', '1A']);
-      await importEntries(page, competitionId, FIXTURE_PATH, 3);
-      await expect(page.getByText('Importadas: 3.')).toBeVisible();
+      await defineCategory(page, competitionId, 'Estilos clásicos', SETUP_STYLES);
+      await publishWithJudges(page, browser, competitionId, [judge]);
+      const registerOne = (style: string) =>
+        registerBeersOfNewBrewer(page, browser, competitionId, [{ style }]);
+      const firstEmail = await registerOne(FIRST_STYLE_CODE);
+      const secondEmail = await registerOne(SECOND_STYLE_CODE);
+      const thirdEmail = await registerOne(THIRD_STYLE_CODE);
 
       const firstBlindCode = await blindCodeForStyle(page, competitionId, FIRST_STYLE_CODE);
       const secondBlindCode = await blindCodeForStyle(page, competitionId, SECOND_STYLE_CODE);
       const thirdBlindCode = await blindCodeForStyle(page, competitionId, THIRD_STYLE_CODE);
-
-      await publishWithJudges(page, browser, competitionId, [judge]);
 
       await page.goto(`/organizer/competitions/${competitionId}/tables`);
       await expect(page.getByRole('heading', { name: 'Table management' })).toBeVisible();
@@ -326,12 +314,12 @@ test.describe('US10 — finalize and automated results dispatch', () => {
         page.getByRole('button', { name: 'Refresh status' }).click(),
       ]);
       const statusRows = (await statusResponse.json()) as DispatchStatusRow[];
-      const firstParticipant = statusRows.find((r) => r.email === FIRST_PARTICIPANT_EMAIL);
-      const secondParticipant = statusRows.find((r) => r.email === SECOND_PARTICIPANT_EMAIL);
-      const thirdParticipant = statusRows.find((r) => r.email === THIRD_PARTICIPANT_EMAIL);
+      const firstParticipant = statusRows.find((r) => r.email === firstEmail);
+      const secondParticipant = statusRows.find((r) => r.email === secondEmail);
+      const thirdParticipant = statusRows.find((r) => r.email === thirdEmail);
       if (!firstParticipant || !secondParticipant || !thirdParticipant) {
         throw new Error(
-          `Expected dispatch rows for all three fixture participants, got: ${JSON.stringify(statusRows)}`,
+          `Expected dispatch rows for all three participants, got: ${JSON.stringify(statusRows)}`,
         );
       }
 
@@ -350,12 +338,12 @@ test.describe('US10 — finalize and automated results dispatch', () => {
       // never evaluated (still gets a zero-evaluation score sheet, per FR-040's "every evaluation
       // sheet" scope being the whole competition, not just tasted samples) ---
       for (const [email, styleCode, blindCode] of [
-        [FIRST_PARTICIPANT_EMAIL, FIRST_STYLE_CODE, firstBlindCode],
-        [SECOND_PARTICIPANT_EMAIL, SECOND_STYLE_CODE, secondBlindCode],
-        [THIRD_PARTICIPANT_EMAIL, THIRD_STYLE_CODE, thirdBlindCode],
+        [firstEmail, FIRST_STYLE_CODE, firstBlindCode],
+        [secondEmail, SECOND_STYLE_CODE, secondBlindCode],
+        [thirdEmail, THIRD_STYLE_CODE, thirdBlindCode],
       ] as const) {
-        // Other specs also write to these addresses (us5 accepts judges with two of them), so the
-        // email is recognised by the sheet attached to it and not by being the latest one.
+        // The brewer also got an email when registering, so this one is recognised by the sheet
+        // attached to it and not by being the latest one.
         const expectedFileName = `${styleCode}_${blindCode}.pdf`;
         await expect
           .poll(

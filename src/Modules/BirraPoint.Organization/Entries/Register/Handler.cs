@@ -76,8 +76,11 @@ internal sealed class Handler(
         var chargedAccount = await EnsurePriceAsync(competition, request.PricePerBeerCents, cancellationToken);
         await EnsureStylesOfferedAsync(competition.Id, request.Beers!, cancellationToken);
 
-        var isNew = participant is null;
-        participant ??= await FindByEmailAsync(competition.Id, cancellationToken);
+        if (participant is null)
+        {
+            await EnsureAddressFreeAsync(competition.Id, cancellationToken);
+        }
+
         await EnsureRoomAsync(competition, entryCount, participant, request.Beers!.Count, cancellationToken);
 
         if (participant is null)
@@ -85,7 +88,7 @@ internal sealed class Handler(
             participant = Participant.ForAccount(competition.Id, sub, AccountEmail());
             dbContext.Participants.Add(participant);
         }
-        else if (!isNew)
+        else
         {
             await FollowAccountEmailAsync(participant, cancellationToken);
         }
@@ -95,7 +98,7 @@ internal sealed class Handler(
             brewer.FullName!.Trim(), Optional(brewer.AcceMemberNumber), brewer.DateOfBirth, Optional(brewer.Phone));
         await SaveProfileAsync(details, cancellationToken);
 
-        participant.RecordRegistration(sub, details, now, request.Consent!.Version!);
+        participant.RecordRegistration(details, now, request.Consent!.Version!);
 
         EntryPayment? payment = null;
         if (chargedAccount is null)
@@ -114,13 +117,8 @@ internal sealed class Handler(
         var entries = await CreateEntriesAsync(competition.Id, participant, payment, request, now, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        // An entry of an accepted judge is not valid for Best of Show from the start (FR-226). Linking or re-addressing the
-        // participant changes whose the earlier entries are too (FR-248), so all of them are recomputed.
-        var participantEntryIds = await dbContext.BeerEntries
-            .Where(e => e.ParticipantId == participant.Id)
-            .Select(e => e.Id)
-            .ToListAsync(cancellationToken);
-        await bosFlagRecalculator.RecalculateAsync(competition.Id, participantEntryIds, cancellationToken);
+        // An entry of an accepted judge is not valid for Best of Show from the start (FR-226).
+        await bosFlagRecalculator.RecalculateAsync(competition.Id, [.. entries.Select(e => e.Id)], cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
@@ -211,26 +209,25 @@ internal sealed class Handler(
         }
     }
 
-    /// <summary>The participant the organizer imported with the account's address, if any. Only an account that has
-    /// verified the address takes it over, and never one that is already another account's (FR-247).</summary>
-    private async Task<Participant?> FindByEmailAsync(Guid competitionId, CancellationToken cancellationToken)
+    /// <summary>A participant is recognised only by its account (FR-335): one of another account that holds this address
+    /// is never taken over, and an address is held once per competition.</summary>
+    private async Task EnsureAddressFreeAsync(Guid competitionId, CancellationToken cancellationToken)
     {
-#pragma warning disable CA1304, CA1311, CA1862, MA0011 // Translated to SQL lower(), where no culture applies.
-        var email = AccountEmail().ToLower();
-        var match = await dbContext.Participants
-            .Where(p => p.CompetitionId == competitionId && p.Email.ToLower() == email)
-            .OrderBy(p => p.Id)
-            .FirstOrDefaultAsync(cancellationToken);
-#pragma warning restore CA1304, CA1311, CA1862, MA0011
-
-        if (match is not null && (!currentUser.EmailVerified || match.KeycloakUserId is not null))
+        if (await IsAddressTakenAsync(competitionId, AccountEmail(), cancellationToken))
         {
             throw new OrganizationException(
                 OrganizationError.EmailNotVerified,
                 "This address already has beers in the competition and the account cannot claim them.");
         }
+    }
 
-        return match;
+    private Task<bool> IsAddressTakenAsync(Guid competitionId, string email, CancellationToken cancellationToken)
+    {
+#pragma warning disable CA1304, CA1311, CA1862, MA0011 // Translated to SQL lower(), where no culture applies.
+        var lowered = email.ToLower();
+        return dbContext.Participants.AnyAsync(
+            p => p.CompetitionId == competitionId && p.Email.ToLower() == lowered, cancellationToken);
+#pragma warning restore CA1304, CA1311, CA1862, MA0011
     }
 
     private async Task EnsureRoomAsync(
@@ -271,14 +268,7 @@ internal sealed class Handler(
             return;
         }
 
-#pragma warning disable CA1304, CA1311, CA1862, MA0011 // Translated to SQL lower(), where no culture applies.
-        var lowered = current.ToLower();
-        var taken = await dbContext.Participants.AnyAsync(
-            p => p.CompetitionId == participant.CompetitionId && p.Id != participant.Id && p.Email.ToLower() == lowered,
-            cancellationToken);
-#pragma warning restore CA1304, CA1311, CA1862, MA0011
-
-        if (!taken)
+        if (!await IsAddressTakenAsync(participant.CompetitionId, current, cancellationToken))
         {
             participant.ChangeEmail(current);
         }

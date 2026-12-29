@@ -16,8 +16,7 @@ Modified principles: VII (Security by Default) — third role `BREWER`; roles gr
 Modified sections: Technology & Architecture Constraints (Identity: roles; new Payments line: Stripe Connect and `Stripe.net`).
 Templates: none affected. CLAUDE.md version reference ✅ updated.
 Migration impact: none in this change. The code follows in the children of #178 (ADR-0049 to ADR-0052).
-Follow-up TODOs: `CLAUDE.md` and the living docs still describe temporary passwords and `.xlsx` imports until #179 and
-  #180 remove that code.
+Follow-up TODOs: none.
 
 Previous report (v1.7.1):
 Version change: 1.7.0 → 1.7.1 (PATCH — MassTransit also carries in-module background work; no new dependency)

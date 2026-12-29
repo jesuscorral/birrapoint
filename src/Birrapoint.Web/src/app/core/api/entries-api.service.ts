@@ -3,7 +3,7 @@ import type { Observable } from 'rxjs';
 
 import { ApiClient } from './api-client.service';
 
-// GET /entries shape (contracts/rest-api.md §Import) — tastingTableId/tastingTableName are null
+// GET /entries shape (contracts/rest-api.md §Entries) — tastingTableId/tastingTableName are null
 // when unassigned.
 export interface EntryListItem {
   id: string;
@@ -19,8 +19,8 @@ export interface EntryListItem {
   notValidForBos: boolean;
   tastingTableId: string | null;
   tastingTableName: string | null;
-  // The organizer-defined competition category (wizard step 3) this entry was imported
-  // under — null for entries created outside the import flow.
+  // The organizer-defined competition category (wizard step 3) the beer was
+  // registered in — null once a withdrawn beer's category is removed.
   competitionCategoryName: string | null;
   // The BJCP taxonomy's own category (e.g. "21"/"IPA") — an independent axis from
   // competitionCategoryName; null only when styleCode has no catalog row.

@@ -22,10 +22,8 @@ export interface ValidationProblemDetails extends ProblemDetails {
 // isBirraPointErrorUrn() can check membership at runtime without duplicating the list.
 export const BIRRAPOINT_ERROR_URNS = [
   'urn:birrapoint:validation',
-  'urn:birrapoint:invalid-import-file',
   'urn:birrapoint:invalid-state-transition',
   'urn:birrapoint:conflict-of-interest',
-  'urn:birrapoint:unresolved-import-rows',
   'urn:birrapoint:order-already-fixed',
   'urn:birrapoint:order-not-fixed',
   'urn:birrapoint:out-of-sequence',

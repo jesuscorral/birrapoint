@@ -1,14 +1,9 @@
-import path from 'node:path';
 import { test, expect, Page, Locator } from '@playwright/test';
 import { createJudgeUser, deleteUser, ProvisionedJudge } from './support/keycloak-admin';
 import { goToLogin, submitKeycloakLogin, loginAsJudge } from './support/auth';
+import { registerBeersOfNewBrewer, SETUP_STYLES } from './support/brewers';
 import { publishWithJudges } from './support/judges';
-import {
-  createCompetition,
-  blindCodeForStyle,
-  defineCategory,
-  importEntries,
-} from './support/organizer-wizard';
+import { createCompetition, blindCodeForStyle, defineCategory } from './support/organizer-wizard';
 import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 
 // quickstart.md scenario 9 / spec.md US9 (FR-037/FR-038): with the organizer dashboard's live
@@ -22,10 +17,8 @@ import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 const ORGANIZER_USERNAME = 'organizer';
 const ORGANIZER_PASSWORD = 'organizer';
 
-const FIXTURE_PATH = path.resolve(__dirname, 'fixtures/tables-assignment.xlsx');
-
-// Same fixture as us6/us7/us8's "neutral"/"bos" entries: neither owning participant matches this
-// spec's freshly-provisioned judge email, so there's no COI/BOS interaction to account for.
+// The beers belong to a brewer who does not judge, so there's no COI/BOS interaction to account
+// for.
 const NEUTRAL_STYLE_CODE = '1A';
 const BOS_STYLE_CODE = '20C';
 
@@ -130,7 +123,7 @@ test.describe('US9 — live organizer monitoring dashboard', () => {
     // assertions comfortably exceeds Playwright's 30s default.
     test.setTimeout(120_000);
 
-    // --- Organizer: create competition, import entries, consolidate, register the judge, create
+    // --- Organizer: create and publish a competition, get its judge and beers, create
     // one table, assign the judge + two entries onto it ---
     await goToLogin(page);
     await submitKeycloakLogin(page, ORGANIZER_USERNAME, ORGANIZER_PASSWORD);
@@ -139,17 +132,12 @@ test.describe('US9 — live organizer monitoring dashboard', () => {
     const competitionName = uniqueCompetitionName();
     const competitionId = await createCompetition(page, competitionName);
 
-    // Beer import is wizard step 4; the fixture's rows all declare this category and use the
-    // three styles below, so it has to exist and own them before any row can be Valid
-    // (FR-052/FR-053).
-    await defineCategory(page, competitionId, 'Estilos clásicos', ['21A', '20C', '1A']);
-    await importEntries(page, competitionId, FIXTURE_PATH, 3);
-    await expect(page.getByText('Importadas: 3.')).toBeVisible();
+    await defineCategory(page, competitionId, 'Estilos clásicos', SETUP_STYLES);
+    await publishWithJudges(page, browser, competitionId, [judge]);
+    await registerBeersOfNewBrewer(page, browser, competitionId);
 
     const neutralBlindCode = await blindCodeForStyle(page, competitionId, NEUTRAL_STYLE_CODE);
     const bosBlindCode = await blindCodeForStyle(page, competitionId, BOS_STYLE_CODE);
-
-    await publishWithJudges(page, browser, competitionId, [judge]);
 
     await page.goto(`/organizer/competitions/${competitionId}/tables`);
     await expect(page.getByRole('heading', { name: 'Table management' })).toBeVisible();
