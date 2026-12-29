@@ -518,7 +518,7 @@ E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`
   (`Docs/deployment/<cloud>.md`). Without them payments expire although the brewer was charged, and nobody is told.
   Stripe retries a refused delivery for up to three days only.
 - **`RefundDue` never changes**: BirraPoint does not read refunds, so it stays after the organizer returned the money.
-  Until #132 the organizer learns of it only by email.
+  The organizer sees it as "Pendiente de devolver" in the beers step and in the exported file, also after the refund.
 - **Withdrawn beers**: a withdrawal is final; neither it nor an edit sends an email.
 - **Privacy text is provisional** (`features/registration/beer-registration/privacy-text.ts`, consent version
   `provisional-1`). The final legal text is needed before production; changing it needs a new version in the PWA and in
