@@ -2,14 +2,12 @@ import path from 'node:path';
 import { test, expect, Page, Locator } from '@playwright/test';
 import { createJudgeUser, deleteUser, ProvisionedJudge } from './support/keycloak-admin';
 import { goToLogin, submitKeycloakLogin, loginAsJudge } from './support/auth';
-import { waitForMailpitMessageTo, fetchMailpitMessageDetail } from './support/mailpit';
+import { publishWithJudges } from './support/judges';
 import {
   createCompetition,
   blindCodeForStyle,
   defineCategory,
   importEntries,
-  notifyJudges,
-  setRegistrationWindow,
 } from './support/organizer-wizard';
 import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 
@@ -41,26 +39,6 @@ function uniqueCompetitionName(): string {
   return `E2E Order Comp ${Date.now()}-${crypto.randomUUID()}`;
 }
 
-// SendInvitationHandler (BirraPoint.Organization Judges/Jobs) resets the invited judge's Keycloak password to a fresh
-// one on every call, unconditionally -- including when the Keycloak account already exists (e.g.
-// pre-provisioned by createJudgeUser below, purely to get the JUDGE realm role assigned; see the
-// defect note near its call site). That makes the ProvisionedJudge.tempPassword captured at
-// provisioning time stale the instant "Register judges" runs: the only reliable current password
-// is the one actually delivered, so this reads it back out of the invitation email exactly as a
-// real judge would have to.
-async function readTemporaryPasswordFromInvitation(
-  request: Page['request'],
-  email: string,
-): Promise<string> {
-  const message = await waitForMailpitMessageTo(request, email);
-  const detail = await fetchMailpitMessageDetail(request, message.ID);
-  const match = /Your temporary password is: \*([^*]+)\*/.exec(detail.Text);
-  if (!match) {
-    throw new Error(`Could not find a temporary password in the invitation email to ${email}.`);
-  }
-  return match[1];
-}
-
 function beerToken(scope: Page | Locator, blindCode: string): Locator {
   return scope.getByRole('button', { name: `Beer ${blindCode} — view details`, exact: true });
 }
@@ -75,55 +53,14 @@ function mesaCard(page: Page, name: string): Locator {
     .filter({ has: page.getByRole('heading', { level: 3, name, exact: true }) });
 }
 
-// GET /me/tables hides Draft competitions (FR-020) and POST .../order requires Active/InEvaluation,
-// so the organizer must advance the just-created competition out of Draft before the two judge
-// sessions below can reach the table's order view. The real advance-state control ships on
-// the organizer dashboard (FR-051) — this goes through it exactly as an organizer would: navigate
-// to the dashboard, click the row's "Publicar" action, confirm the resulting alertdialog. Mirrors
-// us13-dashboard.spec.ts's own advanceCompetitionState helper; kept separate (rather than a shared
-// support module) since this one only ever performs the single Draft -> Active transition and
-// locates the row by the competition id (via its still-Draft href) rather than by name, since this
-// spec's own createCompetition doesn't return the generated name.
-async function activateCompetition(page: Page, competitionId: string): Promise<void> {
-  await page.goto('/organizer/dashboard');
-
-  // Match by href *prefix*, not exact: OrganizerDashboardComponent.destination() routes Draft
-  // competitions to /organizer/competitions/{id} but everything Active+ to
-  // /organizer/competitions/{id}/tables, so an exact match would stop matching this same row the
-  // moment the click below succeeds and the list refetches -- breaking the post-click badge
-  // assertion.
-  const row = page
-    .locator('li.competition-list-row')
-    .filter({ has: page.locator(`a[href^="/organizer/competitions/${competitionId}"]`) });
-  await row.getByRole('button', { name: 'Publicar', exact: true }).click();
-
-  const dialog = page.getByRole('alertdialog', { name: 'Confirm advance competition state' });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
-  await expect(dialog).not.toBeVisible();
-
-  const badge = row.locator('.badge');
-  await expect(badge).toHaveText('Active');
-}
-
 test.describe('US6 — blind table dynamics: shared fixed order', () => {
   let judgeA: ProvisionedJudge;
   let judgeB: ProvisionedJudge;
 
   test.beforeAll(async () => {
-    // Provisioned here purely to get the JUDGE realm role assigned (createJudgeUser does this via
-    // the role-mappings endpoint, see support/keycloak-admin.ts). This exposes a real gap: the
-    // app's own invitation path (Judges/Jobs/SendInvitationHandler ->
-    // Common/Keycloak/KeycloakAdminClient.CreateUserAsync) never assigns any realm role to a newly
-    // created Keycloak user, so a judge invited purely through the organizer's "Register judges"
-    // UI -- with no Keycloak account pre-existing -- would get RequireRole("JUDGE") = 403 forever,
-    // never able to complete login. us4-judges.spec.ts didn't catch this because it only asserts
-    // the invitation email is delivered, it never logs the invited judge in. Reported upward
-    // rather than patched here: it's Keycloak role-provisioning logic in an already-merged,
-    // different story's slice, beyond a small targeted fix in this spec.
     const suffix = `${Date.now()}-${crypto.randomUUID()}`;
-    judgeA = await createJudgeUser(`us6-judge-a-${suffix}@birrapoint.local`);
-    judgeB = await createJudgeUser(`us6-judge-b-${suffix}@birrapoint.local`);
+    judgeA = await createJudgeUser(`us6-judge-a-${suffix}@birrapoint.local`, 'Judge A');
+    judgeB = await createJudgeUser(`us6-judge-b-${suffix}@birrapoint.local`, 'Judge B');
   });
 
   test.afterAll(async () => {
@@ -164,33 +101,9 @@ test.describe('US6 — blind table dynamics: shared fixed order', () => {
     const neutralBlindCode = await blindCodeForStyle(page, competitionId, '1A');
     const bosBlindCode = await blindCodeForStyle(page, competitionId, '20C');
 
-    await page.goto(`/organizer/competitions/${competitionId}/judges`);
-    await expect(page.getByRole('heading', { name: 'Judge management' })).toBeVisible();
-
-    await page
-      .getByLabel('Judge emails (one per line, or comma-separated)')
-      .fill([judgeA.email, judgeB.email].join('\n'));
-    await page.getByRole('button', { name: 'Register judges' }).click();
-
-    const report = page.locator('div[aria-label="Registration report"]');
-    await expect(report).toBeVisible();
-    await expect(report.getByText(judgeA.email, { exact: true })).toBeVisible();
-    await expect(report.getByText(judgeB.email, { exact: true })).toBeVisible();
-
-    // Invitations are sent by the explicit notify action, not by registering (FR-059).
-    await notifyJudges(page);
-
-    // Read back each judge's *current* temporary password from their delivered invitation (see
-    // readTemporaryPasswordFromInvitation) rather than trusting judgeA/judgeB.tempPassword, which
-    // is stale the instant "Register judges" above runs.
-    const judgeATempPassword = await readTemporaryPasswordFromInvitation(
-      page.request,
-      judgeA.email,
-    );
-    const judgeBTempPassword = await readTemporaryPasswordFromInvitation(
-      page.request,
-      judgeB.email,
-    );
+    // Draft -> Active, so /me/tables surfaces the table to both judges and POST .../order is
+    // accepted (409 invalid-state-transition otherwise).
+    await publishWithJudges(page, browser, competitionId, [judgeA, judgeB]);
 
     // --- Table setup: one table, both judges, both entries ---
     await page.goto(`/organizer/competitions/${competitionId}/tables`);
@@ -213,19 +126,11 @@ test.describe('US6 — blind table dynamics: shared fixed order', () => {
     await dropBeerOnTable(page, bosBlindCode, mesa1Beers);
     await expect(beerToken(mesa1Beers, bosBlindCode)).toBeVisible();
 
-    const judgeADisplayName = judgeA.email.slice(0, judgeA.email.indexOf('@'));
-    const judgeBDisplayName = judgeB.email.slice(0, judgeB.email.indexOf('@'));
+    await pointerDrag(page, judgeSeat(page, judgeA.name), mesa1Judges);
+    await expect(judgeSeat(mesa1Judges, judgeA.name)).toBeVisible();
 
-    await pointerDrag(page, judgeSeat(page, judgeADisplayName), mesa1Judges);
-    await expect(judgeSeat(mesa1Judges, judgeADisplayName)).toBeVisible();
-
-    await pointerDrag(page, judgeSeat(page, judgeBDisplayName), mesa1Judges);
-    await expect(judgeSeat(mesa1Judges, judgeBDisplayName)).toBeVisible();
-
-    // --- Draft -> Active, so /me/tables surfaces this table to both judges and POST .../order is
-    // accepted (409 invalid-state-transition otherwise) ---
-    await setRegistrationWindow(page, competitionId);
-    await activateCompetition(page, competitionId);
+    await pointerDrag(page, judgeSeat(page, judgeB.name), mesa1Judges);
+    await expect(judgeSeat(mesa1Judges, judgeB.name)).toBeVisible();
 
     // --- Two independent judge sessions (separate browser contexts -> separate Keycloak SSO
     // sessions), each landing on the shared table's order view ---
@@ -235,8 +140,8 @@ test.describe('US6 — blind table dynamics: shared fixed order', () => {
     const pageB = await contextB.newPage();
 
     try {
-      await loginAsJudge(pageA, judgeA.email, judgeATempPassword);
-      await loginAsJudge(pageB, judgeB.email, judgeBTempPassword);
+      await loginAsJudge(pageA, judgeA.email, judgeA.password);
+      await loginAsJudge(pageB, judgeB.email, judgeB.password);
 
       const tableLinkA = pageA.getByRole('link', { name: new RegExp(`Mesa 1`) });
       await expect(tableLinkA).toContainText('Orden sin fijar');
@@ -291,15 +196,8 @@ test.describe('US6 — blind table dynamics: shared fixed order', () => {
       await confirmDialog.getByRole('button', { name: 'Confirmar fijar orden' }).click();
 
       // Judge A's own session reflects the fix immediately (local state update from the fixOrder
-      // response, not dependent on the hub round-trip). Note: judgeADisplayName (the email
-      // local-part, used above for the organizer's pre-login table assignment) no longer applies
-      // here -- JudgeResolver backfills Judge.DisplayName from the Keycloak token's `name` claim
-      // on first login (src/Modules/BirraPoint.Organization/Identity/JudgeResolver.cs), so once a judge has actually authenticated
-      // their "fixed by" label is their real Keycloak name ("Test Judge" for both judges
-      // provisioned by createJudgeUser, since it hardcodes that firstName/lastName). Rather than
-      // pin that incidental test-data value, assert the format and then assert judge B's session
-      // shows the identical label judge A's does -- the actual propagation invariant this
-      // scenario is testing.
+      // response, not dependent on the hub round-trip). Judge B's session must then show the
+      // identical label, which is the propagation this scenario is testing.
       const fixedStatusA = pageA.locator('p.order-status--fixed');
       await expect(fixedStatusA).toBeVisible();
       const fixedByLabel = (await fixedStatusA.innerText()).trim();

@@ -1,4 +1,4 @@
-// Mailpit helpers shared by every spec that reads delivered mail (FR-151). Invitation and result
+// Mailpit helpers shared by every spec that reads delivered mail (FR-151). Email
 // delivery is asynchronous (background messages), so a message is awaited with `expect.poll`, never
 // with a fixed sleep. Assertions use `messages.length` of the search response: Mailpit's `total`
 // field is the whole mailbox count, not the number of matches.

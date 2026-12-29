@@ -30,8 +30,7 @@ public abstract class EvaluationsApiTestBase(ApiFactory factory)
         return client;
     }
 
-    /// <summary>Same email convention as TastingOrderApiTestBase — JudgeResolver.ResolveAndBackfillAsync resolves Judge rows
-    /// by email, not `sub`.</summary>
+    /// <summary>Signs in with the account the judge was seeded with (FR-328).</summary>
     private protected HttpClient JudgeClient(string sub)
     {
         var client = factory.CreateClient();

@@ -2,15 +2,13 @@ import path from 'node:path';
 import { test, expect, Page, Locator, Request } from '@playwright/test';
 import { createJudgeUser, deleteUser, ProvisionedJudge } from './support/keycloak-admin';
 import { goToLogin, submitKeycloakLogin, loginAsJudge } from './support/auth';
-import { waitForMailpitMessageTo, fetchMailpitMessageDetail } from './support/mailpit';
+import { publishWithJudges } from './support/judges';
 import { waitForDraftWithComments, waitForOutboxEmpty } from './support/offline';
 import {
   createCompetition,
   blindCodeForStyle,
   defineCategory,
   importEntries,
-  notifyJudges,
-  setRegistrationWindow,
 } from './support/organizer-wizard';
 import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 
@@ -119,23 +117,6 @@ async function advanceCompetitionState(
   await expect(dialog).not.toBeVisible();
 }
 
-// Mirrors us6-order.spec.ts's readTemporaryPasswordFromInvitation: SendInvitationHandler resets
-// the invited judge's Keycloak password unconditionally on every call, including when the account
-// was pre-provisioned (createJudgeUser below, purely to get the JUDGE realm role assigned) — so
-// the only reliable current password is the one actually delivered via email.
-async function readTemporaryPasswordFromInvitation(
-  request: Page['request'],
-  email: string,
-): Promise<string> {
-  const message = await waitForMailpitMessageTo(request, email);
-  const detail = await fetchMailpitMessageDetail(request, message.ID);
-  const match = /Your temporary password is: \*([^*]+)\*/.exec(detail.Text);
-  if (!match) {
-    throw new Error(`Could not find a temporary password in the invitation email to ${email}.`);
-  }
-  return match[1];
-}
-
 function sectionFieldset(page: Page, legend: string): Locator {
   return page
     .locator('fieldset.evaluation-section')
@@ -183,10 +164,6 @@ test.describe('US7 — offline-first validated evaluation sheet', () => {
   let judge: ProvisionedJudge;
 
   test.beforeAll(async () => {
-    // Provisioned purely to get the JUDGE realm role assigned before the organizer's own
-    // "Register judges" flow runs against this same email — see us6-order.spec.ts's identical
-    // note (Features/Judges/SendInvitationHandler never assigns a realm role to a freshly-created
-    // Keycloak user).
     judge = await createJudgeUser(
       `us7-judge-${Date.now()}-${crypto.randomUUID()}@birrapoint.local`,
     );
@@ -225,23 +202,7 @@ test.describe('US7 — offline-first validated evaluation sheet', () => {
       const blindCodeA = await blindCodeForStyle(page, competitionId, STYLE_CODE_A);
       const blindCodeB = await blindCodeForStyle(page, competitionId, STYLE_CODE_B);
 
-      await page.goto(`/organizer/competitions/${competitionId}/judges`);
-      await expect(page.getByRole('heading', { name: 'Judge management' })).toBeVisible();
-
-      await page.getByLabel('Judge emails (one per line, or comma-separated)').fill(judge.email);
-      await page.getByRole('button', { name: 'Register judges' }).click();
-
-      const report = page.locator('div[aria-label="Registration report"]');
-      await expect(report).toBeVisible();
-      await expect(report.getByText(judge.email, { exact: true })).toBeVisible();
-
-      // Invitations are sent by the explicit notify action, not by registering (FR-059).
-      await notifyJudges(page);
-
-      const judgeTempPassword = await readTemporaryPasswordFromInvitation(
-        page.request,
-        judge.email,
-      );
+      await publishWithJudges(page, browser, competitionId, [judge]);
 
       await page.goto(`/organizer/competitions/${competitionId}/tables`);
       await expect(page.getByRole('heading', { name: 'Table management' })).toBeVisible();
@@ -263,27 +224,23 @@ test.describe('US7 — offline-first validated evaluation sheet', () => {
       await dropBeerOnTable(page, blindCodeB, mesa1Beers);
       await expect(beerToken(mesa1Beers, blindCodeB)).toBeVisible();
 
-      const judgeDisplayName = judge.email.slice(0, judge.email.indexOf('@'));
-      await pointerDrag(page, judgeSeat(page, judgeDisplayName), mesa1Judges);
-      await expect(judgeSeat(mesa1Judges, judgeDisplayName)).toBeVisible();
+      await pointerDrag(page, judgeSeat(page, judge.name), mesa1Judges);
+      await expect(judgeSeat(mesa1Judges, judge.name)).toBeVisible();
 
-      // --- Draft -> Active -> InEvaluation: POST .../evaluations requires InEvaluation specifically
+      // --- Active -> InEvaluation: POST .../evaluations requires InEvaluation specifically
       // (not just Active), per contracts/rest-api.md's Judge workspace table ---
-      await setRegistrationWindow(page, competitionId);
       await page.goto('/organizer/dashboard');
-      await advanceCompetitionState(page, competitionName, 'Publicar');
-      await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText('Active');
       await advanceCompetitionState(page, competitionName, 'Start evaluation');
       await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText(
         'InEvaluation',
       );
 
-      // --- Judge: independent browser context/session, real forced-password-change login ---
+      // --- Judge: independent browser context/session ---
       const judgeContext = await browser.newContext();
       const judgePage = await judgeContext.newPage();
 
       try {
-        await loginAsJudge(judgePage, judge.email, judgeTempPassword);
+        await loginAsJudge(judgePage, judge.email, judge.password);
 
         const tableLink = judgePage.getByRole('link', { name: new RegExp('Mesa 1') });
         await expect(tableLink).toContainText('Orden sin fijar');

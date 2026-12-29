@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BirraPoint.Api.IntegrationTests.Modules.Organization.Import;
 
-/// <summary>Shared clients, workbook builders and request helpers for the Import feature contract tests: beer-entry import (contracts/rest-api.md §Entry Import, contracts/import-file.md) and judge-roster import (§Judge Roster Import, contracts/judge-import-file.md). Only helpers used by more than one test class live here; the rest stay private in their class.</summary>
+/// <summary>Shared clients, workbook builders and request helpers for the Import feature contract tests: beer-entry import (contracts/rest-api.md §Entry Import, contracts/import-file.md). Only helpers used by more than one test class live here; the rest stay private in their class.</summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1515:Consider making public types internal",
     Justification = "Base class of public xUnit test classes; C# requires a base class to be at least as accessible as its derived classes.")]
 public abstract class ImportApiTestBase(ApiFactory factory)

@@ -1,9 +1,14 @@
 import { test, expect } from '@playwright/test';
-import { createJudgeUser, deleteUser, ProvisionedJudge } from './support/keycloak-admin';
+import {
+  createJudgeUser,
+  deleteUser,
+  grantRealmRole,
+  ProvisionedJudge,
+} from './support/keycloak-admin';
 import { goToLogin, submitKeycloakLogin } from './support/auth';
 import { BASE_URL, KEYCLOAK_ORIGIN } from './support/env';
 
-// quickstart.md scenario 1 / spec.md US1 (FR-001–FR-003). Asserts the TARGET nested landing URLs
+// quickstart.md scenario 1 / spec.md US1 (FR-001–FR-002). Asserts the TARGET nested landing URLs
 // (/organizer/dashboard, /judge/tables) that the auth redesign introduces — today's app only has flat
 // /organizer and /judge placeholder routes, so this spec is expected to fail until it lands.
 
@@ -18,6 +23,7 @@ test.describe('US1 — secure access with role-based entry', () => {
 
   test.beforeAll(async () => {
     judge = await createJudgeUser(`judge-${Date.now()}-${crypto.randomUUID()}@birrapoint.local`);
+    await grantRealmRole(judge.id, 'JUDGE');
   });
 
   test.afterAll(async () => {
@@ -65,41 +71,10 @@ test.describe('US1 — secure access with role-based entry', () => {
     await expect(page).toHaveURL(/\/organizer\/dashboard$/);
   });
 
-  test('judge with a temporary credential is forced through password change with no deep-link bypass, then lands on /judge/tables', async ({
-    page,
-    context,
-  }) => {
-    // Login originates from '/' so the OAuth redirect_uri Keycloak completes the flow against stays
-    // '/', and the eventual landing on /judge/tables can only be produced by the app's own
-    // post-login role redirect — not by a URL we ourselves navigated to mid-flow.
+  test('judge login lands on /judge/tables', async ({ page }) => {
     await goToLogin(page);
 
-    await submitKeycloakLogin(page, judge.email, judge.tempPassword);
-
-    // Keycloak's login-actions/required-action flow forces the password update before the app
-    // ever receives tokens (R-11) — no application code is involved in enforcing this.
-    await expect(page.locator('#password-new')).toBeVisible();
-    await expect(page).toHaveURL(new RegExp(`^${KEYCLOAK_ORIGIN}/`));
-
-    // Structural no-bypass check, run on a second tab (shares the browser's Keycloak session
-    // cookies) so it can't corrupt the first tab's in-progress redirect_uri: a direct navigation to
-    // the judge landing route mid-flow must not render app/judge data. Observed real behavior: since
-    // the required action is still pending, no full Keycloak SSO session exists yet, so `check-sso`
-    // resolves anonymous and the guard drops the navigation on the public welcome screen — either
-    // way the judge workspace itself is never reached.
-    const bypassAttempt = await context.newPage();
-    await bypassAttempt.goto('/judge/tables');
-    await expect(bypassAttempt).toHaveURL(WELCOME_URL);
-    await expect(
-      bypassAttempt.getByRole('heading', { name: 'Entra en tu concurso' }),
-    ).toBeVisible();
-    await expect(bypassAttempt.locator('app-judge-tables-list')).not.toBeAttached();
-    await bypassAttempt.close();
-
-    const newPassword = `Judge-${crypto.randomUUID()}`;
-    await page.locator('#password-new').fill(newPassword);
-    await page.locator('#password-confirm').fill(newPassword);
-    await page.locator('#kc-passwd-update-form input[type="submit"]').click();
+    await submitKeycloakLogin(page, judge.email, judge.password);
 
     await page.waitForURL('**/judge/tables');
     await expect(page).toHaveURL(/\/judge\/tables$/);

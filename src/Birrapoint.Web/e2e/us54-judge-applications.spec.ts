@@ -95,7 +95,7 @@ async function confirmAdvance(page: Page): Promise<void> {
 
 async function openReview(page: Page, competitionId: string): Promise<void> {
   await page.goto(`/organizer/competitions/${competitionId}`);
-  await goToWizardStep(page, competitionId, WIZARD_STEPS.importJudges);
+  await goToWizardStep(page, competitionId, WIZARD_STEPS.judges);
   await expect(page.getByRole('heading', { name: 'Solicitudes de jueces' })).toBeVisible();
 }
 
@@ -158,135 +158,137 @@ test.describe('US54-US56 — judge applications', () => {
     }
   });
 
-  test('judges apply, the organizer chooses and the choice freezes at evaluation', async ({
-    browser,
-  }) => {
-    test.setTimeout(300_000);
-    const accepted = await newAccount('applicant-a');
-    const rejected = await newAccount('applicant-b');
+  test(
+    'judges apply, the organizer chooses and the choice freezes at evaluation',
+    { tag: '@smoke' },
+    async ({ browser }) => {
+      test.setTimeout(300_000);
+      const accepted = await newAccount('applicant-a');
+      const rejected = await newAccount('applicant-b');
 
-    const organizer = await newPage(browser);
-    await loginAsOrganizer(organizer);
-    const first = await publishCompetition(organizer, accepted.email);
-    const second = await publishCompetition(organizer);
+      const organizer = await newPage(browser);
+      await loginAsOrganizer(organizer);
+      const first = await publishCompetition(organizer, accepted.email);
+      const second = await publishCompetition(organizer);
 
-    // --- Apply, on a phone ---
-    const judge = await newPage(browser, 360);
-    await openFormSignedOut(judge, first, accepted);
-    await expect(judge.getByText(accepted.email)).toBeVisible();
-    await expect(judge.getByText('Test User')).toBeVisible();
-    await assertNoA11yViolations(judge);
-    await textbox(judge, 'Rango BJCP').fill('Certificado');
-    await textbox(judge, 'BJCP ID').fill('E1234');
-    await textbox(judge, 'Categoría preferida').fill('IPA');
-    await textbox(judge, 'Preferencias').fill('Mesa de mañana');
-    await sendButton(judge).click();
-    await expectStatus(judge, 'Pendiente');
-    await judge.reload();
-    await expectStatus(judge, 'Pendiente');
+      // --- Apply, on a phone ---
+      const judge = await newPage(browser, 360);
+      await openFormSignedOut(judge, first, accepted);
+      await expect(judge.getByText(accepted.email)).toBeVisible();
+      await expect(judge.getByText('Test User')).toBeVisible();
+      await assertNoA11yViolations(judge);
+      await textbox(judge, 'Rango BJCP').fill('Certificado');
+      await textbox(judge, 'BJCP ID').fill('E1234');
+      await textbox(judge, 'Categoría preferida').fill('IPA');
+      await textbox(judge, 'Preferencias').fill('Mesa de mañana');
+      await sendButton(judge).click();
+      await expectStatus(judge, 'Pendiente');
+      await judge.reload();
+      await expectStatus(judge, 'Pendiente');
 
-    // --- The second form is filled in; withdraw there and apply again ---
-    await judge.goto(`/concursos/${second.slug}/juez`);
-    await expect(textbox(judge, 'Rango BJCP')).toHaveValue('Certificado');
-    await expect(textbox(judge, 'BJCP ID')).toHaveValue('E1234');
-    await expect(textbox(judge, 'Categoría preferida')).toHaveValue('IPA');
-    await expect(textbox(judge, 'Preferencias')).toHaveValue('Mesa de mañana');
-    await sendButton(judge).click();
-    await expectStatus(judge, 'Pendiente');
+      // --- The second form is filled in; withdraw there and apply again ---
+      await judge.goto(`/concursos/${second.slug}/juez`);
+      await expect(textbox(judge, 'Rango BJCP')).toHaveValue('Certificado');
+      await expect(textbox(judge, 'BJCP ID')).toHaveValue('E1234');
+      await expect(textbox(judge, 'Categoría preferida')).toHaveValue('IPA');
+      await expect(textbox(judge, 'Preferencias')).toHaveValue('Mesa de mañana');
+      await sendButton(judge).click();
+      await expectStatus(judge, 'Pendiente');
 
-    await judge.getByRole('button', { name: 'Retirar solicitud' }).click();
-    await judge
-      .getByRole('alertdialog', { name: 'Retirar solicitud' })
-      .getByRole('button', { name: 'Sí, retirar' })
-      .click();
-    await expectStatus(judge, 'Retirada');
-    await judge.getByRole('button', { name: 'Volver a solicitar' }).click();
-    await sendButton(judge).click();
-    await expectStatus(judge, 'Pendiente');
+      await judge.getByRole('button', { name: 'Retirar solicitud' }).click();
+      await judge
+        .getByRole('alertdialog', { name: 'Retirar solicitud' })
+        .getByRole('button', { name: 'Sí, retirar' })
+        .click();
+      await expectStatus(judge, 'Retirada');
+      await judge.getByRole('button', { name: 'Volver a solicitar' }).click();
+      await sendButton(judge).click();
+      await expectStatus(judge, 'Pendiente');
 
-    const other = await newPage(browser, 360);
-    await openFormSignedOut(other, first, rejected);
-    await sendButton(other).click();
-    await expectStatus(other, 'Pendiente');
+      const other = await newPage(browser, 360);
+      await openFormSignedOut(other, first, rejected);
+      await sendButton(other).click();
+      await expectStatus(other, 'Pendiente');
 
-    // --- The organizer accepts one and rejects the other ---
-    await openReview(organizer, first.id);
-    await expect(applicantRow(organizer, accepted.email)).toContainText('Certificado');
-    await assertNoA11yViolations(organizer);
-    await applicantRow(organizer, accepted.email)
-      .getByRole('button', { name: /^Aceptar a/ })
-      .click();
-    await expect(applicantRow(organizer, accepted.email)).toContainText('Aceptada');
-    await applicantRow(organizer, rejected.email)
-      .getByRole('button', { name: /^Rechazar a/ })
-      .click();
-    await expect(applicantRow(organizer, rejected.email)).toContainText('Rechazada');
+      // --- The organizer accepts one and rejects the other ---
+      await openReview(organizer, first.id);
+      await expect(applicantRow(organizer, accepted.email)).toContainText('Certificado');
+      await assertNoA11yViolations(organizer);
+      await applicantRow(organizer, accepted.email)
+        .getByRole('button', { name: /^Aceptar a/ })
+        .click();
+      await expect(applicantRow(organizer, accepted.email)).toContainText('Aceptada');
+      await applicantRow(organizer, rejected.email)
+        .getByRole('button', { name: /^Rechazar a/ })
+        .click();
+      await expect(applicantRow(organizer, rejected.email)).toContainText('Rechazada');
 
-    for (const account of [accepted, rejected]) {
-      const mail = await waitForMailpitMessageTo(organizer.request, account.email);
-      const detail = await fetchMailpitMessageDetail(organizer.request, mail.ID);
-      expect(`${mail.Subject}\n${detail.Text}`).toContain(first.name);
-      expect(await countMailpitMessagesTo(organizer.request, account.email)).toBe(1);
-    }
+      for (const account of [accepted, rejected]) {
+        const mail = await waitForMailpitMessageTo(organizer.request, account.email);
+        const detail = await fetchMailpitMessageDetail(organizer.request, mail.ID);
+        expect(`${mail.Subject}\n${detail.Text}`).toContain(first.name);
+        expect(await countMailpitMessagesTo(organizer.request, account.email)).toBe(1);
+      }
 
-    await other.reload();
-    await expectStatus(other, 'Rechazada');
+      await other.reload();
+      await expectStatus(other, 'Rechazada');
 
-    // --- Only the accepted judge is on the board, and their beer is marked before any seat ---
-    await organizer.goto(`/organizer/competitions/${first.id}/tables`);
-    await addTable(organizer, 'Mesa 1');
-    const mesa = organizer.locator('article.mesa-card').filter({ hasText: 'Mesa 1' });
-    const mesaId = await mesa.getAttribute('data-table-id');
-    const unassigned = organizer.locator('#judges-unassigned');
-    await expect(unassigned.getByRole('button', { name: /^Judge / })).toHaveCount(1);
-    await expect(organizer.locator('.beer-token--bos-flagged')).toHaveCount(1);
+      // --- Only the accepted judge is on the board, and their beer is marked before any seat ---
+      await organizer.goto(`/organizer/competitions/${first.id}/tables`);
+      await addTable(organizer, 'Mesa 1');
+      const mesa = organizer.locator('article.mesa-card').filter({ hasText: 'Mesa 1' });
+      const mesaId = await mesa.getAttribute('data-table-id');
+      const unassigned = organizer.locator('#judges-unassigned');
+      await expect(unassigned.getByRole('button', { name: /^Judge / })).toHaveCount(1);
+      await expect(organizer.locator('.beer-token--bos-flagged')).toHaveCount(1);
 
-    const seats = organizer.locator(`#judges-${mesaId}`);
-    await pointerDrag(organizer, judgeSeat(unassigned, 'Test User'), seats);
-    await expect(judgeSeat(seats, 'Test User')).toBeVisible();
+      const seats = organizer.locator(`#judges-${mesaId}`);
+      await pointerDrag(organizer, judgeSeat(unassigned, 'Test User'), seats);
+      await expect(judgeSeat(seats, 'Test User')).toBeVisible();
 
-    await openReview(organizer, first.id);
-    await applicantRow(organizer, accepted.email)
-      .getByRole('button', { name: /^Rechazar a/ })
-      .click();
-    await expect(organizer.getByRole('alert').filter({ hasText: 'Mesa 1' })).toContainText(
-      'No se puede rechazar',
-    );
-    await expect(applicantRow(organizer, accepted.email)).toContainText('Aceptada');
+      await openReview(organizer, first.id);
+      await applicantRow(organizer, accepted.email)
+        .getByRole('button', { name: /^Rechazar a/ })
+        .click();
+      await expect(organizer.getByRole('alert').filter({ hasText: 'Mesa 1' })).toContainText(
+        'No se puede rechazar',
+      );
+      await expect(applicantRow(organizer, accepted.email)).toContainText('Aceptada');
 
-    // --- The accepted judge sees the competition in their workspace and both applications ---
-    await judge.goto('/judge/tables');
-    await expect(judge.getByRole('link', { name: /Mesa 1/ })).toBeVisible();
-    await judge.getByRole('link', { name: 'Mis solicitudes' }).click();
-    await expect(judge).toHaveURL(/\/judge\/applications$/);
-    const mine = judge.getByRole('listitem');
-    await expect(mine.filter({ hasText: first.name })).toContainText('Estado: Aceptada');
-    await expect(mine.filter({ hasText: second.name })).toContainText('Estado: Pendiente');
-    await assertNoA11yViolations(judge);
+      // --- The accepted judge sees the competition in their workspace and both applications ---
+      await judge.goto('/judge/tables');
+      await expect(judge.getByRole('link', { name: /Mesa 1/ })).toBeVisible();
+      await judge.getByRole('link', { name: 'Mis solicitudes' }).click();
+      await expect(judge).toHaveURL(/\/judge\/applications$/);
+      const mine = judge.getByRole('listitem');
+      await expect(mine.filter({ hasText: first.name })).toContainText('Estado: Aceptada');
+      await expect(mine.filter({ hasText: second.name })).toContainText('Estado: Pendiente');
+      await assertNoA11yViolations(judge);
 
-    // --- No decision once in evaluation, even from a screen opened before ---
-    const dashboard = await organizer.context().newPage();
-    await dashboard.goto('/organizer/dashboard');
-    await competitionRow(dashboard, first.name)
-      .getByRole('button', { name: 'Start evaluation', exact: true })
-      .click();
-    await confirmAdvance(dashboard);
-    await expect(competitionRow(dashboard, first.name).locator('.badge')).toHaveText(
-      'InEvaluation',
-    );
+      // --- No decision once in evaluation, even from a screen opened before ---
+      const dashboard = await organizer.context().newPage();
+      await dashboard.goto('/organizer/dashboard');
+      await competitionRow(dashboard, first.name)
+        .getByRole('button', { name: 'Start evaluation', exact: true })
+        .click();
+      await confirmAdvance(dashboard);
+      await expect(competitionRow(dashboard, first.name).locator('.badge')).toHaveText(
+        'InEvaluation',
+      );
 
-    await applicantRow(organizer, rejected.email)
-      .getByRole('button', { name: /^Aceptar a/ })
-      .click();
-    await expect(
-      organizer.getByRole('alert').filter({ hasText: 'La selección de jueces está cerrada' }),
-    ).toBeVisible();
-    await expect(applicantRow(organizer, rejected.email)).toContainText('Rechazada');
-    await expect(organizer.getByRole('button', { name: /^(Aceptar|Rechazar) a/ })).toHaveCount(0);
-    expect(await countMailpitMessagesTo(organizer.request, rejected.email)).toBe(1);
+      await applicantRow(organizer, rejected.email)
+        .getByRole('button', { name: /^Aceptar a/ })
+        .click();
+      await expect(
+        organizer.getByRole('alert').filter({ hasText: 'La selección de jueces está cerrada' }),
+      ).toBeVisible();
+      await expect(applicantRow(organizer, rejected.email)).toContainText('Rechazada');
+      await expect(organizer.getByRole('button', { name: /^(Aceptar|Rechazar) a/ })).toHaveCount(0);
+      expect(await countMailpitMessagesTo(organizer.request, rejected.email)).toBe(1);
 
-    await organizer.context().close();
-    await judge.context().close();
-    await other.context().close();
-  });
+      await organizer.context().close();
+      await judge.context().close();
+      await other.context().close();
+    },
+  );
 });
