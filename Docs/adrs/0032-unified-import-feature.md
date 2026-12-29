@@ -1,6 +1,6 @@
 # 0032 - Unified import feature
 
-**Status:** Accepted; the judge roster flow was removed by [ADR-0055](0055-applications-as-only-source-of-judges.md)
+**Status:** Superseded by [ADR-0056](0056-registration-as-only-source-of-beers.md); the judge roster flow had been removed by [ADR-0055](0055-applications-as-only-source-of-judges.md)
 **Date:** 2026-11-01
 
 ## Context

@@ -72,8 +72,6 @@ server {
         proxy_set_header X-Forwarded-Proto $forwarded_proto;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Real-IP $remote_addr;
-        # Entry/judge .xlsx imports.
-        client_max_body_size 20m;
         proxy_read_timeout 120s;
     }
 

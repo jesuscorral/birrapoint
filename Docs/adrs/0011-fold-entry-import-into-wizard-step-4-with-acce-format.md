@@ -1,6 +1,6 @@
 # 0011 - Fold entry import into wizard step 4, replace with the ACCE spreadsheet format
 
-**Status:** Accepted
+**Status:** Superseded by [ADR-0056](0056-registration-as-only-source-of-beers.md)
 **Date:** 2026-07-31
 
 ## Context

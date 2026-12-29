@@ -1,6 +1,6 @@
 # 0038 - Per-module domain errors
 
-**Status:** Accepted
+**Status:** Accepted. The import errors are removed ([ADR-0056](0056-registration-as-only-source-of-beers.md))
 **Date:** 2026-11-07
 
 ## Context

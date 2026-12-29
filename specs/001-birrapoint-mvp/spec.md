@@ -411,10 +411,10 @@ the duplicate reported.
 - A judge goes offline before the table order is fixed: on reconnection their list reorders to the fixed sequence; samples already submitted remain valid regardless of their position in the new order.
 - A judge's offline sync arrives after the table was closed: the sync is rejected (immutability), the judge is notified, and the held data is surfaced to the organizer for manual resolution rather than silently discarded.
 - Two judges press "Fix Order" almost simultaneously: exactly one wins; the loser is refreshed to the winning order (User Story 6, scenario 4).
-- The imported file is empty, malformed, or not a spreadsheet: the upload is rejected with a clear reason before row validation starts.
-- The organizer edits categories/style assignments (FR-052) after uploading an import and returns to the correction screen: previously valid rows may become unresolved and vice versa; the screen re-validates automatically and shows updated statuses/reasons without requiring re-upload (FR-054).
-- An invitation email address is invalid or bounces: the profile still exists; the organizer sees the delivery failure and can correct the address and resend.
-- A judge row's BJCP rank, BJCP ID, preferred category, or preferences cell is blank: parsed and stored as unset, not a validation error — only name and email are required (User Story 14).
+- *(retired by FR-334)* The imported file is empty, malformed, or not a spreadsheet: the upload is rejected with a clear reason before row validation starts.
+- *(retired by FR-334)* The organizer edits categories/style assignments (FR-052) after uploading an import and returns to the correction screen: previously valid rows may become unresolved and vice versa; the screen re-validates automatically and shows updated statuses/reasons without requiring re-upload (FR-054).
+- *(retired by FR-326, FR-327)* An invitation email address is invalid or bounces: the profile still exists; the organizer sees the delivery failure and can correct the address and resend.
+- *(retired by FR-326, FR-327)* A judge row's BJCP rank, BJCP ID, preferred category, or preferences cell is blank: parsed and stored as unset, not a validation error — only name and email are required (User Story 14).
 - Removing a judge leaves a table with no judges or below the minimum needed: the organizer is warned that the table cannot produce results until staffed.
 - A discrepancy involves three or more judges: the alert includes every judge whose total is more than 7 points from any other total for that sample.
 - A discrepancy is detected from a late offline sync while an involved judge is offline: the alert is shown to each involved judge as soon as they are next online; the table remains blocked from closing until resolved (per FR-031/FR-032).
@@ -566,7 +566,7 @@ the duplicate reported.
 - **SC-010**: A first-time judge completes their first evaluation sheet in under 10 minutes without external help or training material, verified in usability testing with at least 5 judges.
 - **SC-011**: A fresh cloud environment is provisioned and the full system deployed by executing a single command, with zero manual configuration steps; a fresh local environment starts with a single command.
 - **SC-012**: An organizer with multiple competitions can locate and open any existing one from the post-login dashboard in under 10 seconds, without navigating by a directly-typed address.
-- **SC-013**: An organizer can import a spreadsheet of 100 judges, correct any flagged rows, and have every judge's account created and ready to notify in a single session, without re-uploading the file.
+- **SC-013** *(retired by FR-326, FR-327)*: An organizer can import a spreadsheet of 100 judges, correct any flagged rows, and have every judge's account created and ready to notify in a single session, without re-uploading the file.
 
 ## Assumptions
 
@@ -583,9 +583,9 @@ the duplicate reported.
 - The concrete containerization, local orchestration, IaC tooling, and cloud target for FR-043–FR-048 are fixed by the project's approved technology definition (constitution, Technology & Architecture Constraints — amended for this feature) rather than restated here.
 - Because the production database is a managed service (FR-047), backup retention and point-in-time recovery are the provider's responsibility; the deployment only documents how to use them. The provider's retention window depends on its plan and is an operational choice, not a spec requirement.
 - An organizer may own multiple competitions simultaneously (the platform already scopes every competition to its creating organizer); User Story 13 exposes that existing scoping in the UI rather than introducing new multi-tenancy behavior.
-- The existing single-email judge registration (User Story 4) remains available alongside the spreadsheet import (User Story 14) for ad-hoc additions after the wizard; the spreadsheet import is the primary path for provisioning the full panel up front, not a replacement for the other.
+- *(retired by FR-326, FR-327)* The existing single-email judge registration (User Story 4) remains available alongside the spreadsheet import (User Story 14) for ad-hoc additions after the wizard; the spreadsheet import is the primary path for provisioning the full panel up front, not a replacement for the other.
 - BJCP rank, BJCP ID, preferred category, and preferences are stored as informational judge-profile fields for the organizer's own reference; this pass does not add any automated matching or suggestion behavior based on them (e.g., no automatic table assignment) — consistent with how FR-052 initially scoped category definitions to persistence only, before later requirements wired them into validation.
-- "Preferred category" values in the judge roster file are free text and are not validated against this competition's own step-3 categories (FR-052) in this pass; a mismatch is not an error.
+- *(retired by FR-326, FR-327)* "Preferred category" values in the judge roster file are free text and are not validated against this competition's own step-3 categories (FR-052) in this pass; a mismatch is not an error.
 
 ## Out of Scope (MVP)
 

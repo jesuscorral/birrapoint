@@ -323,7 +323,7 @@ competition, and recalculates `NotValidForBos` for `Draft` and `Active` competit
 | RemovedAt | DateTimeOffset? | set on live removal (FR-039); rows are never hard-deleted once evaluations exist |
 
 **COI invariant (FR-017, FR-248):** insert rejected if the judge is the participant of any `TableSample` entry at this
-table (same account when both have one, else same email) or their email is one of its collaborators — checked
+table (same account) or their email is one of its collaborators — checked
 transactionally at assignment.
 
 ### TableSample

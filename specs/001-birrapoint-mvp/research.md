@@ -34,6 +34,8 @@ Alternatives considered.
 
 ## R-04: Excel parsing — ClosedXML
 
+**Superseded (ADR-0056)**: the beer import is removed. Brewers register their own beers.
+
 - **Decision**: ClosedXML (MIT) for `.xlsx` row-by-row reading in the Import slice.
 - **Rationale**: Free, no COM interop, streaming-friendly for ≤ ~500-row files, actively
   maintained. Named in the approved stack input.
@@ -359,7 +361,6 @@ Numbered R-21 because R-20 was already taken by the judge-roster decision.
 
 | Dependency | Slice | Why the stack can't already do it |
 |------------|-------|-----------------------------------|
-| ClosedXML | Import | BCL has no `.xlsx` reader |
 | QuestPDF | Dispatch | BCL has no PDF layout engine |
 | MailKit | Judges/Dispatch | `System.Net.Mail.SmtpClient` is deprecated by Microsoft guidance |
 | Testcontainers | Tests | Real PostgreSQL behavior in CI without manual setup |
