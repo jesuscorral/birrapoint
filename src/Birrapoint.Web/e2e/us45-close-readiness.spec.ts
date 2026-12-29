@@ -2,14 +2,12 @@ import path from 'node:path';
 import { test, expect, Page, Locator } from '@playwright/test';
 import { createJudgeUser, deleteUser, ProvisionedJudge } from './support/keycloak-admin';
 import { loginAsJudge, loginAsOrganizer } from './support/auth';
-import { waitForMailpitMessageTo, fetchMailpitMessageDetail } from './support/mailpit';
+import { publishWithJudges } from './support/judges';
 import {
   createCompetition,
   blindCodeForStyle,
   defineCategory,
   importEntries,
-  notifyJudges,
-  setRegistrationWindow,
 } from './support/organizer-wizard';
 import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 
@@ -24,8 +22,7 @@ const SECTIONS = ['Aroma', 'Apariencia', 'Sabor', 'Sensación en boca', 'Impresi
 const JUDGE_A_SCORES = [4, 2, 8, 2, 4];
 const JUDGE_B_SCORES = [5, 2, 9, 3, 4];
 
-function judgeSeat(scope: Page | Locator, email: string): Locator {
-  const displayName = email.slice(0, email.indexOf('@'));
+function judgeSeat(scope: Page | Locator, displayName: string): Locator {
   return scope.getByRole('button', { name: `Judge ${displayName} — view details`, exact: true });
 }
 
@@ -41,16 +38,6 @@ async function advanceCompetitionState(
   await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(row.locator('.badge')).toHaveText(expectedState);
-}
-
-async function readTemporaryPassword(request: Page['request'], email: string): Promise<string> {
-  const message = await waitForMailpitMessageTo(request, email);
-  const detail = await fetchMailpitMessageDetail(request, message.ID);
-  const match = /Your temporary password is: \*([^*]+)\*/.exec(detail.Text);
-  if (!match) {
-    throw new Error(`Could not find a temporary password in the invitation email to ${email}.`);
-  }
-  return match[1];
 }
 
 async function openOnlySample(page: Page, blindCode: string, scores: number[]): Promise<void> {
@@ -122,8 +109,8 @@ test.describe('US45 — close-table readiness', () => {
 
   test.beforeAll(async () => {
     const suffix = `${Date.now()}-${crypto.randomUUID()}`;
-    judgeA = await createJudgeUser(`us45-judge-a-${suffix}@birrapoint.local`);
-    judgeB = await createJudgeUser(`us45-judge-b-${suffix}@birrapoint.local`);
+    judgeA = await createJudgeUser(`us45-judge-a-${suffix}@birrapoint.local`, 'Judge A');
+    judgeB = await createJudgeUser(`us45-judge-b-${suffix}@birrapoint.local`, 'Judge B');
   });
 
   test.afterAll(async () => {
@@ -149,17 +136,7 @@ test.describe('US45 — close-table readiness', () => {
     await expect(page.getByText('Importadas: 3.')).toBeVisible();
     const blindCode = await blindCodeForStyle(page, competitionId, NEUTRAL_STYLE_CODE);
 
-    await page.goto(`/organizer/competitions/${competitionId}/judges`);
-    await page
-      .getByLabel('Judge emails (one per line, or comma-separated)')
-      .fill([judgeA.email, judgeB.email].join('\n'));
-    await page.getByRole('button', { name: 'Register judges' }).click();
-    const report = page.locator('div[aria-label="Registration report"]');
-    await expect(report.getByText(judgeA.email, { exact: true })).toBeVisible();
-    await expect(report.getByText(judgeB.email, { exact: true })).toBeVisible();
-    await notifyJudges(page);
-    const passwordA = await readTemporaryPassword(page.request, judgeA.email);
-    const passwordB = await readTemporaryPassword(page.request, judgeB.email);
+    await publishWithJudges(page, browser, competitionId, [judgeA, judgeB]);
 
     await page.goto(`/organizer/competitions/${competitionId}/tables`);
     await addTable(page, 'Mesa 1');
@@ -174,13 +151,11 @@ test.describe('US45 — close-table readiness', () => {
     await dropBeerOnTable(page, blindCode, page.locator(`#beers-${tableId}`));
     const judges = page.locator(`#judges-${tableId}`);
     for (const judge of [judgeA, judgeB]) {
-      await pointerDrag(page, judgeSeat(page, judge.email), judges);
-      await expect(judgeSeat(judges, judge.email)).toBeVisible();
+      await pointerDrag(page, judgeSeat(page, judge.name), judges);
+      await expect(judgeSeat(judges, judge.name)).toBeVisible();
     }
 
-    await setRegistrationWindow(page, competitionId);
     await page.goto('/organizer/dashboard');
-    await advanceCompetitionState(page, competitionName, 'Publicar', 'Active');
     await advanceCompetitionState(page, competitionName, 'Start evaluation', 'InEvaluation');
 
     const contextA = await browser.newContext();
@@ -191,7 +166,7 @@ test.describe('US45 — close-table readiness', () => {
 
     try {
       // --- Judge A fixes the order and submits ---
-      await loginAsJudge(pageA, judgeA.email, passwordA);
+      await loginAsJudge(pageA, judgeA.email, judgeA.password);
       await pageA.getByRole('link', { name: /Mesa 1/ }).click();
       await pageA.getByRole('button', { name: 'Fijar orden' }).click();
       await pageA
@@ -209,7 +184,7 @@ test.describe('US45 — close-table readiness', () => {
       await pageA.waitForURL(`**/judge/tables/${tableId}`);
 
       // --- Judge B gets as far as the submit button ---
-      await loginAsJudge(pageB, judgeB.email, passwordB);
+      await loginAsJudge(pageB, judgeB.email, judgeB.password);
       await pageB.getByRole('link', { name: /Mesa 1/ }).click();
       await openOnlySample(pageB, blindCode, JUDGE_B_SCORES);
 

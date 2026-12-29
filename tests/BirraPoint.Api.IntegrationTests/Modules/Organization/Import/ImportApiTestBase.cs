@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BirraPoint.Api.IntegrationTests.Modules.Organization.Import;
 
-/// <summary>Shared clients, workbook builders and request helpers for the Import feature contract tests: beer-entry import (contracts/rest-api.md §Entry Import, contracts/import-file.md) and judge-roster import (§Judge Roster Import, contracts/judge-import-file.md). Only helpers used by more than one test class live here; the rest stay private in their class.</summary>
+/// <summary>Shared clients, workbook builders and request helpers for the Import feature contract tests: beer-entry import (contracts/rest-api.md §Entry Import, contracts/import-file.md). Only helpers used by more than one test class live here; the rest stay private in their class.</summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1515:Consider making public types internal",
     Justification = "Base class of public xUnit test classes; C# requires a base class to be at least as accessible as its derived classes.")]
 public abstract class ImportApiTestBase(ApiFactory factory)
@@ -220,139 +220,6 @@ public abstract class ImportApiTestBase(ApiFactory factory)
 
     private protected static Task<HttpResponseMessage> ConsolidateBeerAsync(HttpClient client, Guid competitionId, Guid importId) =>
         client.PostAsync(Urls.Rel($"/api/v1/competitions/{competitionId}/imports/beers/{importId}/consolidate"), null);
-
-    // ---- Judge roster import ---------------------------------------------------------------
-
-    // Provisioning and invitation effects are delivered through the bus outbox (ADR-0047), so they get the same budget
-    // as every other bus-delivered pipeline assertion instead of the old in-process job wake-up.
-    private protected static readonly TimeSpan PollTimeout = EventualAssert.PipelineTimeout;
-    private protected static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(200);
-
-    private protected static readonly string[] JudgeStandardHeaders =
-    [
-        "Nombre y apellidos",
-        "Correo electrónico",
-        "Rango BJCP",
-        "BJCP ID",
-        "Categoría preferida",
-        "Preferencias",
-    ];
-
-    /// <summary>Builds one judge-roster row in standard column order, defaulting every field to a
-    /// well-formed value so a test only needs to override what it cares about.
-    /// <paramref name="email"/> defaults to a fixed literal (not randomized) so passing
-    /// <c>email: null</c> genuinely leaves the cell blank instead of being masked by a `??`
-    /// fallback — tests that need distinct addresses across rows pass them explicitly.</summary>
-    private protected static object?[] JudgeRow(
-        string? name = "Ana García Ruiz",
-        string? email = "rebeca@brew.example",
-        string? bjcpRank = "Certificado",
-        string? bjcpId = "E4612",
-        string? preferredCategory = "Estilos Clásicos",
-        string? preferences = null) =>
-    [
-        name, email, bjcpRank, bjcpId, preferredCategory, preferences,
-    ];
-
-    private protected static byte[] BuildJudgeWorkbook(params object?[][] rows) => BuildWorkbook(JudgeStandardHeaders, rows);
-
-    private protected static async Task<HttpResponseMessage> UploadJudgeImportAsync(
-        HttpClient client, Guid competitionId, byte[] xlsxBytes, string fileName = "judges.xlsx", string? contentType = null)
-    {
-        using var content = new MultipartFormDataContent();
-        using var fileContent = new ByteArrayContent(xlsxBytes);
-        fileContent.Headers.ContentType = new MediaTypeHeaderValue(
-            contentType ?? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-        content.Add(fileContent, "file", fileName);
-        return await client.PostAsync(Urls.Rel($"/api/v1/competitions/{competitionId}/imports/judges"), content);
-    }
-
-    private protected static async Task<(Guid ImportId, List<JsonElement> Rows)> UploadJudgeRowsAsync(
-        HttpClient client, Guid competitionId, params object?[][] rows)
-    {
-        var response = await UploadJudgeImportAsync(client, competitionId, BuildJudgeWorkbook(rows));
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var importId = document.RootElement.GetProperty("importId").GetGuid();
-        var parsedRows = document.RootElement.GetProperty("rows").Clone().EnumerateArray().ToList();
-        return (importId, parsedRows);
-    }
-
-    private protected static Task<HttpResponseMessage> GetJudgeImportAsync(HttpClient client, Guid competitionId, Guid importId) =>
-        client.GetAsync(Urls.Rel($"/api/v1/competitions/{competitionId}/imports/judges/{importId}"));
-
-    private protected static Task<HttpResponseMessage> EditJudgeRowAsync(
-        HttpClient client, Guid competitionId, Guid importId, int rowNumber, object body) =>
-        client.PutAsJsonAsync($"/api/v1/competitions/{competitionId}/imports/judges/{importId}/rows/{rowNumber}", body);
-
-    private protected static Task<HttpResponseMessage> ExcludeJudgeRowAsync(
-        HttpClient client, Guid competitionId, Guid importId, int rowNumber) =>
-        client.PostAsync(Urls.Rel($"/api/v1/competitions/{competitionId}/imports/judges/{importId}/rows/{rowNumber}/exclude"), null);
-
-    private protected static Task<HttpResponseMessage> ConsolidateJudgeAsync(HttpClient client, Guid competitionId, Guid importId) =>
-        client.PostAsync(Urls.Rel($"/api/v1/competitions/{competitionId}/imports/judges/{importId}/consolidate"), null);
-
-    /// <summary>Full editable-row body matching the judge-import row edit request's camelCase wire
-    /// shape. Like <see cref="JudgeRow"/>, <paramref name="email"/> defaults to a fixed literal so
-    /// passing <c>email: null</c> genuinely leaves it blank.</summary>
-    private protected static object FullJudgeEditBody(
-        string? name = "Ana García Ruiz",
-        string? email = "rebeca@brew.example",
-        string? bjcpRank = "Certificado",
-        string? bjcpId = "E4612",
-        string? preferredCategory = "Estilos Clásicos",
-        string? preferences = null) => new
-        {
-            name,
-            email,
-            bjcpRank,
-            bjcpId,
-            preferredCategory,
-            preferences,
-        };
-
-    private protected FakeKeycloakAdminClient Keycloak => (FakeKeycloakAdminClient)factory.Services.GetRequiredService<IKeycloakAdminClient>();
-
-    private protected FakeEmailSender EmailSender => (FakeEmailSender)factory.Services.GetRequiredService<IEmailSender>();
-
-    /// <summary>Polls until the fake Keycloak admin client has been asked to provision <paramref name="email"/> at least
-    /// <paramref name="expectedCalls"/> times: the provisioning consumer's one external effect (FR-140).</summary>
-    private protected async Task WaitForProvisioningAsync(string email, int expectedCalls = 1)
-    {
-        var deadline = DateTime.UtcNow + PollTimeout;
-        while (DateTime.UtcNow < deadline)
-        {
-            if (Keycloak.EnsureCallCount(email) >= expectedCalls)
-            {
-                return;
-            }
-
-            await Task.Delay(PollInterval);
-        }
-
-        Assert.Fail($"Timed out waiting for {expectedCalls} provisioning call(s) for {email}.");
-    }
-
-    /// <summary>Polls until the judge's invitation reaches <c>Sent</c> (the invitation consumer finished).</summary>
-    private protected async Task WaitForInvitationSentAsync(Guid judgeId)
-    {
-        var deadline = DateTime.UtcNow + PollTimeout;
-        while (DateTime.UtcNow < deadline)
-        {
-            await using var scope = factory.Services.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetTestDb();
-            var status = await db.Invitations.Where(i => i.JudgeId == judgeId).Select(i => i.Status).SingleAsync();
-            if (status == InvitationStatus.Sent)
-            {
-                return;
-            }
-
-            await Task.Delay(PollInterval);
-        }
-
-        Assert.Fail($"Timed out waiting for judge {judgeId}'s invitation to reach Sent.");
-    }
 
     private protected static Task<HttpResponseMessage> TransitionToActiveAsync(HttpClient client, Guid competitionId) =>
         PublishableCompetition.TransitionStateAsync(client, competitionId, "Active");

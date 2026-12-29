@@ -5,8 +5,8 @@ Progressive web app for running beer competitions with blind tastings (*catas a 
 ## What it does
 
 - **Organizers** create a competition in a six-step wizard: details, categories and allowed BJCP
-  2021 styles, `.xlsx` entry import with row-by-row correction, judge roster (paste or `.xlsx`)
-  with invitations, and tasting tables with conflict-of-interest protection.
+  2021 styles, `.xlsx` entry import with row-by-row correction, judges who apply
+  from the public page and are accepted or rejected, and tasting tables with conflict-of-interest protection.
 - **Judges** see only blind codes and styles, fix a shared tasting order per table, and fill a
   BJCP score sheet (capped sections, structured descriptors) that works **offline** and syncs
   exactly once when back online.

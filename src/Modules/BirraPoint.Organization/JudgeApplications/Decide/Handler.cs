@@ -66,13 +66,12 @@ internal sealed class Handler(
 
     private async Task AcceptAsync(JudgeApplication application, CancellationToken cancellationToken)
     {
-        var judge = await dbContext.FindByAccountAsync(application, cancellationToken)
-            ?? await dbContext.FindByEmailAsync(application, withoutAccountOnly: true, cancellationToken);
+        var judge = await dbContext.FindByAccountAsync(application, cancellationToken);
         if (judge is null)
         {
-            // What is left with this email is another account's judge, who keeps their record and seats. Nothing has
-            // been saved yet, so throwing leaves the decision, its audit record and its email undone.
-            if (await dbContext.FindByEmailAsync(application, withoutAccountOnly: false, cancellationToken) is not null)
+            // The judge with this email is another account's, who keeps their record and seats. Nothing has been saved
+            // yet, so throwing leaves the decision, its audit record and its email undone.
+            if (await dbContext.IsEmailTakenAsync(application, cancellationToken))
             {
                 throw new OrganizationException(
                     OrganizationError.InvalidStateTransition,
@@ -84,25 +83,24 @@ internal sealed class Handler(
         }
         else
         {
-            judge.LinkTo(application);
+            judge.UpdateFrom(application);
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
         await bosFlagRecalculator.RecalculateForJudgesAsync(application.CompetitionId, [judge.Id], cancellationToken);
     }
 
-    /// <summary>A judge who sits at a table stays (FR-221). The rows are locked before the seats are read, so a table
+    /// <summary>A judge who sits at a table stays (FR-221). The row is locked before the seats are read, so a table
     /// being saved with them is either seen here or refused.</summary>
     private async Task RejectAsync(JudgeApplication application, CancellationToken cancellationToken)
     {
-        var judges = await dbContext.LockRecordsAsync(application, cancellationToken);
-
-        var tables = new List<JudgeSeat>();
-        foreach (var judge in judges)
+        var judge = await dbContext.LockByAccountAsync(application, cancellationToken);
+        if (judge is null)
         {
-            tables.AddRange(await judgeSeats.GetSeatedTablesAsync(application.CompetitionId, judge.Id, cancellationToken));
+            return;
         }
 
+        var tables = await judgeSeats.GetSeatedTablesAsync(application.CompetitionId, judge.Id, cancellationToken);
         if (tables.Count > 0)
         {
             throw new OrganizationException(
@@ -116,13 +114,13 @@ internal sealed class Handler(
                 });
         }
 
-        // Which entries they owned can only be asked while the rows are still there.
+        // Which entries they owned can only be asked while the row is still there.
         var owned = await conflictChecker.GetEntriesOwnedByJudgesAsync(
-            application.CompetitionId, [.. judges.Select(j => j.Id)], cancellationToken);
+            application.CompetitionId, [judge.Id], cancellationToken);
 
-        dbContext.Judges.RemoveRange(judges);
+        dbContext.Judges.Remove(judge);
         await dbContext.SaveChangesAsync(cancellationToken);
         await bosFlagRecalculator.RecalculateAsync(
-            application.CompetitionId, owned.Values.SelectMany(entries => entries).ToHashSet(), cancellationToken);
+            application.CompetitionId, owned[judge.Id], cancellationToken);
     }
 }

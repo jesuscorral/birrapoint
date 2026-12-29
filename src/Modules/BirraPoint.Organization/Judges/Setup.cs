@@ -5,8 +5,8 @@ using Microsoft.AspNetCore.Routing;
 
 namespace BirraPoint.Organization.Judges;
 
-/// <summary>Maps the Judges endpoints (contracts/rest-api.md §Judges): ORGANIZER-only. The judge roster import flow
-/// lives in the Import area.</summary>
+/// <summary>Maps the Judges endpoints (contracts/rest-api.md §Judges): ORGANIZER-only. Judges come from the JudgeApplications
+/// area.</summary>
 internal static class Setup
 {
     public static void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -15,10 +15,6 @@ internal static class Setup
             .RequireAuthorization(Policies.Organizer)
             .WithTags("Judges");
 
-        Register.Endpoint.Map(group);
         List.Endpoint.Map(group);
-        UpdateEmail.Endpoint.Map(group);
-        ResendInvitation.Endpoint.Map(group);
-        Notify.Endpoint.Map(group);
     }
 }

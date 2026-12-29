@@ -1,6 +1,13 @@
 import path from 'node:path';
 import { test, expect, Page, Locator } from '@playwright/test';
 import { goToLogin, submitKeycloakLogin } from './support/auth';
+import { publishWithJudges } from './support/judges';
+import {
+  createJudgeUser,
+  deleteUser,
+  deleteUserByEmail,
+  ProvisionedJudge,
+} from './support/keycloak-admin';
 import {
   createCompetition,
   blindCodeForStyle,
@@ -21,14 +28,12 @@ const ORGANIZER_PASSWORD = 'organizer';
 
 const FIXTURE_PATH = path.resolve(__dirname, 'fixtures/tables-assignment.xlsx');
 
-// Matches the fixture's rows (src/Birrapoint.Web/e2e/fixtures/tables-assignment.xlsx) -- fixed, not
-// per-run-random, is safe here because Participant/Judge dedup is scoped per competition (a fresh
-// one every run) and Keycloak user provisioning (EnsureUserWithTemporaryPasswordAsync) is an
-// idempotent upsert by email, so reusing these across runs never collides.
+// Matches the fixture's rows (src/Birrapoint.Web/e2e/fixtures/tables-assignment.xlsx). The addresses
+// are fixed, so the accounts are created once for the whole file, which runs in series.
 const COI_PARTICIPANT_EMAIL = 'coi.participant@brew.example';
 const BOS_PARTICIPANT_EMAIL = 'bos.participant@brew.example';
-const COI_JUDGE_DISPLAY_NAME = 'coi.participant'; // Judge.DisplayName = email local-part
-const BOS_JUDGE_DISPLAY_NAME = 'bos.participant';
+const COI_JUDGE_DISPLAY_NAME = 'Test Coi';
+const BOS_JUDGE_DISPLAY_NAME = 'Test Bos';
 
 function uniqueCompetitionName(): string {
   return `E2E Tables Comp ${Date.now()}-${crypto.randomUUID()}`;
@@ -48,7 +53,7 @@ function mesaCard(page: Page, name: string): Locator {
     .filter({ has: page.getByRole('heading', { level: 3, name, exact: true }) });
 }
 
-async function prepareTables(page: Page) {
+async function prepareTables(page: Page, judges: ProvisionedJudge[]) {
   const competitionId = await createCompetition(page, uniqueCompetitionName());
 
   // --- Import 3 clean, distinct-style entries (no correction needed) and capture blind codes ---
@@ -63,19 +68,8 @@ async function prepareTables(page: Page) {
   const bosBeerBlindCode = await blindCodeForStyle(page, competitionId, '20C'); // owned by bos.participant
   const neutralBeerBlindCode = await blindCodeForStyle(page, competitionId, '1A'); // unrelated to either judge
 
-  // --- Register the two judges whose emails match the COI/BOS participants ---
-  await page.goto(`/organizer/competitions/${competitionId}/judges`);
-  await expect(page.getByRole('heading', { name: 'Judge management' })).toBeVisible();
-
-  await page
-    .getByLabel('Judge emails (one per line, or comma-separated)')
-    .fill([COI_PARTICIPANT_EMAIL, BOS_PARTICIPANT_EMAIL].join('\n'));
-  await page.getByRole('button', { name: 'Register judges' }).click();
-
-  const report = page.locator('div[aria-label="Registration report"]');
-  await expect(report).toBeVisible();
-  await expect(report.getByText(COI_PARTICIPANT_EMAIL, { exact: true })).toBeVisible();
-  await expect(report.getByText(BOS_PARTICIPANT_EMAIL, { exact: true })).toBeVisible();
+  // --- Accept the two judges whose emails match the COI/BOS participants ---
+  await publishWithJudges(page, page.context().browser()!, competitionId, judges);
 
   // --- Table management ---
   await page.goto(`/organizer/competitions/${competitionId}/tables`);
@@ -116,6 +110,27 @@ async function prepareTables(page: Page) {
 }
 
 test.describe('US5 — table management: COI protection, BOS flagging, detail modals, drag-and-drop', () => {
+  test.describe.configure({ mode: 'serial' });
+
+  const judges: ProvisionedJudge[] = [];
+
+  test.beforeAll(async () => {
+    for (const [email, lastName] of [
+      [COI_PARTICIPANT_EMAIL, 'Coi'],
+      [BOS_PARTICIPANT_EMAIL, 'Bos'],
+    ]) {
+      // Left over from a run that was interrupted.
+      await deleteUserByEmail(email);
+      judges.push(await createJudgeUser(email, lastName));
+    }
+  });
+
+  test.afterAll(async () => {
+    for (const judge of judges.splice(0)) {
+      await deleteUser(judge.id);
+    }
+  });
+
   test.beforeEach(async ({ page }) => {
     await goToLogin(page);
     await submitKeycloakLogin(page, ORGANIZER_USERNAME, ORGANIZER_PASSWORD);
@@ -139,7 +154,7 @@ test.describe('US5 — table management: COI protection, BOS flagging, detail mo
         mesa1Judges,
         mesa2Beers,
         mesa2Judges,
-      } = await prepareTables(page);
+      } = await prepareTables(page, judges);
 
       // 1) Drag the COI beer from Unassigned onto Mesa 1.
       await dropBeerOnTable(page, coiBeerBlindCode, mesa1Beers);
@@ -218,7 +233,7 @@ test.describe('US5 — table management: COI protection, BOS flagging, detail mo
     page,
   }) => {
     test.setTimeout(120_000);
-    const { bosBeerBlindCode, unassignedBeers, mesa2Judges } = await prepareTables(page);
+    const { bosBeerBlindCode, unassignedBeers, mesa2Judges } = await prepareTables(page, judges);
 
     await pointerDrag(page, judgeSeat(page, BOS_JUDGE_DISPLAY_NAME), mesa2Judges);
     await expect(judgeSeat(mesa2Judges, BOS_JUDGE_DISPLAY_NAME)).toBeVisible();

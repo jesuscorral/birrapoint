@@ -1,4 +1,3 @@
-import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { KEYCLOAK_ORIGIN } from './env';
 
@@ -58,13 +57,11 @@ export async function loginAsOrganizer(
 }
 
 /**
- * Judge login with a temporary credential: the forced password change, then the judge workspace.
+ * Judge login, landing on the judge workspace.
  *
  * FR-002: an account holding several roles chooses its workspace on /select-role, and "Juez" is
- * chosen here. A judge-only account lands on /judge/tables directly.
- * Takes the password explicitly: the one captured at provisioning time is replaced by the one
- * delivered in the invitation email. `onRolePicker` runs while the picker is shown (the a11y sweep
- * scans it there).
+ * chosen here. A judge-only account lands on /judge/tables directly. `onRolePicker` runs while the
+ * picker is shown (the a11y sweep scans it there).
  */
 export async function loginAsJudge(
   page: Page,
@@ -74,12 +71,6 @@ export async function loginAsJudge(
 ): Promise<void> {
   await goToLogin(page);
   await submitKeycloakLogin(page, email, password);
-
-  await expect(page.locator('#password-new')).toBeVisible();
-  const newPassword = `Judge-${crypto.randomUUID()}`;
-  await page.locator('#password-new').fill(newPassword);
-  await page.locator('#password-confirm').fill(newPassword);
-  await page.locator('#kc-passwd-update-form input[type="submit"]').click();
 
   await page.waitForURL(/\/(judge\/tables|select-role)$/);
   if (new URL(page.url()).pathname === '/select-role') {

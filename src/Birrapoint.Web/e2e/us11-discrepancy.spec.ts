@@ -2,16 +2,14 @@ import path from 'node:path';
 import { test, expect, Page, Locator } from '@playwright/test';
 import { createJudgeUser, deleteUser, ProvisionedJudge } from './support/keycloak-admin';
 import { goToLogin, submitKeycloakLogin, loginAsJudge } from './support/auth';
-import { waitForMailpitMessageTo, fetchMailpitMessageDetail } from './support/mailpit';
 import { captureBearerToken } from './support/api';
 import { API_BASE_URL } from './support/env';
+import { publishWithJudges } from './support/judges';
 import {
   createCompetition,
   blindCodeForStyle,
   defineCategory,
   importEntries,
-  notifyJudges,
-  setRegistrationWindow,
 } from './support/organizer-wizard';
 import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 
@@ -170,23 +168,6 @@ async function advanceCompetitionState(
   await expect(dialog).not.toBeVisible();
 }
 
-// Mirrors us6/us8's readTemporaryPasswordFromInvitation: SendInvitationHandler resets the invited
-// judge's Keycloak password unconditionally on every call, including when the account was
-// pre-provisioned (createJudgeUser below, purely to get the JUDGE realm role assigned) -- so the
-// only reliable current password is the one actually delivered via email.
-async function readTemporaryPasswordFromInvitation(
-  request: Page['request'],
-  email: string,
-): Promise<string> {
-  const message = await waitForMailpitMessageTo(request, email);
-  const detail = await fetchMailpitMessageDetail(request, message.ID);
-  const match = /Your temporary password is: \*([^*]+)\*/.exec(detail.Text);
-  if (!match) {
-    throw new Error(`Could not find a temporary password in the invitation email to ${email}.`);
-  }
-  return match[1];
-}
-
 // Mirrors us8-close.spec.ts's sectionFieldset -- also used against
 // discrepancy-alert.component.ts's adjustment form, which shares the exact same
 // fieldset.evaluation-section/legend/label markup as evaluation-sheet.component.ts.
@@ -228,13 +209,9 @@ test.describe('US11 — discrepancy consensus', () => {
   let judgeB: ProvisionedJudge;
 
   test.beforeAll(async () => {
-    // Provisioned purely to get the JUDGE realm role assigned before the organizer's own
-    // "Register judges" flow runs against these emails -- see us6/us8's identical note
-    // (Features/Judges/SendInvitationHandler never assigns a realm role to a freshly-created
-    // Keycloak user).
     const suffix = `${Date.now()}-${crypto.randomUUID()}`;
-    judgeA = await createJudgeUser(`us11-judge-a-${suffix}@birrapoint.local`);
-    judgeB = await createJudgeUser(`us11-judge-b-${suffix}@birrapoint.local`);
+    judgeA = await createJudgeUser(`us11-judge-a-${suffix}@birrapoint.local`, 'Judge A');
+    judgeB = await createJudgeUser(`us11-judge-b-${suffix}@birrapoint.local`, 'Judge B');
   });
 
   test.afterAll(async () => {
@@ -272,30 +249,7 @@ test.describe('US11 — discrepancy consensus', () => {
 
       const blindCode = await blindCodeForStyle(page, competitionId, NEUTRAL_STYLE_CODE);
 
-      await page.goto(`/organizer/competitions/${competitionId}/judges`);
-      await expect(page.getByRole('heading', { name: 'Judge management' })).toBeVisible();
-
-      await page
-        .getByLabel('Judge emails (one per line, or comma-separated)')
-        .fill([judgeA.email, judgeB.email].join('\n'));
-      await page.getByRole('button', { name: 'Register judges' }).click();
-
-      const report = page.locator('div[aria-label="Registration report"]');
-      await expect(report).toBeVisible();
-      await expect(report.getByText(judgeA.email, { exact: true })).toBeVisible();
-      await expect(report.getByText(judgeB.email, { exact: true })).toBeVisible();
-
-      // Invitations are sent by the explicit notify action, not by registering (FR-059).
-      await notifyJudges(page);
-
-      const judgeATempPassword = await readTemporaryPasswordFromInvitation(
-        page.request,
-        judgeA.email,
-      );
-      const judgeBTempPassword = await readTemporaryPasswordFromInvitation(
-        page.request,
-        judgeB.email,
-      );
+      await publishWithJudges(page, browser, competitionId, [judgeA, judgeB]);
 
       await page.goto(`/organizer/competitions/${competitionId}/tables`);
       await expect(page.getByRole('heading', { name: 'Table management' })).toBeVisible();
@@ -314,21 +268,15 @@ test.describe('US11 — discrepancy consensus', () => {
       await dropBeerOnTable(page, blindCode, mesa1Beers);
       await expect(beerToken(mesa1Beers, blindCode)).toBeVisible();
 
-      const judgeADisplayName = judgeA.email.slice(0, judgeA.email.indexOf('@'));
-      const judgeBDisplayName = judgeB.email.slice(0, judgeB.email.indexOf('@'));
+      await pointerDrag(page, judgeSeat(page, judgeA.name), mesa1Judges);
+      await expect(judgeSeat(mesa1Judges, judgeA.name)).toBeVisible();
 
-      await pointerDrag(page, judgeSeat(page, judgeADisplayName), mesa1Judges);
-      await expect(judgeSeat(mesa1Judges, judgeADisplayName)).toBeVisible();
+      await pointerDrag(page, judgeSeat(page, judgeB.name), mesa1Judges);
+      await expect(judgeSeat(mesa1Judges, judgeB.name)).toBeVisible();
 
-      await pointerDrag(page, judgeSeat(page, judgeBDisplayName), mesa1Judges);
-      await expect(judgeSeat(mesa1Judges, judgeBDisplayName)).toBeVisible();
-
-      // --- Draft -> Active -> InEvaluation: POST .../evaluations requires InEvaluation specifically
+      // --- Active -> InEvaluation: POST .../evaluations requires InEvaluation specifically
       // (not just Active), per contracts/rest-api.md's Judge workspace table ---
-      await setRegistrationWindow(page, competitionId);
       await page.goto('/organizer/dashboard');
-      await advanceCompetitionState(page, competitionName, 'Publicar');
-      await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText('Active');
       await advanceCompetitionState(page, competitionName, 'Start evaluation');
       await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText(
         'InEvaluation',
@@ -342,7 +290,7 @@ test.describe('US11 — discrepancy consensus', () => {
       const pageB = await contextB.newPage();
 
       try {
-        await loginAsJudge(pageA, judgeA.email, judgeATempPassword);
+        await loginAsJudge(pageA, judgeA.email, judgeA.password);
 
         const tableLinkA = pageA.getByRole('link', { name: new RegExp('Mesa 1') });
         await expect(tableLinkA).toContainText('Orden sin fijar');
@@ -387,7 +335,7 @@ test.describe('US11 — discrepancy consensus', () => {
         await pageA.waitForURL(`**/judge/tables/${mesa1Id}`);
 
         // --- Judge B: separate session, order already fixed by A ---
-        await loginAsJudge(pageB, judgeB.email, judgeBTempPassword);
+        await loginAsJudge(pageB, judgeB.email, judgeB.password);
 
         const tableLinkB = pageB.getByRole('link', { name: new RegExp('Mesa 1') });
         await expect(tableLinkB).toContainText('Orden fijado');

@@ -56,7 +56,7 @@ public sealed class InvitationSendQueuedBackfillTests : IAsyncLifetime
         await LegacySeed.JobAsync(connectionString, competitionId, "ProvisionJudgeAccount", otherJobType, "Pending");
         await LegacySeed.JobAsync(connectionString, otherCompetitionId, "SendInvitation", otherCompetitionPending, "Pending");
 
-        await organization.GetService<IMigrator>().MigrateAsync(cancellationToken: TestContext.Current.CancellationToken);
+        await LegacySeed.MigrateToAsync(organization, MigrationSuffix);
 
         Assert.True(await IsQueuedAsync(connectionString, pending), "a Pending SendInvitation job marks its invitation");
         Assert.True(await IsQueuedAsync(connectionString, running), "a Running SendInvitation job marks its invitation");
@@ -78,7 +78,7 @@ public sealed class InvitationSendQueuedBackfillTests : IAsyncLifetime
         await using var organization = await OrganizationBeforeTheMigrationAsync(connectionString);
         var judgeId = await LegacySeed.JudgeAsync(connectionString, await LegacySeed.CompetitionAsync(connectionString));
 
-        await organization.GetService<IMigrator>().MigrateAsync(cancellationToken: TestContext.Current.CancellationToken);
+        await LegacySeed.MigrateToAsync(organization, MigrationSuffix);
 
         Assert.False(await IsQueuedAsync(connectionString, judgeId));
         Assert.Equal("YES", (string)(await MessagingDb.ScalarAsync(
@@ -149,6 +149,12 @@ internal static class LegacySeed
 
         await context.GetService<IMigrator>().MigrateAsync(migrations[index - 1], TestContext.Current.CancellationToken);
     }
+
+    /// <summary>Up to that migration only: a later one refuses the judges without an account these rows hold.</summary>
+    public static Task MigrateToAsync(DbContext context, string migrationSuffix) =>
+        context.GetService<IMigrator>().MigrateAsync(
+            context.Database.GetMigrations().Single(m => m.EndsWith(migrationSuffix, StringComparison.Ordinal)),
+            TestContext.Current.CancellationToken);
 
     public static async Task<Guid> CompetitionAsync(string connectionString)
     {

@@ -12,9 +12,6 @@ public static class Policies
     /// <summary>Realm role <c>BREWER</c>.</summary>
     public const string Brewer = "BREWER";
 
-    /// <summary>Rate-limit policy of the notify-judges endpoint (FR-065).</summary>
-    public const string NotifyJudgesRateLimit = "NotifyJudges";
-
     /// <summary>Rate-limit policy of the role grant endpoint (FR-197).</summary>
     public const string GrantRoleRateLimit = "GrantRole";
 

@@ -52,10 +52,7 @@ public sealed class KeycloakFixture : IAsyncLifetime
         return new KeycloakAdminClient(_http, options);
     }
 
-    internal static string NewEmail() => $"user-{Guid.NewGuid():N}@example.test";
-
-    internal async Task<JsonObject?> FindUserAsync(string email) =>
-        (await GetAsync<JsonArray>($"users?email={Uri.EscapeDataString(email)}&exact=true"))?.OfType<JsonObject>().FirstOrDefault();
+    private static string NewEmail() => $"user-{Guid.NewGuid():N}@example.test";
 
     /// <summary>An account holding none of the block's roles, as a self-registered one does.</summary>
     internal async Task<string> CreateUserWithoutRolesAsync()
@@ -72,20 +69,6 @@ public sealed class KeycloakFixture : IAsyncLifetime
     internal async Task<IReadOnlyList<string>> RealmRolesOfAsync(string userId) =>
         (await GetAsync<JsonArray>($"users/{userId}/role-mappings/realm"))!
             .OfType<JsonObject>().Select(role => role["name"]!.GetValue<string>()).ToList();
-
-    internal async Task<JsonObject> PasswordCredentialAsync(string userId) =>
-        (await GetAsync<JsonArray>($"users/{userId}/credentials"))!
-            .OfType<JsonObject>().Single(credential => credential["type"]!.GetValue<string>() == "password");
-
-    internal async Task ClearRequiredActionsAsync(JsonObject user)
-    {
-        user["requiredActions"] = new JsonArray();
-        using var request = new HttpRequestMessage(HttpMethod.Put, $"{AdminBase}/users/{user["id"]!.GetValue<string>()}")
-        {
-            Content = JsonContent.Create(user),
-        };
-        await SendAsync(request);
-    }
 
     private async Task<T?> GetAsync<T>(string path)
     {

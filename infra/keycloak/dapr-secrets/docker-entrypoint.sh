@@ -14,7 +14,7 @@ if [[ -n "${DAPR_SECRET_STORE:-}" ]]; then
 fi
 
 # Fail fast: without the API admin client secret the realm import would leave the
-# birrapoint-api-admin client with no usable secret and judge provisioning would fail at runtime.
+# birrapoint-api-admin client with no usable secret and role grants would fail at runtime.
 # Never prints the value.
 if [[ -z "${API_ADMIN_CLIENT_SECRET:-}" || -z "${API_ADMIN_CLIENT_SECRET//[[:space:]]/}" ]]; then
     echo "FATAL: API_ADMIN_CLIENT_SECRET is not set or empty; refusing to start Keycloak." >&2

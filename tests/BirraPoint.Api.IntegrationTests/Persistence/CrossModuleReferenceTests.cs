@@ -17,18 +17,8 @@ public sealed class CrossModuleReferenceTests(ApiFactory factory) : ImportApiTes
     private static async Task<JsonElement> ReadAsync(HttpResponseMessage response) =>
         await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
 
-    private static async Task<Guid> RegisterJudgeAsync(HttpClient organizer, Guid competitionId)
-    {
-        var email = $"ref-{Guid.NewGuid():N}@brew.example";
-        var registered = await organizer.PostAsJsonAsync(
-            $"/api/v1/competitions/{competitionId}/judges", new { emails = new[] { email } }, TestContext.Current.CancellationToken);
-        Assert.True(registered.IsSuccessStatusCode, $"Register judges returned {(int)registered.StatusCode}.");
-
-        var listed = await organizer.GetAsync(
-            Urls.Rel($"/api/v1/competitions/{competitionId}/judges"), TestContext.Current.CancellationToken);
-        return (await ReadAsync(listed)).EnumerateArray()
-            .Single(j => j.GetProperty("email").GetString() == email).GetProperty("id").GetGuid();
-    }
+    private Task<Guid> SeedJudgeAsync(Guid competitionId) =>
+        new ContractSeeder(Factory.Services).JudgeAsync(competitionId, $"ref-{Guid.NewGuid():N}@brew.example");
 
     /// <summary>Imports and consolidates one beer entry into the competition; returns its id.</summary>
     private static async Task<Guid> ImportEntryAsync(HttpClient organizer, Guid competitionId)
@@ -90,7 +80,7 @@ public sealed class CrossModuleReferenceTests(ApiFactory factory) : ImportApiTes
         using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
         var competitionId = await CreateCompetitionAsync(organizer);
         var otherCompetitionId = await CreateCompetitionAsync(organizer);
-        var foreignJudgeId = await RegisterJudgeAsync(organizer, otherCompetitionId);
+        var foreignJudgeId = await SeedJudgeAsync(otherCompetitionId);
 
         var response = await PostTableAsync(organizer, competitionId, [foreignJudgeId], []);
 
@@ -130,7 +120,7 @@ public sealed class CrossModuleReferenceTests(ApiFactory factory) : ImportApiTes
         using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
         var competitionId = await CreateCompetitionAsync(organizer);
         var otherCompetitionId = await CreateCompetitionAsync(organizer);
-        var foreignJudgeId = await RegisterJudgeAsync(organizer, otherCompetitionId);
+        var foreignJudgeId = await SeedJudgeAsync(otherCompetitionId);
         var foreignEntryId = await ImportEntryAsync(organizer, otherCompetitionId);
         var created = await PostTableAsync(organizer, competitionId, [], []);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);

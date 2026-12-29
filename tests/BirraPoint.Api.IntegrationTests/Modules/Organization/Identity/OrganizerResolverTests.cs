@@ -7,9 +7,8 @@ using Microsoft.EntityFrameworkCore;
 namespace BirraPoint.Api.IntegrationTests.Modules.Organization.Identity;
 
 /// <summary>
-/// OrganizerResolver creates the caller's Organizer row lazily on first use — unlike
-/// JudgeResolver, no row can pre-exist before an organizer's first authenticated action, since
-/// organizers self-register in Keycloak rather than being invited ahead of time.
+/// OrganizerResolver creates the caller's Organizer row lazily on first use: no row
+/// can pre-exist before an organizer's first authenticated action, since organizers register themselves in Keycloak.
 /// </summary>
 public sealed class OrganizerResolverTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>
 {

@@ -7,14 +7,13 @@ import AdmZip from 'adm-zip';
 import { test, expect, Page, Locator } from '@playwright/test';
 import { createJudgeUser, deleteUser, ProvisionedJudge } from './support/keycloak-admin';
 import { goToLogin, submitKeycloakLogin, loginAsJudge } from './support/auth';
-import { waitForMailpitMessageTo, fetchMailpitMessageDetail } from './support/mailpit';
+import { fetchMailpitMessageDetail, searchMailpitMessagesTo } from './support/mailpit';
+import { publishWithJudges } from './support/judges';
 import {
   createCompetition,
   blindCodeForStyle,
   defineCategory,
   importEntries,
-  notifyJudges,
-  setRegistrationWindow,
 } from './support/organizer-wizard';
 import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 
@@ -106,23 +105,6 @@ async function advanceCompetitionState(
   await expect(dialog).not.toBeVisible();
 }
 
-// Mirrors us6/us8/us9's readTemporaryPasswordFromInvitation: SendInvitationHandler resets the
-// invited judge's Keycloak password unconditionally on every call, including when the account was
-// pre-provisioned (createJudgeUser below, purely to get the JUDGE realm role assigned) — so the
-// only reliable current password is the one actually delivered via email.
-async function readTemporaryPasswordFromInvitation(
-  request: Page['request'],
-  email: string,
-): Promise<string> {
-  const message = await waitForMailpitMessageTo(request, email, 20_000);
-  const detail = await fetchMailpitMessageDetail(request, message.ID);
-  const match = /Your temporary password is: \*([^*]+)\*/.exec(detail.Text);
-  if (!match) {
-    throw new Error(`Could not find a temporary password in the invitation email to ${email}.`);
-  }
-  return match[1];
-}
-
 function sectionFieldset(page: Page, legend: string): Locator {
   return page
     .locator('fieldset.evaluation-section')
@@ -179,10 +161,6 @@ test.describe('US10 — finalize and automated results dispatch', () => {
   let judge: ProvisionedJudge;
 
   test.beforeAll(async () => {
-    // Provisioned purely to get the JUDGE realm role assigned before the organizer's own
-    // "Register judges" flow runs against this same email — see us6/us8/us9's identical note
-    // (Features/Judges/SendInvitationHandler never assigns a realm role to a freshly-created
-    // Keycloak user).
     judge = await createJudgeUser(
       `us10-judge-${Date.now()}-${crypto.randomUUID()}@birrapoint.local`,
     );
@@ -223,23 +201,7 @@ test.describe('US10 — finalize and automated results dispatch', () => {
       const secondBlindCode = await blindCodeForStyle(page, competitionId, SECOND_STYLE_CODE);
       const thirdBlindCode = await blindCodeForStyle(page, competitionId, THIRD_STYLE_CODE);
 
-      await page.goto(`/organizer/competitions/${competitionId}/judges`);
-      await expect(page.getByRole('heading', { name: 'Judge management' })).toBeVisible();
-
-      await page.getByLabel('Judge emails (one per line, or comma-separated)').fill(judge.email);
-      await page.getByRole('button', { name: 'Register judges' }).click();
-
-      const report = page.locator('div[aria-label="Registration report"]');
-      await expect(report).toBeVisible();
-      await expect(report.getByText(judge.email, { exact: true })).toBeVisible();
-
-      // Invitations are sent by the explicit notify action, not by registering (FR-059).
-      await notifyJudges(page);
-
-      const judgeTempPassword = await readTemporaryPasswordFromInvitation(
-        page.request,
-        judge.email,
-      );
+      await publishWithJudges(page, browser, competitionId, [judge]);
 
       await page.goto(`/organizer/competitions/${competitionId}/tables`);
       await expect(page.getByRole('heading', { name: 'Table management' })).toBeVisible();
@@ -260,15 +222,11 @@ test.describe('US10 — finalize and automated results dispatch', () => {
       await dropBeerOnTable(page, secondBlindCode, mesa1Beers);
       await expect(beerToken(mesa1Beers, secondBlindCode)).toBeVisible();
 
-      const judgeDisplayNameSeat = judge.email.slice(0, judge.email.indexOf('@'));
-      await pointerDrag(page, judgeSeat(page, judgeDisplayNameSeat), mesa1Judges);
-      await expect(judgeSeat(mesa1Judges, judgeDisplayNameSeat)).toBeVisible();
+      await pointerDrag(page, judgeSeat(page, judge.name), mesa1Judges);
+      await expect(judgeSeat(mesa1Judges, judge.name)).toBeVisible();
 
-      // --- Draft -> Active -> InEvaluation ---
-      await setRegistrationWindow(page, competitionId);
+      // --- Active -> InEvaluation ---
       await page.goto('/organizer/dashboard');
-      await advanceCompetitionState(page, competitionName, 'Publicar');
-      await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText('Active');
       await advanceCompetitionState(page, competitionName, 'Start evaluation');
       await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText(
         'InEvaluation',
@@ -279,7 +237,7 @@ test.describe('US10 — finalize and automated results dispatch', () => {
       const judgePage = await judgeContext.newPage();
 
       try {
-        await loginAsJudge(judgePage, judge.email, judgeTempPassword);
+        await loginAsJudge(judgePage, judge.email, judge.password);
 
         const tableLink = judgePage.getByRole('link', { name: new RegExp('Mesa 1') });
         await expect(tableLink).toContainText('Orden sin fijar');
@@ -396,13 +354,23 @@ test.describe('US10 — finalize and automated results dispatch', () => {
         [SECOND_PARTICIPANT_EMAIL, SECOND_STYLE_CODE, secondBlindCode],
         [THIRD_PARTICIPANT_EMAIL, THIRD_STYLE_CODE, thirdBlindCode],
       ] as const) {
-        const message = await waitForMailpitMessageTo(page.request, email, 20_000);
-        const detail = await fetchMailpitMessageDetail(page.request, message.ID);
+        // Other specs also write to these addresses (us5 accepts judges with two of them), so the
+        // email is recognised by the sheet attached to it and not by being the latest one.
         const expectedFileName = `${styleCode}_${blindCode}.pdf`;
-        expect(detail.Attachments.map((a) => a.FileName)).toContain(expectedFileName);
-        expect(detail.Attachments.find((a) => a.FileName === expectedFileName)?.ContentType).toBe(
-          'application/pdf',
-        );
+        await expect
+          .poll(
+            async () => {
+              const messages = await searchMailpitMessagesTo(page.request, email);
+              const details = await Promise.all(
+                messages.map((message) => fetchMailpitMessageDetail(page.request, message.ID)),
+              );
+              return details
+                .flatMap((detail) => detail.Attachments)
+                .find((attachment) => attachment.FileName === expectedFileName)?.ContentType;
+            },
+            { message: `No email to ${email} with ${expectedFileName}`, timeout: 20_000 },
+          )
+          .toBe('application/pdf');
       }
     },
   );

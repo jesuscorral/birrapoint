@@ -87,12 +87,11 @@ public sealed class AuthenticationExtensionsTests
     }
 
     [Fact]
-    public void DoesNotRegisterTheOrganizationResolvers()
+    public void DoesNotRegisterTheOrganizerResolver()
     {
         using var provider = BuildProvider();
 
-        // Judge/organizer resolution belongs to AddOrganizationModule, not to the Keycloak authentication wiring.
-        Assert.Null(provider.GetService<IJudgeResolver>());
+        // Organizer resolution belongs to AddOrganizationModule, not to the Keycloak authentication wiring.
         Assert.Null(provider.GetService<IOrganizerResolver>());
     }
 }

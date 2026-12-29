@@ -80,7 +80,7 @@
     },
     {
       "clientId": "birrapoint-api-admin",
-      "name": "BirraPoint API service account for judge provisioning (secret comes from API_ADMIN_CLIENT_SECRET; the fallback is a LOCAL-DEV placeholder, production injects the real one at deploy time, FR-046)",
+      "name": "BirraPoint API service account for role grants (secret comes from API_ADMIN_CLIENT_SECRET; the fallback is a LOCAL-DEV placeholder, production injects the real one at deploy time, FR-046)",
       "protocol": "openid-connect",
       "enabled": true,
       "publicClient": false,

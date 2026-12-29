@@ -35,8 +35,7 @@ public sealed class UpdateTableLiveJudgeRemovalApiTests(ApiFactory factory) : IC
         return client;
     }
 
-    /// <summary>Same email convention as SubmitEvaluationApiTests/CloseTableApiTests —
-    /// JudgeResolver.ResolveAndBackfillAsync resolves Judge rows by email, not `sub`.</summary>
+    /// <summary>Signs in with the account the judge was seeded with (FR-328).</summary>
     private HttpClient JudgeClient(string sub)
     {
         var client = factory.CreateClient();

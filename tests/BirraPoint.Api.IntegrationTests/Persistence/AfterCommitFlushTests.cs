@@ -26,7 +26,7 @@ public sealed class AfterCommitFlushTests(ApiFactory factory) : IClassFixture<Ap
     /// <summary>A staged outbox message is a pending change of another context, so the save runs in a transaction of the unit of
     /// work (FR-096): a real commit or rollback is then there to flush or discard the queue.</summary>
     private static Task StageEventAsync(IServiceProvider services) =>
-        services.GetRequiredService<IOutboxPublisher>().PublishAsync(new JudgeEmailChanged(Guid.NewGuid(), Guid.NewGuid()));
+        services.GetRequiredService<IOutboxPublisher>().PublishAsync(new JudgeOwnershipChanged(Guid.NewGuid(), Guid.NewGuid()));
 
     [Fact]
     public async Task AQueuedActionRunsAfterTheUnitOfWorkCommits()

@@ -75,7 +75,7 @@ public sealed class SharedTransactionTests(ApiFactory factory) : IClassFixture<A
         organization.Organizers.Add(NewOrganizer(email));
         services.GetRequiredService<IAuditWriter>().Record("SharedTransactionProbe", "Organizer", staged.AuditEntityId);
         var competitionId = Guid.NewGuid();
-        await services.GetRequiredService<IOutboxPublisher>().PublishAsync(new JudgeEmailChanged(competitionId, Guid.NewGuid()));
+        await services.GetRequiredService<IOutboxPublisher>().PublishAsync(new JudgeOwnershipChanged(competitionId, Guid.NewGuid()));
         return staged with { EventCompetitionId = competitionId };
     }
 

@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using BirraPoint.Common.Security;
 using BirraPoint.Host.Extensions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -17,6 +18,9 @@ namespace BirraPoint.Api.UnitTests.Common.RateLimiting;
 /// </summary>
 public sealed class RateLimitingExtensionsTests
 {
+    private const int DefaultPermitLimit = 10;
+    private const int DefaultWindowSeconds = 60;
+
     private static ServiceProvider BuildServices(Dictionary<string, string?>? settings = null)
     {
         var services = new ServiceCollection();
@@ -73,41 +77,41 @@ public sealed class RateLimitingExtensionsTests
     [Fact]
     public async Task ConfiguredPermitLimitIsHonored()
     {
-        await using var services = BuildServices(new() { ["RateLimiting:NotifyJudges:PermitLimit"] = "1" });
+        await using var services = BuildServices(new() { ["RateLimiting:GrantRole:PermitLimit"] = "1" });
         var pipeline = BuildPipeline(services);
 
         Assert.Equal(StatusCodes.Status200OK,
-            await SendAsync(pipeline, services, "organizer-a", RateLimitingExtensions.NotifyJudgesPolicy));
+            await SendAsync(pipeline, services, "account-a", Policies.GrantRoleRateLimit));
         Assert.Equal(StatusCodes.Status429TooManyRequests,
-            await SendAsync(pipeline, services, "organizer-a", RateLimitingExtensions.NotifyJudgesPolicy));
+            await SendAsync(pipeline, services, "account-a", Policies.GrantRoleRateLimit));
     }
 
     [Fact]
     public async Task ConfiguredPermitLimitAboveDefaultAllowsMoreRequests()
     {
-        await using var services = BuildServices(new() { ["RateLimiting:NotifyJudges:PermitLimit"] = "5" });
+        await using var services = BuildServices(new() { ["RateLimiting:GrantRole:PermitLimit"] = "15" });
         var pipeline = BuildPipeline(services);
 
-        for (var i = 0; i < 5; i++)
+        for (var i = 0; i < 15; i++)
         {
             Assert.Equal(StatusCodes.Status200OK,
-                await SendAsync(pipeline, services, "organizer-a", RateLimitingExtensions.NotifyJudgesPolicy));
+                await SendAsync(pipeline, services, "account-a", Policies.GrantRoleRateLimit));
         }
     }
 
     [Fact]
     public async Task RejectionIsAnRfc7807RateLimitedProblemWithRetryAfter()
     {
-        await using var services = BuildServices(new() { ["RateLimiting:NotifyJudges:PermitLimit"] = "1" });
+        await using var services = BuildServices(new() { ["RateLimiting:GrantRole:PermitLimit"] = "1" });
         var pipeline = BuildPipeline(services);
-        await SendAsync(pipeline, services, "organizer-a", RateLimitingExtensions.NotifyJudgesPolicy);
+        await SendAsync(pipeline, services, "account-a", Policies.GrantRoleRateLimit);
 
-        var rejected = await SendForContextAsync(pipeline, services, "organizer-a", RateLimitingExtensions.NotifyJudgesPolicy);
+        var rejected = await SendForContextAsync(pipeline, services, "account-a", Policies.GrantRoleRateLimit);
 
         Assert.Equal(StatusCodes.Status429TooManyRequests, rejected.Response.StatusCode);
         Assert.StartsWith("application/problem+json", rejected.Response.ContentType, StringComparison.Ordinal);
         Assert.True(int.TryParse(rejected.Response.Headers.RetryAfter.ToString(), out var retryAfter));
-        Assert.InRange(retryAfter, 1, (int)RateLimitingExtensions.DefaultWindow.TotalSeconds);
+        Assert.InRange(retryAfter, 1, DefaultWindowSeconds);
 
         rejected.Response.Body.Position = 0;
         using var body = await JsonDocument.ParseAsync(rejected.Response.Body, cancellationToken: TestContext.Current.CancellationToken);
@@ -118,59 +122,59 @@ public sealed class RateLimitingExtensionsTests
     [Fact]
     public async Task RequestsWithoutASubClaimShareNoBucketAndAreNotThrottled()
     {
-        await using var services = BuildServices(new() { ["RateLimiting:NotifyJudges:PermitLimit"] = "1" });
+        await using var services = BuildServices(new() { ["RateLimiting:GrantRole:PermitLimit"] = "1" });
         var pipeline = BuildPipeline(services);
 
         for (var i = 0; i < 3; i++)
         {
             Assert.Equal(StatusCodes.Status200OK,
-                await SendAsync(pipeline, services, sub: null, RateLimitingExtensions.NotifyJudgesPolicy));
+                await SendAsync(pipeline, services, sub: null, Policies.GrantRoleRateLimit));
         }
     }
 
     [Fact]
-    public async Task DefaultsAreTwoRequestsPerThirtySecondsWhenUnconfigured()
+    public async Task DefaultsAreTenRequestsPerMinuteWhenUnconfigured()
     {
         await using var services = BuildServices();
 
-        var settings = services.GetRequiredService<IOptions<NotifyJudgesRateLimitOptions>>().Value;
+        var settings = services.GetRequiredService<IOptions<GrantRoleRateLimitOptions>>().Value;
 
-        Assert.Equal(RateLimitingExtensions.DefaultPermitLimit, settings.PermitLimit);
-        Assert.Equal(RateLimitingExtensions.DefaultWindow.TotalSeconds, settings.WindowSeconds);
+        Assert.Equal(DefaultPermitLimit, settings.PermitLimit);
+        Assert.Equal(DefaultWindowSeconds, settings.WindowSeconds);
     }
 
     [Fact]
-    public async Task NotifyJudgesAllowsThePermitLimitThenRejectsTheNextRequestInTheSameWindow()
+    public async Task GrantRoleAllowsThePermitLimitThenRejectsTheNextRequestInTheSameWindow()
     {
         await using var services = BuildServices();
         var pipeline = BuildPipeline(services);
 
         var statuses = new List<int>();
-        for (var i = 0; i < RateLimitingExtensions.DefaultPermitLimit + 1; i++)
+        for (var i = 0; i < DefaultPermitLimit + 1; i++)
         {
-            statuses.Add(await SendAsync(pipeline, services, "organizer-a", RateLimitingExtensions.NotifyJudgesPolicy));
+            statuses.Add(await SendAsync(pipeline, services, "account-a", Policies.GrantRoleRateLimit));
         }
 
-        Assert.All(statuses.Take(RateLimitingExtensions.DefaultPermitLimit), s => Assert.Equal(StatusCodes.Status200OK, s));
+        Assert.All(statuses.Take(DefaultPermitLimit), s => Assert.Equal(StatusCodes.Status200OK, s));
         Assert.Equal(StatusCodes.Status429TooManyRequests, statuses[^1]);
     }
 
     [Fact]
-    public async Task NotifyJudgesBudgetIsPartitionedPerOrganizer()
+    public async Task GrantRoleBudgetIsPartitionedPerAccount()
     {
         await using var services = BuildServices();
         var pipeline = BuildPipeline(services);
 
-        for (var i = 0; i < RateLimitingExtensions.DefaultPermitLimit; i++)
+        for (var i = 0; i < DefaultPermitLimit; i++)
         {
-            await SendAsync(pipeline, services, "organizer-a", RateLimitingExtensions.NotifyJudgesPolicy);
+            await SendAsync(pipeline, services, "account-a", Policies.GrantRoleRateLimit);
         }
         Assert.Equal(StatusCodes.Status429TooManyRequests,
-            await SendAsync(pipeline, services, "organizer-a", RateLimitingExtensions.NotifyJudgesPolicy));
+            await SendAsync(pipeline, services, "account-a", Policies.GrantRoleRateLimit));
 
-        // A different organizer must not be throttled by organizer-a's usage.
+        // A different account must not be throttled by account-a's usage.
         Assert.Equal(StatusCodes.Status200OK,
-            await SendAsync(pipeline, services, "organizer-b", RateLimitingExtensions.NotifyJudgesPolicy));
+            await SendAsync(pipeline, services, "account-b", Policies.GrantRoleRateLimit));
     }
 
     [Fact]
@@ -181,7 +185,7 @@ public sealed class RateLimitingExtensionsTests
 
         for (var i = 0; i < 20; i++)
         {
-            Assert.Equal(StatusCodes.Status200OK, await SendAsync(pipeline, services, "organizer-a", policy: null));
+            Assert.Equal(StatusCodes.Status200OK, await SendAsync(pipeline, services, "account-a", policy: null));
         }
     }
 }

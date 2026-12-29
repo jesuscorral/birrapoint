@@ -33,8 +33,7 @@ Rules:
 | Type (v1) | Publisher (outbox) | Payload | Subscribers (inbox): reaction |
 |---|---|---|---|
 | `organization.competition-finalized` | Organization: `PUT /competitions/{id}/state` to `Finalized` | `{ competitionId }` | Publication: creates the competition's `ResultsPipeline` and publishes `publication.generate-pdfs` (FR-036, FR-136) |
-| `organization.judge-email-changed` | Organization: `PUT /competitions/{id}/judges/{judgeId}` | `{ competitionId, judgeId }` | Judging: if the judge sits at a table holding an entry they now own, sends `JudgeConflictDetected` to the competition's organizers (FR-082). BOS flags are recomputed by Organization in the publishing transaction, not here. |
-| `organization.judge-ownership-changed` | Organization: a judge is linked to an account (first visit, judge application, decision), or a brewer registration changes the account or address of a participant (one message per judge who now matches it) | `{ competitionId, judgeId }` | Organization: recomputes the BOS flags of the competition's entries under the competition lock (FR-226, FR-248). Judging: if the judge sits at a table holding an entry they now own, sends `JudgeConflictDetected` to the competition's organizers (FR-082, FR-084). Nothing is unseated. |
+| `organization.judge-ownership-changed` | Organization: a brewer registration changes the account or address of a participant (one message per judge who now matches it) | `{ competitionId, judgeId }` | Organization: recomputes the BOS flags of the competition's entries under the competition lock (FR-226, FR-248). Judging: if the judge sits at a table holding an entry they now own, sends `JudgeConflictDetected` to the competition's organizers (FR-082, FR-084). Nothing is unseated. |
 | `judging.evaluation-corrected` | Judging: `PUT /competitions/{id}/evaluations/{evaluationId}` on a `Finalized` competition | `{ competitionId, beerEntryId, evaluationId }` | Publication: publishes `publication.refresh-results` (regenerate the entry PDF, rebuild the ZIP, no emails; FR-083, FR-139) |
 
 ## Delivery
@@ -60,12 +59,10 @@ Rules:
 Module-internal commands (FR-134, ADR-0047): same envelope, naming, outbox, inbox, retry and `_error` rules as the
 events above, but each has exactly one consumer in the publishing module, the record is internal to that module (never
 in `Contracts/`) and no other module may consume it. Listed here so operators can read the `transport` queues.
-Payloads are identifiers only; no personal data, no secrets (temporary passwords are generated inside the consumer).
+Payloads are identifiers only; no personal data, no secrets.
 
 | Type (v1) | Module | Published by | Payload | Consumer effect |
 |---|---|---|---|---|
-| `organization.provision-judge-account` | Organization | judge registration and roster consolidation (domain event) | `{ judgeId }` | creates or reuses the Keycloak account only while the invitation is `Pending` and `SendQueuedAt` is null; no email (R-20) |
-| `organization.send-invitation` | Organization | Notify and per-judge resend (domain event) | `{ competitionId, judgeId, queuedAt }` | `queuedAt` = the invitation's `SendQueuedAt` stamp at queue time; sends the invitation email only if it equals the current `SendQueuedAt` (an older message after a resend is a no-op), then `Sent` |
 | `organization.send-application-decision` | Organization | a decision on a judge application (domain event) | `{ applicationId, decidedAt }` | emails the applicant only while `decidedAt` is still that of the current decision (FR-222) |
 | `organization.send-entry-confirmation` | Organization | a beer registration (domain event) | `{ participantId, submissionId }` | emails the brewer the list of beers of that submission, without blind codes (FR-244) |
 | `organization.expire-entry-payment` | Organization | the reservation of a paid registration (domain event), delivered at its `reservedUntil` | `{ paymentId }` | expires the payment and its beers if it is still pending (FR-316); when it arrives early it publishes itself again for the time left |

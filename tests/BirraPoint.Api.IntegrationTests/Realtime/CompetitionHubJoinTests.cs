@@ -9,9 +9,8 @@ namespace BirraPoint.Api.IntegrationTests.Realtime;
 
 /// <summary>
 /// Group-join authorization of <c>CompetitionHub</c> (contracts/signalr-hub.md): an organizer joins only the
-/// competitions they own; a judge joins only a table where they are an active member, identified by Keycloak id
-/// or, until that id is backfilled, by email. The setup goes through the REST API only, so the scenarios hold
-/// whichever data context the hub's lookups end up behind.
+/// competitions they own; a judge joins only a table where they are an active member, identified by account and never by
+/// email (FR-328).
 /// </summary>
 public sealed class CompetitionHubJoinTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
@@ -19,8 +18,7 @@ public sealed class CompetitionHubJoinTests(ApiFactory factory) : IClassFixture<
     private const string NotAuthorizedTable = "Not authorized to join this table.";
 
     private sealed record Setup(
-        string OrganizerSub, Guid CompetitionId, Guid TableId, string SeatedEmail, string OtherSeatedEmail, string UnseatedEmail,
-        IReadOnlyDictionary<string, Guid> JudgeIds);
+        string OrganizerSub, Guid CompetitionId, Guid TableId, Guid SeatedId, string Seated, string OtherSeated, string Unseated);
 
     private HttpClient Client(string sub, string? email, string role)
     {
@@ -30,7 +28,7 @@ public sealed class CompetitionHubJoinTests(ApiFactory factory) : IClassFixture<
         return client;
     }
 
-    /// <summary>A competition with two judges seated at one table and a third judge registered but not seated.</summary>
+    /// <summary>A competition with two judges seated at one table and a third one accepted but not seated.</summary>
     private async Task<Setup> SeedAsync()
     {
         var organizerSub = $"organizer-{Guid.NewGuid():N}";
@@ -46,31 +44,26 @@ public sealed class CompetitionHubJoinTests(ApiFactory factory) : IClassFixture<
         var competitionId = (await created.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken))
             .GetProperty("id").GetGuid();
 
-        string[] emails =
-        [
-            $"seated-{Guid.NewGuid():N}@brew.example",
-            $"other-{Guid.NewGuid():N}@brew.example",
-            $"unseated-{Guid.NewGuid():N}@brew.example",
-        ];
-        var registered = await organizer.PostAsJsonAsync(
-            $"/api/v1/competitions/{competitionId}/judges", new { emails }, TestContext.Current.CancellationToken);
-        Assert.True(registered.IsSuccessStatusCode, $"Register judges returned {(int)registered.StatusCode}.");
-
-        var listed = await organizer.GetAsync(
-            Urls.Rel($"/api/v1/competitions/{competitionId}/judges"), TestContext.Current.CancellationToken);
-        var judgeIds = (await listed.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken))
-            .EnumerateArray().ToDictionary(j => j.GetProperty("email").GetString()!, j => j.GetProperty("id").GetGuid(), StringComparer.Ordinal);
+        string[] accounts = [.. Enumerable.Range(0, 3).Select(_ => $"judge-{Guid.NewGuid():N}")];
+        var seeder = new ContractSeeder(factory.Services);
+        var judgeIds = new List<Guid>();
+        foreach (var account in accounts)
+        {
+            judgeIds.Add(await seeder.JudgeAsync(competitionId, Email(account), keycloakUserId: account));
+        }
 
         var table = await organizer.PostAsJsonAsync(
             $"/api/v1/competitions/{competitionId}/tables",
-            new { name = $"Table {Guid.NewGuid():N}", judgeIds = new[] { judgeIds[emails[0]], judgeIds[emails[1]] }, beerEntryIds = Array.Empty<Guid>() },
+            new { name = $"Table {Guid.NewGuid():N}", judgeIds = new[] { judgeIds[0], judgeIds[1] }, beerEntryIds = Array.Empty<Guid>() },
             TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, table.StatusCode);
         var tableId = (await table.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken))
             .GetProperty("id").GetGuid();
 
-        return new Setup(organizerSub, competitionId, tableId, emails[0], emails[1], emails[2], judgeIds);
+        return new Setup(organizerSub, competitionId, tableId, judgeIds[0], accounts[0], accounts[1], accounts[2]);
     }
+
+    private static string Email(string account) => $"{account}@brew.example";
 
     private async Task<string?> JoinTableAsync(string sub, string? email, Guid tableId)
     {
@@ -82,14 +75,6 @@ public sealed class CompetitionHubJoinTests(ApiFactory factory) : IClassFixture<
     {
         await using var hub = await HubTestClient.ConnectAsync(factory.Server, TestJwtIssuer.IssueToken(sub, null, "ORGANIZER"));
         return await hub.InvokeForErrorAsync("JoinCompetitionAsOrganizer", competitionId);
-    }
-
-    /// <summary>Any authenticated judge call resolves the judge row and backfills its Keycloak id with the token's <c>sub</c>.</summary>
-    private async Task BackfillKeycloakIdAsync(string sub, string email)
-    {
-        using var judge = Client(sub, email, "JUDGE");
-        var response = await judge.GetAsync(Urls.Rel("/api/v1/me/tables"), TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
@@ -123,42 +108,30 @@ public sealed class CompetitionHubJoinTests(ApiFactory factory) : IClassFixture<
     }
 
     [Fact]
-    public async Task AJudgeSeatedAtTheTableJoinsByEmailBeforeTheirKeycloakIdIsBackfilled()
+    public async Task AJudgeSeatedAtTheTableJoinsWhateverTheirEmail()
     {
         var setup = await SeedAsync();
 
-        Assert.Null(await JoinTableAsync($"judge-{Guid.NewGuid():N}", setup.SeatedEmail, setup.TableId));
+        Assert.Null(await JoinTableAsync(setup.Seated, email: null, setup.TableId));
     }
 
     [Fact]
-    public async Task AJudgeSeatedAtTheTableJoinsByKeycloakIdOnceItIsBackfilled()
+    public async Task AnotherAccountWithTheVerifiedEmailOfASeatedJudgeIsRejected()
     {
         var setup = await SeedAsync();
-        var sub = $"judge-{Guid.NewGuid():N}";
-        await BackfillKeycloakIdAsync(sub, setup.SeatedEmail);
 
-        // No email claim at all: membership rests on the Keycloak id alone.
-        Assert.Null(await JoinTableAsync(sub, email: null, setup.TableId));
-    }
-
-    [Fact]
-    public async Task ABackfilledJudgeCannotBeImpersonatedThroughTheEmailFallback()
-    {
-        var setup = await SeedAsync();
-        await BackfillKeycloakIdAsync($"judge-{Guid.NewGuid():N}", setup.SeatedEmail);
-
-        var error = await JoinTableAsync($"judge-{Guid.NewGuid():N}", setup.SeatedEmail, setup.TableId);
+        var error = await JoinTableAsync($"judge-{Guid.NewGuid():N}", Email(setup.Seated), setup.TableId);
 
         Assert.NotNull(error);
         Assert.Contains(NotAuthorizedTable, error, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task ARegisteredJudgeWhoIsNotSeatedAtTheTableIsRejected()
+    public async Task AnAcceptedJudgeWhoIsNotSeatedAtTheTableIsRejected()
     {
         var setup = await SeedAsync();
 
-        var error = await JoinTableAsync($"judge-{Guid.NewGuid():N}", setup.UnseatedEmail, setup.TableId);
+        var error = await JoinTableAsync(setup.Unseated, Email(setup.Unseated), setup.TableId);
 
         Assert.NotNull(error);
         Assert.Contains(NotAuthorizedTable, error, StringComparison.Ordinal);
@@ -179,7 +152,7 @@ public sealed class CompetitionHubJoinTests(ApiFactory factory) : IClassFixture<
     public async Task AJudgeRemovedFromTheTableIsRejected()
     {
         var setup = await SeedAsync();
-        Assert.Null(await JoinTableAsync($"judge-{Guid.NewGuid():N}", setup.OtherSeatedEmail, setup.TableId));
+        Assert.Null(await JoinTableAsync(setup.OtherSeated, Email(setup.OtherSeated), setup.TableId));
 
         using var organizer = Client(setup.OrganizerSub, null, "ORGANIZER");
         var update = await organizer.PutAsJsonAsync(
@@ -187,16 +160,16 @@ public sealed class CompetitionHubJoinTests(ApiFactory factory) : IClassFixture<
             new
             {
                 name = $"Table {Guid.NewGuid():N}",
-                judgeIds = new[] { setup.JudgeIds[setup.SeatedEmail] },
+                judgeIds = new[] { setup.SeatedId },
                 beerEntryIds = Array.Empty<Guid>(),
             }, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, update.StatusCode);
 
-        var error = await JoinTableAsync($"judge-{Guid.NewGuid():N}", setup.OtherSeatedEmail, setup.TableId);
+        var error = await JoinTableAsync(setup.OtherSeated, Email(setup.OtherSeated), setup.TableId);
 
         Assert.NotNull(error);
         Assert.Contains(NotAuthorizedTable, error, StringComparison.Ordinal);
-        Assert.Null(await JoinTableAsync($"judge-{Guid.NewGuid():N}", setup.SeatedEmail, setup.TableId));
+        Assert.Null(await JoinTableAsync(setup.Seated, Email(setup.Seated), setup.TableId));
     }
 
     [Fact]
@@ -204,7 +177,7 @@ public sealed class CompetitionHubJoinTests(ApiFactory factory) : IClassFixture<
     {
         var setup = await SeedAsync();
 
-        var error = await JoinTableAsync($"judge-{Guid.NewGuid():N}", setup.SeatedEmail, Guid.NewGuid());
+        var error = await JoinTableAsync(setup.Seated, Email(setup.Seated), Guid.NewGuid());
 
         Assert.NotNull(error);
         Assert.Contains(NotAuthorizedTable, error, StringComparison.Ordinal);

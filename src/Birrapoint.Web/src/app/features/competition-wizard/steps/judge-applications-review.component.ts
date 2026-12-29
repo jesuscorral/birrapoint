@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
   Injector,
@@ -237,8 +238,8 @@ export class JudgeApplicationsReviewComponent implements OnInit {
 
   readonly competitionId = input.required<string>();
   readonly readOnly = input(false);
-  // A decision adds or removes a judge of the competition.
-  readonly changed = output<void>();
+  // Whether the competition has at least one accepted judge; only sent once the list is known.
+  readonly hasAcceptedChange = output<boolean>();
 
   protected readonly items = signal<JudgeApplicationReview[] | null>(null);
   protected readonly loadFailed = signal(false);
@@ -249,6 +250,15 @@ export class JudgeApplicationsReviewComponent implements OnInit {
   protected readonly frozen = signal(false);
   protected readonly announcement = signal('');
   protected readonly errorMessage = signal<string | null>(null);
+
+  constructor() {
+    effect(() => {
+      const items = this.items();
+      if (items) {
+        this.hasAcceptedChange.emit(items.some((item) => item.status === 'Accepted'));
+      }
+    });
+  }
 
   ngOnInit(): void {
     this.load();
@@ -322,7 +332,6 @@ export class JudgeApplicationsReviewComponent implements OnInit {
           const result = decision === 'Accepted' ? 'aceptada' : 'rechazada';
           this.announcement.set(`Solicitud de ${item.displayName} ${result}.`);
           this.focusApplicant(item.id);
-          this.changed.emit();
         },
         error: (error: unknown) => {
           this.busy.set(false);

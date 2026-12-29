@@ -25,13 +25,7 @@ public abstract class TastingOrderApiTestBase(ApiFactory factory)
         return client;
     }
 
-    /// <summary>
-    /// JudgeResolver.ResolveAndBackfillAsync (via IJudgeDirectory) resolves Judge
-    /// rows by email, not by `sub` — KeycloakUserId is only ever used to backfill, never as a
-    /// lookup key (see src/Modules/BirraPoint.Organization/Identity/JudgeResolver.cs). So the test JWT must carry the same email
-    /// the Judge row was seeded with; every SeedJudgeAsync call below uses the deterministic
-    /// `{sub}@brew.example` convention this derives, keeping seed and client in lockstep.
-    /// </summary>
+    /// <summary>Signs in with the account the judge was seeded with (FR-328).</summary>
     private protected HttpClient JudgeClient(string sub)
     {
         var client = factory.CreateClient();
@@ -91,10 +85,7 @@ public abstract class TastingOrderApiTestBase(ApiFactory factory)
         return entry.Id;
     }
 
-    /// <summary>Seeds a Judge with a pre-set KeycloakUserId so a test JWT minted with the same
-    /// `sub` authenticates as this judge without a real Keycloak login round-trip — KeycloakUserId
-    /// is otherwise only backfilled by a real login through JudgeResolver (same constraint
-    /// documented by JudgesApiTestBase.SeedJudgeAsync).</summary>
+    /// <summary>Seeds a judge whose account is the `sub` of the test JWT.</summary>
     private protected async Task<Guid> SeedJudgeAsync(Guid competitionId, string email, string keycloakUserId)
     {
         await using var scope = factory.Services.CreateAsyncScope();

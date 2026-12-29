@@ -59,7 +59,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:db"] = _database.GetConnectionString(),
-                // SendInvitationHandler requires this to build the invitation email body;
+                // The emails need this to build their links;
                 // only real AppHost env injection sets it outside this test host.
                 ["Frontend:BaseUrl"] = "http://localhost:4200",
                 // The host reports started only once the receive endpoints (and their topic bindings) exist, so a
@@ -82,7 +82,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 options.TokenValidationParameters = TestJwtIssuer.ValidationParameters;
             });
 
-            // Judge provisioning/invitation delivery has no real Keycloak Admin
+            // Role grants and emails have no real Keycloak Admin
             // API or SMTP server in the test environment — swap in in-memory fakes. RemoveAll is
             // needed because IKeycloakAdminClient is registered via AddHttpClient<,> (a typed
             // client, not a plain AddScoped) in Program.cs.

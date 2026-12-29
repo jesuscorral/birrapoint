@@ -19,8 +19,7 @@ import { BasicsStepComponent } from './steps/basics-step.component';
 import { CategoriesStepComponent } from './steps/categories-step.component';
 import { DetailsStepComponent } from './steps/details-step.component';
 import { BeerImportStepComponent } from './steps/beer-import-step.component';
-import { JudgeApplicationsReviewComponent } from './steps/judge-applications-review.component';
-import { JudgeImportStepComponent } from './steps/judge-import-step.component';
+import { JudgesStepComponent } from './steps/judges-step.component';
 import { TablesStepComponent } from './steps/tables-step.component';
 
 @Component({
@@ -34,8 +33,7 @@ import { TablesStepComponent } from './steps/tables-step.component';
     DetailsStepComponent,
     CategoriesStepComponent,
     BeerImportStepComponent,
-    JudgeApplicationsReviewComponent,
-    JudgeImportStepComponent,
+    JudgesStepComponent,
     TablesStepComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -157,20 +155,12 @@ import { TablesStepComponent } from './steps/tables-step.component';
                 />
               }
               @case (5) {
-                <app-judge-applications-review
+                <app-judges-step
                   [competitionId]="competitionId()!"
-                  [readOnly]="readOnly()"
-                  (changed)="judgeImport.reloadRoster()"
-                />
-                <app-judge-import-step
-                  #judgeImport
-                  [competitionId]="competitionId()!"
-                  [judgeImportId]="judgeImportId()"
-                  [readOnly]="readOnly()"
-                  (judgeImportIdChange)="judgeImportId.set($event)"
-                  (saved)="onJudgeImportSaved()"
+                  [state]="competition()?.state ?? 'Draft'"
+                  [slug]="competition()?.slug ?? null"
+                  (saved)="onJudgesSaved()"
                   (back)="onBack()"
-                  (dirtyChange)="stepDirty.set($event)"
                   (statusChange)="onStepStatus(5, $event)"
                 />
               }
@@ -216,8 +206,8 @@ import { TablesStepComponent } from './steps/tables-step.component';
             Este paso tiene cambios que no se han guardado. Si continúas, se perderán.
           </p>
           @if (currentStep() <= 3) {
-            <!-- Only steps 1-3 offer "Guardar borrador" as their own action -- steps 4/5 have
-                 "Subir archivo"/"Consolidar" instead, and step 6 has no save action at all, so this
+            <!-- Only steps 1-3 offer "Guardar borrador" as their own action -- step 4 has
+                 "Subir archivo"/"Consolidar" instead, and steps 5/6 have no save action at all, so this
                  hint would name a button that isn't on screen. -->
             <p class="modal-hint" id="unsaved-changes-hint">
               Para conservarlos, usa «Guardar borrador» antes de salir.
@@ -506,7 +496,7 @@ export class CompetitionWizardComponent {
     { number: 2, label: 'Detalles' },
     { number: 3, label: 'Estilos' },
     { number: 4, label: 'Importar cervezas' },
-    { number: 5, label: 'Importar jueces' },
+    { number: 5, label: 'Jueces' },
     { number: 6, label: 'Mesas' },
   ];
 
@@ -520,12 +510,6 @@ export class CompetitionWizardComponent {
   // thing that survives a step-4 -> step-3 -> step-4 round trip (e.g. to fix a category/style
   // assignment) so the import step can revalidate its pending batch instead of losing it.
   protected readonly importId = signal<string | null>(null);
-  // Same reasoning as importId above, for the judge-roster import batch (step 5). There is no
-  // revalidate endpoint for judge imports (nothing here resolves against data that can change out
-  // from under the batch), but the pending batch id must still survive a step navigation round
-  // trip so JudgeImportStepComponent can re-fetch its current state instead of showing an empty
-  // upload form again.
-  protected readonly judgeImportId = signal<string | null>(null);
   // FR-007: the currently-mounted step's own notion of "has unsaved edits", reported via its
   // dirtyChange output. Read by attemptNavigate() before a Back/stepper jump actually switches
   // currentStep — @switch destroys the leaving step's instance immediately, so this is the only
@@ -545,14 +529,14 @@ export class CompetitionWizardComponent {
   protected readonly visitedSteps = signal<ReadonlySet<number>>(new Set([1]));
 
   // Steps 3-6 report their own completeness (each depends on data this shell doesn't otherwise
-  // load — categories/styles, import rows, judge rows, table assignments) via a statusChange
+  // load — categories/styles, import rows, judge applications, table assignments) via a statusChange
   // output, same pattern as the existing dirtyChange wiring. Defaults to 'partial' until the step
   // has actually mounted and reported in, and — because @switch destroys/recreates the
   // non-matching step on every navigation — keeps whatever it last reported after the organizer
   // navigates away.
   protected readonly categoriesStatus = signal<'complete' | 'partial'>('partial');
   protected readonly importStatus = signal<'complete' | 'partial'>('partial');
-  protected readonly judgeImportStatus = signal<'complete' | 'partial'>('partial');
+  protected readonly judgesStatus = signal<'complete' | 'partial'>('partial');
   protected readonly tablesStatus = signal<'complete' | 'partial'>('partial');
 
   // Which of steps 3-6 have actually mounted and emitted a real statusChange at least once.
@@ -685,7 +669,7 @@ export class CompetitionWizardComponent {
     this.advanceTo(5);
   }
 
-  protected onJudgeImportSaved(): void {
+  protected onJudgesSaved(): void {
     this.advanceTo(6);
   }
 
@@ -734,7 +718,7 @@ export class CompetitionWizardComponent {
           case 4:
             return this.importStatus();
           case 5:
-            return this.judgeImportStatus();
+            return this.judgesStatus();
           case 6:
             return this.tablesStatus();
         }
@@ -752,7 +736,7 @@ export class CompetitionWizardComponent {
         this.importStatus.set(status);
         break;
       case 5:
-        this.judgeImportStatus.set(status);
+        this.judgesStatus.set(status);
         break;
       case 6:
         this.tablesStatus.set(status);

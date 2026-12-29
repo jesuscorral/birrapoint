@@ -38,17 +38,17 @@ public sealed class SliceSideEffectTests
 #pragma warning restore CA1812
 
     [Theory]
-    [InlineData("BirraPoint.Organization.Judges.Jobs")]
+    [InlineData("BirraPoint.Organization.JudgeApplications.Jobs")]
     [InlineData("BirraPoint.Publication.Dispatch.Jobs")]
-    [InlineData("BirraPoint.Organization.Judges.DomainEvents")]
+    [InlineData("BirraPoint.Organization.JudgeApplications.DomainEvents")]
     [InlineData("BirraPoint.Organization.Integration")]
     public void BackgroundConsumerDomainEventAndIntegrationNamespacesMayTakeAPublisher(string ns) =>
         Assert.Empty(Offenders([(typeof(PublishingType), ns)]));
 
     [Theory]
-    [InlineData("BirraPoint.Organization.Judges.Notify")]
-    [InlineData("BirraPoint.Organization.Judges.Shared")]
-    [InlineData("BirraPoint.Organization.Judges")]
+    [InlineData("BirraPoint.Organization.JudgeApplications.Decide")]
+    [InlineData("BirraPoint.Organization.JudgeApplications.Shared")]
+    [InlineData("BirraPoint.Organization.JudgeApplications")]
     public void ASliceOrItsHelpersMayStillNotTakeAPublisher(string ns) =>
         Assert.Equal([$"{typeof(PublishingType).FullName} -> {nameof(IOutboxPublisher)}"], Offenders([(typeof(PublishingType), ns)]));
 

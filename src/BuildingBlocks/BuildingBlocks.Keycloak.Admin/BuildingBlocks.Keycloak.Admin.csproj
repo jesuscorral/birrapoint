@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>BuildingBlocks.Keycloak.Admin</RootNamespace>
-    <Description>Keycloak Admin REST client for provisioning users with a temporary password and a realm role, authenticated with a client-credentials service account.</Description>
+    <Description>Keycloak Admin REST client for granting realm roles to existing users, authenticated with a client-credentials service account.</Description>
   </PropertyGroup>
 
   <ItemGroup>

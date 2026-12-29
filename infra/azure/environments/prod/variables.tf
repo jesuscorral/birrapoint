@@ -183,7 +183,7 @@ variable "messaging_maintenance_interval" {
   }
 }
 
-# --- SMTP relay (invitations, results, Keycloak password reset) -------------------------------
+# --- SMTP relay (application emails, Keycloak password reset) ----------------------------------
 
 variable "smtp_host" {
   description = "SMTP relay host used by both the API (MailKit) and Keycloak."

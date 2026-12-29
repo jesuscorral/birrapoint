@@ -9,15 +9,13 @@ import {
   ProvisionedJudge,
 } from '../support/keycloak-admin';
 import { goToLogin, submitKeycloakLogin, loginAsJudge } from '../support/auth';
-import { waitForMailpitMessageTo, fetchMailpitMessageDetail } from '../support/mailpit';
+import { openJudgesStep, publicLink, publishWithJudges } from '../support/judges';
 import {
   blindCodesByStyle,
   createCompetition,
   defineCategory,
   goToWizardStep,
   WIZARD_STEPS,
-  notifyJudges,
-  setRegistrationWindow,
 } from '../support/organizer-wizard';
 import { addTable, dropBeerOnTable, pointerDrag } from '../support/board';
 
@@ -27,7 +25,7 @@ import { addTable, dropBeerOnTable, pointerDrag } from '../support/board';
 // re-paying full Keycloak+import+table setup, since axe-core's own check is cheap relative to
 // that setup cost. Every `test.step` below scans exactly once per distinct route:
 //   /organizer/dashboard, /organizer/competitions/new, /organizer/competitions/:id,
-//   /organizer/competitions/:id/import, /organizer/competitions/:id/judges,
+//   /organizer/competitions/:id/import,
 //   /organizer/competitions/:id/tables, /organizer/competitions/:id/monitor,
 //   /organizer/competitions/:id/dispatch, /concursos, /concursos/:slug, /judge/tables,
 //   /judge/tables/:tableId,
@@ -71,20 +69,6 @@ function uniqueCompetitionName(): string {
 
 function uniqueJudgeEmailSuffix(): string {
   return `${Date.now()}-${crypto.randomUUID()}`;
-}
-
-// Mirrors us6/us7's readTemporaryPasswordFromInvitation.
-async function readTemporaryPasswordFromInvitation(
-  request: Page['request'],
-  email: string,
-): Promise<string> {
-  const message = await waitForMailpitMessageTo(request, email);
-  const detail = await fetchMailpitMessageDetail(request, message.ID);
-  const match = /Your temporary password is: \*([^*]+)\*/.exec(detail.Text);
-  if (!match) {
-    throw new Error(`Could not find a temporary password in the invitation email to ${email}.`);
-  }
-  return match[1];
 }
 
 function mesaCard(page: Page, name: string): Locator {
@@ -215,13 +199,9 @@ test.describe('WCAG 2.1 AA sweep — every organizer and judge route', () => {
   let judgeB: ProvisionedJudge;
 
   test.beforeAll(async () => {
-    // Provisioned purely to get the JUDGE realm role assigned before the organizer's own
-    // "Register judges" flow runs against these emails — see us6/us7's identical note
-    // (Features/Judges/SendInvitationHandler never assigns a realm role to a freshly-created
-    // Keycloak user).
     const suffix = uniqueJudgeEmailSuffix();
-    judgeA = await createJudgeUser(`a11y-judge-a-${suffix}@birrapoint.local`);
-    judgeB = await createJudgeUser(`a11y-judge-b-${suffix}@birrapoint.local`);
+    judgeA = await createJudgeUser(`a11y-judge-a-${suffix}@birrapoint.local`, 'Judge A');
+    judgeB = await createJudgeUser(`a11y-judge-b-${suffix}@birrapoint.local`, 'Judge B');
     // A second role for the judge who signs in, so the sweep reaches /select-role.
     await grantRealmRole(judgeA.id, 'ORGANIZER');
   });
@@ -308,33 +288,14 @@ test.describe('WCAG 2.1 AA sweep — every organizer and judge route', () => {
     const byStyle = await blindCodesByStyle(page, competitionId);
     const [beerBlindCodeA, beerBlindCodeB] = [...byStyle.values()].flat();
 
-    // --- /organizer/competitions/:id/judges ---
-    await page.goto(`/organizer/competitions/${competitionId}/judges`);
-    await expect(page.getByRole('heading', { name: 'Judge management' })).toBeVisible();
-    await scanOrganizer('/organizer/competitions/:id/judges (empty)');
+    // --- wizard step 5 (Jueces), in a draft and once published ---
+    await openJudgesStep(page, competitionId);
+    await scanOrganizer('wizard step 5 (draft)');
 
-    await page
-      .getByLabel('Judge emails (one per line, or comma-separated)')
-      .fill([judgeA.email, judgeB.email].join('\n'));
-    await page.getByRole('button', { name: 'Register judges' }).click();
-
-    const report = page.locator('div[aria-label="Registration report"]');
-    await expect(report).toBeVisible();
-    await expect(report.getByText(judgeA.email, { exact: true })).toBeVisible();
-    await scanOrganizer('/organizer/competitions/:id/judges (registration report)');
-
-    // FR-059/R-20: sending invitations is a separate, explicit action from registering judges —
-    // "Register judges" only creates the Judge/Invitation rows (Pending). Nothing enqueues the
-    // SendInvitation dispatch job, so no mail reaches Mailpit, until this is clicked. onNotify()
-    // gates on a native window.confirm(); unhandled, Playwright auto-dismisses it, the click
-    // silently no-ops on the early return, and nothing ever calls the API — hence the explicit
-    // accept here rather than relying on the default.
-    await notifyJudges(page);
-
-    const judgeATempPassword = await readTemporaryPasswordFromInvitation(
-      page.request,
-      judgeA.email,
-    );
+    // Registration stays open, so the public detail is scanned with its registration actions.
+    await publishWithJudges(page, browser, competitionId, [judgeA, judgeB]);
+    await expect(publicLink(page)).toBeVisible();
+    await scanOrganizer('wizard step 5 (published, accepted judges)');
 
     // --- /organizer/competitions/:id/tables ---
     await page.goto(`/organizer/competitions/${competitionId}/tables`);
@@ -356,18 +317,10 @@ test.describe('WCAG 2.1 AA sweep — every organizer and judge route', () => {
     await dropBeerOnTable(page, beerBlindCodeB, mesa1Beers);
     await expect(beerToken(mesa1Beers, beerBlindCodeB)).toBeVisible();
 
-    const judgeADisplayName = judgeA.email.slice(0, judgeA.email.indexOf('@'));
-    await pointerDrag(page, judgeSeat(page, judgeADisplayName), mesa1Judges);
-    await expect(judgeSeat(mesa1Judges, judgeADisplayName)).toBeVisible();
+    await pointerDrag(page, judgeSeat(page, judgeA.name), mesa1Judges);
+    await expect(judgeSeat(mesa1Judges, judgeA.name)).toBeVisible();
 
     await scanOrganizer('/organizer/competitions/:id/tables (assigned)');
-
-    // --- Draft -> Active -> InEvaluation, via the real dashboard advance-state control ---
-    // An open window, so the public detail is scanned with its registration actions.
-    await setRegistrationWindow(page, competitionId, '2026-01-01', '2099-12-31');
-    await page.goto('/organizer/dashboard');
-    await advanceCompetitionState(page, competitionName, 'Publicar');
-    await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText('Active');
 
     // --- /concursos and /concursos/:slug, signed out ---
     if (mode === 'full') {
@@ -395,6 +348,8 @@ test.describe('WCAG 2.1 AA sweep — every organizer and judge route', () => {
       }
     }
 
+    // --- Active -> InEvaluation, via the real dashboard advance-state control ---
+    await page.goto('/organizer/dashboard');
     await advanceCompetitionState(page, competitionName, 'Start evaluation');
     await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText(
       'InEvaluation',
@@ -407,13 +362,13 @@ test.describe('WCAG 2.1 AA sweep — every organizer and judge route', () => {
     await expect(tableRow).toBeVisible();
     await scanOrganizer('/organizer/competitions/:id/monitor');
 
-    // --- Judge session: independent browser context/session, real forced-password-change login ---
+    // --- Judge session: independent browser context/session ---
     const judgeContext = await browser.newContext();
     const judgePage = await judgeContext.newPage();
 
     try {
       let selectRoleScanned = false;
-      await loginAsJudge(judgePage, judgeA.email, judgeATempPassword, async (picker) => {
+      await loginAsJudge(judgePage, judgeA.email, judgeA.password, async (picker) => {
         if (mode === 'full') {
           await expect(picker.getByRole('button', { name: 'Juez', exact: true })).toBeVisible();
           await test.step('/select-role', async () => {

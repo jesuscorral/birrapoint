@@ -14,7 +14,6 @@ import { CompetitionMonitorComponent } from './features/dashboard/competition-mo
 import { CompetitionWizardComponent } from './features/competition-wizard/competition-wizard.component';
 import { DiscrepancyAlertComponent } from './features/discrepancy/discrepancy-alert.component';
 import { EvaluationSheetComponent } from './features/evaluation-sheet/evaluation-sheet.component';
-import { JudgeManagementComponent } from './features/judge-management/judge-management.component';
 import { JudgeTableOrderComponent } from './features/judge-tables/judge-table-order.component';
 import { JudgeTablesListComponent } from './features/judge-tables/judge-tables-list.component';
 import { OrganizerDashboardComponent } from './features/dashboard/organizer-dashboard.component';
@@ -139,7 +138,6 @@ export const routes: Routes = [
       },
       { path: 'competitions/new', component: CompetitionWizardComponent },
       { path: 'competitions/:id', component: CompetitionWizardComponent },
-      { path: 'competitions/:id/judges', component: JudgeManagementComponent },
       { path: 'competitions/:id/tables', component: TableManagementComponent },
       { path: 'competitions/:id/monitor', component: CompetitionMonitorComponent },
       { path: 'competitions/:id/dispatch', component: ResultsDispatchComponent },

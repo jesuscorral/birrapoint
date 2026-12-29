@@ -156,56 +156,31 @@ public sealed class DecideJudgeApplicationApiTests(ApiFactory factory) : IClassF
         Assert.Empty((await GetJsonAsync(sameEmail, "/api/v1/me/tables")).EnumerateArray());
     }
 
+    // Judges added before applications existed have an account and no application.
     [Fact]
-    public async Task ApplyingWithTheVerifiedEmailOfAJudgeAddedByTheOrganizerIsBornAccepted()
+    public async Task AnApplicationOfSomeoneWhoIsAlreadyAJudgeWaitsForTheOrganizerAndKeepsTheirRecord()
     {
         using var organizer = OrganizerClient(factory);
         var competition = await PublishAsync(organizer);
         var account = NewAccount();
-        var judgeId = await RegisterAsync(organizer, competition, account.Email);
+        var judgeId = await new ContractSeeder(factory.Services).JudgeAsync(
+            competition.Id, account.Email, displayName: "Old name", keycloakUserId: account.Sub);
         using var judge = ClientFor(factory, account);
 
-        using var response = await ApplyAsync(judge, competition.Slug);
-
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        Assert.Equal("Accepted", (await JsonAsync(response)).GetProperty("status").GetString());
-        Assert.Equal(judgeId, await JudgeIdAsync(organizer, competition.Id, account.Email));
-    }
-
-    [Fact]
-    public async Task AnUnverifiedEmailIsNotLinkedUntilTheOrganizerAccepts()
-    {
-        using var organizer = OrganizerClient(factory);
-        var competition = await PublishAsync(organizer);
-        var account = NewAccount() with { EmailVerified = false };
-        var judgeId = await RegisterAsync(organizer, competition, account.Email);
-        using var judge = ClientFor(factory, account);
-        using var created = await CreateTableAsync(organizer, competition.Id, "Mesa Vieja", judgeId);
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        Assert.Empty((await GetJsonAsync(judge, "/api/v1/me/tables")).EnumerateArray());
-
-        var id = await ApplyOkAsync(judge, competition.Slug);
+        var id = await ApplyOkAsync(judge, competition.Slug, new { bjcpRank = "Certificado" });
         Assert.Equal("Pending", Assert.Single(await MineAsync(judge)).GetProperty("status").GetString());
 
         await DecideOkAsync(organizer, competition.Id, id, "Accepted");
 
-        Assert.Equal(judgeId, await JudgeIdAsync(organizer, competition.Id, account.Email));
-        Assert.Single((await GetJsonAsync(judge, "/api/v1/me/tables")).EnumerateArray());
+        var listed = Assert.Single(await JudgesAsync(organizer, competition.Id));
+        Assert.Equal(judgeId, listed.GetProperty("id").GetGuid());
+        Assert.Equal(account.Name, Text(listed, "displayName"));
+        Assert.Equal("Certificado", Text(listed, "bjcpRank"));
     }
 
     private async Task<Guid> ApplyAsAsync(Account account, Competition competition)
     {
         using var judge = ClientFor(factory, account);
         return await ApplyOkAsync(judge, competition.Slug);
-    }
-
-    private static async Task<Guid> RegisterAsync(HttpClient organizer, Competition competition, string email)
-    {
-        using var response = await organizer.PostAsJsonAsync(
-            $"/api/v1/competitions/{competition.Id}/judges",
-            new { emails = new[] { email } },
-            TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        return await JudgeIdAsync(organizer, competition.Id, email);
     }
 }

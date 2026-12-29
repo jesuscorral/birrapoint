@@ -95,14 +95,6 @@ internal class JudgeApplication : Entity
         Status = JudgeApplicationStatus.Withdrawn;
     }
 
-    /// <summary>The organizer had already added this person as a judge, so there is nothing left to decide and no
-    /// decision to announce.</summary>
-    public void AcceptAsExistingJudge(DateTimeOffset now)
-    {
-        Status = JudgeApplicationStatus.Accepted;
-        DecidedAt = ToMicroseconds(now);
-    }
-
     /// <summary>The organizer's decision (FR-220, FR-221). Returns <c>false</c> when it is the current one, so nothing
     /// changes and nothing is announced. The selection is frozen once the evaluation starts.</summary>
     public bool Decide(JudgeApplicationStatus decision, CompetitionState competitionState, DateTimeOffset now)

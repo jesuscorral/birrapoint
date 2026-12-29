@@ -65,7 +65,7 @@ public sealed class ConflictOfInterestCheckerTests(ApiFactory factory) : IClassF
     {
         var competition = await _seed.CompetitionAsync();
         var account = $"kc-{Guid.NewGuid():N}";
-        var judge = await _seed.JudgeAsync(competition, $"now-{Guid.NewGuid():N}@brew.example", configure: j => j.KeycloakUserId = account);
+        var judge = await _seed.JudgeAsync(competition, $"now-{Guid.NewGuid():N}@brew.example", keycloakUserId: account);
         var entry = await _seed.EntryAsync(competition, $"before-{Guid.NewGuid():N}@brew.example", participantAccount: account);
         using var scope = factory.Services.CreateScope();
 
@@ -92,12 +92,12 @@ public sealed class ConflictOfInterestCheckerTests(ApiFactory factory) : IClassF
     }
 
     [Fact]
-    public async Task EmailsDecideWhenOneSideHasNoAccountAndAlwaysForCollaborators()
+    public async Task EmailsDecideWhenTheParticipantHasNoAccountAndAlwaysForCollaborators()
     {
         var competition = await _seed.CompetitionAsync();
         var email = $"mixed-account-{Guid.NewGuid():N}@brew.example";
-        var judge = await _seed.JudgeAsync(competition, email, configure: j => j.KeycloakUserId = null);
-        var own = await _seed.EntryAsync(competition, email.ToUpperInvariant(), participantAccount: $"kc-{Guid.NewGuid():N}");
+        var judge = await _seed.JudgeAsync(competition, email);
+        var own = await _seed.EntryAsync(competition, email.ToUpperInvariant());
         var helped = await _seed.EntryAsync(
             competition, $"x-{Guid.NewGuid():N}@brew.example", [email], participantAccount: $"kc-{Guid.NewGuid():N}");
         using var scope = factory.Services.CreateScope();

@@ -102,7 +102,7 @@ An entry whose owner or collaborator is an accepted judge of the competition is 
 **Judging**
 
 - **FR-224**: Only accepted judges MUST be offered on the table board and see the competition in the judge workspace.
-- **FR-225**: A judge who applied MUST be recognised by their account, never by email and without storing anything on their first visit.
+- **FR-225** *(amended by FR-326, FR-328)*: A judge who applied MUST be recognised by their account, never by email and without storing anything on their first visit.
 - **FR-226**: An entry MUST be marked as not valid for Best of Show when its owner or any collaborator is an accepted judge of the competition, seated or not. It MUST be recalculated when the selection or the entries change.
 - **FR-227**: Judge data MUST be visible only to that judge and to the organizer of the competition.
 - **FR-228**: The new screens MUST be in Spanish and meet WCAG 2.1 AA: the judge's for mobile first, the organizer's for desktop first.

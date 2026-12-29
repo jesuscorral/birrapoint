@@ -7,6 +7,7 @@ using BirraPoint.Api.IntegrationTests.IntegrationEvents;
 using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Organization.Domain;
 using BuildingBlocks.EmailSender;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -29,14 +30,14 @@ internal static class EntriesApi
         return new Account($"{prefix}-{id}", $"{prefix}-{id}@brew.example");
     }
 
-    internal static HttpClient ClientFor(ApiFactory factory, Account account, params string[] roles) =>
+    internal static HttpClient ClientFor(WebApplicationFactory<Program> factory, Account account, params string[] roles) =>
         Authorized(factory, TestJwtIssuer.IssueToken(
             account.Sub, account.Email, account.EmailVerified, name: null, roles.Length == 0 ? ["BREWER"] : roles));
 
     internal static HttpClient OrganizerClient(ApiFactory factory) =>
         Authorized(factory, TestJwtIssuer.IssueToken($"organizer-{Guid.NewGuid():N}", null, "ORGANIZER"));
 
-    private static HttpClient Authorized(ApiFactory factory, string token)
+    private static HttpClient Authorized(WebApplicationFactory<Program> factory, string token)
     {
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);

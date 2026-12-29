@@ -59,7 +59,7 @@ internal sealed class ContractSeeder(IServiceProvider services)
         return entry.Id;
     }
 
-    public async Task<Guid> JudgeAsync(Guid competitionId, string email, string? displayName = null, string? bjcpRank = null, Action<Judge>? configure = null)
+    public async Task<Guid> JudgeAsync(Guid competitionId, string email, string? displayName = null, string? bjcpRank = null, Action<Judge>? configure = null, string? keycloakUserId = null)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
@@ -69,7 +69,7 @@ internal sealed class ContractSeeder(IServiceProvider services)
             Email = email,
             DisplayName = displayName ?? email.Split('@')[0],
             BjcpRank = bjcpRank,
-            KeycloakUserId = $"kc-{Guid.NewGuid():N}",
+            KeycloakUserId = keycloakUserId ?? $"kc-{Guid.NewGuid():N}",
         };
         configure?.Invoke(judge);
         db.Judges.Add(judge);

@@ -11,12 +11,10 @@ import type { CompetitionDetail } from '../../core/api/competitions-api.service'
 import { EntriesApiService } from '../../core/api/entries-api.service';
 import { BeerImportApiService } from '../../core/api/beer-import-api.service';
 import { JudgeApplicationsApiService } from '../../core/api/judge-applications-api.service';
-import { JudgeImportApiService } from '../../core/api/judge-import-api.service';
-import { JudgeManagementApiService } from '../../core/api/judge-management-api.service';
 import { TableManagementApiService } from '../table-management/table-management-api.service';
 import { CompetitionWizardComponent } from './competition-wizard.component';
 import { BeerImportStepComponent } from './steps/beer-import-step.component';
-import { JudgeImportStepComponent } from './steps/judge-import-step.component';
+import { JudgesStepComponent } from './steps/judges-step.component';
 
 function detailFixture(overrides: Partial<CompetitionDetail> = {}): CompetitionDetail {
   return {
@@ -54,20 +52,12 @@ describe('CompetitionWizardComponent', () => {
     revalidate: jest.Mock;
   };
   let fakeEntriesApi: { getEntries: jest.Mock };
-  let fakeJudgeImportApi: {
-    upload: jest.Mock;
-    getImport: jest.Mock;
-    editRow: jest.Mock;
-    excludeRow: jest.Mock;
-    consolidate: jest.Mock;
-  };
   let fakeTableManagementApi: {
     getTables: jest.Mock;
     getJudges: jest.Mock;
     createTable: jest.Mock;
     updateTable: jest.Mock;
   };
-  let fakeJudgeManagementApi: { getJudges: jest.Mock };
 
   function configure(id: string | null, queryParams: Record<string, string> = {}) {
     fakeApi = {
@@ -86,22 +76,12 @@ describe('CompetitionWizardComponent', () => {
       revalidate: jest.fn().mockReturnValue(of({ importId: 'i1', rows: [] })),
     };
     fakeEntriesApi = { getEntries: jest.fn().mockReturnValue(of([])) };
-    fakeJudgeImportApi = {
-      upload: jest.fn(),
-      getImport: jest.fn().mockReturnValue(of({ importId: 'ji1', rows: [] })),
-      editRow: jest.fn(),
-      excludeRow: jest.fn(),
-      consolidate: jest.fn(),
-    };
     fakeTableManagementApi = {
       getTables: jest.fn().mockReturnValue(of([])),
       getJudges: jest.fn().mockReturnValue(of([])),
       createTable: jest.fn(),
       updateTable: jest.fn(),
     };
-    // Slice-B dependency of JudgeImportStepComponent's readOnly mode (FR-061): it lists
-    // already-registered judges instead of the upload flow, via JudgeManagementApiService.
-    fakeJudgeManagementApi = { getJudges: jest.fn().mockReturnValue(of([])) };
     TestBed.configureTestingModule({
       providers: [
         {
@@ -112,10 +92,8 @@ describe('CompetitionWizardComponent', () => {
         { provide: CatalogApiService, useValue: fakeCatalogApi },
         { provide: BeerImportApiService, useValue: fakeImportApi },
         { provide: EntriesApiService, useValue: fakeEntriesApi },
-        { provide: JudgeImportApiService, useValue: fakeJudgeImportApi },
         { provide: JudgeApplicationsApiService, useValue: { list: () => of([]) } },
         { provide: TableManagementApiService, useValue: fakeTableManagementApi },
-        { provide: JudgeManagementApiService, useValue: fakeJudgeManagementApi },
         provideRouter([]),
         // Must come after provideRouter([]) — it registers its own root ActivatedRoute, which
         // would otherwise win over this mock and silently drop the :id route param.
@@ -408,12 +386,12 @@ describe('CompetitionWizardComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.componentInstance['currentStep']()).toBe(5);
-    expect(fixture.nativeElement.querySelector('app-judge-import-step')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('app-judges-step')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('app-judge-applications-review')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('app-beer-import-step')).toBeFalsy();
   });
 
-  it('renders the judge-import step when navigating to step 5 via the stepper, marking step 4 reached', () => {
+  it('renders the judges step when navigating to step 5 via the stepper, marking step 4 reached', () => {
     configure('c1');
     fakeApi.getById.mockReturnValue(of(detailFixture()));
     const fixture = TestBed.createComponent(CompetitionWizardComponent);
@@ -431,7 +409,7 @@ describe('CompetitionWizardComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.componentInstance['currentStep']()).toBe(5);
-    expect(fixture.nativeElement.querySelector('app-judge-import-step')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('app-judges-step')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('app-beer-import-step')).toBeFalsy();
 
     const items = fixture.nativeElement.querySelectorAll('.stepper__item');
@@ -439,7 +417,7 @@ describe('CompetitionWizardComponent', () => {
     expect(step4Button).toBeTruthy();
   });
 
-  it('renders a 6th stepper item labeled "Mesas"', () => {
+  it('labels steps 5 and 6 "Jueces" and "Mesas"', () => {
     configure('c1');
     fakeApi.getById.mockReturnValue(of(detailFixture()));
     const fixture = TestBed.createComponent(CompetitionWizardComponent);
@@ -448,10 +426,11 @@ describe('CompetitionWizardComponent', () => {
     const markers = fixture.nativeElement.querySelectorAll('.stepper__marker');
     const labels = fixture.nativeElement.querySelectorAll('.stepper__label');
     expect(markers[5].textContent?.trim()).toBe('6');
+    expect(labels[4].textContent?.trim()).toBe('Jueces');
     expect(labels[5].textContent?.trim()).toBe('Mesas');
   });
 
-  it('advances to step 6 and renders app-tables-step when onJudgeImportSaved() runs, marking step 5 reached', () => {
+  it('advances to step 6 and renders app-tables-step when onJudgesSaved() runs, marking step 5 reached', () => {
     configure('c1');
     fakeApi.getById.mockReturnValue(of(detailFixture()));
     const fixture = TestBed.createComponent(CompetitionWizardComponent);
@@ -465,19 +444,19 @@ describe('CompetitionWizardComponent', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance['currentStep']()).toBe(5);
 
-    fixture.componentInstance['onJudgeImportSaved']();
+    fixture.componentInstance['onJudgesSaved']();
     fixture.detectChanges();
 
     expect(fixture.componentInstance['currentStep']()).toBe(6);
     expect(fixture.nativeElement.querySelector('app-tables-step')).toBeTruthy();
-    expect(fixture.nativeElement.querySelector('app-judge-import-step')).toBeFalsy();
+    expect(fixture.nativeElement.querySelector('app-judges-step')).toBeFalsy();
     expect(fakeTableManagementApi.getTables).toHaveBeenCalledWith('c1');
 
     const items = fixture.nativeElement.querySelectorAll('.stepper__item');
     expect(items[4].classList.contains('is-reached')).toBe(true);
   });
 
-  it('advances to step 6 when the judge-import step emits saved (real wiring, not a direct call)', () => {
+  it('advances to step 6 when the judges step emits saved (real wiring, not a direct call)', () => {
     configure('c1');
     fakeApi.getById.mockReturnValue(of(detailFixture()));
     const fixture = TestBed.createComponent(CompetitionWizardComponent);
@@ -490,47 +469,12 @@ describe('CompetitionWizardComponent', () => {
     fixture.componentInstance['goToStep'](5);
     fixture.detectChanges();
 
-    const judgeImportStepDebugEl = fixture.debugElement.query(
-      By.directive(JudgeImportStepComponent),
-    );
-    judgeImportStepDebugEl.componentInstance.saved.emit();
+    const judgesStepDebugEl = fixture.debugElement.query(By.directive(JudgesStepComponent));
+    judgesStepDebugEl.componentInstance.saved.emit();
     fixture.detectChanges();
 
     expect(fixture.componentInstance['currentStep']()).toBe(6);
     expect(fixture.nativeElement.querySelector('app-tables-step')).toBeTruthy();
-  });
-
-  it('hoists the judge-roster import batch id emitted by the judge-import step and re-supplies it after navigating away and back', () => {
-    configure('c1');
-    fakeApi.getById.mockReturnValue(of(detailFixture()));
-    const fixture = TestBed.createComponent(CompetitionWizardComponent);
-    fixture.detectChanges();
-
-    fixture.componentInstance['onDetailsSaved'](detailFixture());
-    fixture.detectChanges();
-    fixture.componentInstance['onCategoriesSaved']();
-    fixture.detectChanges();
-    fixture.componentInstance['goToStep'](5);
-    fixture.detectChanges();
-    expect(fixture.componentInstance['currentStep']()).toBe(5);
-
-    let judgeImportStepDebugEl = fixture.debugElement.query(By.directive(JudgeImportStepComponent));
-    expect(judgeImportStepDebugEl.componentInstance.judgeImportId()).toBeNull();
-
-    judgeImportStepDebugEl.componentInstance.judgeImportIdChange.emit('ji-1');
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance['judgeImportId']()).toBe('ji-1');
-
-    // Navigate back to step 4 (destroys the app-judge-import-step instance) and forward again —
-    // the wizard-held signal, not the child's local state, is what must survive this round trip.
-    fixture.componentInstance['onBack']();
-    fixture.detectChanges();
-    fixture.componentInstance['goToStep'](5);
-    fixture.detectChanges();
-
-    judgeImportStepDebugEl = fixture.debugElement.query(By.directive(JudgeImportStepComponent));
-    expect(judgeImportStepDebugEl.componentInstance.judgeImportId()).toBe('ji-1');
   });
 
   it('marks only the active step button with aria-current="step"', () => {

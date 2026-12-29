@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, Browser, Locator, Page } from '@playwright/test';
 import { loginAsOrganizer, submitKeycloakLogin } from './support/auth';
+import { acceptApplication, applyAsJudge, openJudgesStep } from './support/judges';
 import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 import { API_BASE_URL, BASE_URL } from './support/env';
 import { createUserWithoutRole, deleteUser, grantRealmRole } from './support/keycloak-admin';
@@ -249,12 +250,9 @@ test.describe('US57-US59 — a brewer registers beers', () => {
         expect(Text).not.toContain(code);
       }
 
-      await organizer.goto(`/organizer/competitions/${first.id}/judges`);
-      await organizer
-        .getByLabel('Judge emails (one per line, or comma-separated)')
-        .fill(account.email);
-      await organizer.getByRole('button', { name: 'Register judges' }).click();
-      await expect(organizer.locator('div[aria-label="Registration report"]')).toBeVisible();
+      await applyAsJudge(browser, `/concursos/${first.slug}`, account);
+      await openJudgesStep(organizer, first.id);
+      await acceptApplication(organizer, account.email);
 
       await organizer.goto(`/organizer/competitions/${first.id}/tables`);
       await addTable(organizer, 'Mesa 1');
@@ -263,7 +261,7 @@ test.describe('US57-US59 — a brewer registers beers', () => {
       const ownBeer = byStyle.get('21A')![0];
       await dropBeerOnTable(organizer, ownBeer, organizer.locator(`#beers-${mesaId}`));
 
-      const displayName = account.email.slice(0, account.email.indexOf('@'));
+      const displayName = 'Test User';
       const seats = organizer.locator(`#judges-${mesaId}`);
       await pointerDrag(organizer, judgeSeat(organizer, displayName), seats);
       const conflict = organizer.getByRole('alertdialog', { name: 'Conflict of interest' });

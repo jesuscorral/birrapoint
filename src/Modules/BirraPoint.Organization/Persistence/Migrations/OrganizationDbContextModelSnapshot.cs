@@ -550,46 +550,6 @@ namespace BirraPoint.Organization.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("BirraPoint.Organization.Domain.Invitation", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("Attempts")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("JudgeId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("LastError")
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
-
-                    b.Property<DateTimeOffset?>("SendQueuedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTimeOffset?>("SentAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("JudgeId");
-
-                    b.ToTable("Invitations", "organization");
-                });
-
             modelBuilder.Entity("BirraPoint.Organization.Domain.Judge", b =>
                 {
                     b.Property<Guid>("Id")
@@ -621,6 +581,7 @@ namespace BirraPoint.Organization.Persistence.Migrations
                         .HasColumnType("character varying(320)");
 
                     b.Property<string>("KeycloakUserId")
+                        .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
@@ -664,8 +625,7 @@ namespace BirraPoint.Organization.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("CompetitionId", "KeycloakUserId")
-                        .IsUnique()
-                        .HasFilter("\"KeycloakUserId\" IS NOT NULL");
+                        .IsUnique();
 
                     b.ToTable("Judges", "organization");
                 });
@@ -758,94 +718,6 @@ namespace BirraPoint.Organization.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("JudgeApplications", "organization");
-                });
-
-            modelBuilder.Entity("BirraPoint.Organization.Domain.JudgeImportBatch", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("CompetitionId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CompetitionId")
-                        .IsUnique()
-                        .HasFilter("\"Status\" = 'Pending'");
-
-                    b.ToTable("JudgeImportBatches", "organization");
-                });
-
-            modelBuilder.Entity("BirraPoint.Organization.Domain.JudgeImportRow", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("BjcpId")
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
-
-                    b.Property<string>("BjcpRank")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Email")
-                        .HasMaxLength(320)
-                        .HasColumnType("character varying(320)");
-
-                    b.Property<string>("ErrorMessage")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
-
-                    b.Property<Guid>("JudgeImportBatchId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Name")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<string>("Preferences")
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
-
-                    b.Property<string>("PreferredCategory")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<int>("RowNumber")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("JudgeImportBatchId", "RowNumber")
-                        .IsUnique();
-
-                    b.ToTable("JudgeImportRows", "organization");
                 });
 
             modelBuilder.Entity("BirraPoint.Organization.Domain.JudgeProfile", b =>
@@ -1144,15 +1016,6 @@ namespace BirraPoint.Organization.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("BirraPoint.Organization.Domain.Invitation", b =>
-                {
-                    b.HasOne("BirraPoint.Organization.Domain.Judge", null)
-                        .WithMany()
-                        .HasForeignKey("JudgeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("BirraPoint.Organization.Domain.Judge", b =>
                 {
                     b.HasOne("BirraPoint.Organization.Domain.Competition", null)
@@ -1167,24 +1030,6 @@ namespace BirraPoint.Organization.Persistence.Migrations
                     b.HasOne("BirraPoint.Organization.Domain.Competition", null)
                         .WithMany()
                         .HasForeignKey("CompetitionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("BirraPoint.Organization.Domain.JudgeImportBatch", b =>
-                {
-                    b.HasOne("BirraPoint.Organization.Domain.Competition", null)
-                        .WithMany()
-                        .HasForeignKey("CompetitionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("BirraPoint.Organization.Domain.JudgeImportRow", b =>
-                {
-                    b.HasOne("BirraPoint.Organization.Domain.JudgeImportBatch", null)
-                        .WithMany("Rows")
-                        .HasForeignKey("JudgeImportBatchId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -1211,11 +1056,6 @@ namespace BirraPoint.Organization.Persistence.Migrations
             modelBuilder.Entity("BirraPoint.Organization.Domain.CompetitionCategory", b =>
                 {
                     b.Navigation("Styles");
-                });
-
-            modelBuilder.Entity("BirraPoint.Organization.Domain.JudgeImportBatch", b =>
-                {
-                    b.Navigation("Rows");
                 });
 #pragma warning restore 612, 618
         }

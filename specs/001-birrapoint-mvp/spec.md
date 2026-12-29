@@ -151,6 +151,8 @@ resolve every failure in the correction screen and consolidate.
 
 ### User Story 4 - Judge Registration and Deferred Invitations (Priority: P1)
 
+> **Retired** (issue 179, `specs/179-remove-judge-provisioning/`): judges apply by themselves (US54, US55). Kept as history.
+
 An organizer pastes a list of email addresses; the system creates passive judge profiles, each
 with a temporary-credentialed platform account. Sending the invitation email is a separate,
 explicit "Notify judges" action the organizer triggers when ready (shared with User Story 14's
@@ -371,6 +373,8 @@ state, then separately start and complete creating a brand-new competition from 
 
 ### User Story 14 - Judge Roster Import via Spreadsheet (Priority: P1)
 
+> **Retired** (issue 179, `specs/179-remove-judge-provisioning/`): replaced by judge applications (US54, US55). Kept as history.
+
 An organizer bulk-loads the competition's judge panel from a `.xlsx` file — name, email, BJCP
 rank, BJCP ID, preferred tasting category, and free-text preferences per judge — as wizard step 5,
 right after entry import. Every row is editable in a correction screen before the organizer
@@ -423,9 +427,9 @@ the duplicate reported.
 
 - **FR-001**: Unauthenticated users MUST see only a public product landing page — no competition data and no organizer/judge workspace content — with explicit actions to sign in or create an organizer account; the system MUST NOT force an immediate login redirect before this page renders. Authenticated users MUST be routed automatically to the workspace matching their role, with no re-prompt for credentials (Session 2026-08-02).
 - **FR-002**: After login the system MUST route users to the workspace matching their role: organizers to the organizer dashboard, judges to their assigned-tables view. An account holding both the ORGANIZER and JUDGE realm roles MUST instead be prompted, once per browser tab, to choose which workspace to enter; the choice is scoped to that tab (not shared across other tabs or devices) and can be changed at any time via an explicit "switch role" action, without affecting the account's underlying permissions in either role (Session 2026-09-20).
-- **FR-003**: Accounts flagged as requiring a password change MUST be forced to set a new password before any competition data is displayed; direct navigation MUST NOT bypass this step.
+- **FR-003** *(retired by FR-326, FR-327)*: Accounts flagged as requiring a password change MUST be forced to set a new password before any competition data is displayed; direct navigation MUST NOT bypass this step.
 - **FR-004**: Judges MUST be able to view and edit only the samples assigned to their table(s); removing an assignment revokes that access immediately.
-- **FR-005**: Only organizers can: manage the competition lifecycle, import entries, register judges, manage tables, view audit panels, close the event, and trigger dispatch.
+- **FR-005** *(amended by FR-326)*: Only organizers can: manage the competition lifecycle, import entries, accept or reject judges, manage tables, view audit panels, close the event, and trigger dispatch.
 
 **Organizer Workspace Navigation**
 
@@ -459,21 +463,21 @@ the duplicate reported.
 
 **Judge Provisioning**
 
-- **FR-014**: The system MUST create passive judge profiles from a submitted email list, generating a platform account and temporary credentials for each; sending the invitation email is a separate, explicit action (FR-059), not automatic on creation (Session 2026-08-02 — supersedes the originally-automatic dispatch, unified with User Story 14's spreadsheet import so both judge-provisioning paths behave the same way).
-- **FR-015**: Duplicate addresses (within the list or already registered) MUST NOT create duplicate profiles and MUST be reported to the organizer.
-- **FR-055**: The competition creation wizard MUST offer a fifth step, immediately after entry import, accepting a `.xlsx` judge roster file (name, email, BJCP rank, BJCP ID, preferred category, free-text preferences) and validating it row by row; a row missing a required field (name or email) MUST be routed to a correction screen instead of aborting the load — same pattern as FR-009/FR-011.
-- **FR-056**: The correction screen MUST let the organizer edit any field of a pending row, or exclude it, before consolidation; consolidation MUST be blocked while any row is missing a required field.
-- **FR-057**: On consolidation, the system MUST persist every resolved row as a judge profile for the competition — including BJCP rank, BJCP ID, preferred category, and preferences — and create a platform account for each judge with a randomly generated temporary password. The invitation email MUST NOT be sent as part of this step.
-- **FR-058**: Duplicate judge email addresses (within the file, or already registered for this competition) MUST NOT create duplicate profiles/accounts and MUST be reported to the organizer, per the same policy as FR-015.
-- **FR-059**: The organizer MUST have a single explicit "Notify judges" action — covering judges created via either path, the email-list flow (FR-014) or the spreadsheet import (FR-055–FR-058) — that sends the invitation email (temporary credentials) to every not-yet-notified judge in the competition. A judge already notified MUST NOT be re-notified by this action (the existing per-judge resend already covers the bounced-email correction case).
-- **FR-065**: The "Notify judges" action (FR-059) MUST be rate-limited per organizer — by default at most 2 calls per organizer per 30-second fixed window, configurable per environment — and a call beyond the limit MUST be rejected with `429` and the `urn:birrapoint:rate-limited` problem type plus a `Retry-After` header, without enqueuing anything; one organizer's usage MUST NOT throttle another organizer. Independently of the limit, repeated calls MUST NOT enqueue a second invitation for a judge whose invitation is already queued or being delivered, so a judge never receives duplicate invitation emails or a second temporary password from this action (Session 2026-10-25).
+- **FR-014** *(retired by FR-326, FR-327)*: The system MUST create passive judge profiles from a submitted email list, generating a platform account and temporary credentials for each; sending the invitation email is a separate, explicit action (FR-059), not automatic on creation (Session 2026-08-02 — supersedes the originally-automatic dispatch, unified with User Story 14's spreadsheet import so both judge-provisioning paths behave the same way).
+- **FR-015** *(retired by FR-326, FR-327)*: Duplicate addresses (within the list or already registered) MUST NOT create duplicate profiles and MUST be reported to the organizer.
+- **FR-055** *(retired by FR-326, FR-327)*: The competition creation wizard MUST offer a fifth step, immediately after entry import, accepting a `.xlsx` judge roster file (name, email, BJCP rank, BJCP ID, preferred category, free-text preferences) and validating it row by row; a row missing a required field (name or email) MUST be routed to a correction screen instead of aborting the load — same pattern as FR-009/FR-011.
+- **FR-056** *(retired by FR-326, FR-327)*: The correction screen MUST let the organizer edit any field of a pending row, or exclude it, before consolidation; consolidation MUST be blocked while any row is missing a required field.
+- **FR-057** *(retired by FR-326, FR-327)*: On consolidation, the system MUST persist every resolved row as a judge profile for the competition — including BJCP rank, BJCP ID, preferred category, and preferences — and create a platform account for each judge with a randomly generated temporary password. The invitation email MUST NOT be sent as part of this step.
+- **FR-058** *(retired by FR-326, FR-327)*: Duplicate judge email addresses (within the file, or already registered for this competition) MUST NOT create duplicate profiles/accounts and MUST be reported to the organizer, per the same policy as FR-015.
+- **FR-059** *(retired by FR-326, FR-327)*: The organizer MUST have a single explicit "Notify judges" action — covering judges created via either path, the email-list flow (FR-014) or the spreadsheet import (FR-055–FR-058) — that sends the invitation email (temporary credentials) to every not-yet-notified judge in the competition. A judge already notified MUST NOT be re-notified by this action (the existing per-judge resend already covers the bounced-email correction case).
+- **FR-065** *(retired by FR-326, FR-327)*: The "Notify judges" action (FR-059) MUST be rate-limited per organizer — by default at most 2 calls per organizer per 30-second fixed window, configurable per environment — and a call beyond the limit MUST be rejected with `429` and the `urn:birrapoint:rate-limited` problem type plus a `Retry-After` header, without enqueuing anything; one organizer's usage MUST NOT throttle another organizer. Independently of the limit, repeated calls MUST NOT enqueue a second invitation for a judge whose invitation is already queued or being delivered, so a judge never receives duplicate invitation emails or a second temporary password from this action (Session 2026-10-25).
 
 **Tables & Conflict of Interest**
 
 - **FR-016**: Organizers MUST be able to create tables and assign each one a set of judges and a set of beers.
 - **FR-017**: An assignment placing a judge at a table containing a beer they own or collaborated on MUST be rejected atomically with a conflict error identifying the judge and entries involved.
 - **FR-018**: *(amended by FR-226)* When an accepted judge of the competition owns or collaborated on an entry, the system MUST flag that entry "Not valid for BOS", whether or not the judge sits at a table, warn the organizer when seating them, and carry the flag into audit views and result exports. The flag is recalculated when the selection of judges or the entries change, and is lifted only when no accepted judge owns or collaborated on the entry. The selection is frozen once the evaluation starts.
-- **FR-060**: The competition creation wizard MUST offer a sixth step, immediately after judge import, embedding table setup and assignment (FR-016–FR-018) so organizers can create tables and assign judges/beers during Draft creation rather than only after later activating the competition; the same table-management screen MUST remain available for continued editing once the competition is `Active` — reached from the organizer dashboard through the wizard's table step (FR-061, Session 2026-09-19; previously the dashboard linked the standalone table-management screen, which is kept as a direct route).
+- **FR-060** *(amended by FR-325)*: The competition creation wizard MUST offer a sixth step, immediately after the judges step, embedding table setup and assignment (FR-016–FR-018) so organizers can create tables and assign judges/beers during Draft creation rather than only after later activating the competition; the same table-management screen MUST remain available for continued editing once the competition is `Active` — reached from the organizer dashboard through the wizard's table step (FR-061, Session 2026-09-19; previously the dashboard linked the standalone table-management screen, which is kept as a direct route).
 
 **Blind Tasting Dynamics**
 

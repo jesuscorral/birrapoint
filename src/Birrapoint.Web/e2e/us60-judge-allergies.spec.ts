@@ -67,7 +67,7 @@ async function publishCompetition(page: Page): Promise<Competition> {
 
 async function openReview(page: Page, competitionId: string): Promise<void> {
   await page.goto(`/organizer/competitions/${competitionId}`);
-  await goToWizardStep(page, competitionId, WIZARD_STEPS.importJudges);
+  await goToWizardStep(page, competitionId, WIZARD_STEPS.judges);
   await expect(page.getByRole('heading', { name: 'Solicitudes de jueces' })).toBeVisible();
 }
 

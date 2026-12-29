@@ -46,7 +46,7 @@ public sealed class JudgeApplicationsBackfillTests : IAsyncLifetime
             ("entry", collaborated));
         var frozen = await EntryAsync(connectionString, tasting, "owner@brew.example", flagged: false);
 
-        await organization.GetService<IMigrator>().MigrateAsync(cancellationToken: TestContext.Current.CancellationToken);
+        await LegacySeed.MigrateToAsync(organization, MigrationSuffix);
 
         Assert.True(await IsFlaggedAsync(connectionString, ownedUnseated), "an accepted judge's entry, whatever the case of the email");
         Assert.False(await IsFlaggedAsync(connectionString, staleFlag), "no judge owns it");
@@ -70,7 +70,7 @@ public sealed class JudgeApplicationsBackfillTests : IAsyncLifetime
             connectionString,
             "UPDATE organization.\"Judges\" SET \"KeycloakUserId\" = 'kc-same' WHERE \"Id\" = @id", ("id", newer));
 
-        await organization.GetService<IMigrator>().MigrateAsync(cancellationToken: TestContext.Current.CancellationToken);
+        await LegacySeed.MigrateToAsync(organization, MigrationSuffix);
 
         Assert.Equal("kc-same", await AccountAsync(connectionString, newer));
         Assert.Equal(DBNull.Value, await AccountAsync(connectionString, older));

@@ -8,6 +8,3 @@ internal sealed record CompetitionStateChanged(Guid CompetitionId, CompetitionSt
 
 /// <summary>A competition reached <see cref="CompetitionState.Finalized"/> (FR-036), raised after <see cref="CompetitionStateChanged"/>.</summary>
 internal sealed record CompetitionFinalizedEvent(Guid CompetitionId) : IDomainEvent;
-
-/// <summary>A judge's email was corrected (FR-082).</summary>
-internal sealed record JudgeEmailChangedEvent(Guid CompetitionId, Guid JudgeId) : IDomainEvent;

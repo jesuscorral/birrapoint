@@ -177,7 +177,7 @@ import { BpButtonComponent } from '../../../shared/components/bp-button/bp-butto
                 <span>
                   <span class="role-card__title">Crear cuenta de organizador</span>
                   <span class="role-card__desc">
-                    Da de alta competiciones, importa inscripciones e invita a tus jueces.
+                    Da de alta competiciones, importa inscripciones y elige a tus jueces.
                   </span>
                 </span>
                 <svg
@@ -212,11 +212,9 @@ import { BpButtonComponent } from '../../../shared/components/bp-button/bp-butto
                   </svg>
                 </span>
                 <span>
-                  <span class="role-card__title"
-                    >¿Eres juez? <span class="tag">Por invitación</span></span
-                  >
+                  <span class="role-card__title">¿Eres juez?</span>
                   <span class="role-card__desc">
-                    El organizador te da de alta y recibirás un correo con tus credenciales.
+                    Abre la página del concurso en el que quieres participar y envía tu solicitud.
                   </span>
                 </span>
               </div>
@@ -537,20 +535,6 @@ import { BpButtonComponent } from '../../../shared/components/bp-button/bp-butto
       .role-card--muted .role-card__icon {
         background: var(--color-bp-verde-100);
         color: var(--color-bp-verde-500);
-      }
-
-      .tag {
-        display: inline-block;
-        margin-left: var(--spacing-2);
-        padding: 1px 8px;
-        font-size: 11px;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-        border-radius: var(--radius-full);
-        background: var(--color-bp-verde-100);
-        color: var(--color-bp-verde-500);
-        vertical-align: 2px;
       }
 
       .form-foot {
