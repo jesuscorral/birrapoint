@@ -7,7 +7,8 @@ using Stripe;
 namespace BuildingBlocks.Payments;
 
 /// <summary>
-/// In-memory provider for automated tests, with predictable ids and no network. It signs its notifications like the real
+/// In-memory provider for automated tests, with no network and predictable ids, except those of its notifications: a database
+/// that outlives the process ignores one that it has seen before. It signs its notifications like the real
 /// one, so they are read through the real verification. It forgets everything when the process stops, except that an account
 /// id it gave out is still accepted afterwards, as an account that has not completed the onboarding.
 /// </summary>
@@ -21,7 +22,6 @@ internal sealed class SimulatedPaymentGateway(string webhookSecret, TimeProvider
     private readonly Dictionary<string, (bool Charges, bool Details)> accounts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Page> pages = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Account, string Key), Page> pagesByKey = [];
-    private int notifications;
 
     public Task<ConnectedAccount> CreateConnectedAccountAsync(ConnectedAccountRequest request, CancellationToken cancellationToken = default)
     {
@@ -164,7 +164,7 @@ internal sealed class SimulatedPaymentGateway(string webhookSecret, TimeProvider
 
     private SignedNotification Sign(string type, string account, object data)
     {
-        var json = JsonSerializer.Serialize(new { id = Id("evt", ++notifications), type, account, data = new { @object = data } });
+        var json = JsonSerializer.Serialize(new { id = $"evt_sim_{Guid.NewGuid():N}", type, account, data = new { @object = data } });
         var header = EventUtility.GenerateSignatureHeader(json, webhookSecret, time.GetUtcNow().ToUnixTimeSeconds());
         return new SignedNotification(Encoding.UTF8.GetBytes(json), header);
     }
