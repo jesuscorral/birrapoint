@@ -104,18 +104,6 @@ public class ModuleLayoutTests
         ns == "BirraPoint.Common.Domain"
         || Modules.Any(m => ns == $"BirraPoint.{m}.Domain");
 
-    [Theory]
-    [InlineData("BeerImportBatch")]
-    [InlineData("BeerImportBatchStatus")]
-    [InlineData("BeerImportRow")]
-    [InlineData("BeerImportRowStatus")]
-    public void ImportStagingTypesLiveInTheOrganizationDomain(string typeName)
-    {
-        var type = Assert.Single(ApiTypes(), t => t.Name == typeName);
-
-        Assert.Equal($"{ModuleRoot("Organization")}.Domain", type.Namespace);
-    }
-
     [Fact]
     public void EntityConfigurationsLiveBesideTheirEntityModule()
     {

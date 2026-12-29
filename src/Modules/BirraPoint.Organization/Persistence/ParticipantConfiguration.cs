@@ -18,7 +18,7 @@ internal sealed class ParticipantConfiguration : IEntityTypeConfiguration<Partic
 
         builder.HasIndex(p => new { p.CompetitionId, p.Email }).IsUnique();
 
-        // One participant per account and competition (FR-247); imported ones have no account, and nulls never clash.
+        // One participant per account and competition (FR-247, FR-335).
         builder.HasIndex(p => new { p.CompetitionId, p.KeycloakUserId }).IsUnique();
 
         builder.HasOne<Competition>()

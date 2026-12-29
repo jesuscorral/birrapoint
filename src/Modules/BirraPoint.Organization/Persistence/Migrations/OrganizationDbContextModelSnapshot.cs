@@ -131,141 +131,6 @@ namespace BirraPoint.Organization.Persistence.Migrations
                     b.ToTable("BeerEntries", "organization");
                 });
 
-            modelBuilder.Entity("BirraPoint.Organization.Domain.BeerImportBatch", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("CompetitionId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CompetitionId")
-                        .IsUnique()
-                        .HasFilter("\"Status\" = 'Pending'");
-
-                    b.ToTable("ImportBatches", "organization");
-                });
-
-            modelBuilder.Entity("BirraPoint.Organization.Domain.BeerImportRow", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<decimal?>("AbvPercent")
-                        .HasColumnType("decimal(4,2)");
-
-                    b.Property<string>("AcceMemberNumberText")
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
-
-                    b.Property<Guid>("BeerImportBatchId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("ImportBatchId");
-
-                    b.Property<string>("BeerName")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<DateOnly?>("BottlingDate")
-                        .HasColumnType("date");
-
-                    b.Property<DateOnly?>("BrewDate")
-                        .HasColumnType("date");
-
-                    b.Property<string>("CategoryText")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateOnly?>("DateOfBirth")
-                        .HasColumnType("date");
-
-                    b.Property<string>("EntryInstructions")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
-
-                    b.Property<string>("ErrorMessage")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
-
-                    b.Property<string>("Hops")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
-
-                    b.Property<string>("Malts")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
-
-                    b.Property<string>("OtherIngredients")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
-
-                    b.Property<string>("ParticipantEmail")
-                        .HasMaxLength(320)
-                        .HasColumnType("character varying(320)");
-
-                    b.Property<string>("ParticipantName")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<string>("Phone")
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)");
-
-                    b.Property<Guid?>("ResolvedCompetitionCategoryId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("ResolvedStyleCode")
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
-                    b.Property<int>("RowNumber")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(25)
-                        .HasColumnType("character varying(25)");
-
-                    b.Property<string>("StyleText")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<DateTimeOffset?>("SubmittedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Yeast")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("BeerImportBatchId", "RowNumber")
-                        .IsUnique();
-
-                    b.ToTable("ImportRows", "organization");
-                });
-
             modelBuilder.Entity("BirraPoint.Organization.Domain.BrewerProfile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -872,6 +737,7 @@ namespace BirraPoint.Organization.Persistence.Migrations
                         .HasColumnType("character varying(320)");
 
                     b.Property<string>("KeycloakUserId")
+                        .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
@@ -940,24 +806,6 @@ namespace BirraPoint.Organization.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("PaymentId")
                         .OnDelete(DeleteBehavior.NoAction);
-                });
-
-            modelBuilder.Entity("BirraPoint.Organization.Domain.BeerImportBatch", b =>
-                {
-                    b.HasOne("BirraPoint.Organization.Domain.Competition", null)
-                        .WithMany()
-                        .HasForeignKey("CompetitionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("BirraPoint.Organization.Domain.BeerImportRow", b =>
-                {
-                    b.HasOne("BirraPoint.Organization.Domain.BeerImportBatch", null)
-                        .WithMany("Rows")
-                        .HasForeignKey("BeerImportBatchId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("BirraPoint.Organization.Domain.Competition", b =>
@@ -1046,11 +894,6 @@ namespace BirraPoint.Organization.Persistence.Migrations
             modelBuilder.Entity("BirraPoint.Organization.Domain.BeerEntry", b =>
                 {
                     b.Navigation("Collaborators");
-                });
-
-            modelBuilder.Entity("BirraPoint.Organization.Domain.BeerImportBatch", b =>
-                {
-                    b.Navigation("Rows");
                 });
 
             modelBuilder.Entity("BirraPoint.Organization.Domain.CompetitionCategory", b =>

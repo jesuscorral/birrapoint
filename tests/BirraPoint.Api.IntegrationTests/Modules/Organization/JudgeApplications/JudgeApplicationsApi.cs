@@ -148,7 +148,7 @@ internal static class JudgeApplicationsApi
             p => p.CompetitionId == competitionId && p.Email == ownerEmail, TestContext.Current.CancellationToken);
         if (participant is null)
         {
-            participant = new Participant { CompetitionId = competitionId, Name = "Entrant", Email = ownerEmail };
+            participant = new Participant { CompetitionId = competitionId, Name = "Entrant", Email = ownerEmail, KeycloakUserId = SeedAccount.For(ownerEmail) };
             db.Participants.Add(participant);
         }
 

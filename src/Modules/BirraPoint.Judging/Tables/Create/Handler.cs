@@ -46,8 +46,7 @@ internal sealed class Handler(
         competitionAccess.GetOwnedAsync(competitionId, currentUser.Sub, cancellationToken);
 
     /// <summary>Table setup is organizer work only while it can still affect judging (data-model.md
-    /// §Competition state gates — Draft/Active "setup still editable"), same gate UploadBeerImport
-    /// already applies to entry import.</summary>
+    /// §Competition state gates — Draft/Active "setup still editable").</summary>
     private static void EnsureTablesCanBeCreated(CompetitionSnapshot competition)
     {
         if (competition.State is not (CompetitionState.Draft or CompetitionState.Active))

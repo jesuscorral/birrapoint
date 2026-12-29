@@ -64,14 +64,14 @@ public sealed class ModuleExceptionMappingTests
     [Fact]
     public async Task OrganizationExceptionWritesItsCatalogUrnStatusAndDetail()
     {
-        var exception = new OrganizationException(OrganizationError.InvalidImportFile, "The file is empty.");
+        var exception = new OrganizationException(OrganizationError.InvalidWebhookSignature, "The signature does not match.");
 
         var (context, body) = await RunAsync(exception);
 
         Assert.Equal(StatusCodes.Status400BadRequest, context.Response.StatusCode);
-        Assert.Equal("urn:birrapoint:invalid-import-file", body.GetProperty("type").GetString());
-        Assert.Equal("Invalid import file", body.GetProperty("title").GetString());
-        Assert.Equal("The file is empty.", body.GetProperty("detail").GetString());
+        Assert.Equal("urn:birrapoint:invalid-webhook-signature", body.GetProperty("type").GetString());
+        Assert.Equal(OrganizationErrorCatalog.Entries[OrganizationError.InvalidWebhookSignature].Title, body.GetProperty("title").GetString());
+        Assert.Equal("The signature does not match.", body.GetProperty("detail").GetString());
     }
 
     [Fact]

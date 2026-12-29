@@ -1,84 +1,60 @@
-using System.Net;
-using System.Net.Http.Json;
-using BirraPoint.Api.IntegrationTests.Modules.Organization.Import;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using static BirraPoint.Api.IntegrationTests.Modules.Organization.JudgeApplications.JudgeApplicationsApi;
 
 namespace BirraPoint.Api.IntegrationTests.Modules.Organization.JudgeApplications;
 
 /// <summary>An entry is not valid for Best of Show while an accepted judge owns or collaborated on it, seated or not
 /// (US56, FR-018, FR-226). Read right after each response: the mark changes with the request (SC-082).</summary>
-public sealed class BestOfShowSelectionApiTests(ApiFactory factory) : ImportApiTestBase(factory), IClassFixture<ApiFactory>
+public sealed class BestOfShowSelectionApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private static string NewEmail(string prefix) => $"{prefix}-{Guid.NewGuid():N}@brew.example";
 
     [Fact]
     public async Task AcceptingMarksTheEntriesOfAnUnseatedJudgeAndRejectingClearsThem()
     {
-        using var organizer = JudgeApplicationsApi.OrganizerClient(Factory);
+        using var organizer = OrganizerClient(factory);
         var competition = await PublishAsync(organizer);
         var account = NewAccount();
-        var owned = await SeedEntryAsync(Factory, competition.Id, account.Email);
-        var collaborated = await SeedEntryAsync(Factory, competition.Id, NewEmail("brewer"), account.Email);
-        var unrelated = await SeedEntryAsync(Factory, competition.Id, NewEmail("brewer"));
+        var owned = await SeedEntryAsync(factory, competition.Id, account.Email);
+        var collaborated = await SeedEntryAsync(factory, competition.Id, NewEmail("brewer"), account.Email);
+        var unrelated = await SeedEntryAsync(factory, competition.Id, NewEmail("brewer"));
         var id = await ApplyAsAsync(account, competition);
-        Assert.False(await NotValidForBosAsync(Factory, owned));
+        Assert.False(await NotValidForBosAsync(factory, owned));
 
         await DecideOkAsync(organizer, competition.Id, id, "Accepted");
 
-        Assert.True(await NotValidForBosAsync(Factory, owned));
-        Assert.True(await NotValidForBosAsync(Factory, collaborated));
-        Assert.False(await NotValidForBosAsync(Factory, unrelated));
+        Assert.True(await NotValidForBosAsync(factory, owned));
+        Assert.True(await NotValidForBosAsync(factory, collaborated));
+        Assert.False(await NotValidForBosAsync(factory, unrelated));
 
         await DecideOkAsync(organizer, competition.Id, id, "Rejected");
 
-        Assert.False(await NotValidForBosAsync(Factory, owned));
-        Assert.False(await NotValidForBosAsync(Factory, collaborated));
+        Assert.False(await NotValidForBosAsync(factory, owned));
+        Assert.False(await NotValidForBosAsync(factory, collaborated));
     }
 
     [Fact]
     public async Task TheMarkStaysWhileAnotherAcceptedJudgeSharesTheEntry()
     {
-        using var organizer = JudgeApplicationsApi.OrganizerClient(Factory);
+        using var organizer = OrganizerClient(factory);
         var competition = await PublishAsync(organizer);
         var (owner, collaborator) = (NewAccount(), NewAccount());
-        var shared = await SeedEntryAsync(Factory, competition.Id, owner.Email, collaborator.Email);
+        var shared = await SeedEntryAsync(factory, competition.Id, owner.Email, collaborator.Email);
         var ownerId = await ApplyAsAsync(owner, competition);
         var collaboratorId = await ApplyAsAsync(collaborator, competition);
         await DecideOkAsync(organizer, competition.Id, ownerId, "Accepted");
         await DecideOkAsync(organizer, competition.Id, collaboratorId, "Accepted");
 
         await DecideOkAsync(organizer, competition.Id, ownerId, "Rejected");
-        Assert.True(await NotValidForBosAsync(Factory, shared));
+        Assert.True(await NotValidForBosAsync(factory, shared));
 
         await DecideOkAsync(organizer, competition.Id, collaboratorId, "Rejected");
-        Assert.False(await NotValidForBosAsync(Factory, shared));
-    }
-
-    [Fact]
-    public async Task AnEntryImportedAfterTheJudgeWasAcceptedIsMarked()
-    {
-        using var organizer = JudgeApplicationsApi.OrganizerClient(Factory);
-        var competition = await PublishAsync(organizer);
-        var account = NewAccount();
-        await DecideOkAsync(organizer, competition.Id, await ApplyAsAsync(account, competition), "Accepted");
-        await SetStandardCategoryAsync(organizer, competition.Id);
-        var (importId, _) = await UploadBeerRowsAsync(organizer, competition.Id, BeerRow(email: account.Email));
-
-        using var response = await ConsolidateBeerAsync(organizer, competition.Id, importId);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        await using var scope = Factory.Services.CreateAsyncScope();
-        var entry = await scope.ServiceProvider.GetTestDb().BeerEntries
-            .SingleAsync(e => e.CompetitionId == competition.Id, TestContext.Current.CancellationToken);
-        Assert.True(entry.NotValidForBos);
+        Assert.False(await NotValidForBosAsync(factory, shared));
     }
 
     private async Task<Guid> ApplyAsAsync(Account account, JudgeApplicationsApi.Competition competition)
     {
-        using var judge = ClientFor(Factory, account);
+        using var judge = ClientFor(factory, account);
         return await ApplyOkAsync(judge, competition.Slug);
     }
 }

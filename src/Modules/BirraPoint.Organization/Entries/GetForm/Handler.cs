@@ -69,22 +69,13 @@ internal sealed class Handler(
             profile ?? new BrewerResponse(null, null, null, null));
     }
 
-    /// <summary>The caller's beers in the competition. An imported participant counts only once the account has proved the
-    /// address is its own, the condition under which a registration would link them (FR-247).</summary>
+    /// <summary>The caller's beers in the competition.</summary>
     private async Task<int> OwnEntryCountAsync(Guid competitionId, CancellationToken cancellationToken)
     {
         var sub = currentUser.Sub;
-#pragma warning disable CA1304, CA1311, CA1862, MA0011 // Translated to SQL lower(), where no culture applies.
-        var email = currentUser.EmailVerified ? currentUser.Email?.ToLower() : null;
-        var participants = dbContext.Participants
-            .Where(p => p.CompetitionId == competitionId
-                && (p.KeycloakUserId == sub
-                    || (email != null && p.KeycloakUserId == null && p.Email.ToLower() == email
-                        && !dbContext.Participants.Any(own => own.CompetitionId == competitionId && own.KeycloakUserId == sub))));
-#pragma warning restore CA1304, CA1311, CA1862, MA0011
-
         return await dbContext.BeerEntries
-            .Where(e => participants.Any(p => p.Id == e.ParticipantId))
+            .Where(e => e.CompetitionId == competitionId
+                && dbContext.Participants.Any(p => p.Id == e.ParticipantId && p.KeycloakUserId == sub))
             .CountAsync(PlaceHolding.At(timeProvider.GetUtcNow()), cancellationToken);
     }
 }

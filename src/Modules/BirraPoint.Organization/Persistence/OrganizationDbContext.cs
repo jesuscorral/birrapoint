@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BirraPoint.Organization.Persistence;
 
-/// <summary>The <c>organization</c> schema: competitions, categories, participants, entries, judges, judge applications and profiles, and
-/// the beer import pipeline (FR-076-FR-080). References to other modules
+/// <summary>The <c>organization</c> schema: competitions, categories, participants, entries, judges, and judge applications and
+/// profiles (FR-076-FR-080). References to other modules
 /// (<c>StyleCode</c>) are plain values validated through their contracts, never foreign keys (FR-093).</summary>
 internal sealed class OrganizationDbContext(DbContextOptions<OrganizationDbContext> options, SharedTransaction? sharedTransaction = null)
     : BirraPointDbContext(options, DbSchemas.Organization, sharedTransaction)
@@ -29,10 +29,6 @@ internal sealed class OrganizationDbContext(DbContextOptions<OrganizationDbConte
     public DbSet<EntryPayment> EntryPayments => Set<EntryPayment>();
 
     public DbSet<EntryCollaborator> EntryCollaborators => Set<EntryCollaborator>();
-
-    public DbSet<BeerImportBatch> BeerImportBatches => Set<BeerImportBatch>();
-
-    public DbSet<BeerImportRow> BeerImportRows => Set<BeerImportRow>();
 
     public DbSet<Judge> Judges => Set<Judge>();
 

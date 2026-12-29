@@ -4,8 +4,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BirraPoint.Api.IntegrationTests.Modules.Organization.Integration;
 
-/// <summary>IConflictOfInterestChecker (FR-018): a judge conflicts with an entry when the judge's e-mail
-/// equals, case-insensitively, the participant's or a collaborator's e-mail, within one competition.</summary>
+/// <summary>IConflictOfInterestChecker (FR-018): a judge conflicts with an entry when the judge's account
+/// is the participant's, or a collaborator's e-mail is the judge's, case-insensitively, within one competition.</summary>
 public sealed class ConflictOfInterestCheckerTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private readonly ContractSeeder _seed = new(factory.Services);
@@ -31,20 +31,6 @@ public sealed class ConflictOfInterestCheckerTests(ApiFactory factory) : IClassF
     }
 
     [Fact]
-    public async Task FindConflictsMatchesEmailsCaseInsensitively()
-    {
-        var competition = await _seed.CompetitionAsync();
-        var local = $"mixed-{Guid.NewGuid():N}";
-        var judge = await _seed.JudgeAsync(competition, $"{local}@Brew.Example");
-        var entry = await _seed.EntryAsync(competition, $"{local.ToUpperInvariant()}@BREW.EXAMPLE");
-        using var scope = factory.Services.CreateScope();
-
-        var conflicts = await Checker(scope).FindConflictsAsync(competition, [judge], [entry], TestContext.Current.CancellationToken);
-
-        Assert.Single(conflicts, c => c.JudgeId == judge);
-    }
-
-    [Fact]
     public async Task FindConflictsMatchesCollaboratorEmails()
     {
         var competition = await _seed.CompetitionAsync();
@@ -59,7 +45,7 @@ public sealed class ConflictOfInterestCheckerTests(ApiFactory factory) : IClassF
         Assert.Equal([entry], conflict.BeerEntryIds);
     }
 
-    // FR-248: the account decides when both sides have one, whatever e-mail each was recorded with.
+    // FR-248: the account decides, whatever e-mail each was recorded with.
     [Fact]
     public async Task TheSameAccountConflictsEvenWithAnotherEmail()
     {
@@ -89,22 +75,6 @@ public sealed class ConflictOfInterestCheckerTests(ApiFactory factory) : IClassF
 
         Assert.Empty(await Checker(scope).FindConflictsAsync(competition, [judge], [entry], TestContext.Current.CancellationToken));
         Assert.Empty((await Checker(scope).GetCoOwnerJudgesAsync(competition, [entry], TestContext.Current.CancellationToken))[entry]);
-    }
-
-    [Fact]
-    public async Task EmailsDecideWhenTheParticipantHasNoAccountAndAlwaysForCollaborators()
-    {
-        var competition = await _seed.CompetitionAsync();
-        var email = $"mixed-account-{Guid.NewGuid():N}@brew.example";
-        var judge = await _seed.JudgeAsync(competition, email);
-        var own = await _seed.EntryAsync(competition, email.ToUpperInvariant());
-        var helped = await _seed.EntryAsync(
-            competition, $"x-{Guid.NewGuid():N}@brew.example", [email], participantAccount: $"kc-{Guid.NewGuid():N}");
-        using var scope = factory.Services.CreateScope();
-
-        var conflicts = await Checker(scope).FindConflictsAsync(competition, [judge], [own, helped], TestContext.Current.CancellationToken);
-
-        Assert.Equal(new HashSet<Guid> { own, helped }, Assert.Single(conflicts).BeerEntryIds.ToHashSet());
     }
 
     [Fact]
@@ -152,7 +122,7 @@ public sealed class ConflictOfInterestCheckerTests(ApiFactory factory) : IClassF
         var ownerEmail = $"owner-{Guid.NewGuid():N}@brew.example";
         var owner = await _seed.JudgeAsync(competition, ownerEmail);
         var bystander = await _seed.JudgeAsync(competition, $"by-{Guid.NewGuid():N}@brew.example");
-        var asParticipant = await _seed.EntryAsync(competition, ownerEmail.ToUpperInvariant());
+        var asParticipant = await _seed.EntryAsync(competition, ownerEmail);
         var asCollaborator = await _seed.EntryAsync(competition, $"x-{Guid.NewGuid():N}@brew.example", [ownerEmail]);
         await _seed.EntryAsync(otherCompetition, ownerEmail);
         using var scope = factory.Services.CreateScope();

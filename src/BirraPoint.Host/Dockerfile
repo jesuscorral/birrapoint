@@ -21,7 +21,6 @@ COPY src/BuildingBlocks/BuildingBlocks.Keycloak.Admin/BuildingBlocks.Keycloak.Ad
 COPY src/BuildingBlocks/BuildingBlocks.Keycloak.Authentication/BuildingBlocks.Keycloak.Authentication.csproj src/BuildingBlocks/BuildingBlocks.Keycloak.Authentication/
 COPY src/BuildingBlocks/BuildingBlocks.Payments/BuildingBlocks.Payments.csproj src/BuildingBlocks/BuildingBlocks.Payments/
 COPY src/BuildingBlocks/BuildingBlocks.ProblemDetails/BuildingBlocks.ProblemDetails.csproj src/BuildingBlocks/BuildingBlocks.ProblemDetails/
-COPY src/BuildingBlocks/BuildingBlocks.Spreadsheet/BuildingBlocks.Spreadsheet.csproj src/BuildingBlocks/BuildingBlocks.Spreadsheet/
 COPY src/BuildingBlocks/BuildingBlocks.Validation.MediatR/BuildingBlocks.Validation.MediatR.csproj src/BuildingBlocks/BuildingBlocks.Validation.MediatR/
 COPY src/BirraPoint.Common/BirraPoint.Common.csproj src/BirraPoint.Common/
 COPY src/BirraPoint.Contracts/BirraPoint.Contracts.csproj src/BirraPoint.Contracts/

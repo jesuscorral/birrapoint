@@ -29,14 +29,13 @@ internal sealed class ContractSeeder(IServiceProvider services)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        var participant = new Participant { CompetitionId = competitionId, Name = "Entrant Name", Email = participantEmail };
-        if (participantAccount is not null)
+        var participant = new Participant
         {
-            participant.RecordRegistration(
-                participantAccount, new BrewerDetails("Entrant Name", null, null, null), DateTimeOffset.UtcNow, "test");
-            participant.ClearDomainEvents();
-        }
-
+            CompetitionId = competitionId,
+            Name = "Entrant Name",
+            Email = participantEmail,
+            KeycloakUserId = participantAccount ?? SeedAccount.For(participantEmail),
+        };
         db.Participants.Add(participant);
         await db.SaveChangesAsync();
 
@@ -69,7 +68,7 @@ internal sealed class ContractSeeder(IServiceProvider services)
             Email = email,
             DisplayName = displayName ?? email.Split('@')[0],
             BjcpRank = bjcpRank,
-            KeycloakUserId = keycloakUserId ?? $"kc-{Guid.NewGuid():N}",
+            KeycloakUserId = keycloakUserId ?? SeedAccount.For(email),
         };
         configure?.Invoke(judge);
         db.Judges.Add(judge);

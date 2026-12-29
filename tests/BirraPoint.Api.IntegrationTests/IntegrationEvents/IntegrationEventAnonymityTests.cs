@@ -1,13 +1,12 @@
 using System.Net;
 using System.Text.Json;
-using BirraPoint.Api.IntegrationTests.Modules.Organization.Entries;
 using BirraPoint.Api.IntegrationTests.TestHost;
 
 namespace BirraPoint.Api.IntegrationTests.IntegrationEvents;
 
 /// <summary>
 /// Integration events carry identifiers only (integration-events.md, FR-085, SC-046, BR-01): the serialized MassTransit
-/// body of every message, including the ones Judging consumes, has no entrant or personal field and no value
+/// body of every message has no entrant or personal field and no value
 /// taken from one. The bodies are read as stored in the shared outbox, before any delivery.
 /// </summary>
 public sealed class IntegrationEventAnonymityTests(ApiFactory factory) : IntegrationEventsTestBase(factory), IClassFixture<ApiFactory>
@@ -22,7 +21,6 @@ public sealed class IntegrationEventAnonymityTests(ApiFactory factory) : Integra
     private static readonly Dictionary<string, string[]> AllowedKeys = new(StringComparer.Ordinal)
     {
         ["organization.competition-finalized"] = ["competitionid"],
-        ["organization.judge-ownership-changed"] = ["competitionid", "judgeid"],
         ["judging.evaluation-corrected"] = ["competitionid", "beerentryid", "evaluationid"],
     };
 
@@ -30,12 +28,10 @@ public sealed class IntegrationEventAnonymityTests(ApiFactory factory) : Integra
     public async Task EveryStoredMessageBodyHasOnlyIdentifierFieldsAndNoEntrantOrPersonalData()
     {
         var secretEmail = NewEmail("secret-brewer");
-        var competitionIds = new List<Guid>();
 
         // Delivery held, so the stored bodies are still there to inspect.
         await using var held = NewMessagingHost(holdOutbox: true);
         using var organizer = OrganizerClient(held.Factory, NewOrganizerSub());
-        var services = held.Services;
 
         // competition-finalized and evaluation-corrected on a finalized competition.
         var closed = await SeedClosedCompetitionAsync(held.Factory, organizer, "Anonymity");
@@ -49,17 +45,6 @@ public sealed class IntegrationEventAnonymityTests(ApiFactory factory) : Integra
             ("beer", SecretBeer), ("id", closed.Entries[0].EntryId));
         Assert.Equal(HttpStatusCode.OK, (await TransitionAsync(organizer, closed.CompetitionId, "Finalized")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await CorrectEvaluationAsync(organizer, closed.CompetitionId, closed.Entries[0].EvaluationId)).StatusCode);
-        competitionIds.Add(closed.CompetitionId);
-
-        // judge-ownership-changed, by the registration of a brewer who is also a judge.
-        var competition = await EntriesApi.PublishAsync(organizer);
-        var brewer = EntriesApi.NewAccount() with { Email = secretEmail };
-        await SeedJudgeAsync(services, competition.Id, NewEmail("judge"), brewer.Sub);
-        var participantId = await SeedParticipantAsync(services, competition.Id, SecretParticipant, secretEmail);
-        await SeedEntryAsync(services, competition.Id, participantId, SecretBeer);
-        using var brewerClient = EntriesApi.ClientFor(held.Factory, brewer);
-        await EntriesApi.RegisterOkAsync(brewerClient, competition.Slug, [EntriesApi.Beer(competition)]);
-        competitionIds.Add(competition.Id);
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (entityName, allowed) in AllowedKeys)
@@ -70,7 +55,7 @@ public sealed class IntegrationEventAnonymityTests(ApiFactory factory) : Integra
                 {
                     // The outbox stores the message itself (the envelope is built when it is sent), so the root is the payload.
                     var message = body.RootElement;
-                    if (!competitionIds.Contains(Property(message, "competitionId").GetGuid()))
+                    if (Property(message, "competitionId").GetGuid() != closed.CompetitionId)
                     {
                         continue;
                     }

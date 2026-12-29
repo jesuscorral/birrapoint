@@ -7,8 +7,6 @@ namespace BirraPoint.Organization.Errors;
 /// </summary>
 internal enum OrganizationError
 {
-    InvalidImportFile,
-    UnresolvedImportRows,
     TablesStillOpen,
     InvalidStateTransition,
     PublicationIncomplete,

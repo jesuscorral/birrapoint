@@ -186,7 +186,7 @@ public abstract class IntegrationEventsTestBase(ApiFactory factory)
     private protected static Task<Guid> SeedParticipantAsync(IServiceProvider services, Guid competitionId, string name, string email) =>
         WithDbAsync(services, async db =>
         {
-            var participant = new Participant { CompetitionId = competitionId, Name = name, Email = email };
+            var participant = new Participant { CompetitionId = competitionId, Name = name, Email = email, KeycloakUserId = SeedAccount.For(email) };
             db.Participants.Add(participant);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             return participant.Id;
@@ -224,7 +224,7 @@ public abstract class IntegrationEventsTestBase(ApiFactory factory)
                 CompetitionId = competitionId,
                 Email = email,
                 DisplayName = email.Split('@')[0],
-                KeycloakUserId = keycloakUserId ?? $"kc-{Guid.NewGuid():N}",
+                KeycloakUserId = keycloakUserId ?? SeedAccount.For(email),
             };
             db.Judges.Add(judge);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
@@ -274,14 +274,6 @@ public abstract class IntegrationEventsTestBase(ApiFactory factory)
             return true;
         });
 
-    private protected static Task<bool> IsNotValidForBosAsync(IServiceProvider services, Guid entryId) =>
-        WithDbAsync(services, db => db.BeerEntries.AsNoTracking()
-            .Where(e => e.Id == entryId).Select(e => e.NotValidForBos).SingleAsync(TestContext.Current.CancellationToken));
-
-    private protected static Task<bool> IsSeatedAsync(IServiceProvider services, Guid tableId, Guid judgeId) =>
-        WithDbAsync(services, db => db.TableJudges.AsNoTracking()
-            .AnyAsync(tj => tj.TastingTableId == tableId && tj.JudgeId == judgeId && tj.RemovedAt == null, TestContext.Current.CancellationToken));
-
     /// <summary>One table with one judge, <paramref name="entryCount"/> entries each evaluated once, the table
     /// closed by that judge and the competition left in <c>InEvaluation</c> (ready to finalize).</summary>
     private protected static async Task<ClosedCompetition> SeedClosedCompetitionAsync(
@@ -315,36 +307,4 @@ public abstract class IntegrationEventsTestBase(ApiFactory factory)
         return new ClosedCompetition(competitionId, name, tableId, judgeId, judgeSub, entries);
     }
 
-    private static readonly TimeSpan ConflictAlertTimeout = TimeSpan.FromSeconds(15);
-
-    private protected sealed record Seat(Guid TableId, Guid JudgeId, Guid EntryId);
-
-    /// <summary>The judge sits at a table whose only sample is the only beer of the participant at <paramref name="ownerEmail"/>.</summary>
-    private protected static async Task<Seat> SeedSeatedJudgeAsync(
-        IServiceProvider services, Guid competitionId, string judgeEmail, string ownerEmail, string judgeAccount)
-    {
-        var judgeId = await SeedJudgeAsync(services, competitionId, judgeEmail, judgeAccount);
-        var participantId = await SeedParticipantAsync(services, competitionId, "Secret Brewer", ownerEmail);
-        var entryId = await SeedEntryAsync(services, competitionId, participantId, "Secret Brew");
-        var tableId = await SeedTableAsync(services, competitionId, "Table A");
-        await SeedTableSeatAsync(services, tableId, judgeId);
-        await SeedTableSampleAsync(services, tableId, entryId);
-        return new Seat(tableId, judgeId, entryId);
-    }
-
-    private protected static async Task<HubTestClient> OrganizerHubAsync(WebApplicationFactory<Program> host, string organizerSub, Guid competitionId)
-    {
-        var hub = await HubTestClient.ConnectAsync(host.Server, TestJwtIssuer.IssueToken(organizerSub, null, "ORGANIZER"));
-        await hub.InvokeAsync("JoinCompetitionAsOrganizer", competitionId);
-        return hub;
-    }
-
-    private protected static async Task AssertAlertAsync(HubTestClient hub, Seat seat)
-    {
-        var alert = await hub.NextAsync("JudgeConflictDetected", ConflictAlertTimeout);
-        Assert.NotNull(alert);
-        Assert.Equal(seat.TableId, alert.Value.GetProperty("tableId").GetGuid());
-        Assert.Equal(seat.JudgeId, alert.Value.GetProperty("judgeId").GetGuid());
-        Assert.Equal([seat.EntryId], alert.Value.GetProperty("beerEntryIds").EnumerateArray().Select(e => e.GetGuid()));
-    }
 }

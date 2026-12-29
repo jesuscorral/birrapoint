@@ -178,7 +178,7 @@ if (app.Environment.IsDevelopment())
 // CompetitionHub: server → client notifications only.
 app.MapHub<CompetitionHub>("/hubs/competition");
 
-// Module endpoints: Catalog (read-only BJCP 2021 styles catalog), Organization (competitions wizard, imports, judges),
+// Module endpoints: Catalog (read-only BJCP 2021 styles catalog), Organization (competitions wizard, entries, judges),
 // Judging (tasting tables, judge workspace, evaluations, monitoring) and Publication (archive download, email status, retry).
 foreach (var module in modules)
 {

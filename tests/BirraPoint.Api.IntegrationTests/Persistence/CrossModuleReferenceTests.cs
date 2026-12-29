@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using BirraPoint.Api.IntegrationTests.IntegrationEvents;
-using BirraPoint.Api.IntegrationTests.Modules.Organization.Import;
+using BirraPoint.Api.IntegrationTests.Modules.Organization.Entries;
 using BirraPoint.Api.IntegrationTests.TestHost;
 
 namespace BirraPoint.Api.IntegrationTests.Persistence;
@@ -10,26 +10,18 @@ namespace BirraPoint.Api.IntegrationTests.Persistence;
 /// <summary>
 /// With no foreign key between modules (FR-093) an id that points into another module is validated through that
 /// module's contracts, not by the database: unknown or foreign ids keep today's responses and persist nothing
-/// (R-107-6). Set up through the REST API only, so the assertions hold whichever data context serves each module.
+/// (R-107-6).
 /// </summary>
-public sealed class CrossModuleReferenceTests(ApiFactory factory) : ImportApiTestBase(factory), IClassFixture<ApiFactory>
+public sealed class CrossModuleReferenceTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private static async Task<JsonElement> ReadAsync(HttpResponseMessage response) =>
         await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
 
     private Task<Guid> SeedJudgeAsync(Guid competitionId) =>
-        new ContractSeeder(Factory.Services).JudgeAsync(competitionId, $"ref-{Guid.NewGuid():N}@brew.example");
+        new ContractSeeder(factory.Services).JudgeAsync(competitionId, $"ref-{Guid.NewGuid():N}@brew.example");
 
-    /// <summary>Imports and consolidates one beer entry into the competition; returns its id.</summary>
-    private static async Task<Guid> ImportEntryAsync(HttpClient organizer, Guid competitionId)
-    {
-        await SetStandardCategoryAsync(organizer, competitionId);
-        var (importId, _) = await UploadBeerRowsAsync(
-            organizer, competitionId, BeerRow(email: $"brewer-{Guid.NewGuid():N}@brew.example", name: "Brewer Ref"));
-        var consolidated = await ConsolidateBeerAsync(organizer, competitionId, importId);
-        Assert.Equal(HttpStatusCode.OK, consolidated.StatusCode);
-        return (await ReadAsync(consolidated)).GetProperty("entries")[0].GetProperty("id").GetGuid();
-    }
+    private Task<Guid> SeedBeerAsync(Guid competitionId) =>
+        new ContractSeeder(factory.Services).EntryAsync(competitionId, $"brewer-{Guid.NewGuid():N}@brew.example");
 
     private static Task<HttpResponseMessage> PostTableAsync(
         HttpClient organizer, Guid competitionId, IEnumerable<Guid> judgeIds, IEnumerable<Guid> beerEntryIds) =>
@@ -46,27 +38,10 @@ public sealed class CrossModuleReferenceTests(ApiFactory factory) : ImportApiTes
     }
 
     [Fact]
-    public async Task ConsolidatingARowWithAnUnknownStyleCodeIsRefusedAndCreatesNoEntry()
-    {
-        using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
-        var competitionId = await CreateCompetitionAsync(organizer);
-        await SetStandardCategoryAsync(organizer, competitionId);
-        var (importId, _) = await UploadBeerRowsAsync(organizer, competitionId, BeerRow(style: $"{UnknownStyleCode}. X"));
-
-        var response = await ConsolidateBeerAsync(organizer, competitionId, importId);
-
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal("urn:birrapoint:unresolved-import-rows", (await ReadAsync(response)).GetProperty("type").GetString());
-        var entries = await organizer.GetAsync(
-            Urls.Rel($"/api/v1/competitions/{competitionId}/entries"), TestContext.Current.CancellationToken);
-        Assert.Empty((await ReadAsync(entries)).EnumerateArray());
-    }
-
-    [Fact]
     public async Task CreatingATableWithAnUnknownJudgeIdReturns400AndPersistsNothing()
     {
-        using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
-        var competitionId = await CreateCompetitionAsync(organizer);
+        using var organizer = EntriesApi.OrganizerClient(factory);
+        var competitionId = (await EntriesApi.PublishAsync(organizer)).Id;
 
         var response = await PostTableAsync(organizer, competitionId, [Guid.NewGuid()], []);
 
@@ -77,9 +52,9 @@ public sealed class CrossModuleReferenceTests(ApiFactory factory) : ImportApiTes
     [Fact]
     public async Task CreatingATableWithAJudgeOfAnotherCompetitionReturns400AndPersistsNothing()
     {
-        using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
-        var competitionId = await CreateCompetitionAsync(organizer);
-        var otherCompetitionId = await CreateCompetitionAsync(organizer);
+        using var organizer = EntriesApi.OrganizerClient(factory);
+        var competitionId = (await EntriesApi.PublishAsync(organizer)).Id;
+        var otherCompetitionId = (await EntriesApi.PublishAsync(organizer)).Id;
         var foreignJudgeId = await SeedJudgeAsync(otherCompetitionId);
 
         var response = await PostTableAsync(organizer, competitionId, [foreignJudgeId], []);
@@ -91,8 +66,8 @@ public sealed class CrossModuleReferenceTests(ApiFactory factory) : ImportApiTes
     [Fact]
     public async Task CreatingATableWithAnUnknownEntryIdReturns400AndPersistsNothing()
     {
-        using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
-        var competitionId = await CreateCompetitionAsync(organizer);
+        using var organizer = EntriesApi.OrganizerClient(factory);
+        var competitionId = (await EntriesApi.PublishAsync(organizer)).Id;
 
         var response = await PostTableAsync(organizer, competitionId, [], [Guid.NewGuid()]);
 
@@ -103,10 +78,10 @@ public sealed class CrossModuleReferenceTests(ApiFactory factory) : ImportApiTes
     [Fact]
     public async Task CreatingATableWithAnEntryOfAnotherCompetitionReturns400AndPersistsNothing()
     {
-        using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
-        var competitionId = await CreateCompetitionAsync(organizer);
-        var otherCompetitionId = await CreateCompetitionAsync(organizer);
-        var foreignEntryId = await ImportEntryAsync(organizer, otherCompetitionId);
+        using var organizer = EntriesApi.OrganizerClient(factory);
+        var competitionId = (await EntriesApi.PublishAsync(organizer)).Id;
+        var otherCompetitionId = (await EntriesApi.PublishAsync(organizer)).Id;
+        var foreignEntryId = await SeedBeerAsync(otherCompetitionId);
 
         var response = await PostTableAsync(organizer, competitionId, [], [foreignEntryId]);
 
@@ -117,11 +92,11 @@ public sealed class CrossModuleReferenceTests(ApiFactory factory) : ImportApiTes
     [Fact]
     public async Task UpdatingATableWithUnknownOrForeignJudgeAndEntryIdsReturns400AndKeepsTheTable()
     {
-        using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
-        var competitionId = await CreateCompetitionAsync(organizer);
-        var otherCompetitionId = await CreateCompetitionAsync(organizer);
+        using var organizer = EntriesApi.OrganizerClient(factory);
+        var competitionId = (await EntriesApi.PublishAsync(organizer)).Id;
+        var otherCompetitionId = (await EntriesApi.PublishAsync(organizer)).Id;
         var foreignJudgeId = await SeedJudgeAsync(otherCompetitionId);
-        var foreignEntryId = await ImportEntryAsync(organizer, otherCompetitionId);
+        var foreignEntryId = await SeedBeerAsync(otherCompetitionId);
         var created = await PostTableAsync(organizer, competitionId, [], []);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var table = await ReadAsync(created);
@@ -152,7 +127,7 @@ public sealed class CrossModuleReferenceTests(ApiFactory factory) : ImportApiTes
     public async Task JoiningAnUnknownTableOnTheHubIsRejected()
     {
         await using var hub = await HubTestClient.ConnectAsync(
-            Factory.Server, TestJwtIssuer.IssueToken($"judge-{Guid.NewGuid():N}", $"nobody-{Guid.NewGuid():N}@brew.example", "JUDGE"));
+            factory.Server, TestJwtIssuer.IssueToken($"judge-{Guid.NewGuid():N}", $"nobody-{Guid.NewGuid():N}@brew.example", "JUDGE"));
 
         var error = await hub.InvokeForErrorAsync("JoinTable", Guid.NewGuid());
 

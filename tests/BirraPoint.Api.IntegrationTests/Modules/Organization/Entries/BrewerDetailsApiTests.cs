@@ -1,12 +1,10 @@
 using System.Net;
 using BirraPoint.Api.IntegrationTests.TestHost;
-using BirraPoint.Organization.Domain;
-using Microsoft.Extensions.DependencyInjection;
 using static BirraPoint.Api.IntegrationTests.Modules.Organization.Entries.EntriesApi;
 
 namespace BirraPoint.Api.IntegrationTests.Modules.Organization.Entries;
 
-/// <summary>The brewer's details kept on the account and copied to each competition (US58, FR-246, FR-247).</summary>
+/// <summary>The brewer's details kept on the account and copied to each competition (US58, FR-246, FR-247, FR-335).</summary>
 public sealed class BrewerDetailsApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     [Fact]
@@ -50,41 +48,7 @@ public sealed class BrewerDetailsApiTests(ApiFactory factory) : IClassFixture<Ap
     }
 
     [Fact]
-    public async Task AnImportedParticipantIsLinkedByAVerifiedEmail()
-    {
-        using var organizer = OrganizerClient(factory);
-        var competition = await PublishAsync(organizer);
-        var account = NewAccount();
-        await ImportAsync(competition.Id, account.Email);
-        using var brewer = ClientFor(factory, account);
-
-        await RegisterOkAsync(brewer, competition.Slug, [Beer(competition)]);
-
-        var participant = Assert.Single(await ParticipantsAsync(factory, competition.Id));
-        Assert.Equal("Ana Gomez", participant.Name);
-        Assert.Equal(9, (await FormAsync(brewer, competition.Slug)).GetProperty("beersLeft").GetInt32());
-    }
-
-    [Fact]
-    public async Task AnUnverifiedEmailCannotTakeOverAnImportedParticipant()
-    {
-        using var organizer = OrganizerClient(factory);
-        var competition = await PublishAsync(organizer);
-        var account = NewAccount() with { EmailVerified = false };
-        await ImportAsync(competition.Id, account.Email);
-        using var brewer = ClientFor(factory, account);
-
-        var form = await FormAsync(brewer, competition.Slug);
-        using var response = await RegisterAsync(brewer, competition.Slug, [Beer(competition)]);
-
-        await AssertProblemAsync(response, HttpStatusCode.Conflict, "email-not-verified");
-        Assert.DoesNotContain("Imported Name", form.GetRawText(), StringComparison.Ordinal);
-        Assert.Equal("Imported Name", Assert.Single(await ParticipantsAsync(factory, competition.Id)).Name);
-        Assert.Empty(await EntriesAsync(factory, competition.Id));
-    }
-
-    [Fact]
-    public async Task AParticipantAlreadyLinkedToAnotherAccountIsNotTakenOver()
+    public async Task AParticipantOfAnotherAccountIsNotTakenOver()
     {
         using var organizer = OrganizerClient(factory);
         var competition = await PublishAsync(organizer);
@@ -123,13 +87,5 @@ public sealed class BrewerDetailsApiTests(ApiFactory factory) : IClassFixture<Ap
 
             Assert.All(responses, r => Assert.Equal(HttpStatusCode.Created, r.StatusCode));
         }
-    }
-
-    private async Task ImportAsync(Guid competitionId, string email)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetTestDb();
-        db.Participants.Add(new Participant { CompetitionId = competitionId, Name = "Imported Name", Email = email });
-        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 }

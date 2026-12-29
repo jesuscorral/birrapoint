@@ -8,8 +8,6 @@ internal static class OrganizationErrorCatalog
     public static readonly IReadOnlyDictionary<OrganizationError, (string Urn, int Status, string Title)> Entries =
         new Dictionary<OrganizationError, (string, int, string)>
         {
-            [OrganizationError.InvalidImportFile] = ("urn:birrapoint:invalid-import-file", StatusCodes.Status400BadRequest, "Invalid import file"),
-            [OrganizationError.UnresolvedImportRows] = ("urn:birrapoint:unresolved-import-rows", StatusCodes.Status409Conflict, "Unresolved import rows"),
             [OrganizationError.TablesStillOpen] = ("urn:birrapoint:tables-still-open", StatusCodes.Status409Conflict, "Tables still open"),
             [OrganizationError.InvalidStateTransition] = ("urn:birrapoint:invalid-state-transition", StatusCodes.Status409Conflict, "Invalid state transition"),
             [OrganizationError.PublicationIncomplete] = ("urn:birrapoint:publication-incomplete", StatusCodes.Status409Conflict, "Publication incomplete"),

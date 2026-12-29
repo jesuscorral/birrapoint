@@ -3,7 +3,7 @@ using BirraPoint.Catalog.Persistence;
 using BirraPoint.Common.Messaging;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Common.Persistence.Audit;
-using BirraPoint.Contracts.Organization.IntegrationEvents;
+using BirraPoint.Contracts.Judging.IntegrationEvents;
 using BirraPoint.Judging.Domain;
 using BirraPoint.Judging.Persistence;
 using BirraPoint.Organization.Domain;
@@ -75,7 +75,7 @@ public sealed class SharedTransactionTests(ApiFactory factory) : IClassFixture<A
         organization.Organizers.Add(NewOrganizer(email));
         services.GetRequiredService<IAuditWriter>().Record("SharedTransactionProbe", "Organizer", staged.AuditEntityId);
         var competitionId = Guid.NewGuid();
-        await services.GetRequiredService<IOutboxPublisher>().PublishAsync(new JudgeOwnershipChanged(competitionId, Guid.NewGuid()));
+        await services.GetRequiredService<IOutboxPublisher>().PublishAsync(new EvaluationCorrected(competitionId, Guid.NewGuid(), Guid.NewGuid()));
         return staged with { EventCompetitionId = competitionId };
     }
 

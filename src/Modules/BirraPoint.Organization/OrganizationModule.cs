@@ -2,7 +2,6 @@ using BirraPoint.Common.Messaging;
 using BirraPoint.Common.Modules;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Contracts.Organization;
-using BirraPoint.Contracts.Organization.IntegrationEvents;
 using BirraPoint.Organization.Entries.Jobs;
 using BirraPoint.Organization.Entries.Shared;
 using BirraPoint.Organization.EntryPayments.Jobs;
@@ -20,8 +19,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BirraPoint.Organization;
 
-/// <summary>The Organization module: the roles of the sign-up paths, the competitions wizard and lifecycle, beer-entry import and
-/// judge applications, plus the module's public contract implementations and integration events.</summary>
+/// <summary>The Organization module: the roles of the sign-up paths, the competitions wizard and lifecycle, brewer
+/// registration and judge applications, plus the module's public contract implementations and integration events.</summary>
 public sealed class OrganizationModule : IModule
 {
     /// <summary>Registers the module's public contract implementations (scoped: they use the module's scoped context).</summary>
@@ -44,7 +43,6 @@ public sealed class OrganizationModule : IModule
         services.AddBirraPointConsumer<SendEntryConfirmationConsumer>();
         services.AddBirraPointConsumer<ExpireEntryPaymentConsumer>();
         services.AddBirraPointConsumer<SendRefundNoticeConsumer>();
-        services.AddBirraPointConsumer<RecalculateBosFlagsOnJudgeOwnershipChange>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -54,7 +52,6 @@ public sealed class OrganizationModule : IModule
         Competitions.Setup.MapEndpoints(endpoints);
         Entries.Setup.MapEndpoints(endpoints);
         EntryPayments.Setup.MapEndpoints(endpoints);
-        Import.Setup.MapEndpoints(endpoints);
         JudgeApplications.Setup.MapEndpoints(endpoints);
         Judges.Setup.MapEndpoints(endpoints);
         PaymentAccounts.Setup.MapEndpoints(endpoints);

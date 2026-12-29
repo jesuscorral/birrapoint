@@ -13,7 +13,7 @@ public sealed class CompetitionEventsTests
             .Where(f => f.IsLiteral)
             .ToList();
 
-        Assert.Contains(constants, f => f.Name == nameof(CompetitionEvents.JudgeConflictDetected));
+        Assert.Contains(constants, f => f.Name == nameof(CompetitionEvents.DispatchProgress));
         Assert.All(constants, f => Assert.Equal(f.Name, (string?)f.GetRawConstantValue()));
     }
 }

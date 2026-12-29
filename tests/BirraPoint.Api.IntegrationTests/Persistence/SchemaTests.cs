@@ -65,7 +65,7 @@ public sealed class SchemaTests(PostgresFixture fixture) : IClassFixture<Postgre
             ["organization"] =
             [
                 "Competitions", "Organizers", "CompetitionCategories", "CompetitionCategoryStyles", "Participants",
-                "BeerEntries", "EntryCollaborators", "ImportBatches", "ImportRows", "Judges",
+                "BeerEntries", "EntryCollaborators", "Judges",
                 "JudgeApplications", "JudgeProfiles", "BrewerProfiles", "StripeWebhookEvents", "EntryPayments",
             ],
             ["judging"] =
@@ -299,6 +299,7 @@ public sealed class SchemaTests(PostgresFixture fixture) : IClassFixture<Postgre
             CompetitionId = competition.Id,
             Name = "Brewer One",
             Email = $"brewer-{Guid.NewGuid():N}@example.test",
+            KeycloakUserId = $"kc-{Guid.NewGuid():N}",
         };
 
         var entry = new BeerEntry
