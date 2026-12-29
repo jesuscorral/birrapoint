@@ -159,7 +159,7 @@ k6 run tests/perf/api-budgets.js
 
 ## BuildingBlocks refactor validation (ADR-0037)
 
-Each block extraction (DaprSecrets, Keycloak, ProblemDetails/Validation, Spreadsheet, Jobs) is a
+Each block extraction (DaprSecrets, Keycloak, ProblemDetails/Validation, Jobs) is a
 no-behaviour-change refactor. Before its PR is Done:
 
 ```bash
@@ -177,7 +177,6 @@ dotnet ef migrations add VerifyNoSchemaChange --project src/BirraPoint.Common --
 | DaprSecrets | `keycloak-dapr-secrets` CI job; API starts locally without `Dapr:SecretStore` | No sidecar needed locally; cloud secret names unchanged |
 | Keycloak | Scenarios 1 and 49 below | Sign-in, role landing and the role of each sign-up path behave as before |
 | ProblemDetails / Validation | Error-catalog contract tests | Same `type`, `status`, `title` and `errors` for every catalogued error |
-| Spreadsheet | Scenario 3 below | Same row-level results and `invalid-import-file` cases |
 | Jobs | Scenario 10 below; `DispatchConcurrencyTests` | Jobs claimed once, retried with backoff, `DispatchProgress` unchanged |
 
 ## End-to-end validation scenarios
@@ -187,8 +186,7 @@ Each scenario maps to a spec user story (US) and must pass before that story is 
 | # | Scenario (US) | Steps | Expected |
 |---|---------------|-------|----------|
 | 1 | Access & roles (US1) | Open `:4200` unauthenticated → verify public welcome landing (no competition data, sign-in/create-account visible) → sign in as seeded organizer; repeat as a judge | Welcome page shown with no competition data before sign-in; choosing sign-in reaches Keycloak; organizer lands on dashboard, judge on "my tables" |
-| 2 | Wizard & drafts (US2) | Create competition, leave step 2 via "Save draft", reopen; separately, walk all 6 steps to completion (Basics → Details → Categories → Import beers → Jueces → Mesas) | Draft state persisted; wizard resumes with data intact; Next disabled until name/venue/dates valid; step 5's "Continuar" advances to step 6 (table setup, US5) rather than exiting the wizard; step 6's own action returns to the dashboard |
-| 3 | Import & correction (US3) | Upload `samples/entries-with-errors.xlsx` (contract example incl. `99Z` row) | Row-level results; correction screen resolves `StyleMismatch`; consolidation blocked until resolved; blind codes generated |
+| 2 | Wizard & drafts (US2) | Create competition, leave step 2 via "Save draft", reopen; separately, walk all 6 steps to completion (Basics → Details → Categories → Cervezas → Jueces → Mesas) | Draft state persisted; wizard resumes with data intact; Next disabled until name/venue/dates valid; step 5's "Continuar" advances to step 6 (table setup, US5) rather than exiting the wizard; step 6's own action returns to the dashboard |
 | 5 | Tables & COI (US5) | Assign a judge who owns an assigned beer; then a judge-entrant without direct collision | `409 conflict-of-interest` with judge+entries; second case saves and flags all their entries `NotValidForBos` |
 | 6 | Order & sequence (US6) | Two judge browser sessions on one table; fix order in one | Other session reorders ≤1 s and locks; sheets openable only in fixed sequence, only after order fixed and state `InEvaluation` |
 | 7 | Offline evaluation (US7) | Playwright `context.setOffline(true)` mid-sheet; restart page; go online | Badge shown; draft intact after reload (≤300 ms saves); exactly one evaluation server-side after replay (idempotency) |
@@ -209,6 +207,7 @@ Each scenario maps to a spec user story (US) and must pass before that story is 
 | 68 | Paid entries (US68–US71) | With the simulated provider, as an organizer without an account set a price; connect the account, set 8,50 € and publish; as a brewer open the public page and register two beers; come back from the payment page without paying; continue from "Mis cervezas"; cancel; try to change the price before and after | The price is refused until the account can charge; the form shows 2 × 8,50 € = 17,00 €; the return page says pending with the time limit; continuing reaches the same page; cancelling withdraws both and frees their places; the price is fixed only while they hold them |
 | 69 | Payment confirmation (US72–US74) | With the simulated provider, register two beers in a competition with a price; ask `/simulated-payments` for the paid notification and post it to the webhook while the payment page is open; post it again; withdraw one beer; register another, start the evaluation before paying it and post its paid notification | The page changes to paid by itself; one confirmation email with both beers; the repeat changes nothing; withdrawing warns that the money is not returned automatically; the second payment is shown as charged but not registered, and the organizer and the brewer get one email each |
 | 75 | Judges by link (US75, US76) | As an organizer open the judges step of a draft; publish and copy the link; open it in another session, apply as a judge, accept them and seat them; call `POST .../judges` and open `/organizer/competitions/{id}/judges`; start the evaluation and open the step again | The draft explains that judges can apply once published; the copied link opens the competition; the judge is offered on the table board; both old addresses do not exist; the link is gone once the evaluation starts |
+| 77 | Beers step (US77, US78) | As an organizer open the beers step of a draft; publish and copy the link; open it in another session and register two beers as a brewer; open the step again; call `POST .../imports/beers`; start the evaluation and open the step once more | The draft explains that brewers can register once published; the copied link opens the competition; both beers are listed with blind code, name, category and style; the old address does not exist; once the evaluation starts the link is gone and the list stays |
 
 ## Quality gates (constitution)
 

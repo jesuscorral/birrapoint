@@ -45,7 +45,6 @@ and assert the absence of `beerName`/participant fields.
 | `JudgeRemoved` | `{ tableId, judgeId, judgeDisplayName }` | confirmation echo for the dashboard |
 | `CompetitionStateChanged` | `{ competitionId, state }` | FR-006 transitions |
 | `DispatchProgress` | `{ jobType, status, detail? }` | dispatch pipeline milestones (FR-036/FR-041) |
-| `JudgeConflictDetected` | `{ tableId, judgeId, judgeDisplayName, beerEntryIds: [Guid] }` | *(added FR-082)* a seated judge becomes the owner of entries at their table; the PWA shows a banner on the competition monitor and the tables screen so the organizer fixes the table. Sent by Judging after its own commit, when handling `organization.judge-ownership-changed` ([integration-events.md](./integration-events.md)), published when a brewer registration makes a seated judge the owner of a sample |
 
 ## Delivery semantics
 

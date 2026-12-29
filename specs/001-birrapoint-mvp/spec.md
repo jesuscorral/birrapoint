@@ -128,6 +128,8 @@ complete the competition.
 
 ### User Story 3 - Beer Entry Import with In-Flow Correction (Priority: P1)
 
+> **Retired** (issue 180, `specs/180-remove-beer-import/`): brewers register their own beers (US57). Kept as history.
+
 An organizer bulk-loads registered beers from an `.xlsx` file. Every row is validated against the
 official BJCP 2021 master style catalog. Rows with unrecognized styles do not abort the load;
 instead a "Mapping & Correction" screen lets the organizer fix them against the catalog before
@@ -429,13 +431,13 @@ the duplicate reported.
 - **FR-002**: After login the system MUST route users to the workspace matching their role: organizers to the organizer dashboard, judges to their assigned-tables view. An account holding both the ORGANIZER and JUDGE realm roles MUST instead be prompted, once per browser tab, to choose which workspace to enter; the choice is scoped to that tab (not shared across other tabs or devices) and can be changed at any time via an explicit "switch role" action, without affecting the account's underlying permissions in either role (Session 2026-09-20).
 - **FR-003** *(retired by FR-326, FR-327)*: Accounts flagged as requiring a password change MUST be forced to set a new password before any competition data is displayed; direct navigation MUST NOT bypass this step.
 - **FR-004**: Judges MUST be able to view and edit only the samples assigned to their table(s); removing an assignment revokes that access immediately.
-- **FR-005** *(amended by FR-326)*: Only organizers can: manage the competition lifecycle, import entries, accept or reject judges, manage tables, view audit panels, close the event, and trigger dispatch.
+- **FR-005** *(amended by FR-326, FR-334)*: Only organizers can: manage the competition lifecycle, accept or reject judges, manage tables, view audit panels, close the event, and trigger dispatch.
 
 **Organizer Workspace Navigation**
 
 - **FR-050**: After login, the organizer dashboard MUST list every competition owned by the caller (name, venue, dates, current lifecycle state) and let the organizer open any of them into the screen appropriate for its state, or start creating a new one; this MUST NOT require knowing or typing an internal address for an existing competition.
 - **FR-051**: The organizer dashboard MUST let the organizer advance a listed competition to its next lifecycle state, showing only the single valid next transition per FR-006 (never a menu of all four states) and requiring an explicit confirmation step before the change takes effect, since the transition is forward-only and cannot be undone. Advancing to `Finalized` while any of the competition's tables remain open MUST be blocked with the blocking tables identified to the organizer (FR-036).
-- **FR-061**: The competition wizard MUST be openable for a competition in any lifecycle state, with all six steps shown in the stepper and reachable. While the competition is `In Evaluation` or `Finalized` the wizard MUST be read-only: every step keeps displaying its full data (fields rendered but disabled, already-imported entries and registered judges listed, tables and their assignments shown) while every mutating action (save draft, upload, consolidate, row edit/exclude, category edits, table creation, drag & drop and move reassignment) is hidden or disabled, and "Next" moves between steps without saving. The current step MUST be reflected in the address so a specific step can be linked to and a reload returns to it. From the dashboard (FR-050), `Draft` competitions open the wizard, `Active` competitions open the wizard's table step, and `In Evaluation`/`Finalized` competitions open the live monitor, which links to the read-only wizard (Session 2026-09-19).
+- **FR-061** *(amended by FR-332)*: The competition wizard MUST be openable for a competition in any lifecycle state, with all six steps shown in the stepper and reachable. While the competition is `In Evaluation` or `Finalized` the wizard MUST be read-only: every step keeps displaying its full data (fields rendered but disabled, registered beers and accepted judges listed, tables and their assignments shown) while every mutating action (save draft, category edits, table creation, drag & drop and move reassignment) is hidden or disabled, and "Next" moves between steps without saving. The current step MUST be reflected in the address so a specific step can be linked to and a reload returns to it. From the dashboard (FR-050), `Draft` competitions open the wizard, `Active` competitions open the wizard's table step, and `In Evaluation`/`Finalized` competitions open the live monitor, which links to the read-only wizard (Session 2026-09-19).
 
 **Competition Categories & Allowed Styles**
 
@@ -443,23 +445,23 @@ the duplicate reported.
 
 **Competition Lifecycle**
 
-- **FR-006**: A competition MUST move through the states `Draft` → `Active` → `In Evaluation` → `Finalized`; transitions are organizer-only, forward-only, and skip-free. Each state gates capabilities:
-  - `Draft`: organizer setup only (wizard, entry import, judge registration, tables); the competition is invisible to judges.
-  - `Active`: judges see their table assignments and the tasting order can be fixed; evaluation sheets remain locked; the organizer can still adjust setup (imports, tables, judges).
-  - `In Evaluation`: evaluation sheets unlock (still subject to the fixed-order precondition of FR-022); entry imports and wizard edits are no longer allowed; live monitoring and judge removal apply.
+- **FR-006** *(amended by FR-334)*: A competition MUST move through the states `Draft` → `Active` → `In Evaluation` → `Finalized`; transitions are organizer-only, forward-only, and skip-free. Each state gates capabilities:
+  - `Draft`: organizer setup only (wizard, tables); the competition is invisible to judges.
+  - `Active`: judges see their table assignments and the tasting order can be fixed; evaluation sheets remain locked; the organizer can still adjust setup (tables, judges).
+  - `In Evaluation`: evaluation sheets unlock (still subject to the fixed-order precondition of FR-022); wizard edits are no longer allowed; live monitoring and judge removal apply.
   - `Finalized`: everything becomes read-only and results generation/dispatch runs (FR-036, FR-040, FR-041).
 - **FR-007**: The creation wizard MUST validate the required fields of each step and keep the "Next" action disabled until the current step is valid. Required fields: competition name, venue/location, start date, and end date (end date must not precede start date); all other fields (description, logo, entry limit, registration window start/end) are optional. The stepper indicator MUST also let the organizer jump directly to any step whose prerequisite data already exists (a step becomes reachable once the competition has been saved at least once — immediate when editing an existing competition). Leaving a step with unsaved edits — via the "Back" action or a stepper jump — MUST prompt the organizer to either keep editing (stay on the step) or discard the edits and continue; a step with no unsaved edits navigates immediately without prompting.
 - **FR-008**: The wizard MUST allow saving as `Draft` at any step and resuming later with all entered data intact.
 
 **Entry Import**
 
-- **FR-009**: The system MUST accept `.xlsx` files and validate them row by row against the expected structure.
-- **FR-010**: Each row's style MUST match the official BJCP 2021 catalog by exact code or exact name; non-matching rows MUST be routed to a correction screen instead of aborting the load.
-- **FR-011**: The correction screen MUST let the organizer resolve each failing row by picking a style from the catalog or explicitly excluding the row; consolidation MUST be blocked while unresolved rows remain.
+- **FR-009** *(retired by FR-334)*: The system MUST accept `.xlsx` files and validate them row by row against the expected structure.
+- **FR-010** *(retired by FR-334)*: Each row's style MUST match the official BJCP 2021 catalog by exact code or exact name; non-matching rows MUST be routed to a correction screen instead of aborting the load.
+- **FR-011** *(retired by FR-334)*: The correction screen MUST let the organizer resolve each failing row by picking a style from the catalog or explicitly excluding the row; consolidation MUST be blocked while unresolved rows remain.
 - **FR-012**: The official BJCP 2021 style catalog MUST be preloaded in the system as read-only master data.
-- **FR-013**: On consolidation, every imported entry MUST receive a unique alphanumeric blind code.
-- **FR-053**: A row whose resolved style is valid in the BJCP 2021 catalog but not assigned to its resolved category under that competition's FR-052 configuration MUST be routed to the correction screen the same as an unrecognized style, with a message distinguishing this cause ("style not assigned to this category") from a plain style/category mismatch. This check MUST apply at initial parse, at manual row edits (FR-011), and at the FR-054 revalidation.
-- **FR-054**: The correction screen's pending import (its rows and their statuses) MUST survive the organizer navigating away to another wizard step — e.g. to create/edit categories or adjust style assignments per FR-052 — and back, without re-uploading the file. On returning to this step the system MUST automatically re-validate every row not already excluded or blocked by a plain field error against the competition's current categories and BJCP allow-list (FR-010/FR-053), updating each row's status accordingly (a previously valid row may become unresolved, and vice versa). Each unresolved row MUST show the specific reason it failed, not only a coarse status label.
+- **FR-013** *(amended by FR-334)*: On registration, every entry MUST receive a unique alphanumeric blind code.
+- **FR-053** *(amended by FR-334)*: A beer whose style is valid in the BJCP 2021 catalog but not assigned to its category under that competition's FR-052 configuration MUST be refused at registration.
+- **FR-054** *(retired by FR-334)*: The correction screen's pending import (its rows and their statuses) MUST survive the organizer navigating away to another wizard step — e.g. to create/edit categories or adjust style assignments per FR-052 — and back, without re-uploading the file. On returning to this step the system MUST automatically re-validate every row not already excluded or blocked by a plain field error against the competition's current categories and BJCP allow-list (FR-010/FR-053), updating each row's status accordingly (a previously valid row may become unresolved, and vice versa). Each unresolved row MUST show the specific reason it failed, not only a coarse status label.
 
 **Judge Provisioning**
 
@@ -477,7 +479,7 @@ the duplicate reported.
 - **FR-016**: Organizers MUST be able to create tables and assign each one a set of judges and a set of beers.
 - **FR-017**: An assignment placing a judge at a table containing a beer they own or collaborated on MUST be rejected atomically with a conflict error identifying the judge and entries involved.
 - **FR-018**: *(amended by FR-226)* When an accepted judge of the competition owns or collaborated on an entry, the system MUST flag that entry "Not valid for BOS", whether or not the judge sits at a table, warn the organizer when seating them, and carry the flag into audit views and result exports. The flag is recalculated when the selection of judges or the entries change, and is lifted only when no accepted judge owns or collaborated on the entry. The selection is frozen once the evaluation starts.
-- **FR-060** *(amended by FR-325)*: The competition creation wizard MUST offer a sixth step, immediately after the judges step, embedding table setup and assignment (FR-016–FR-018) so organizers can create tables and assign judges/beers during Draft creation rather than only after later activating the competition; the same table-management screen MUST remain available for continued editing once the competition is `Active` — reached from the organizer dashboard through the wizard's table step (FR-061, Session 2026-09-19; previously the dashboard linked the standalone table-management screen, which is kept as a direct route).
+- **FR-060** *(amended by FR-325, FR-334)*: The competition creation wizard MUST offer a sixth step, immediately after the judges step, embedding table setup and assignment (FR-016–FR-018) so organizers can create tables and assign judges/beers during Draft creation rather than only after later activating the competition; the same table-management screen MUST remain available for continued editing once the competition is `Active` — reached from the organizer dashboard through the wizard's table step (FR-061, Session 2026-09-19; previously the dashboard linked the standalone table-management screen, which is kept as a direct route).
 
 **Blind Tasting Dynamics**
 
@@ -557,7 +559,7 @@ the duplicate reported.
 - **SC-003**: Everything a judge types is preserved within 300 ms and survives an app restart or page reload mid-evaluation.
 - **SC-004**: A fixed tasting order is visible to all connected table members within 1 second of confirmation.
 - **SC-005**: The organizer dashboard reflects a completed evaluation within 1 second, without page reloads.
-- **SC-006**: An import of 500 entries with up to 20% style errors can be fully resolved and consolidated in a single session, without restarting the upload.
+- **SC-006** *(retired by FR-334)*: An import of 500 entries with up to 20% style errors can be fully resolved and consolidated in a single session, without restarting the upload.
 - **SC-007**: After a table closes, zero score modifications by judges succeed, including delayed offline submissions.
 - **SC-008**: 100% of participants receive their evaluation PDFs by email after event close with no manual per-participant action; any failure is visible to the organizer and retryable.
 - **SC-009**: A judge can complete and submit an evaluation sheet end to end using only the keyboard, and all judge-facing flows satisfy WCAG 2.1 AA.
@@ -569,8 +571,8 @@ the duplicate reported.
 ## Assumptions
 
 - Any judge of a table can rearrange and fix the tasting order; the platform has no separate "table lead" role in the MVP — whoever fixes the order acts as the de facto coordinator and is identified in the UI (derived from backlog US-3.1.2; the actor model's "lead/coordinator" is interpreted as this de facto role).
-- Conflict-of-interest detection matches judges to entries via the participant's registered email and declared collaborators from the import file; the import structure therefore includes at least: participant name, participant email, beer name, style (code or name), and optional collaborator emails.
-- Blind codes are generated by the system at import consolidation, unique per competition.
+- Conflict-of-interest detection compares the accounts of the judge and the brewer; declared collaborators are compared by email (FR-248).
+- Blind codes are generated by the system at registration, unique per competition.
 - Best of Show and tie-break rounds stay manual and out of scope, but the "Not valid for BOS" flag is recorded and exported so the manual BOS process can honor it.
 - Discrepancy resolution requires actual convergence to within 7 points; the MVP offers no organizer override for deadlocks.
 - The consolidated score per sample is the arithmetic mean of submitted totals, computed once the table closes.
@@ -580,7 +582,6 @@ the duplicate reported.
 - A transactional email delivery service is available for invitations and result dispatch (external dependency); in production it is configured via environment variables.
 - The concrete containerization, local orchestration, IaC tooling, and cloud target for FR-043–FR-048 are fixed by the project's approved technology definition (constitution, Technology & Architecture Constraints — amended for this feature) rather than restated here.
 - Because the production database is a managed service (FR-047), backup retention and point-in-time recovery are the provider's responsibility; the deployment only documents how to use them. The provider's retention window depends on its plan and is an operational choice, not a spec requirement.
-- Excluding a row during import correction removes it from the import only; it is reported in the import summary.
 - An organizer may own multiple competitions simultaneously (the platform already scopes every competition to its creating organizer); User Story 13 exposes that existing scoping in the UI rather than introducing new multi-tenancy behavior.
 - The existing single-email judge registration (User Story 4) remains available alongside the spreadsheet import (User Story 14) for ad-hoc additions after the wizard; the spreadsheet import is the primary path for provisioning the full panel up front, not a replacement for the other.
 - BJCP rank, BJCP ID, preferred category, and preferences are stored as informational judge-profile fields for the organizer's own reference; this pass does not add any automated matching or suggestion behavior based on them (e.g., no automatic table assignment) — consistent with how FR-052 initially scoped category definitions to persistence only, before later requirements wired them into validation.
