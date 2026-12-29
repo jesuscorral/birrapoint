@@ -208,7 +208,7 @@ Mapped only with `Payments:Provider=Simulated`, which a production host refuses 
 | `invalid-import-file` | 400 | unreadable/empty/mis-schema’d upload (`POST .../imports/beers`) |
 | `invalid-state-transition` | 409 | FR-006 gates (skip/reverse/edit in wrong state) |
 | `conflict-of-interest` | 409 | FR-017 table assignment |
-| `unresolved-import-rows` | 409 | FR-011 consolidation (beer-entry); FR-056 consolidation (judge-roster) |
+| `unresolved-import-rows` | 409 | FR-011 consolidation (beer-entry) |
 | `order-already-fixed` | 409 | US6-4 race |
 | `order-not-fixed` | 409 | FR-022 precondition |
 | `out-of-sequence` | 409 | FR-022 sequence enforcement |

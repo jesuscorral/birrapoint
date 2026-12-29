@@ -10,7 +10,7 @@ below.
 | Method | Args | Authorization |
 |--------|------|---------------|
 | `JoinCompetitionAsOrganizer` | `competitionId` | caller has `ORGANIZER` role **and** owns the competition → joins group `competition:{id}:organizers`; else hub exception |
-| `JoinTable` | `tableId` | caller is a currently assigned (non-removed) judge of the table (matched by account, or by verified email while the judge has no account) → joins group `table:{tableId}`; else hub exception |
+| `JoinTable` | `tableId` | caller is a currently assigned (non-removed) judge of the table (matched by account only, FR-328) → joins group `table:{tableId}`; else hub exception |
 | `LeaveTable` / `LeaveCompetition` | ids | always allowed |
 
 Reconnection: clients re-join their groups on `onreconnected`; missed state is recovered by
@@ -45,7 +45,7 @@ and assert the absence of `beerName`/participant fields.
 | `JudgeRemoved` | `{ tableId, judgeId, judgeDisplayName }` | confirmation echo for the dashboard |
 | `CompetitionStateChanged` | `{ competitionId, state }` | FR-006 transitions |
 | `DispatchProgress` | `{ jobType, status, detail? }` | dispatch pipeline milestones (FR-036/FR-041) |
-| `JudgeConflictDetected` | `{ tableId, judgeId, judgeDisplayName, beerEntryIds: [Guid] }` | *(added FR-082)* a judge's email correction makes them the owner of entries at a table where they are seated; the PWA shows a banner on the competition monitor and the tables screen so the organizer fixes the table. Sent by Judging after its own commit, when handling `organization.judge-email-changed` or `organization.judge-ownership-changed` ([integration-events.md](./integration-events.md)); the latter is published when linking an account, or a brewer registration, makes a seated judge the owner of a sample |
+| `JudgeConflictDetected` | `{ tableId, judgeId, judgeDisplayName, beerEntryIds: [Guid] }` | *(added FR-082)* a seated judge becomes the owner of entries at their table; the PWA shows a banner on the competition monitor and the tables screen so the organizer fixes the table. Sent by Judging after its own commit, when handling `organization.judge-ownership-changed` ([integration-events.md](./integration-events.md)), published when a brewer registration makes a seated judge the owner of a sample |
 
 ## Delivery semantics
 

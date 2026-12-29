@@ -7,7 +7,7 @@ import AdmZip from 'adm-zip';
 import { test, expect, Page, Locator } from '@playwright/test';
 import { createJudgeUser, deleteUser, ProvisionedJudge } from './support/keycloak-admin';
 import { goToLogin, submitKeycloakLogin, loginAsJudge } from './support/auth';
-import { waitForMailpitMessageTo, fetchMailpitMessageDetail } from './support/mailpit';
+import { fetchMailpitMessageDetail, searchMailpitMessagesTo } from './support/mailpit';
 import { publishWithJudges } from './support/judges';
 import {
   createCompetition,
@@ -354,13 +354,23 @@ test.describe('US10 — finalize and automated results dispatch', () => {
         [SECOND_PARTICIPANT_EMAIL, SECOND_STYLE_CODE, secondBlindCode],
         [THIRD_PARTICIPANT_EMAIL, THIRD_STYLE_CODE, thirdBlindCode],
       ] as const) {
-        const message = await waitForMailpitMessageTo(page.request, email, 20_000);
-        const detail = await fetchMailpitMessageDetail(page.request, message.ID);
+        // Other specs also write to these addresses (us5 accepts judges with two of them), so the
+        // email is recognised by the sheet attached to it and not by being the latest one.
         const expectedFileName = `${styleCode}_${blindCode}.pdf`;
-        expect(detail.Attachments.map((a) => a.FileName)).toContain(expectedFileName);
-        expect(detail.Attachments.find((a) => a.FileName === expectedFileName)?.ContentType).toBe(
-          'application/pdf',
-        );
+        await expect
+          .poll(
+            async () => {
+              const messages = await searchMailpitMessagesTo(page.request, email);
+              const details = await Promise.all(
+                messages.map((message) => fetchMailpitMessageDetail(page.request, message.ID)),
+              );
+              return details
+                .flatMap((detail) => detail.Attachments)
+                .find((attachment) => attachment.FileName === expectedFileName)?.ContentType;
+            },
+            { message: `No email to ${email} with ${expectedFileName}`, timeout: 20_000 },
+          )
+          .toBe('application/pdf');
       }
     },
   );

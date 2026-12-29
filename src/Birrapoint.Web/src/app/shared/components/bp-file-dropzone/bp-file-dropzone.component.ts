@@ -1,8 +1,6 @@
 import { ChangeDetectionStrategy, Component, input, model, signal } from '@angular/core';
 
-// Shared drag-and-drop file picker. Extracted from the entries-import step so every .xlsx upload
-// in the wizard (entries, judge roster) presents the same control instead of one step showing a
-// styled dropzone and the next a bare native file input.
+// Drag-and-drop file picker, used by the entries import step of the wizard.
 @Component({
   selector: 'bp-file-dropzone',
   standalone: true,
