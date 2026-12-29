@@ -106,12 +106,12 @@ describe('WelcomeComponent', () => {
       expect(judgeCard.textContent).toContain('¿Eres juez?');
     });
 
-    it('should have tag on judge card', () => {
+    it('tells judges to apply on the page of a competition (FR-326)', () => {
       fixture.detectChanges();
 
-      const tag = fixture.nativeElement.querySelector('.tag');
-      expect(tag).toBeTruthy();
-      expect(tag.textContent).toContain('Por invitación');
+      const judgeCard = fixture.nativeElement.querySelector('.role-card--muted');
+      expect(judgeCard.textContent).toContain('envía tu solicitud');
+      expect(fixture.nativeElement.textContent).not.toMatch(/invita/i);
     });
   });
 

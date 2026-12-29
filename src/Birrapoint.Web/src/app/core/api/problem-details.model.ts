@@ -34,7 +34,6 @@ export const BIRRAPOINT_ERROR_URNS = [
   'urn:birrapoint:evaluations-incomplete',
   'urn:birrapoint:discrepancy-open',
   'urn:birrapoint:tables-still-open',
-  'urn:birrapoint:judge-already-active',
   'urn:birrapoint:publication-incomplete',
   'urn:birrapoint:registration-closed',
   'urn:birrapoint:already-applied',

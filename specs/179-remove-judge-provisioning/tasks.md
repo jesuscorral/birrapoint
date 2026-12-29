@@ -4,19 +4,19 @@
 
 ## Phase 1: User Story 76 - Nothing left of the old path (P1), backend
 
-- [ ] T001 [US76] (MS) Failing tests in `tests/BirraPoint.Api.IntegrationTests/`: closed lists of tables and columns (`Persistence/Schema*Tests.cs`), removed endpoints answer `404`/`405`, the migration that stops or passes (FR-326, FR-329)
-- [ ] T002 [US76] (MS) Failing tests: a judge is not recognised by email in REST and the hub, an application is never born accepted (FR-328, R-179-4)
-- [ ] T003 [US76] (MS) Delete registration, notification, resend, email correction, jobs and domain events in `src/Modules/BirraPoint.Organization/Judges/`, and the roster slices in `Import/` (FR-326)
-- [ ] T004 [US76] (MS) `Judge` with a required account; simplify `JudgeApplications/`, `Judges/List`, `Integration/JudgeDirectory.cs`, errors and `OrganizationModule.cs`; delete `Identity/Judge*` (R-179-1, R-179-3 to R-179-5)
-- [ ] T005 [US76] (MS) Migration `RemoveJudgeProvisioning` in `Persistence/Migrations/`; review with `migration-safety` (R-179-2)
-- [ ] T006 [US76] (MS) `JudgeEmailChanged` in `src/BirraPoint.Contracts/` and `src/Modules/BirraPoint.Judging/`; `CompetitionHub`; `NotifyJudges` limit in Common, Host and AppHost (R-179-6)
-- [ ] T007 [P] [US76] (MS) `src/BuildingBlocks/BuildingBlocks.Keycloak.Admin/` keeps only the role grant, with its tests (FR-327)
-- [ ] T008 [US76] (MS) Seeding helpers with an account; delete the tests of what was removed; architecture lists in `tests/BirraPoint.Api.UnitTests/Architecture/`
+- [X] T001 [US76] (MS) Failing tests in `tests/BirraPoint.Api.IntegrationTests/`: closed lists of tables and columns (`Persistence/Schema*Tests.cs`), removed endpoints answer `404`/`405`, the migration that stops or passes (FR-326, FR-329)
+- [X] T002 [US76] (MS) Failing tests: a judge is not recognised by email in REST and the hub, an application is never born accepted (FR-328, R-179-4)
+- [X] T003 [US76] (MS) Delete registration, notification, resend, email correction, jobs and domain events in `src/Modules/BirraPoint.Organization/Judges/`, and the roster slices in `Import/` (FR-326)
+- [X] T004 [US76] (MS) `Judge` with a required account; simplify `JudgeApplications/`, `Judges/List`, `Integration/JudgeDirectory.cs`, errors and `OrganizationModule.cs`; delete `Identity/Judge*` (R-179-1, R-179-3 to R-179-5)
+- [X] T005 [US76] (MS) Migration `RemoveJudgeProvisioning` in `Persistence/Migrations/`; review with `migration-safety` (R-179-2)
+- [X] T006 [US76] (MS) `JudgeEmailChanged` in `src/BirraPoint.Contracts/` and `src/Modules/BirraPoint.Judging/`; `CompetitionHub`; `NotifyJudges` limit in Common, Host and AppHost (R-179-6)
+- [X] T007 [P] [US76] (MS) `src/BuildingBlocks/BuildingBlocks.Keycloak.Admin/` keeps only the role grant, with its tests (FR-327)
+- [X] T008 [US76] (MS) Seeding helpers with an account; delete the tests of what was removed; architecture lists in `tests/BirraPoint.Api.UnitTests/Architecture/`
 
 ## Phase 2: User Story 75 - Get judges by sharing the competition (P1)
 
-- [ ] T009 [US75] (MS) Failing Jest tests, then `features/competition-wizard/steps/judges-step.component.ts` and its place in the wizard (FR-324, FR-325)
-- [ ] T010 [US76] (MS) Delete `judge-import-step`, `judge-management`, its route, `judge-import-api` and `judge-management-api` with their tests (FR-326)
+- [X] T009 [US75] (MS) Failing Jest tests, then `features/competition-wizard/steps/judges-step.component.ts` and its place in the wizard (FR-324, FR-325)
+- [X] T010 [US76] (MS) Delete `judge-import-step`, `judge-management`, its route, `judge-import-api` and `judge-management-api` with their tests (FR-326)
 
 ## Phase 3: End to end and polish
 

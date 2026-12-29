@@ -8,7 +8,7 @@ Everything that let an organizer create judges goes away, end to end. An accepte
 
 ## Technical Context
 
-**Stack**: C# 14 / .NET 10, Angular 20. No new dependency (the copy button uses `@angular/cdk/clipboard`, already installed). **Storage**: one migration in Organization, `RemoveJudgeProvisioning`. No other context changes.
+**Stack**: C# 14 / .NET 10, Angular 20. No new dependency (the copy button uses `navigator.clipboard`, as the dashboard does). **Storage**: one migration in Organization, `RemoveJudgeProvisioning`. No other context changes.
 
 **Contracts**, amended with this plan: [`rest-api.md`](../001-birrapoint-mvp/contracts/rest-api.md) §Judges and §Judge applications, [`integration-events.md`](../001-birrapoint-mvp/contracts/integration-events.md), [`data-model.md`](../001-birrapoint-mvp/data-model.md), [`quickstart.md`](../001-birrapoint-mvp/quickstart.md) scenario 75; `judge-import-file.md` deleted.
 

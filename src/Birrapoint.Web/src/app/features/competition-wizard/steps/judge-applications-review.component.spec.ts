@@ -32,7 +32,7 @@ describe('JudgeApplicationsReviewComponent', () => {
   let api: { list: jest.Mock; decide: jest.Mock };
   let fixture: ComponentFixture<JudgeApplicationsReviewComponent>;
   let element: HTMLElement;
-  let changed: jest.Mock;
+  let hasAccepted: jest.Mock;
 
   beforeEach(() => {
     api = { list: jest.fn(), decide: jest.fn().mockReturnValue(of(undefined)) };
@@ -53,8 +53,8 @@ describe('JudgeApplicationsReviewComponent', () => {
     fixture = TestBed.createComponent(JudgeApplicationsReviewComponent);
     fixture.componentRef.setInput('competitionId', 'c1');
     fixture.componentRef.setInput('readOnly', readOnly);
-    changed = jest.fn();
-    fixture.componentInstance.changed.subscribe(changed);
+    hasAccepted = jest.fn();
+    fixture.componentInstance.hasAcceptedChange.subscribe(hasAccepted);
     element = fixture.nativeElement as HTMLElement;
     document.body.appendChild(element);
     fixture.detectChanges();
@@ -98,7 +98,7 @@ describe('JudgeApplicationsReviewComponent', () => {
     expect(button('Aceptar a Ana García')).toBeNull();
     expect(element.querySelector('[role="status"]')?.textContent).toContain('aceptada');
     expect(document.activeElement?.textContent).toContain('Ana García');
-    expect(changed).toHaveBeenCalled();
+    expect(hasAccepted).toHaveBeenLastCalledWith(true);
 
     await click('Rechazar a Ana García');
 
@@ -130,7 +130,7 @@ describe('JudgeApplicationsReviewComponent', () => {
     expect(alert).toContain('Ana García');
     expect(alert).toContain('Mesa 1, Mesa 2');
     expect(rows()[0].textContent).toContain('Aceptada');
-    expect(changed).not.toHaveBeenCalled();
+    expect(hasAccepted).toHaveBeenCalledTimes(1);
   });
 
   it('removes the actions once the selection is frozen (FR-220)', async () => {
