@@ -51,6 +51,30 @@ public sealed class BackgroundMessagingVerificationTests(SpikePostgresFixture po
         Assert.Equal(1, await host.CountRowsAsync($"published-{id}"));
     }
 
+    // FR-316: a delayed message keeps its delay through the outbox and the transport.
+    [Fact]
+    public async Task ADelayedMessageIsNotDeliveredBeforeItsTime()
+    {
+        await using var host = await BackgroundHost.StartAsync(postgres.AdminConnectionString);
+        var delayed = Guid.NewGuid();
+        var prompt = Guid.NewGuid();
+        var published = DateTimeOffset.UtcNow;
+
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var publisher = scope.ServiceProvider.GetRequiredService<IOutboxPublisher>();
+            await publisher.PublishAsync(new RecordedMessage(delayed), TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
+            await publisher.PublishAsync(new RecordedMessage(prompt), TestContext.Current.CancellationToken);
+            var db = scope.ServiceProvider.GetRequiredService<BackgroundDbContext>();
+            db.Rows.Add(new BackgroundRow { Id = Guid.NewGuid(), Name = $"published-{delayed}" });
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        await EventualAssert.TrueAsync(() => Task.FromResult(host.Probe.Consumed.ContainsKey(prompt)), "the prompt message arrived", Wait);
+        await EventualAssert.TrueAsync(() => Task.FromResult(host.Probe.Consumed.ContainsKey(delayed)), "the delayed message arrived", Wait);
+        Assert.True(host.Probe.Consumed[delayed] - published >= TimeSpan.FromSeconds(3.5), "not before its time");
+    }
+
     // FR-134: a scope that rolls back publishes nothing; a control message sent through the same path afterwards is
     // consumed, so the rolled-back one would have been by then.
     [Fact]

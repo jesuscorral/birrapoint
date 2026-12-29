@@ -114,8 +114,15 @@ public enum PaymentNotificationType
 }
 
 /// <summary>The payment page a notification talks about.</summary>
+/// <param name="CheckoutId">The page.</param>
+/// <param name="IsPaid">Whether the money was taken.</param>
+/// <param name="AmountTotalCents">The total of the page.</param>
+/// <param name="Currency">Its currency, in the provider's lower case.</param>
+/// <param name="Metadata">What the page was created with.</param>
+/// <param name="PaymentIntentId">The provider's reference of the charge, with which it is found there. Null until paid.</param>
 public sealed record CheckoutNotification(
-    string CheckoutId, bool IsPaid, long? AmountTotalCents, string? Currency, IReadOnlyDictionary<string, string> Metadata);
+    string CheckoutId, bool IsPaid, long? AmountTotalCents, string? Currency, IReadOnlyDictionary<string, string> Metadata,
+    string? PaymentIntentId = null);
 
 /// <summary>A verified notification. <see cref="Id"/> identifies it across redeliveries.</summary>
 public sealed record PaymentNotification(

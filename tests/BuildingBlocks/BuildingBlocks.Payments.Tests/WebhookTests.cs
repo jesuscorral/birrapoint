@@ -9,7 +9,7 @@ namespace BuildingBlocks.Payments.Tests;
 public sealed class WebhookTests : IDisposable
 {
     private const string Completed =
-        """{"id":"evt_1","object":"event","api_version":"2019-01-01","type":"checkout.session.completed","account":"acct_1","data":{"object":{"id":"cs_1","object":"checkout.session","payment_status":"paid","amount_total":2500,"currency":"eur","metadata":{"payment":"42","note":"café"}}}}""";
+        """{"id":"evt_1","object":"event","api_version":"2019-01-01","type":"checkout.session.completed","account":"acct_1","data":{"object":{"id":"cs_1","object":"checkout.session","payment_status":"paid","amount_total":2500,"currency":"eur","payment_intent":"pi_1","metadata":{"payment":"42","note":"café"}}}}""";
 
     private readonly StripePaymentGateway gateway = new(
         TestData.SecretKey, TestData.WebhookSecret, new HttpClient(), TimeProvider.System);
@@ -50,6 +50,7 @@ public sealed class WebhookTests : IDisposable
         Assert.True(checkout.IsPaid);
         Assert.Equal(2500, checkout.AmountTotalCents);
         Assert.Equal("eur", checkout.Currency);
+        Assert.Equal("pi_1", checkout.PaymentIntentId);
         Assert.Equal("café", checkout.Metadata["note"]);
     }
 

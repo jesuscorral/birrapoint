@@ -130,7 +130,7 @@ public sealed class StartupMigrationTests(EmptyDatabaseApiFactory empty, SharedH
                     "publication" => "_ResultsPipelineAndDeliveries",
                     _ => null,
                 };
-                var laterMigrations = schema == "organization" ? 7 : 0;
+                var laterMigrations = schema == "organization" ? 8 : 0;
                 Assert.Equal((backgroundWorkMigration is null ? 2 : 3) + laterMigrations, applied.Count);
                 Assert.EndsWith("_DropLegacyOutbox", applied[1], StringComparison.Ordinal);
                 if (backgroundWorkMigration is not null)
@@ -139,7 +139,8 @@ public sealed class StartupMigrationTests(EmptyDatabaseApiFactory empty, SharedH
                 }
 
                 // The public identifier of published competitions (FR-184), then judge applications (FR-215), brewer
-                // registration, allergies (FR-251), the version of a beer (FR-268), the Stripe account (FR-276) and paid entries (FR-293).
+                // registration, allergies (FR-251), the version of a beer (FR-268), the Stripe account (FR-276), paid entries (FR-293)
+                // and their confirmation (FR-309).
                 if (schema == "organization")
                 {
                     Assert.EndsWith("_CompetitionSlug", applied[3], StringComparison.Ordinal);
@@ -149,6 +150,7 @@ public sealed class StartupMigrationTests(EmptyDatabaseApiFactory empty, SharedH
                     Assert.EndsWith("_BrewerEntryVersion", applied[7], StringComparison.Ordinal);
                     Assert.EndsWith("_StripeAccount", applied[8], StringComparison.Ordinal);
                     Assert.EndsWith("_PaidEntries", applied[9], StringComparison.Ordinal);
+                    Assert.EndsWith("_PaymentConfirmation", applied[10], StringComparison.Ordinal);
                 }
             }
             else

@@ -26,6 +26,9 @@ internal sealed class FaultyPaymentGateway(IPaymentGateway inner) : IPaymentGate
 
     public List<CheckoutRequest> CheckoutRequests { get; } = [];
 
+    /// <summary>Runs with the id of a payment page once it is closed, before the answer returns.</summary>
+    public Func<string, Task>? OnCheckoutClosed { get; set; }
+
     public static void Wrap(IServiceCollection services)
     {
         var original = services.Single(d => d.ServiceType == typeof(IPaymentGateway)).ImplementationFactory!;
@@ -92,10 +95,14 @@ internal sealed class FaultyPaymentGateway(IPaymentGateway inner) : IPaymentGate
         return await inner.CreateCheckoutAsync(request, cancellationToken);
     }
 
-    public Task ExpireCheckoutAsync(string connectedAccountId, string checkoutId, CancellationToken cancellationToken = default)
+    public async Task ExpireCheckoutAsync(string connectedAccountId, string checkoutId, CancellationToken cancellationToken = default)
     {
         Check();
-        return inner.ExpireCheckoutAsync(connectedAccountId, checkoutId, cancellationToken);
+        await inner.ExpireCheckoutAsync(connectedAccountId, checkoutId, cancellationToken);
+        if (OnCheckoutClosed is { } hook)
+        {
+            await hook(checkoutId);
+        }
     }
 
     public Task<CheckoutState> GetCheckoutStateAsync(string connectedAccountId, string checkoutId, CancellationToken cancellationToken = default)

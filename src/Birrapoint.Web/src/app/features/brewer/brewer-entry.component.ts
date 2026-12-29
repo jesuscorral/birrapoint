@@ -34,6 +34,7 @@ import {
 import type { BeerDraft, BeerErrors, BeerField } from '../../shared/entries/beer-form/beer.model';
 import { beerTitle, ENTRY_STATUS, lockedMessage } from './brewer-format';
 import { BREWER_PAGE_STYLES } from './brewer.styles';
+import { CHARGED_NOT_REGISTERED } from './payment-messages';
 import { SavedEntryNotice } from './saved-entry-notice';
 
 interface Failure {
@@ -137,10 +138,18 @@ function readFields(error: ApiError): { errors: BeerErrors; unknown: boolean } {
               <a [routerLink]="['/brewer/payments', payment.id]" class="text-link">Ver el pago</a>
             </p>
           }
-          @if (detail.entry.lockedReason) {
+          @if (refundDue(); as payment) {
             <p>
-              <strong>{{ lockedText(detail.entry) }}</strong>
+              <strong>{{ chargedNotRegistered }}</strong>
+              <a [routerLink]="['/brewer/payments', payment.id]" class="text-link">Ver el pago</a>
             </p>
+          }
+          @if (detail.entry.lockedReason) {
+            @if (!refundDue()) {
+              <p>
+                <strong>{{ lockedText(detail.entry) }}</strong>
+              </p>
+            }
             <dl class="card">
               @for (row of rows(); track row.label) {
                 <dt>{{ row.label }}</dt>
@@ -245,6 +254,12 @@ export class BrewerEntryComponent implements OnInit {
       default:
         return this.announcement();
     }
+  });
+
+  protected readonly chargedNotRegistered = CHARGED_NOT_REGISTERED;
+  protected readonly refundDue = computed(() => {
+    const payment = this.data()?.entry.payment;
+    return payment?.status === 'RefundDue' ? payment : null;
   });
 
   protected readonly problemItems = computed(() => {

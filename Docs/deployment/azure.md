@@ -194,8 +194,7 @@ $groupId   # goes into key_vault_secrets_officer_principal_ids
 ### Payment secrets (optional)
 
 Payments stay off without them: organizers cannot connect a Stripe account ("Cobros" says it is not
-available). A price per beer sends brewers to Stripe, but payments are not confirmed until #125: do not set prices
-before that.
+available). Payments have not been checked against real Stripe: try one with a test account before setting prices.
 
 | Terraform variable | GitHub `azure-production` environment secret | Stored in Key Vault as |
 |---|---|---|
@@ -223,9 +222,12 @@ before that.
    | Address | `https://<web host>/api/v1/webhooks/stripe` (host of the `web_url` output; the web nginx proxies `/api`) |
    | Events from | Connected accounts |
    | Payload style | Snapshot |
-   | Events | `account.updated` (the `checkout.session.*` events come with #125) |
+   | Events | `checkout.session.completed`, `checkout.session.expired`, `account.updated` |
 
 3. Its signing secret is `stripe_webhook_secret`.
+
+An endpoint created with only `account.updated` needs the two `checkout.session.*` events added. Without them
+payments expire although the brewer was charged, and nobody is told.
 
 **Turn on, rotate or turn off** (to turn off, delete both values and skip steps 1, 5 and 6):
 
@@ -237,6 +239,19 @@ before that.
    secrets are stored, restart the API again: an optional secret is skipped when the store
    answers with an error, for example while a new role assignment propagates.
 6. When rotating, revoke the old value in Stripe.
+
+### Return a payment by hand
+
+BirraPoint never refunds. When a charge cannot register its beers, the organizer gets the email "Tienes que
+devolver un pago" with the competition, brewer, beers, amount and the charge reference (`pi_...`).
+
+1. The organizer signs in to their own Stripe Dashboard (the connected account that was charged, not the platform).
+2. Search the `pi_...` reference among the payments.
+3. Refund the full amount.
+
+The payment stays `RefundDue` in BirraPoint afterwards. A paid beer that the brewer withdraws is refunded the same
+way only if the organizer decides so; no email is sent for it. A notification that does not match its payment
+(account, amount or currency) changes nothing: look for `A payment notification does not match` in the API log.
 
 ## Layout
 

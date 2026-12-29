@@ -8,6 +8,11 @@ public interface IOutboxPublisher
 {
     Task PublishAsync<T>(T message, CancellationToken cancellationToken = default)
         where T : class;
+
+    /// <summary>Like <see cref="PublishAsync{T}(T, CancellationToken)"/>, but the consumers get it only once
+    /// <paramref name="delay"/> has passed. Where the transport polls slowly, up to one poll later (ADR-0025).</summary>
+    Task PublishAsync<T>(T message, TimeSpan delay, CancellationToken cancellationToken = default)
+        where T : class;
 }
 
 /// <summary>Thin wrapper over the scoped publish endpoint, which the bus outbox replaces with its staging one. The
@@ -19,5 +24,12 @@ internal sealed class OutboxPublisher(IPublishEndpoint publishEndpoint) : IOutbo
     {
         ArgumentNullException.ThrowIfNull(message);
         return publishEndpoint.Publish(message, cancellationToken);
+    }
+
+    public Task PublishAsync<T>(T message, TimeSpan delay, CancellationToken cancellationToken = default)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return publishEndpoint.Publish(message, context => context.Delay = delay, cancellationToken);
     }
 }

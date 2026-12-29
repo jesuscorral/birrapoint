@@ -4,6 +4,18 @@ import { beerTitle } from './brewer-format';
 
 const PAID_MEANWHILE = 'El pago ya se ha hecho y se está confirmando.';
 
+/** Before withdrawing a paid beer (FR-321). */
+export const MONEY_NOT_RETURNED =
+  'El dinero que pagaste no se devuelve automáticamente: para pedirlo, habla con la organización del concurso.';
+
+/** A charge whose beers were not registered (FR-320). */
+export const CHARGED_NOT_REGISTERED =
+  'Se cobró, pero no se ha inscrito. La organización ya está avisada y tiene que devolverte el dinero.';
+
+function notPending(error: unknown): boolean {
+  return error instanceof ApiError && error.urn === 'urn:birrapoint:payment-not-pending';
+}
+
 function paidMeanwhile(error: unknown): boolean {
   return (
     error instanceof ApiError &&
@@ -19,15 +31,18 @@ export function continueErrorMessage(error: unknown): string {
   if (error instanceof ApiError && error.urn === 'urn:birrapoint:payment-expired') {
     return 'El plazo para pagar ha terminado.';
   }
-  if (error instanceof ApiError && error.urn === 'urn:birrapoint:payment-not-pending') {
+  if (notPending(error)) {
     return 'Este pago ya no está pendiente.';
   }
   return 'No se ha podido abrir la página de pago. Inténtalo de nuevo.';
 }
 
 export function withdrawPaymentErrorMessage(error: unknown): string {
-  return paidMeanwhile(error)
-    ? `No se han retirado las cervezas. ${PAID_MEANWHILE}`
+  if (paidMeanwhile(error)) {
+    return `No se han retirado las cervezas. ${PAID_MEANWHILE}`;
+  }
+  return notPending(error)
+    ? 'No se han retirado las cervezas: este pago ya no está pendiente.'
     : 'No se han retirado las cervezas. Inténtalo de nuevo en unos minutos.';
 }
 

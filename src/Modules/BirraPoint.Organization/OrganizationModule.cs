@@ -5,6 +5,8 @@ using BirraPoint.Contracts.Organization;
 using BirraPoint.Contracts.Organization.IntegrationEvents;
 using BirraPoint.Organization.Entries.Jobs;
 using BirraPoint.Organization.Entries.Shared;
+using BirraPoint.Organization.EntryPayments.Jobs;
+using BirraPoint.Organization.EntryPayments.Shared;
 using BirraPoint.Organization.Errors;
 using BirraPoint.Organization.Identity;
 using BirraPoint.Organization.Integration;
@@ -39,6 +41,7 @@ public sealed class OrganizationModule : IModule
         services.AddScoped<BosFlagRecalculator>();
         services.AddScoped<StripeStatusUpdater>();
         services.AddScoped<CheckoutOpener>();
+        services.AddScoped<PaymentSettler>();
         services.AddBirraPointConsumer<SendApplicationDecisionConsumer>();
 
         // SendInvitation is queued only by the explicit "Notify judges" action and a resend; account provisioning is
@@ -46,6 +49,8 @@ public sealed class OrganizationModule : IModule
         services.AddBirraPointConsumer<SendInvitationConsumer>();
         services.AddBirraPointConsumer<ProvisionJudgeAccountConsumer>();
         services.AddBirraPointConsumer<SendEntryConfirmationConsumer>();
+        services.AddBirraPointConsumer<ExpireEntryPaymentConsumer>();
+        services.AddBirraPointConsumer<SendRefundNoticeConsumer>();
         services.AddBirraPointConsumer<RecalculateBosFlagsOnJudgeOwnershipChange>();
     }
 

@@ -82,7 +82,8 @@ internal static class WebhookReader
             string.Equals(Optional(data, "payment_status"), "paid", StringComparison.Ordinal),
             data.TryGetProperty("amount_total", out var amount) && amount.ValueKind == JsonValueKind.Number ? amount.GetInt64() : null,
             Optional(data, "currency"),
-            metadata);
+            metadata,
+            Optional(data, "payment_intent"));
         return new PaymentNotification(id, type, providerType, account, checkout);
     }
 

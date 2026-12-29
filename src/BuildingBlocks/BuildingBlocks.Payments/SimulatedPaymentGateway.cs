@@ -156,6 +156,7 @@ internal sealed class SimulatedPaymentGateway(string webhookSecret, TimeProvider
                 payment_status = state == CheckoutState.Paid ? "paid" : "unpaid",
                 amount_total = request.AmountPerUnitCents * request.Quantity,
                 currency = CheckoutRequestRules.Currency(request),
+                payment_intent = state == CheckoutState.Paid ? "pi_sim_" + Digest(checkoutId) : null,
                 metadata = request.Metadata,
             });
         }

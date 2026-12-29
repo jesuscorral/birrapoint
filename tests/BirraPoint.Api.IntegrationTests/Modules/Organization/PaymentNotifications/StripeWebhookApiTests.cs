@@ -201,7 +201,7 @@ public sealed class StripeWebhookApiTests(ApiFactory factory) : IClassFixture<Ap
             data = new { @object = new { id = accountId, charges_enabled = true, details_submitted = true } },
         });
 
-    private static string Sign(string body, string secret, DateTimeOffset? at = null)
+    internal static string Sign(string body, string secret, DateTimeOffset? at = null)
     {
         var timestamp = (at ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds();
         var hash = System.Security.Cryptography.HMACSHA256.HashData(

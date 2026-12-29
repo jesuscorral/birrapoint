@@ -3,6 +3,7 @@ import { map } from 'rxjs';
 import type { Observable } from 'rxjs';
 
 import { ApiClient } from './api-client.service';
+import type { EntryPaymentStatus } from './entry-payments-api.service';
 
 import type { RegistrationState } from '../../shared/competitions/public-competition-format';
 import type {
@@ -71,7 +72,13 @@ export interface MyEntry {
   styleCode: string;
   styleName: string;
   status: EntryStatus;
-  payment?: { id: string; payUntil: string; canContinue: boolean } | null;
+  // Only while it waits for payment, once paid, or when the money has to be returned (FR-320).
+  payment?: {
+    id: string;
+    status: EntryPaymentStatus;
+    payUntil: string;
+    canContinue: boolean;
+  } | null;
   // null while it can be changed.
   lockedReason: LockedReason | null;
   version: number;

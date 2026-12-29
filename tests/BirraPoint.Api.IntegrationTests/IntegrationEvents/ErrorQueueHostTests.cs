@@ -73,6 +73,9 @@ public sealed class ErrorQueueHostTests(ApiFactory factory) : IntegrationEventsT
 
             return inner.PublishAsync(message, cancellationToken);
         }
+
+        public Task PublishAsync<T>(T message, TimeSpan delay, CancellationToken cancellationToken = default)
+            where T : class => inner.PublishAsync(message, delay, cancellationToken);
     }
 
     private MessagingHost NewFailingHost(CapturingLoggerProvider logs, Poison poison) =>

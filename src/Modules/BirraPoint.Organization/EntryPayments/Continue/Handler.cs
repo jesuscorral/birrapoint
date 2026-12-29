@@ -25,7 +25,7 @@ internal sealed class Handler(
         }
 
         var status = payment.StatusAt(timeProvider.GetUtcNow());
-        if (status is EntryPaymentStatus.Paid or EntryPaymentStatus.Cancelled)
+        if (status is EntryPaymentStatus.Paid or EntryPaymentStatus.Cancelled or EntryPaymentStatus.RefundDue)
         {
             throw OrganizationException.PaymentNotPending(status);
         }

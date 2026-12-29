@@ -1,6 +1,6 @@
 # 0052 - Entry payment states and webhook idempotency
 
-**Status:** Accepted
+**Status:** Accepted (amended 2026-12-28: late confirmations, `RefundDue`, expiry by delayed message; see below)
 **Date:** 2026-12-22
 
 ## Context
@@ -16,12 +16,14 @@ In a paid competition a beer is registered only once it is paid. The brewer pays
 | (new) | `Registered` | free competition |
 | (new) | `PendingPayment` | paid competition |
 | `PendingPayment` | `Registered` | payment confirmed by webhook |
-| `PendingPayment` | `Expired` | `checkout.session.expired`, or the expiry job |
+| `PendingPayment` | `Expired` | `checkout.session.expired`, or the expiry message |
+| `Expired` | `Registered` | late confirmation with room (rule 4) |
 | `PendingPayment`, `Registered` | `Withdrawn` | the brewer, while editing is allowed |
+| `Expired` | `Withdrawn` | the brewer's own cancellation, whose page expired first (see the amendment) |
 
-`Expired` and `Withdrawn` are final. A retry before expiry reopens the same Checkout Session and does not extend the reservation. After expiry the brewer registers again. The children's issues name only the other three states, so `Expired` is an addition.
+`Withdrawn` is final; `Expired` is left only by rule 4 and by that cancellation. A retry before expiry reopens the same Checkout Session and does not extend the reservation. After expiry the brewer registers again. The children's issues name only the other three states, so `Expired` is an addition.
 
-`Registered`, `PendingPayment` and `Withdrawn` are stored today. A `PendingPayment` entry past its time limit is read as `Expired`. Confirming and storing `Expired` come with the webhook (#125).
+A `PendingPayment` entry past its time limit is read as `Expired`, stored as such or not yet.
 
 Refinements from "Mis cervezas":
 
@@ -34,8 +36,8 @@ Refinements from "Mis cervezas":
 
 1. Only `Registered` entries reach tables, judges and results. The limit counts `Registered` plus `PendingPayment` that has not expired.
 2. **The webhook is the only confirmation.** The return page reads the state and never changes it.
-3. **Expiry:** the Checkout Session expires after 30 minutes, the minimum Stripe allows. The entry's own expiry is a few minutes later, so a session cannot be paid after its place was released. A scheduled consumer (ADR-0047) covers a webhook that never arrives. A payment has at most one session: a new one would last at least 30 minutes more and outlive the reservation.
-4. **A late confirmation** (the event is delivered after the entry expired or was withdrawn) does not revive the entry. The payment is stored and the organizer is told; the refund is manual.
+3. **Expiry:** the Checkout Session expires after 30 minutes, the minimum Stripe allows. The entry's own expiry is a few minutes later, so a session cannot be paid after its place was released. A delayed message (ADR-0047), one per payment, covers a webhook that never arrives. A payment has at most one session: a new one would last at least 30 minutes more and outlive the reservation.
+4. **A late confirmation** (delivered after the places expired) registers the beers if the competition is still `Active`, all of them fit in the entry limit and the brewer's 10, and their categories and styles are still offered. The registration window does not matter. Otherwise, and always after a cancellation, no beer is registered: the payment is `RefundDue`, the organizer and the brewer are told, and the refund is manual.
 5. **Idempotency, twice:** a `StripeWebhookEvent` table with a unique event id, written in the same transaction as the change, and a guard on the current state. A repeated event answers `200` and does nothing.
 6. **Before confirming**, the connected account, the amount and the currency must match the stored payment record. The price always comes from the server.
 7. **Creating a session** uses an idempotency key derived from the payment record, so a double click does not open two payments.
@@ -55,10 +57,20 @@ Refinements from "Mis cervezas":
 - **Price**: locked from the first entry that holds a place; it can change again when none does.
 - **Account that cannot charge**: registration is paused. The stored status is used; Stripe is not asked.
 
+## Amendment (2026-12-28): confirming and expiring
+
+Rule 4 used to refuse every late confirmation. The places of a late payer are often still free, and registering then avoids a manual refund.
+
+- **Payment states**: `Pending` to `Paid`, `Expired`, `Cancelled` or `RefundDue`; `Expired` to `Paid`, `RefundDue` or `Cancelled`; `Cancelled` to `RefundDue`. `Paid` and `RefundDue` are final. BirraPoint does not read refunds, so `RefundDue` stays after the money is returned.
+- **Cancelling** closes the page, which makes Stripe notify that it expired. If that is applied before the cancellation ends, `Expired` becomes `Cancelled`, because the brewer withdrew. Only a cancellation already under way does this; cancelling an expired payment changes nothing.
+- **In time** needs no new count of places, but the competition must still be `Active`; if not, the payment is `RefundDue`.
+- **Expiry by delayed message**: `organization.expire-entry-payment` is staged with the reservation and delivered at `ReservedUntil`. A periodic job would keep the cloud database awake (ADR-0025). Where the transport polls every 10 minutes, the stored state can lag that much; the places are free on time, because that is computed.
+
 ## Consequences
 
 - An abandoned payment holds its places for about half an hour. In a nearly full competition others see it as full for that time.
-- A charge without an entry is possible, though rare (rules 4 and 8). It needs a clear notice and a runbook step.
+- A charge without an entry is possible, though rare (rules 4 and 8). The notices are one email to each side, and the runbook step is in `Docs/deployment/{azure,aws}.md`.
+- If Stripe is not configured to send the notifications, charged payments expire without notice.
 
 ## Alternatives considered
 

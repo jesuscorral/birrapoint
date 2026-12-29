@@ -35,7 +35,8 @@ internal sealed class Handler(
             case EntryPaymentStatus.Expired:
                 return true;
             case EntryPaymentStatus.Paid:
-                throw OrganizationException.PaymentNotPending(EntryPaymentStatus.Paid);
+            case EntryPaymentStatus.RefundDue:
+                throw OrganizationException.PaymentNotPending(payment.Status);
         }
 
         if (payment.CheckoutId is { } checkoutId)
@@ -101,10 +102,10 @@ internal sealed class Handler(
                 new PaymentException(PaymentError.ProviderUnavailable, "The payment page was being opened."));
         }
 
-        if (!payment.Cancel())
+        if (!payment.Cancel(pageClosed: read.CheckoutId is not null))
         {
             // Another request got here first; only a payment made meanwhile matters.
-            if (payment.Status == EntryPaymentStatus.Paid)
+            if (payment.IsSettled)
             {
                 throw OrganizationException.PaymentNotPending(payment.Status);
             }

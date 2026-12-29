@@ -83,8 +83,8 @@ internal static class EventualAssert
     }
 
     /// <summary>
-    /// Waits until nothing is in flight: no row left in the shared bus outbox and no delivery waiting in a consumer queue (error and skipped queues do not
-    /// count), so that a test asserting "nothing changed" does so after the reaction had its chance to run. Tables that
+    /// Waits until nothing is in flight: no row left in the shared bus outbox and no delivery waiting in a consumer queue (error and skipped queues and
+    /// messages scheduled for later do not count), so that a test asserting "nothing changed" does so after the reaction had its chance to run. Tables that
     /// do not exist yet (a database built before them) are skipped.
     /// </summary>
     public static async Task OutboxDrainedAsync(string connectionString, TimeSpan? timeout = null)
@@ -98,7 +98,7 @@ internal static class EventualAssert
                 "ELSE (SELECT count(*) FROM messaging.\"OutboxMessage\") END) + " +
                 "(SELECT CASE WHEN to_regclass('transport.message_delivery') IS NULL THEN 0 " +
                 "ELSE (SELECT count(*) FROM transport.message_delivery d JOIN transport.queue q ON q.id = d.queue_id " +
-                "WHERE q.type = 1) END)",
+                "WHERE q.type = 1 AND (d.lock_id IS NOT NULL OR d.enqueue_time <= now())) END)",
                 connection);
             return (long)(await bus.ExecuteScalarAsync(TestContext.Current.CancellationToken))! == 0;
         }, "every outbox row delivered", timeout);

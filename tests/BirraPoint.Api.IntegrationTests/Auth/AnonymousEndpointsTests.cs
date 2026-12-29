@@ -25,6 +25,8 @@ public sealed partial class AnonymousEndpointsTests(ApiFactory factory) : IClass
                 "* /health",
                 "GET /api/v1/public/competitions",
                 "GET /api/v1/public/competitions/{slug}",
+                // Only with the simulated provider, which production refuses (FR-212).
+                "POST /api/v1/simulated-payments/{checkoutId}/{outcome}",
                 "POST /api/v1/webhooks/stripe",
             ],
             anonymous);

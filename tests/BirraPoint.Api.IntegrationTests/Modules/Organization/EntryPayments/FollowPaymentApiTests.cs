@@ -13,7 +13,11 @@ public sealed class FollowPaymentApiTests(ApiFactory factory) : IClassFixture<Ap
 {
     private FaultyPaymentGateway Gateway => FaultyPaymentGateway.Of(factory);
 
-    public void Dispose() => Gateway.Fault = null;
+    public void Dispose()
+    {
+        Gateway.Fault = null;
+        Gateway.OnCheckoutClosed = null;
+    }
 
     [Fact]
     public async Task APendingPaymentIsReadAndContinuedOnTheSamePage()
@@ -54,7 +58,7 @@ public sealed class FollowPaymentApiTests(ApiFactory factory) : IClassFixture<Ap
 
         Assert.Equal("PendingPayment", pending.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, pending.GetProperty("lockedReason").ValueKind);
-        Assert.Equal(["canContinue", "id", "payUntil"], Keys(pending.GetProperty("payment")));
+        Assert.Equal(["canContinue", "id", "payUntil", "status"], Keys(pending.GetProperty("payment")));
         Assert.True(pending.GetProperty("payment").GetProperty("canContinue").GetBoolean());
         Assert.False(closing.GetProperty("payment").GetProperty("canContinue").GetBoolean());
         Assert.Equal(("Expired", "expired"), (expired.GetProperty("status").GetString(), expired.GetProperty("lockedReason").GetString()));
@@ -103,6 +107,22 @@ public sealed class FollowPaymentApiTests(ApiFactory factory) : IClassFixture<Ap
         await RegisterPaidAsync(scene.Brewer, scene.Competition, beers: 3);
     }
 
+    /// <summary>Closing the page makes the provider notify it, and that can arrive before the cancellation ends (FR-303).</summary>
+    [Fact]
+    public async Task ACancellationIsKeptWhenTheNotificationOfItsOwnPageArrivesFirst()
+    {
+        await using var scene = await SceneAsync(beers: 2);
+        Gateway.OnCheckoutClosed = checkoutId => NotifyOkAsync(factory, Gateway.NotifyCheckoutExpired(checkoutId));
+
+        using var cancelled = await PaidEntriesApi.PostAsync(scene.Brewer, scene.Payment.Id, "cancel");
+
+        Assert.Equal(HttpStatusCode.NoContent, cancelled.StatusCode);
+        Assert.Equal(("Cancelled", "Withdrawn"), await StateAsync(factory, scene.Payment.Id));
+        Assert.Equal(
+            ["EntryPaymentCreated", "EntryPaymentExpired", "EntryPaymentCancelled"],
+            (await AuditAsync(factory, scene.Payment.Id)).Select(a => a.Action));
+    }
+
     [Fact]
     public async Task APaymentMadeMeanwhileCannotBeCancelled()
     {
@@ -113,7 +133,7 @@ public sealed class FollowPaymentApiTests(ApiFactory factory) : IClassFixture<Ap
         // Only the provider knows yet.
         using var early = await PaidEntriesApi.PostAsync(scene.Brewer, scene.Payment.Id, "cancel");
         Assert.Equal("PendingPayment", (await MyBeersApi.StoredAsync(factory, scene.Payment.Beers[0])).Status);
-        await MarkPaidAsync(factory, scene.Payment.Id);
+        await PayAsync(factory, scene.Payment.Id);
         using var late = await PaidEntriesApi.PostAsync(scene.Brewer, scene.Payment.Id, "cancel");
 
         foreach (var response in new[] { early, late })

@@ -22,8 +22,7 @@ internal static class EntryViews
         var styles = await styleCatalog.GetByCodesAsync(
             [.. entries.Select(e => e.StyleCode).Distinct(StringComparer.Ordinal)], cancellationToken);
         var seated = await tableAssignments.GetByEntryAsync(competitionId, [.. entries.Select(e => e.Id)], cancellationToken);
-        var paymentIds = entries.Where(e => e.StatusAt(now) == BeerEntryStatus.PendingPayment)
-            .Select(e => e.PaymentId).OfType<Guid>().Distinct().ToList();
+        var paymentIds = entries.Select(e => e.PaymentId).OfType<Guid>().Distinct().ToList();
         var payments = await dbContext.EntryPayments
             .AsNoTracking()
             .Where(p => paymentIds.Contains(p.Id))
@@ -53,9 +52,11 @@ internal static class EntryViews
                 e.SubmittedAt)),
         ];
 
-        PendingPaymentResponse? PaymentOf(BeerEntry entry) =>
+        // One that ended without a charge has nothing to tell.
+        BeerPaymentResponse? PaymentOf(BeerEntry entry) =>
             entry.PaymentId is { } id && payments.TryGetValue(id, out var payment)
-                ? new PendingPaymentResponse(id, payment.PayUntil, payment.CanContinueAt(now))
+            && payment.StatusAt(now) is EntryPaymentStatus.Pending or EntryPaymentStatus.Paid or EntryPaymentStatus.RefundDue
+                ? new BeerPaymentResponse(id, payment.StatusAt(now), payment.PayUntil, payment.CanContinueAt(now))
                 : null;
     }
 }

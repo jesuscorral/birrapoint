@@ -1,6 +1,6 @@
 namespace BirraPoint.Organization.Domain;
 
-/// <summary>State of an entry (ADR-0052). Expired and withdrawn are final.</summary>
+/// <summary>State of an entry (ADR-0052). Withdrawn is final; an expired beer is registered only by a late confirmation (FR-317).</summary>
 internal enum BeerEntryStatus
 {
     Registered,
