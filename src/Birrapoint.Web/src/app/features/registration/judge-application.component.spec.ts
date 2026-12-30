@@ -22,7 +22,7 @@ function formFixture(overrides: Partial<JudgeApplicationForm> = {}): JudgeApplic
       preferences: null,
       allergies: null,
     },
-    allergiesConsentVersion: 'provisional-1',
+    allergiesConsentVersion: 'provisional-2',
     application: null,
     ...overrides,
   };
@@ -348,7 +348,7 @@ describe('JudgeApplicationComponent', () => {
     expect(api.submit.mock.calls[0][1].allergies).toEqual({
       allergens: ['Gluten'],
       other: 'Histamina',
-      consent: { accepted: true, version: 'provisional-1' },
+      consent: { accepted: true, version: 'provisional-2' },
     });
   });
 

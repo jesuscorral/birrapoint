@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import Keycloak from 'keycloak-js';
 import type { KeycloakProfile, KeycloakTokenParsed } from 'keycloak-js';
 
+import { ErasureApiService } from '../../core/api/erasure-api.service';
 import { ActiveRoleService } from '../../core/auth/active-role.service';
 import { UserSettingsComponent } from './user-settings.component';
 
@@ -44,7 +45,11 @@ describe('UserSettingsComponent', () => {
     };
 
     TestBed.configureTestingModule({
-      providers: [{ provide: Keycloak, useValue: keycloak }, provideRouter([])],
+      providers: [
+        { provide: Keycloak, useValue: keycloak },
+        { provide: ErasureApiService, useValue: {} },
+        provideRouter([]),
+      ],
     });
   });
 
@@ -221,5 +226,20 @@ describe('UserSettingsComponent', () => {
     buttons.find((button) => button.textContent?.trim() === 'Cerrar sesión')?.click();
 
     expect(TestBed.inject(ActiveRoleService).getActiveRole()).toBeNull();
+  });
+
+  it.each([
+    [['ORGANIZER'], false],
+    [[], false],
+    [['JUDGE'], true],
+    [['ORGANIZER', 'BREWER'], true],
+  ])('with the roles %j, offers to erase the data: %s', async (roles, offered) => {
+    keycloak.tokenParsed = { realm_access: { roles } };
+    fixture = createComponent();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const section = fixture.nativeElement.querySelector('app-erase-data');
+    expect(section !== null).toBe(offered);
   });
 });
