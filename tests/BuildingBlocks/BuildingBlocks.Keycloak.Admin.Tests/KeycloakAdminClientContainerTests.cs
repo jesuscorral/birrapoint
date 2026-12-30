@@ -53,6 +53,34 @@ public sealed class KeycloakAdminClientContainerTests(KeycloakFixture keycloak) 
             () => keycloak.CreateClient().GrantRealmRoleAsync(Guid.NewGuid().ToString(), KeycloakFixture.GrantableRole, Ct));
 
     [Fact]
+    public async Task RemoveRealmRolesKeepsTheOthersAndRepeatingSucceeds()
+    {
+        var userId = await keycloak.CreateUserWithoutRolesAsync();
+        var client = keycloak.CreateClient();
+        await client.GrantRealmRoleAsync(userId, KeycloakFixture.GrantableRole, Ct);
+        await client.GrantRealmRoleAsync(userId, KeycloakFixture.OtherGrantableRole, Ct);
+
+        await client.RemoveRealmRolesAsync(userId, [KeycloakFixture.GrantableRole], Ct);
+        await client.RemoveRealmRolesAsync(userId, [KeycloakFixture.GrantableRole], Ct);
+
+        var roles = await keycloak.RealmRolesOfAsync(userId);
+        Assert.DoesNotContain(KeycloakFixture.GrantableRole, roles);
+        Assert.Contains(KeycloakFixture.OtherGrantableRole, roles);
+    }
+
+    [Fact]
+    public async Task DeleteUserRemovesTheAccountAndRepeatingSucceeds()
+    {
+        var userId = await keycloak.CreateUserWithoutRolesAsync();
+        var client = keycloak.CreateClient();
+
+        await client.DeleteUserAsync(userId, Ct);
+        await client.DeleteUserAsync(userId, Ct);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GrantRealmRoleAsync(userId, KeycloakFixture.GrantableRole, Ct));
+    }
+
+    [Fact]
     public async Task WrongClientSecretIsRejected()
     {
         var client = keycloak.CreateClient(secret: "not-the-secret");

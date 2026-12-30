@@ -87,6 +87,53 @@ public sealed class KeycloakAdminClientTests
             () => BuildClient(handler).GrantRealmRoleAsync(UserId, JudgeRoleName, CancellationToken.None));
     }
 
+    private const string UserPath = $"/admin/realms/birrapoint/users/{UserId}";
+
+    [Theory]
+    [InlineData(HttpStatusCode.NoContent)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public async Task DeletingAUserSucceedsAlsoWhenItIsAlreadyGone(HttpStatusCode answer)
+    {
+        using var handler = HandlerWith(available: "[]");
+        handler.When(HttpMethod.Delete, UserPath, _ => JsonResponse(answer, string.Empty));
+
+        await BuildClient(handler).DeleteUserAsync(UserId, CancellationToken.None);
+
+        Assert.Equal("Bearer fake-admin-token", handler.Requests.Single(r => r.Method == HttpMethod.Delete).Authorization);
+    }
+
+    [Fact]
+    public async Task ARefusedDeletionPropagates()
+    {
+        using var handler = HandlerWith(available: "[]");
+        handler.When(HttpMethod.Delete, UserPath, _ => JsonResponse(HttpStatusCode.Forbidden, string.Empty));
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => BuildClient(handler).DeleteUserAsync(UserId, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task OnlyTheNamedRolesTheUserHasAreRemoved()
+    {
+        using var handler = HandlerWith(
+            available: "[]", assigned: $$"""[{{JudgeRole.GetRawText()}},{"id":"role-organizer-id","name":"ORGANIZER"}]""");
+        handler.When(HttpMethod.Delete, RoleMappingsPath, _ => JsonResponse(HttpStatusCode.NoContent, string.Empty));
+
+        await BuildClient(handler).RemoveRealmRolesAsync(UserId, [JudgeRoleName, "BREWER"], CancellationToken.None);
+
+        using var removed = JsonDocument.Parse(handler.Requests.Single(r => r.Method == HttpMethod.Delete).Body!);
+        Assert.Equal("role-judge-id", Assert.Single(removed.RootElement.EnumerateArray()).GetProperty("id").GetString());
+    }
+
+    [Fact]
+    public async Task NothingIsSentWhenTheUserHasNoneOfTheRoles()
+    {
+        using var handler = HandlerWith(available: "[]", assigned: OtherRole);
+
+        await BuildClient(handler).RemoveRealmRolesAsync(UserId, [JudgeRoleName], CancellationToken.None);
+
+        Assert.DoesNotContain(handler.Requests, r => r.Method == HttpMethod.Delete);
+    }
+
     [Fact]
     public void MissingAuthorityOrClientCredentialsFailAtConstructionNamingTheSetting()
     {

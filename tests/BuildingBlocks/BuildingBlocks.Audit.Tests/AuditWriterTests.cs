@@ -81,6 +81,29 @@ public sealed class AuditWriterTests(PostgresFixture fixture) : IClassFixture<Po
     }
 
     [Fact]
+    public async Task ReplacingAnActorChangesOnlyTheirNameInTheirEntries()
+    {
+        var actor = $"person-{Guid.NewGuid():N}";
+        var replacement = $"erased-{Guid.NewGuid():N}";
+        var entityId = Guid.NewGuid().ToString();
+        await using var db = NewContext();
+        Writer(db, actor).Record("First", "Order", entityId, after: new { Total = 1 });
+        Writer(db, "someone-else").Record("Second", "Order", entityId);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        await Writer(db).ReplaceActorAsync(actor, replacement, TestContext.Current.CancellationToken);
+
+        await using var verify = NewContext();
+        var stored = await verify.AuditLogs.AsNoTracking()
+            .Where(a => a.EntityId == entityId)
+            .ToDictionaryAsync(a => a.Action, TestContext.Current.CancellationToken);
+        Assert.Equal(replacement, stored["First"].ActorUserId);
+        Assert.Contains("1", stored["First"].DataJson, StringComparison.Ordinal);
+        Assert.Equal(Now, stored["First"].OccurredAt);
+        Assert.Equal("someone-else", stored["Second"].ActorUserId);
+    }
+
+    [Fact]
     public async Task NothingPersistsWhenTheCallerNeverCallsSaveChanges()
     {
         var entityId = Guid.NewGuid().ToString();

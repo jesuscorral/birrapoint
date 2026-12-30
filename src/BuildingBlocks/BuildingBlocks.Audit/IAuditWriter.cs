@@ -18,4 +18,9 @@ public interface IAuditWriter
     /// <summary>Like <see cref="Record"/>, for work with no caller of its own, such as a provider's notification:
     /// <paramref name="actor"/> names who did it.</summary>
     void RecordAs(string actor, string action, string entityType, string entityId, object? before = null, object? after = null);
+
+    /// <summary>Names <paramref name="replacement"/> as the actor in every stored entry of <paramref name="actor"/>, when a
+    /// person has to be forgotten. It is the only change an entry ever takes. Unlike <see cref="Record"/> it writes at
+    /// once, inside the caller's transaction if there is one; staged entries are not touched.</summary>
+    Task ReplaceActorAsync(string actor, string replacement, CancellationToken cancellationToken);
 }
