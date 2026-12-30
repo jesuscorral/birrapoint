@@ -75,9 +75,9 @@ async function advanceCompetitionState(
   const row = competitionRow(page, competitionName);
   await row.getByRole('button', { name: actionLabel, exact: true }).click();
 
-  const dialog = page.getByRole('alertdialog', { name: 'Confirm advance competition state' });
+  const dialog = page.getByRole('alertdialog', { name: 'Confirmar cambio de estado' });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Confirmar', exact: true }).click();
   await expect(dialog).not.toBeVisible();
 }
 
@@ -164,9 +164,9 @@ test.describe('US9 — live organizer monitoring dashboard', () => {
     // --- Active -> InEvaluation: POST .../evaluations requires InEvaluation specifically
     // (not just Active), per contracts/rest-api.md's Judge workspace table ---
     await page.goto('/organizer/dashboard');
-    await advanceCompetitionState(page, competitionName, 'Start evaluation');
+    await advanceCompetitionState(page, competitionName, 'Iniciar evaluación');
     await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText(
-      'InEvaluation',
+      'En evaluación',
     );
 
     // --- Judge: independent browser context/session. Order is
@@ -211,7 +211,7 @@ test.describe('US9 — live organizer monitoring dashboard', () => {
       // us6-order.spec.ts uses for the judge-to-judge propagation case).
       const orderFixedNote = tableRow.locator('.order-fixed-note');
       await expect(orderFixedNote).toBeVisible({ timeout: 1000 });
-      await expect(orderFixedNote).toHaveText(`Order fixed by ${JUDGE_DISPLAY_NAME}.`);
+      await expect(orderFixedNote).toHaveText(`Orden fijado por ${JUDGE_DISPLAY_NAME}.`);
 
       // --- Judge evaluates the first sample in fixed order and submits ---
       const evaluateLink = judgePage.locator('a.evaluate-action');
@@ -247,10 +247,10 @@ test.describe('US9 — live organizer monitoring dashboard', () => {
       // submitted evaluation in read-only mode ---
       await tableRow.locator(`button[data-entry-id]`, { hasText: submittedBlindCode }).click();
 
-      const drillDown = page.locator(`section[aria-label="Evaluations for ${submittedBlindCode}"]`);
+      const drillDown = page.locator(`section[aria-label="Evaluaciones de ${submittedBlindCode}"]`);
       await expect(drillDown).toBeVisible();
       await expect(drillDown.locator('.consolidated-mean')).toHaveText(
-        'Consolidated mean: not yet closed',
+        'Media consolidada: mesa sin cerrar',
       );
 
       const auditArticle = drillDown.locator('article.evaluation-audit');
@@ -259,10 +259,10 @@ test.describe('US9 — live organizer monitoring dashboard', () => {
 
       const dtToScoreComment: Record<string, { score: number; comment: string }> = {
         Aroma: { score: SECTIONS[0].score, comment: SECTIONS[0].comment },
-        Appearance: { score: SECTIONS[1].score, comment: SECTIONS[1].comment },
-        Flavor: { score: SECTIONS[2].score, comment: SECTIONS[2].comment },
-        Mouthfeel: { score: SECTIONS[3].score, comment: SECTIONS[3].comment },
-        Overall: { score: SECTIONS[4].score, comment: SECTIONS[4].comment },
+        Apariencia: { score: SECTIONS[1].score, comment: SECTIONS[1].comment },
+        Sabor: { score: SECTIONS[2].score, comment: SECTIONS[2].comment },
+        'Sensación en boca': { score: SECTIONS[3].score, comment: SECTIONS[3].comment },
+        'Impresión general': { score: SECTIONS[4].score, comment: SECTIONS[4].comment },
       };
       for (const [dtLabel, { score, comment }] of Object.entries(dtToScoreComment)) {
         const dd = auditArticle
@@ -276,7 +276,7 @@ test.describe('US9 — live organizer monitoring dashboard', () => {
       // Read-only proof: no form controls anywhere inside the drill-down section (FR-038).
       await expect(drillDown.locator('input, textarea')).toHaveCount(0);
 
-      const closeDrillDownButton = drillDown.getByRole('button', { name: 'Close', exact: true });
+      const closeDrillDownButton = drillDown.getByRole('button', { name: 'Cerrar', exact: true });
       await closeDrillDownButton.click();
       await expect(drillDown).not.toBeVisible();
     } finally {

@@ -60,9 +60,9 @@ async function publishOpenCompetition(browser: Browser): Promise<void> {
     await page.goto('/organizer/dashboard');
     const row = page.locator('li.competition-list-row').filter({ hasText: competitionName });
     await row.getByRole('button', { name: 'Publicar', exact: true }).click();
-    const dialog = page.getByRole('alertdialog', { name: 'Confirm advance competition state' });
-    await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
-    await expect(row.locator('.badge')).toHaveText('Active');
+    const dialog = page.getByRole('alertdialog', { name: 'Confirmar cambio de estado' });
+    await dialog.getByRole('button', { name: 'Confirmar', exact: true }).click();
+    await expect(row.locator('.badge')).toHaveText('Activa');
 
     const href = await row.locator('a[href*="/concursos/"]').getAttribute('href');
     slug = new URL(href!, BASE_URL).pathname.split('/').pop()!;

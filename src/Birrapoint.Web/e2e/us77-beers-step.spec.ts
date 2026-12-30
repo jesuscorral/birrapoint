@@ -81,12 +81,12 @@ test.describe('US77 — see the registered beers and share the link', () => {
       // --- In evaluation the link is gone and the list stays ---
       await page.goto('/organizer/dashboard');
       const row = page.locator('li.competition-list-row').filter({ hasText: name });
-      await row.getByRole('button', { name: 'Start evaluation', exact: true }).click();
+      await row.getByRole('button', { name: 'Iniciar evaluación', exact: true }).click();
       await page
-        .getByRole('alertdialog', { name: 'Confirm advance competition state' })
-        .getByRole('button', { name: 'Confirm', exact: true })
+        .getByRole('alertdialog', { name: 'Confirmar cambio de estado' })
+        .getByRole('button', { name: 'Confirmar', exact: true })
         .click();
-      await expect(row.locator('.badge')).toHaveText('InEvaluation');
+      await expect(row.locator('.badge')).toHaveText('En evaluación');
       await openBeersStep(page, id);
       await expect(brewersLink(page)).toHaveCount(0);
       await expect(page.getByRole('heading', { name: 'Cervezas inscritas (2)' })).toBeVisible();

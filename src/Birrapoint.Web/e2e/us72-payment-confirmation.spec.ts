@@ -151,9 +151,9 @@ test.describe('US72-US74: payment confirmation', () => {
       organizerToken = await captureBearerToken(setup, () => setup.goto('/organizer/dashboard'));
       const row = setup.locator('li.competition-list-row').filter({ hasText: name });
       await row.getByRole('button', { name: 'Publicar', exact: true }).click();
-      const dialog = setup.getByRole('alertdialog', { name: 'Confirm advance competition state' });
-      await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
-      await expect(row.locator('.badge')).toHaveText('Active');
+      const dialog = setup.getByRole('alertdialog', { name: 'Confirmar cambio de estado' });
+      await dialog.getByRole('button', { name: 'Confirmar', exact: true }).click();
+      await expect(row.locator('.badge')).toHaveText('Activa');
       const href = await row.locator('a[href*="/concursos/"]').getAttribute('href');
       slug = new URL(href!, BASE_URL).pathname.split('/').pop()!;
     });

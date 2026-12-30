@@ -44,8 +44,8 @@ function competitionRow(page: Page, name: string): Locator {
 }
 
 async function confirmAdvance(page: Page): Promise<void> {
-  const dialog = page.getByRole('alertdialog', { name: 'Confirm advance competition state' });
-  await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Confirmar cambio de estado' });
+  await dialog.getByRole('button', { name: 'Confirmar', exact: true }).click();
   await expect(dialog).not.toBeVisible();
 }
 
@@ -59,7 +59,7 @@ async function publishCompetition(page: Page): Promise<Competition> {
   const row = competitionRow(page, name);
   await row.getByRole('button', { name: 'Publicar', exact: true }).click();
   await confirmAdvance(page);
-  await expect(row.locator('.badge')).toHaveText('Active');
+  await expect(row.locator('.badge')).toHaveText('Activa');
 
   const href = await row.locator('a[href*="/concursos/"]').getAttribute('href');
   return { id, name, slug: new URL(href!, BASE_URL).pathname.split('/').pop()! };
@@ -271,11 +271,11 @@ test.describe('US60-US61 — judge allergies', () => {
     // --- No change once in evaluation ---
     await organizer.goto('/organizer/dashboard');
     await competitionRow(organizer, first.name)
-      .getByRole('button', { name: 'Start evaluation', exact: true })
+      .getByRole('button', { name: 'Iniciar evaluación', exact: true })
       .click();
     await confirmAdvance(organizer);
     await expect(competitionRow(organizer, first.name).locator('.badge')).toHaveText(
-      'InEvaluation',
+      'En evaluación',
     );
 
     await judge.reload();

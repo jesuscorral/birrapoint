@@ -88,9 +88,9 @@ async function advanceCompetitionState(
   const row = competitionRow(page, competitionName);
   await row.getByRole('button', { name: actionLabel, exact: true }).click();
 
-  const dialog = page.getByRole('alertdialog', { name: 'Confirm advance competition state' });
+  const dialog = page.getByRole('alertdialog', { name: 'Confirmar cambio de estado' });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Confirmar', exact: true }).click();
   await expect(dialog).not.toBeVisible();
 }
 
@@ -215,9 +215,9 @@ test.describe('US10 — finalize and automated results dispatch', () => {
 
       // --- Active -> InEvaluation ---
       await page.goto('/organizer/dashboard');
-      await advanceCompetitionState(page, competitionName, 'Start evaluation');
+      await advanceCompetitionState(page, competitionName, 'Iniciar evaluación');
       await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText(
-        'InEvaluation',
+        'En evaluación',
       );
 
       // --- Judge: fix order, evaluate both samples, close the table ---
@@ -263,35 +263,39 @@ test.describe('US10 — finalize and automated results dispatch', () => {
       // (the confirm dialog resolves and the badge updates immediately, with no wait on the
       // background pipeline) ---
       await page.goto('/organizer/dashboard');
-      await advanceCompetitionState(page, competitionName, 'Finalize');
-      await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText('Finalized');
+      await advanceCompetitionState(page, competitionName, 'Finalizar');
+      await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText(
+        'Finalizada',
+      );
 
       // --- Navigate to the results & dispatch screen via the monitor page's link ---
       await competitionRow(page, competitionName).locator('a.competition-list-item').click();
       await page.waitForURL(new RegExp(`/organizer/competitions/${competitionId}/monitor$`));
 
-      await page.getByRole('link', { name: 'Results & Dispatch' }).click();
+      await page.getByRole('link', { name: 'Resultados y envío' }).click();
       await page.waitForURL(new RegExp(`/organizer/competitions/${competitionId}/dispatch$`));
-      await expect(page.getByRole('heading', { name: 'Results & Dispatch' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Resultados y envío' })).toBeVisible();
 
       // --- Acceptance Scenario 2/3: poll until the background pipeline (GeneratePdfs -> BundleZip
       // -> SendResultEmail) has reached a terminal state for all three participants and the download
       // button is enabled, proving the pipeline actually ran to completion ---
-      const downloadButton = page.getByRole('button', { name: 'Download results ZIP' });
+      const downloadButton = page.getByRole('button', { name: 'Descargar resultados (ZIP)' });
       await expect(async () => {
-        await page.getByRole('button', { name: 'Refresh status' }).click();
+        await page.getByRole('button', { name: 'Actualizar estado' }).click();
         const rows = page.locator('tr[data-participant-id]');
         await expect(rows).toHaveCount(3);
         const badges = rows.locator('td span.badge');
         const statuses = await badges.allTextContents();
-        expect(statuses).toEqual(['Completed', 'Completed', 'Completed']);
+        expect(statuses).toEqual(['Completado', 'Completado', 'Completado']);
         await expect(downloadButton).toBeEnabled();
       }).toPass({ timeout: DISPATCH_POLL_TIMEOUT_MS, intervals: [DISPATCH_POLL_INTERVAL_MS] });
 
       // No "Retry" affordance anywhere once every row is Completed (proves the UI correctly hides
       // it when not applicable, Acceptance Scenario 4's negative case).
-      await expect(page.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
-      await expect(page.getByRole('button', { name: 'Retry all failed' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Reintentar', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Reintentar todos los fallidos' })).toHaveCount(
+        0,
+      );
 
       // --- Acceptance Scenario 2: download the ZIP and verify its hierarchy ---
       const [download] = await Promise.all([page.waitForEvent('download'), downloadButton.click()]);
@@ -311,7 +315,7 @@ test.describe('US10 — finalize and automated results dispatch', () => {
             response.request().method() === 'GET' &&
             new URL(response.url()).pathname === `/api/v1/competitions/${competitionId}/dispatch`,
         ),
-        page.getByRole('button', { name: 'Refresh status' }).click(),
+        page.getByRole('button', { name: 'Actualizar estado' }).click(),
       ]);
       const statusRows = (await statusResponse.json()) as DispatchStatusRow[];
       const firstParticipant = statusRows.find((r) => r.email === firstEmail);

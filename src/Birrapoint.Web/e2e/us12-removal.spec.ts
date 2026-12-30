@@ -136,9 +136,9 @@ async function advanceCompetitionState(
   const row = competitionRow(page, competitionName);
   await row.getByRole('button', { name: actionLabel, exact: true }).click();
 
-  const dialog = page.getByRole('alertdialog', { name: 'Confirm advance competition state' });
+  const dialog = page.getByRole('alertdialog', { name: 'Confirmar cambio de estado' });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Confirmar', exact: true }).click();
   await expect(dialog).not.toBeVisible();
 }
 
@@ -215,11 +215,11 @@ async function removeJudgeViaDashboard(
   tableId: string,
   judgeId: string,
 ): Promise<void> {
-  await dashboardJudgeRow(page, tableId, judgeId).getByRole('button', { name: 'Remove' }).click();
+  await dashboardJudgeRow(page, tableId, judgeId).getByRole('button', { name: 'Eliminar' }).click();
 
-  const dialog = page.getByRole('alertdialog', { name: 'Confirm remove judge' });
+  const dialog = page.getByRole('alertdialog', { name: 'Confirmar eliminar juez' });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Confirm remove judge' }).click();
+  await dialog.getByRole('button', { name: 'Confirmar eliminar juez' }).click();
   await expect(dialog).not.toBeVisible();
 }
 
@@ -294,9 +294,9 @@ test.describe('US12 — live judge removal', () => {
     // --- Active -> InEvaluation: POST .../evaluations requires InEvaluation specifically
     // (not just Active), per contracts/rest-api.md's Judge workspace table ---
     await page.goto('/organizer/dashboard');
-    await advanceCompetitionState(page, competitionName, 'Start evaluation');
+    await advanceCompetitionState(page, competitionName, 'Iniciar evaluación');
     await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText(
-      'InEvaluation',
+      'En evaluación',
     );
 
     // --- Judge A: real session. Submits the first sample for real, then leaves an in-progress

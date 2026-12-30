@@ -3,7 +3,7 @@
 **Input**: [spec.md](spec.md), [plan.md](plan.md). Tests come first and must fail before the code. Owners: MS main session, DK docs-keeper.
 
 - [X] T001 (MS) FR-371 as agreed, `quickstart.md` scenarios 84 to 86, issue for the board and the API errors
-- [ ] T002 (MS) Captures of every screen before the change
+- [ ] T002 (MS) Captures of every screen before the change. Not made: the work started without them
 
 ## Phase 1: Shared pieces
 
@@ -29,10 +29,10 @@
 
 ## Phase 5: End to end and polish
 
-- [ ] T013 (MS) Texts of the existing E2E files; new `us84-judge-screens.spec.ts`
-- [ ] T014 (MS) Captures after the change, audit table for the PR, SC-127, `offline-sync` audit
+- [X] T013 (MS) Texts of the existing E2E files; new `us84-judge-screens.spec.ts`
+- [ ] T014 (MS) Captures after the change, audit table for the PR, SC-127, `offline-sync` audit. Only SC-127 is left: a person has to measure it on a phone
 - [X] T015 (DK) `Docs/design/design-system.md`, `Docs/arquitectura_viva.md`
-- [ ] T016 (MS) Gates: Jest, lint, format, `build:budget`, one complete E2E run
+- [X] T016 (MS) Gates: Jest, lint, format, `build:budget`, one complete E2E run
 
 ## Dependencies
 
