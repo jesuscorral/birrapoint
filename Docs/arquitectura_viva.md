@@ -4,7 +4,7 @@
 > step 6). It describes what exists, not how it got there: history lives in git and PRs, decisions
 > with trade-offs in `Docs/adrs/`, the approved design in `specs/001-birrapoint-mvp/`.
 
-**Last updated:** 2026-12-29
+**Last updated:** 2026-12-30
 
 ## Status
 
@@ -16,7 +16,8 @@
   Stripe's notifications (US72–US74). Judges come only from accepted applications and the organizer shares the
   competition's link with them (US75–US76). Beers come only from brewers'
   registrations, which the organizer lists and shares the link for (US77–US78). The organizer sees every entry with its status and
-  payment and downloads them as `.xlsx` (US79–US80). None of it has run against real Stripe (see Known gaps).
+  payment and downloads them as `.xlsx` (US79–US80). A judge or brewer can erase their personal data (US81–US83,
+  ADR-0058). None of it has run against real Stripe (see Known gaps).
 - **MVP complete**; new work is tracked as GitHub issues and specified per feature under
   `specs/<issue-number>-<slug>/` (spec-driven from the issue). `specs/001-birrapoint-mvp/` stays as
   the baseline spec.
@@ -196,6 +197,7 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
   (`{before, after}` jsonb) in the caller's transaction; actor = Keycloak `sub` via
   `Composition/CurrentUserAuditActor` (host wiring between the Identity and Audit blocks); `RecordAs` names the actor for
   work without a session (the Stripe webhook records `stripe-webhook`, the payment expiry `payment-expiry`); registered with `AddAudit<AuditDbContext, CurrentUserAuditActor>()`.
+  Entries are never deleted or reworded; `ReplaceActorAsync` (used only by an erasure) replaces the actor id.
 - **Persistence** (ADR-0043): six data contexts on abstract `BirraPointDbContext` (`BirraPoint.Common/Persistence/`), each
   mapping one schema: `CatalogDbContext`, `OrganizationDbContext`, `JudgingDbContext`, `PublicationDbContext`
   (`src/Modules/BirraPoint.<M>/Persistence/`), `MessagingDbContext`, `AuditDbContext` (`BirraPoint.Common/Persistence/{Messaging,Audit}/`). One configuration per
@@ -220,12 +222,12 @@ Projects: `BirraPoint.Host` (entry point), `BirraPoint.Common` (shared kernel), 
 - **Domain events** (FR-130, FR-131): aggregates raise `IDomainEvent` (`BirraPoint.Common/Domain`, a MediatR notification) through `Entity.Raise`. `DomainEventsInterceptor` (first in the context interceptor chain) publishes them through MediatR before the save, looping over events raised by handlers (max 10 rounds), so handler writes and outbox publishes commit with the change. Handlers live in `<Area>/DomainEvents/` and are the only producers of integration events (`IOutboxPublisher`) and of realtime pushes caused by aggregate changes; pushes are queued with `IAfterCommit` and run after commit (dropped on rollback). Slices never inject `IEventPublisher` or `IOutboxPublisher` (`SliceSideEffectTests`). Handlers per module: `Docs/modules.md`. `IOutboxPublisher` can delay a message; the outbox and the SQL transport keep it, and it arrives up to one transport poll late (cloud: 10 min by default, ADR-0025).
   Contract: `specs/001-birrapoint-mvp/contracts/integration-events.md`.
 - **Legacy job queue removed (ADR-0047)**: `BuildingBlocks.Jobs`, `JobsDbContext`, `DispatchJobs`, `JobWorker` and the forwarders are gone. Migration `DropLegacyJobs` (`MessagingDbContext`) refuses while `jobs."DispatchJobs"` has `Pending`/`Running` rows, otherwise runs `DROP SCHEMA jobs CASCADE` (`Down` is a no-op). `LegacyJobsDrainGuard` (`Host/Common/Persistence/`) stops startup before any context migrates when such rows exist. Messaging migrates before Organization and Publication, so the previous release (results pipeline, whose backfill migrations read `jobs."DispatchJobs"`) must have run first; drain and order rules in `Docs/deployment/{azure,aws}.md`. The two Publication integration-event consumers keep pinned receive-queue names (`StageGeneratePdfsOnCompetitionFinalized`, `StageRefreshOnEvaluationCorrected`).
-- **Background work on MassTransit (Organization, ADR-0047)**: module-internal messages (`organization.send-application-decision`, `send-entry-confirmation`, `expire-entry-payment`, `send-refund-notice`) with consumers in `<Area>/Jobs/`. Domain-event handlers publish them through the shared outbox, so the message commits with the aggregate change. Retries use the bus retry policy (`Messaging:Retry:Attempts`); `BackgroundAttempt` (`Common/Messaging`) = `GetRetryAttempt()+1`, final at the configured attempts. Only Publication records failed attempts, through `IIsolatedWriter` (`Common/Persistence`: own scope, connection and transaction; it must not touch rows the caller's transaction modified).
-- **Background work on MassTransit (Publication, ADR-0047)**: `GeneratePdfs`, `BundleZip`, `SendResultEmail` and `RefreshResults` (`publication.*`, ids only) are internal messages with consumers in `Publication/Dispatch/Jobs/`. `StartPipelineOnCompetitionFinalized` (from `CompetitionFinalized`) creates the `ResultsPipeline` row (no-op if it exists) and publishes `generate-pdfs`; each consumer publishes the next step through `IOutboxPublisher` (inside a consumer it goes through the consumer outbox, so the step commits with its writes and inbox row): `generate-pdfs` -> `bundle-zip` -> one `send-result-email` per participant (a `ResultEmailDelivery` row each, unique per competition and participant) plus the pending refreshes. `RequestRefreshOnEvaluationCorrected` (from `EvaluationCorrected`) either adds the entry to `ResultsPipeline.PendingRefreshEntryIds` while the archive is not built (under a row lock) or publishes `refresh-results`, which never emails. Status is Publication-owned: `DispatchStepRecorder` writes `Running` and failed attempts through `IIsolatedWriter`; `DispatchProgressNotifier` pushes `DispatchProgress` (`{ jobType, status, detail }`) to organizers after commit. `POST .../dispatch/retries` calls `ResultEmailDelivery.Retry()` (only from `Failed`), whose domain event handler publishes a new `send-result-email`; `GET .../dispatch` and `GET .../results/archive` read the new tables. Backfill migration `ResultsPipelineAndDeliveries` copies old job history (guarded by `to_regclass`).
+- **Background work on MassTransit (Organization, ADR-0047)**: module-internal messages (`organization.send-application-decision`, `send-entry-confirmation`, `expire-entry-payment`, `send-refund-notice`, `close-erased-account`) with consumers in `<Area>/Jobs/`. Domain-event handlers publish them through the shared outbox, so the message commits with the aggregate change. Retries use the bus retry policy (`Messaging:Retry:Attempts`); `BackgroundAttempt` (`Common/Messaging`) = `GetRetryAttempt()+1`, final at the configured attempts. Only Publication records failed attempts, through `IIsolatedWriter` (`Common/Persistence`: own scope, connection and transaction; it must not touch rows the caller's transaction modified).
+- **Background work on MassTransit (Publication, ADR-0047)**: `GeneratePdfs`, `BundleZip`, `SendResultEmail`, `RefreshResults` and `RebuildResults` (`publication.*`, ids only) are internal messages with consumers in `Publication/Dispatch/Jobs/`. `StartPipelineOnCompetitionFinalized` (from `CompetitionFinalized`) creates the `ResultsPipeline` row (no-op if it exists) and publishes `generate-pdfs`; each consumer publishes the next step through `IOutboxPublisher` (inside a consumer it goes through the consumer outbox, so the step commits with its writes and inbox row): `generate-pdfs` -> `bundle-zip` -> one `send-result-email` per participant (a `ResultEmailDelivery` row each, unique per competition and participant) plus the pending refreshes. `RequestRefreshOnEvaluationCorrected` (from `EvaluationCorrected`) either adds the entry to `ResultsPipeline.PendingRefreshEntryIds` while the archive is not built (under a row lock) or publishes `refresh-results`, which never emails. Status is Publication-owned: `DispatchStepRecorder` writes `Running` and failed attempts through `IIsolatedWriter`; `DispatchProgressNotifier` pushes `DispatchProgress` (`{ jobType, status, detail }`) to organizers after commit. `POST .../dispatch/retries` calls `ResultEmailDelivery.Retry()` (only from `Failed`), whose domain event handler publishes a new `send-result-email`; `GET .../dispatch` and `GET .../results/archive` read the new tables. Backfill migration `ResultsPipelineAndDeliveries` copies old job history (guarded by `to_regclass`).
 - **Keycloak Admin** (`BuildingBlocks.Keycloak.Admin`, ADR-0037; registered with `AddKeycloakAdmin`
   from `Common/Keycloak/BirraPointKeycloak.cs`, which supplies the dev placeholder): client-credentials as
-  `birrapoint-api-admin`. Its only operation is `GrantRealmRoleAsync(userId, realmRole)`, which adds a role to an
-  existing account (`Accounts/GrantRole`); the API creates no accounts and sets no passwords (ADR-0055).
+  `birrapoint-api-admin`. Operations: `GrantRealmRoleAsync` (`Accounts/GrantRole`), and `RemoveRealmRolesAsync` and
+  `DeleteUserAsync` for erasures (`Accounts/Jobs`). The API creates no accounts and sets no passwords (ADR-0055).
   `KeycloakAdminOptions` validation (`ValidateOnStart`) rejects a missing `Authority`/`AdminClientId` and a missing,
   blank or host-placeholder `AdminClientSecret` outside Development/Testing.
 - **Email** (`BuildingBlocks.EmailSender`, ADR-0035): MailKit `IEmailSender` (`SendAsync`,
@@ -364,6 +366,31 @@ Event flows (MassTransit outbox/inbox, ADR-0045; payloads and subscribers in `co
   between modules, hub event, email or audit entry. The judge corrects it until `InEvaluation`
   (`PUT /me/judge-applications/{id}/allergies`, under the competition row lock). EF `FromSql` cannot materialize these
   three entities (column names of the complex property): lock with a `SELECT 1 … FOR UPDATE` command, then query.
+- **Erasing personal data (FR-346 to FR-363, ADR-0058)**: `Accounts/PreviewErasure` and `Accounts/EraseData`; one
+  transaction (`Accounts/Shared/PersonEraser`), competition locks then profile locks (`Persistence/ProfileLocks`).
+  Refused (`409 erasure-blocked`) while an accepted judge or a brewer with registered beers is in a competition in
+  evaluation, or finished with results in progress. Before the evaluation the person leaves (`ISeatRelease`);
+  afterwards the rows stay anonymous ("Juez anónimo", "Participante eliminado", no email shown or written to), and
+  sheets naming the judge are rebuilt without email (`IStoredResults`). `close-erased-account` deletes the Keycloak
+  account (an organizer's only loses `JUDGE`/`BREWER`), retrying every 5 min; the id is forgotten one hour later and
+  until then refused (`409 account-erased`) on applying, registering beers and taking a role.
+  Personal data of judges and brewers is held in:
+
+  | Where | What |
+  |---|---|
+  | `organization`: `BrewerProfiles`, `JudgeProfiles` | profile, allergies (deleted) |
+  | `organization`: `Participants`, `Judges`, `JudgeApplications` | identity, contact, BJCP data, preferences, allergies (anonymised) |
+  | `organization`: `BeerEntries`, `EntryCollaborators`, `EntryPayments.CheckoutUrl` | beer texts and dates, collaborator emails, payment page (deleted) |
+  | `organization.AccountErasures` | account id, temporarily |
+  | `publication`: `GeneratedScoreSheets`, `ResultsArchives` | judge names (rebuilt) |
+  | `publication.ResultEmailDeliveries` | error text of a send (deleted) |
+  | `audit` log | actor id (replaced) |
+  | Keycloak; the judge's device (Dexie drafts and outbox) | account (deleted); unsent evaluations (cleared on the device used) |
+
+  Kept on purpose: judges' free-text comments, payment amounts and references, and an organizer's own account data.
+  **A new table or column with personal data must be added to `PersonEraser`** (Publication data through
+  `IStoredResults`). The integration test `NothingOfThePersonIsLeftInAnyTable` searches every table, but only for the
+  values it enters, so add them there too.
 - **Judge decision (FR-222)**: `JudgeApplication.Decide` raises `JudgeApplicationDecided`, whose handler publishes
   `SendApplicationDecision` through the outbox; the consumer emails only while the decision is the current one.
 - **Correction after `Finalized` (FR-083)**: `CorrectEvaluationCommand` publishes `EvaluationCorrected`; Publication
@@ -378,7 +405,7 @@ Boundary rule: project references (a module never references another module) plu
 Entities: `Organizer`, `Competition`, `CompetitionCategory`, `CompetitionCategoryStyle`,
 `BjcpStyle`, `Participant`, `BrewerProfile`, `BeerEntry`, `EntryCollaborator`, `Judge`, `JudgeApplication`, `JudgeProfile`,
 `TastingTable`, `TableJudge`, `TableSample`, `Evaluation`, `DiscrepancyAlert`,
-`EntryPayment`, `GeneratedScoreSheet`, `ResultsArchive`, `StripeWebhookEvent`, `AuditLog`. Full schema: `data-model.md`.
+`EntryPayment`, `GeneratedScoreSheet`, `ResultsArchive`, `StripeWebhookEvent`, `AccountErasure`, `AuditLog`. Full schema: `data-model.md`.
 
 **Publishing** (FR-182–FR-185): `Competition.Publish` is the only way from `Draft` to `Active`. It needs both
 registration dates and a category with a style (`409 publication-incomplete` lists all that is missing) and sets
@@ -398,6 +425,7 @@ slices. Namespaces equal folders (IDE0130). Integration tests mirror the routes.
 |---|---|---|
 | **Catalog** | `GET /styles`, `GET /styles/{code}` (any authenticated) | list sorted by numeric category; detail = vital stats + guide text (FR-049) |
 | **Accounts** | `POST /me/roles` (any authenticated) | grants `ORGANIZER`, `JUDGE` or `BREWER` to the caller's own account, never removes one; nothing is stored in the database; other values `400`; a Keycloak failure is the generic `500` and safe to retry |
+| **Accounts** (erasure) | `GET`/`POST /me/erasure` (JUDGE, BREWER) | own account only; the `GET` says what would happen; the `POST` needs `{ confirmation: "BORRAR" }` and answers `204`. Errors `erasure-blocked`, `account-erased`, `payments-unavailable` |
 | **Competitions** | `GET/POST /competitions`, `GET/PUT /competitions/{id}`, `POST /competitions/{id}/state`, `GET/PUT /competitions/{id}/categories`, `GET /competitions/{id}/entries` (`Competitions/ListEntries`, registered beers only, feeds the table board and the monitor) (ORGANIZER) | new competitions are `Draft`; `Active` publishes (see Domain); `List`/`Get` return `slug`; edits only in `Draft`/`Active`; `CompetitionStateMachine` enforces FR-006 under a `FOR UPDATE` row lock (concurrent transitions: one wins, rest `409`); `Finalized` requires every table `Closed` (`409 tables-still-open`) and publishes `CompetitionFinalized` in the same transaction; emits `CompetitionStateChanged`. Categories (FR-052) are organizer-defined groups of BJCP styles, full-replace `PUT`, a style in at most one category. Create and update carry `pricePerBeerCents`, audited on change (`409 payment-account-required`, `price-locked`). A category that keeps its name keeps its id; losing a category or style that has beers is `409 category-in-use` (FR-250) |
 | **PublicCompetitions** | `GET /public/competitions`, `GET /public/competitions/{slug}` (anonymous) | published competitions only (`Active` and later); a draft and an unknown slug give the same `404`. The detail shows the price per beer. No ids, person or entry data, or entry counts; `logoUrl` only if `https`. Style names from `IStyleCatalog`. Rate limited (`PublicRead`) |
 | **Entries** | `GET /competitions/by-slug/{slug}/entry-form`, `POST …/by-slug/{slug}/entries` (BREWER) | 1 to 10 beers per form and per brewer and competition; consent version stored; each beer gets a blind code the brewer never sees, and is `Registered` (free) or `PendingPayment` (with a price, answering the payment page); `BrewerProfile` pre-fills the next form and is copied to `Participant`. Errors `registration-closed`, `entry-limit-reached`, `email-not-verified`, `price-changed`, `payments-paused`, `payments-unavailable` |
@@ -477,7 +505,8 @@ Initial bundle ≈ 251 kB gzip (budget 500 kB).
 | `/brewer/entries/:id` | `features/brewer` (lazy) | edit with `shared/entries/beer-form`, or read-only data with the reason; a stale save offers to load the current data (`BREWER`) |
 | `/brewer/payments/:id` | `features/brewer` (lazy) | return page from Stripe: pending, paid, expired, cancelled or to be returned, with beers and total; continue or cancel; polls every 3 s for 2 minutes, then offers a button (`BREWER`) |
 | `/select-role` | `features/auth/role-select` | picker among the roles held |
-| `/settings` | `features/settings` | profile from `keycloak-js` (no backend) |
+| `/settings` | `features/settings` | profile from `keycloak-js`; for `JUDGE`/`BREWER`, "Borrar mis datos": preview, warnings, typed word, then clears drafts, outbox and the chosen role and signs out |
+| `/cuenta-borrada` | `features/settings` (lazy, no guard) | end of an erasure; contacts Keycloak for nothing |
 | `/organizer/dashboard` | `features/dashboard` | own competitions with state badge, advance-state action with confirm (FR-051; the first one is "Publicar" and names what is missing), public link with copy button, link to "Cobros"; routes `Draft`/`Active` to the wizard, `InEvaluation`/`Finalized` to the monitor |
 | `/organizer/payments` | `features/organizer-payments` (lazy) | "Cobros": the four account states (not connected, incomplete, under review, ready), connect or continue in Stripe; `?stripe=return` refreshes from Stripe, `?stripe=expired` shows a notice (`ORGANIZER`) |
 | `/organizer/competitions/new` · `/:id` | `features/competition-wizard` | 6 steps: basics → details → categories/styles → beers (public link with copy button while `Active`; read-only list of every entry with blind code, brewer, status and payment, filtered in the browser, and the `.xlsx` download of all of them) → judges (same shared link component, applications review with accept/reject) → table board. `?step=N` in the URL; unsaved-changes guard between steps; read-only ("Modo consulta") in `InEvaluation`/`Finalized` |
@@ -521,14 +550,16 @@ E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`
   The organizer sees it as "Pendiente de devolver" in the beers step and in the exported file, also after the refund.
 - **Withdrawn beers**: a withdrawal is final; neither it nor an edit sends an email.
 - **Privacy text is provisional** (`features/registration/beer-registration/privacy-text.ts`, consent version
-  `provisional-1`). The final legal text is needed before production; changing it needs a new version in the PWA and in
+  `provisional-2`). The final legal text is needed before production; changing it needs a new version in the PWA and in
   `PrivacyText`.
+- **Erasure**: logs, traces, messaging error queues, backups and database branches are not rewritten, and repeating
+  erasures after a restore is manual (`Docs/deployment/azure.md`). What is kept for payments needs a legal review.
 - **Beer registration and payments have no rate limit of their own**: only the maximum of 10 beers per brewer and
   competition bounds them. A brewer can hold places without paying by cancelling and registering again (ADR-0052).
 - **Judge allergies**: the consent text is provisional (`shared/judges/allergy-consent-text.ts`, version
-  `provisional-1`, also in `AllergyConsentText`) and needs the final legal text before production. The data stays in
-  finished competitions and backups until erasure exists (#193). Withdrawn and rejected applications keep it too:
-  the organizer no longer receives it, but the judge cannot clear it there. Answering is optional: no mark does not mean no
+  `provisional-2`, also in `AllergyConsentText`) and needs the final legal text before production. The data stays in
+  finished competitions until the judge erases their data. Withdrawn and rejected applications keep it too:
+  the organizer no longer receives it, but the judge can clear it there only by erasing all their data. Answering is optional: no mark does not mean no
   allergies. No automated check covers their absence from application logs.
 - **Payments unverified**: nothing has run against real Stripe, only a stub HTTP handler and the simulated provider.
   Account creation with Accounts v2, the v1 `account.updated` and `checkout.session.*` notifications of such an account,

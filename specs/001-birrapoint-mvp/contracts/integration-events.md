@@ -71,7 +71,7 @@ Payloads are identifiers only; no personal data, no secrets.
 | `publication.bundle-zip` | Publication | `generate-pdfs` consumer | `{ competitionId }` | builds the ZIP, `ArchiveStatus = Completed`, creates a `ResultEmailDelivery` and publishes `send-result-email` per participant, publishes the pending refreshes |
 | `publication.send-result-email` | Publication | `bundle-zip` consumer; `POST .../dispatch/retries` (domain event) | `{ competitionId, participantId }` | emails the participant's sheets unless the delivery is `Completed` |
 | `publication.refresh-results` | Publication | `judging.evaluation-corrected` consumer; `bundle-zip` consumer (pending refreshes) | `{ competitionId, beerEntryId }` | while the archive is not built: adds the entry to the pending list; otherwise regenerates the sheet and rebuilds the ZIP when they exist; never emails |
-| `publication.rebuild-results` | Publication | the removal of the results that named an erased judge (domain event) | `{ competitionId }` | makes the missing sheets and the archive again; never emails (FR-359) |
+| `publication.rebuild-results` | Publication | the removal of the results that named an erased judge (`IStoredResults`, in the erasure's transaction) | `{ competitionId }` | makes the missing sheets and the archive again; never emails; after the last attempt of the bus it publishes itself again 5 minutes later (FR-359) |
 
 Status that must survive a failed attempt (`Running`, attempts, last error, final `Failed`) is written in a separate
 transaction; `DispatchProgress` (signalr-hub.md) is pushed by the Publication consumers after each step's state change

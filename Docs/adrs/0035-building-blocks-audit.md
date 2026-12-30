@@ -1,6 +1,6 @@
 # 0035 - BuildingBlocks: reusable cross-cutting blocks, Audit first
 
-**Status:** Accepted
+**Status:** Accepted; amended by [ADR-0058](0058-erasing-personal-data-on-request.md): an erasure may replace the actor id of earlier entries
 **Date:** 2026-11-04
 **Note:** `BirraPoint.Api` was renamed `BirraPoint.Host` (ADR-0044); paths below are historical.
 

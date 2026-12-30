@@ -12,7 +12,7 @@ fallback (any authenticated user).
 | Module | Schema | Context | Aggregates (private setters) |
 |---|---|---|---|
 | Catalog | `catalog` | `CatalogDbContext` | none (read-only reference data) |
-| Organization | `organization` | `OrganizationDbContext` | `Competition`, `Organizer`, `Participant`, `EntryPayment`, `BrewerProfile`, `JudgeApplication`, `JudgeProfile` |
+| Organization | `organization` | `OrganizationDbContext` | `Competition`, `Organizer`, `Participant`, `EntryPayment`, `BrewerProfile`, `JudgeApplication`, `JudgeProfile`, `AccountErasure` |
 | Judging | `judging` | `JudgingDbContext` | `Evaluation`, `TastingTable` (owns `TableJudge`, `TableSample`), `DiscrepancyAlert` |
 | Publication | `publication` | `PublicationDbContext` | none |
 
@@ -38,6 +38,7 @@ Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/
 | Area | Routes | Policy |
 |---|---|---|
 | `Accounts` | `POST /me/roles` (grants `ORGANIZER`, `JUDGE` or `BREWER` to the caller's own account in Keycloak; idempotent, stores nothing, rate limited; ADR-0049) | fallback (any authenticated user) |
+| `Accounts` | `GET /me/erasure`; `POST /me/erasure` (ADR-0058) | `JUDGE`, `BREWER` |
 | `Competitions` | `POST/GET /competitions`; `GET/PUT /competitions/{id}`; `POST /competitions/{id}/state`; `GET/PUT /competitions/{id}/categories`; `GET /competitions/{competitionId}/entries` | `ORGANIZER` |
 | `PublicCompetitions` | `GET /public/competitions`; `GET /public/competitions/{slug}` | anonymous, rate limited (`PublicRead`, ADR-0053) |
 | `Entries` | `GET /competitions/by-slug/{slug}/entry-form`; `POST .../by-slug/{slug}/entries`; `GET /me/entries`; `GET/PUT /me/entries/{id}`; `POST /me/entries/{id}/withdraw` | `BREWER` |
@@ -51,20 +52,21 @@ Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/
 
 | Aspect | Detail |
 |---|---|
-| Tables | `organization.`: `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BrewerProfiles`, `BeerEntries`, `EntryCollaborators`, `Judges`, `JudgeApplications`, `JudgeProfiles`, `StripeWebhookEvents`, `EntryPayments` |
+| Tables | `organization.`: `Competitions`, `Organizers`, `CompetitionCategories`, `CompetitionCategoryStyles`, `Participants`, `BrewerProfiles`, `BeerEntries`, `EntryCollaborators`, `Judges`, `JudgeApplications`, `JudgeProfiles`, `StripeWebhookEvents`, `EntryPayments`, `AccountErasures` |
 | Payments | `BuildingBlocks.Payments` (ADR-0052). Connected account and last status on `Organizers`; `StripeStatusUpdater` reads Stripe under the organizer row lock (`Persistence/OrganizerLock.cs`) |
 | Paid entries | `Competitions/{Create,Update,ChangeState}` check the price against the stored account status (`Competitions/Shared/ChargingAccounts`); `Update` locks the competition row. `Entries/Register` reserves and commits, then `Entries/Shared/CheckoutOpener` opens the page with no lock held (deleting payment and beers if it cannot). `PlaceHolding.At` decides which beers hold a place |
 | Payment end | `EntryPayments/Shared/PaymentSettler` confirms or expires a payment with its beers (competition lock, then payment), used by `PaymentNotifications/Receive` and the expiry consumer. A charge that cannot register is `RefundDue` |
 | Entries file | ClosedXML writes the organizer's `.xlsx` (`Entries/Shared/RegistrationsWorkbook`, ADR-0057); list and file share `Entries/Shared/CompetitionRegistrations` |
+| Erasure | `Accounts/Shared/PersonEraser` in one transaction; releases seats and forgets results through `ISeatRelease` and `IStoredResults` |
 | Value objects | `AllergyDeclaration` on `JudgeProfile`, `JudgeApplication` and `Judge` (health data: judge and organizer only, in no contract). `FromSql` cannot materialize these three: lock first, read afterwards |
 | Beer rules | `BeerEntry.Edit`/`Withdraw`, `Version`; locked when `withdrawn`, `expired`, `registration-closed` or `at-table` (`EntryLock`); `payment-pending` blocks only withdrawal. Withdrawn beers count nowhere. Lock order: competition, judges, beers by id (payments: competition, then payment); seating locks beers through `IEntryDirectory.LockCompetitionEntriesAsync` |
 | Contracts exposed | `ICompetitionAccess`, `IConflictOfInterestChecker`, `IEntryDirectory`, `IJudgeDirectory`, `IResultRecipients` (`Integration/`) |
 | Publishing | `Competition.Publish` (from `ChangeState`, under an advisory lock) sets `Competitions.Slug` (unique; required past `Draft`) |
-| Contracts consumed | `IStyleCatalog` (Catalog); `ICompetitionFinalizationGuard`, `IEntryTableAssignments`, `IJudgeSeats` (defined in `Contracts/Organization`, implemented by Judging) |
-| Domain events (`DomainEvents/` handlers) | `CompetitionStateChanged` (push to organizers), `CompetitionFinalizedEvent` (publishes `CompetitionFinalized`), `JudgeApplicationDecided` (publishes `SendApplicationDecision`), `BeerEntriesRegistered` (publishes `SendEntryConfirmation`), `EntryPaymentReserved` (publishes `ExpireEntryPayment`, delayed to `ReservedUntil`), `EntryPaymentRefundDue` (publishes `SendRefundNotice` for organizer and brewer) |
+| Contracts consumed | `IStyleCatalog` (Catalog); `ICompetitionFinalizationGuard`, `IEntryTableAssignments`, `IJudgeSeats`, `ISeatRelease` (defined in `Contracts/Organization`, implemented by Judging); `IStoredResults` (same, implemented by Publication) |
+| Domain events (`DomainEvents/` handlers) | `CompetitionStateChanged` (push to organizers), `CompetitionFinalizedEvent` (publishes `CompetitionFinalized`), `JudgeApplicationDecided` (publishes `SendApplicationDecision`), `BeerEntriesRegistered` (publishes `SendEntryConfirmation`), `EntryPaymentReserved` (publishes `ExpireEntryPayment`, delayed to `ReservedUntil`), `EntryPaymentRefundDue` (publishes `SendRefundNotice` for organizer and brewer), `AccountErased` (publishes `CloseErasedAccount`) |
 | Events published | `CompetitionFinalized` |
 | Events handled | none |
-| Background messages (internal, ADR-0047) | `SendApplicationDecision` (`organization.send-application-decision`), consumer in `JudgeApplications/Jobs/`. `SendEntryConfirmation` (`organization.send-entry-confirmation`), consumer in `Entries/Jobs/`. `ExpireEntryPayment` (`organization.expire-entry-payment`) and `SendRefundNotice` (`organization.send-refund-notice`, one per recipient), consumers in `EntryPayments/Jobs/`. |
+| Background messages (internal, ADR-0047) | `SendApplicationDecision` (`organization.send-application-decision`), consumer in `JudgeApplications/Jobs/`. `SendEntryConfirmation` (`organization.send-entry-confirmation`), consumer in `Entries/Jobs/`. `ExpireEntryPayment` (`organization.expire-entry-payment`) and `SendRefundNotice` (`organization.send-refund-notice`, one per recipient), consumers in `EntryPayments/Jobs/`. `CloseErasedAccount` (`organization.close-erased-account`, `CloseErasedAccountConsumer` in `Accounts/Jobs/`). |
 
 ## Judging
 
@@ -79,7 +81,7 @@ Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/
 | Aspect | Detail |
 |---|---|
 | Tables | `judging.`: `TastingTables`, `TableJudges`, `TableSamples`, `Evaluations`, `DiscrepancyAlerts` |
-| Contracts exposed | `IStoredEvaluations`, `ITableMembership` (`Contracts/Judging`); `ICompetitionFinalizationGuard`, `IEntryTableAssignments`, `IJudgeSeats` (`Contracts/Organization`, consumer-owned ports) (`Integration/`) |
+| Contracts exposed | `IStoredEvaluations` (with `GetEvaluatedEntryIdsAsync`), `ITableMembership` (`Contracts/Judging`); `ICompetitionFinalizationGuard`, `IEntryTableAssignments`, `IJudgeSeats`, `ISeatRelease` (`Contracts/Organization`, consumer-owned ports) (`Integration/`) |
 | Contracts consumed | `ICompetitionAccess`, `IConflictOfInterestChecker`, `IEntryDirectory`, `IJudgeDirectory` (Organization); `IStyleCatalog` (Catalog) |
 | Domain events (`DomainEvents/` handlers) | `JudgeRemoved`, `TableOrderFixed`, `EvaluationCompleted`, `TableClosed`, `DiscrepancyRaised`, `DiscrepancyResolved` (realtime pushes; the discrepancy pair fans out to the table and organizers in one handler), `EvaluationCorrectedEvent` (publishes `EvaluationCorrected`) |
 | Events published | `EvaluationCorrected` |
@@ -97,12 +99,12 @@ Judge-facing DTOs (`TastingOrder/Shared/Dtos/`) carry no entrant fields (blind a
 | Aspect | Detail |
 |---|---|
 | Tables | `publication.`: `GeneratedScoreSheets`, `ResultsArchives`, `ResultsPipelines`, `ResultEmailDeliveries` |
-| Contracts exposed | none |
+| Contracts exposed | `IStoredResults` (`Contracts/Organization`, consumer-owned port; `Integration/StoredResults`) |
 | Contracts consumed | `ICompetitionAccess`, `IResultRecipients` (Organization); `IStoredEvaluations` (Judging); `IStyleCatalog` (Catalog) |
 | Events published | none |
 | Domain events (`DomainEvents/` handlers) | `ResultEmailRetryRequested` (publishes `SendResultEmail`) |
 | Events handled | `CompetitionFinalized` by `StartPipelineOnCompetitionFinalized`; `EvaluationCorrected` by `RequestRefreshOnEvaluationCorrected` |
-| Background messages (internal, ADR-0047) | `GeneratePdfs` (`publication.generate-pdfs`), `BundleZip`, `SendResultEmail`, `RefreshResults`; consumers in `Dispatch/Jobs/`. Status in `ResultsPipeline` and `ResultEmailDelivery`. |
+| Background messages (internal, ADR-0047) | `GeneratePdfs` (`publication.generate-pdfs`), `BundleZip`, `SendResultEmail`, `RefreshResults`, `RebuildResults` (`publication.rebuild-results`, `RebuildResultsConsumer`); consumers in `Dispatch/Jobs/`. Status in `ResultsPipeline` and `ResultEmailDelivery`. |
 
 ## Host and shared projects
 
