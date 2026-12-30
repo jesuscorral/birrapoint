@@ -1,4 +1,3 @@
-import { CdkTrapFocus } from '@angular/cdk/a11y';
 import type { CdkDragDrop } from '@angular/cdk/drag-drop';
 import { CdkDrag, CdkDragHandle, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import type { OnDestroy, OnInit } from '@angular/core';
@@ -29,6 +28,13 @@ import type {
   TableProgressChangedEvent,
 } from '../../core/realtime/competition-hub.events';
 import { BpPageShellComponent } from '../../core/layout/bp-page-shell/bp-page-shell.component';
+import { PAGE_STYLES } from '../../core/layout/bp-page-shell/page.styles';
+import {
+  BpAlertComponent,
+  BpBadgeComponent,
+  BpButtonComponent,
+  BpConfirmDialogComponent,
+} from '../../shared/components';
 import { DiscrepancyApiService } from '../discrepancy/discrepancy-api.service';
 import { TastingOrderApiService } from './tasting-order-api.service';
 import type {
@@ -88,15 +94,25 @@ function swap<T>(items: T[], a: number, b: number): T[] {
 // open), the list becomes read-only and shows who fixed it.
 @Component({
   selector: 'app-judge-table-order',
-  imports: [RouterLink, CdkTrapFocus, CdkDropList, CdkDrag, CdkDragHandle, BpPageShellComponent],
+  imports: [
+    RouterLink,
+    CdkDropList,
+    CdkDrag,
+    CdkDragHandle,
+    BpPageShellComponent,
+    BpAlertComponent,
+    BpBadgeComponent,
+    BpButtonComponent,
+    BpConfirmDialogComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bp-page-shell homeLink="/judge/tables">
-      <p><a routerLink="/judge/tables">&larr; Mis mesas</a></p>
+      <a routerLink="/judge/tables" class="page-link">&larr; Mis mesas</a>
       <h1>{{ tableName() }}</h1>
 
       @if (loadError(); as message) {
-        <p role="alert">{{ message }}</p>
+        <bp-alert type="error">{{ message }}</bp-alert>
       }
 
       @if (!loadError()) {
@@ -111,7 +127,7 @@ function swap<T>(items: T[], a: number, b: number): T[] {
         }
 
         @if (otherJudges().length > 0) {
-          <section class="table-mates" aria-label="Otros jueces de esta mesa">
+          <section class="table-mates card" aria-label="Otros jueces de esta mesa">
             <h2>Otros jueces de esta mesa</h2>
             <ul>
               @for (member of otherJudges(); track $index) {
@@ -141,7 +157,7 @@ function swap<T>(items: T[], a: number, b: number): T[] {
         }
 
         @if (fixError(); as message) {
-          <p role="alert">{{ message }}</p>
+          <bp-alert type="error">{{ message }}</bp-alert>
         }
 
         @if (loading()) {
@@ -162,18 +178,22 @@ function swap<T>(items: T[], a: number, b: number): T[] {
                   <span class="drag-handle" cdkDragHandle aria-hidden="true">&#10021;</span>
                 }
                 <span class="sample-position">{{ i + 1 }}</span>
-                <span class="sample-blind-code">{{ sample.blindCode }}</span>
-                <span class="sample-style">{{ sample.styleName }} ({{ sample.styleCode }})</span>
-                <span class="sample-abv">{{ sample.abvPercent }}% ABV</span>
+                <div class="sample-info">
+                  <span class="sample-blind-code">{{ sample.blindCode }}</span>
+                  <span class="sample-style">{{ sample.styleName }} ({{ sample.styleCode }})</span>
+                  <span class="sample-abv">{{ sample.abvPercent }}% ABV</span>
+                </div>
 
                 @if (orderFixed()) {
                   <span class="sample-evaluation-status">
                     @switch (sample.evaluationStatus) {
                       @case ('Submitted') {
-                        <span class="badge badge--done">Enviada</span>
+                        <bp-badge class="badge--done" tone="success">Enviada</bp-badge>
                       }
                       @case ('PendingConsensus') {
-                        <span class="badge badge--pending-consensus">Pendiente de consenso</span>
+                        <bp-badge class="badge--pending-consensus" tone="danger"
+                          >Pendiente de consenso</bp-badge
+                        >
                       }
                       @default {
                         @if (sample.beerEntryId === firstReachableEntryId()) {
@@ -190,7 +210,7 @@ function swap<T>(items: T[], a: number, b: number): T[] {
                             Evaluar
                           </a>
                         } @else {
-                          <span class="badge badge--locked">Bloqueada</span>
+                          <bp-badge class="badge--locked">Bloqueada</bp-badge>
                         }
                       }
                     }
@@ -199,22 +219,20 @@ function swap<T>(items: T[], a: number, b: number): T[] {
 
                 @if (!orderFixed()) {
                   <span class="sample-move-controls">
-                    <button
-                      type="button"
-                      [attr.aria-label]="'Subir ' + sample.blindCode"
+                    <bp-button
+                      label="↑"
+                      variant="secondary"
+                      [ariaLabel]="'Subir ' + sample.blindCode"
                       [disabled]="!canMoveUp(i)"
-                      (click)="onMoveUp(i)"
-                    >
-                      &uarr;
-                    </button>
-                    <button
-                      type="button"
-                      [attr.aria-label]="'Bajar ' + sample.blindCode"
+                      (clicked)="onMoveUp(i)"
+                    />
+                    <bp-button
+                      label="↓"
+                      variant="secondary"
+                      [ariaLabel]="'Bajar ' + sample.blindCode"
                       [disabled]="!canMoveDown(i)"
-                      (click)="onMoveDown(i)"
-                    >
-                      &darr;
-                    </button>
+                      (clicked)="onMoveDown(i)"
+                    />
                   </span>
                 }
               </li>
@@ -222,31 +240,27 @@ function swap<T>(items: T[], a: number, b: number): T[] {
           </ol>
 
           @if (!orderFixed()) {
-            <button type="button" [disabled]="fixing()" (click)="onRequestFix()">
-              Fijar orden
-            </button>
+            <bp-button label="Fijar orden" [disabled]="fixing()" (clicked)="onRequestFix()" />
           }
 
           @if (!tableClosed()) {
             <div class="close-table">
               <!-- aria-disabled, not disabled: the button must keep focus and clicks to explain itself. -->
-              <button
-                type="button"
+              <bp-button
+                label="Cerrar mesa"
                 [disabled]="closing()"
-                [attr.aria-disabled]="canCloseTable() ? null : 'true'"
-                (click)="onRequestClose()"
-              >
-                Cerrar mesa
-              </button>
+                [ariaDisabled]="!canCloseTable()"
+                (clicked)="onRequestClose()"
+              />
               @if (closeMessage(); as message) {
-                <p role="alert">
+                <bp-alert type="error">
                   {{ message.text }}
                   @if (message.discrepancy) {
                     <a [routerLink]="['/judge', 'tables', tableId, 'discrepancies']">
                       Resolver discrepancias
                     </a>
                   }
-                </p>
+                </bp-alert>
               }
             </div>
           }
@@ -254,206 +268,184 @@ function swap<T>(items: T[], a: number, b: number): T[] {
       }
 
       @if (confirmingFix()) {
-        <div class="modal-backdrop" role="presentation" (click)="onCancelFixConfirm()">
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            aria-label="Confirmar fijar orden"
-            class="modal-panel"
-            cdkTrapFocus
-            cdkTrapFocusAutoCapture
-            (click)="$event.stopPropagation()"
-            (keydown.escape)="onCancelFixConfirm()"
-          >
-            <h2>Fijar orden de cata</h2>
-            <p>
-              Esto bloquea el orden de cata para todos los jueces de esta mesa y no se puede
-              deshacer. ¿Continuar?
-            </p>
-            <button type="button" [disabled]="fixing()" (click)="onConfirmFix()">
-              Confirmar fijar orden
-            </button>
-            <button type="button" (click)="onCancelFixConfirm()">Cancelar</button>
-          </div>
-        </div>
+        <bp-confirm-dialog
+          heading="Confirmar fijar orden de cata"
+          message="Esto bloquea el orden de cata para todos los jueces de esta mesa y no se puede deshacer. ¿Continuar?"
+          confirmLabel="Confirmar fijar orden"
+          [busy]="fixing()"
+          (confirmed)="onConfirmFix()"
+          (cancelled)="onCancelFixConfirm()"
+        />
       }
 
       @if (confirmingClose()) {
-        <div class="modal-backdrop" role="presentation" (click)="onCancelCloseConfirm()">
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            aria-label="Confirmar cierre de mesa"
-            class="modal-panel"
-            cdkTrapFocus
-            cdkTrapFocusAutoCapture
-            (click)="$event.stopPropagation()"
-            (keydown.escape)="onCancelCloseConfirm()"
-          >
-            <h2>Cerrar mesa</h2>
-            <p>
-              Esto bloquea la mesa y sus puntuaciones de forma permanente para todos los jueces y no
-              se puede deshacer. ¿Continuar?
-            </p>
-            <button type="button" [disabled]="closing()" (click)="onConfirmClose()">
-              Confirmar cierre de mesa
-            </button>
-            <button type="button" (click)="onCancelCloseConfirm()">Cancelar</button>
-          </div>
-        </div>
+        <bp-confirm-dialog
+          heading="Confirmar cierre de mesa"
+          message="Esto bloquea la mesa y sus puntuaciones de forma permanente para todos los jueces y no se puede deshacer. ¿Continuar?"
+          confirmLabel="Confirmar cierre de mesa"
+          [busy]="closing()"
+          (confirmed)="onConfirmClose()"
+          (cancelled)="onCancelCloseConfirm()"
+        />
       }
     </bp-page-shell>
   `,
-  styles: `
-    .discrepancy-banner {
-      background: #fee2e2;
-      color: #991b1b;
-      padding: 0.5rem 0.75rem;
-      border-radius: 0.5rem;
-      font-weight: 600;
-    }
+  styles: [
+    PAGE_STYLES,
+    `
+      .discrepancy-banner {
+        background: var(--color-bp-danger-50);
+        color: var(--color-bp-danger-800);
+        border: 1px solid var(--color-bp-danger-200);
+        padding: var(--spacing-3) var(--spacing-4);
+        border-radius: var(--radius-md);
+        font-weight: 600;
+      }
 
-    .table-mates {
-      margin: 1rem 0;
-      padding: 0.75rem 1rem;
-      border: 1px solid #d1d5db;
-      border-radius: 0.5rem;
-      background: #f9fafb;
-    }
+      .discrepancy-banner a,
+      .close-table a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        font-weight: 600;
+        text-decoration: underline;
+      }
 
-    .table-mates h2 {
-      margin: 0 0 0.5rem;
-      font-size: 0.9375rem;
-      font-weight: 700;
-    }
+      .table-mates {
+        margin: var(--spacing-4) 0;
+      }
 
-    .table-mates ul {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 0.25rem;
-    }
+      .table-mates h2 {
+        font-size: 1rem;
+        margin-bottom: var(--spacing-2);
+      }
 
-    .table-mate-rank {
-      color: #6b7280;
-      font-size: 0.875rem;
-    }
+      .table-mates ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--spacing-1);
+      }
 
-    .order-status {
-      margin: 0.5rem 0;
-    }
+      .table-mate-rank {
+        color: var(--color-bp-text-muted);
+        font-size: 0.875rem;
+      }
 
-    .order-status--fixed {
-      color: #166534;
-      font-weight: 600;
-    }
+      .order-status {
+        margin: var(--spacing-3) 0;
+        color: var(--color-bp-text-muted);
+      }
 
-    .order-status--closed {
-      color: #1e3a8a;
-      font-weight: 600;
-    }
+      .order-status--fixed {
+        color: var(--color-bp-exito-800);
+        font-weight: 600;
+      }
 
-    .sample-order-list {
-      list-style: none;
-      margin: 1rem 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 0.5rem;
-    }
+      .order-status--closed {
+        color: var(--color-bp-info-800);
+        font-weight: 600;
+      }
 
-    .sample-row {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      padding: 0.5rem 0.75rem;
-      border: 1px solid #d1d5db;
-      border-radius: 0.5rem;
-      background: #fff;
-    }
+      .sample-order-list {
+        list-style: none;
+        margin: var(--spacing-4) 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--spacing-2);
+      }
 
-    .drag-handle {
-      cursor: grab;
-      color: #6b7280;
-    }
+      .sample-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--spacing-3);
+        padding: var(--spacing-3) var(--spacing-4);
+        border: 1px solid var(--color-bp-border);
+        border-radius: var(--radius-lg);
+        background: var(--color-bp-surface);
+      }
 
-    .sample-position {
-      font-weight: 700;
-      min-width: 1.5rem;
-    }
+      .drag-handle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 44px;
+        min-height: 44px;
+        margin-left: calc(-1 * var(--spacing-3));
+        cursor: grab;
+        color: var(--color-bp-text-muted);
+      }
 
-    .sample-abv {
-      color: #6b7280;
-      font-size: 0.875rem;
-    }
+      .sample-position {
+        font-weight: 700;
+        min-width: 1.5rem;
+        color: var(--color-bp-cobre-700);
+      }
 
-    .sample-move-controls {
-      margin-left: auto;
-      display: flex;
-      gap: 0.25rem;
-    }
+      /* Below this width the buttons go to their own line instead of squeezing the style name. */
+      .sample-info {
+        flex: 1 1 8rem;
+        min-width: 0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0 var(--spacing-3);
+      }
 
-    .sample-evaluation-status {
-      margin-left: auto;
-    }
+      .sample-blind-code {
+        font-weight: 700;
+        color: var(--color-bp-text);
+      }
 
-    .evaluate-action {
-      padding: 0.25rem 0.75rem;
-      border-radius: 0.375rem;
-      background: #2563eb;
-      color: #fff;
-      text-decoration: none;
-      font-weight: 600;
-    }
+      .sample-abv {
+        color: var(--color-bp-text-muted);
+        font-size: 0.875rem;
+      }
 
-    .badge--done {
-      background: #dcfce7;
-      color: #166534;
-      padding: 0.15rem 0.5rem;
-      border-radius: 9999px;
-      font-size: 0.8rem;
-    }
+      .sample-move-controls {
+        margin-left: auto;
+        display: flex;
+        gap: var(--spacing-2);
+      }
 
-    .badge--pending-consensus {
-      background: #fee2e2;
-      color: #991b1b;
-      padding: 0.15rem 0.5rem;
-      border-radius: 9999px;
-      font-size: 0.8rem;
-    }
+      .sample-evaluation-status {
+        margin-left: auto;
+      }
 
-    .badge--locked {
-      background: #f3f4f6;
-      color: #4b5563;
-      padding: 0.15rem 0.5rem;
-      border-radius: 9999px;
-      font-size: 0.8rem;
-    }
+      .evaluate-action {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 var(--spacing-5);
+        border-radius: var(--radius-md);
+        background: var(--color-bp-cobre-600);
+        color: var(--color-bp-text-on-action);
+        text-decoration: none;
+        font-weight: 600;
+      }
 
-    .close-table button[aria-disabled='true'] {
-      background: #f3f4f6;
-      color: #4b5563;
-      cursor: not-allowed;
-    }
+      .evaluate-action:hover {
+        background: var(--color-bp-cobre-700);
+      }
 
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgb(0 0 0 / 50%);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
+      .evaluate-action:focus-visible {
+        outline: 2px solid var(--color-bp-cobre-700);
+        outline-offset: 2px;
+      }
 
-    .modal-panel {
-      background: #fff;
-      border-radius: 0.5rem;
-      padding: 1.5rem;
-      min-width: 20rem;
-    }
-  `,
+      .close-table {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--spacing-3);
+        margin-top: var(--spacing-4);
+      }
+    `,
+  ],
 })
 export class JudgeTableOrderComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
