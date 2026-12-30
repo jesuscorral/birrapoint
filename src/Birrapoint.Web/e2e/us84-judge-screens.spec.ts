@@ -49,8 +49,14 @@ async function expectFitsPhone(page: Page): Promise<void> {
 
 async function openSection(page: Page, name: string): Promise<{ section: Locator; bar: Locator }> {
   await page.getByRole('button', { name }).tap();
-  const section = page.getByRole('group', { name, exact: true });
+  // The legend also tells the range: "Aroma (0–12)".
+  const section = page.getByRole('group', { name: new RegExp(`^${name} \\(`) });
   return { section, bar: section.getByRole('slider', { name: 'Puntuación' }) };
+}
+
+async function tapBar(bar: Locator, end: 'start' | 'end'): Promise<void> {
+  const { width, height } = (await bar.boundingBox())!;
+  await bar.tap({ position: { x: end === 'start' ? 6 : width - 6, y: height / 2 } });
 }
 
 test.describe('US84, US85: the judge screens on a phone', () => {
@@ -135,16 +141,14 @@ test.describe('US84, US85: the judge screens on a phone', () => {
       await expectNoA11yViolations(phone, 'not scored');
 
       // A 0 by touch: a tap where the bar already is.
-      const box = (await appearance.bar.boundingBox())!;
-      await phone.touchscreen.tap(box.x + 6, box.y + box.height / 2);
+      await tapBar(appearance.bar, 'start');
       await expect(appearance.section).toContainText('0/3');
       await appearance.section.getByLabel('Comentario').fill(COMMENT);
 
       // By touch, on the last point of the widest range.
       const flavor = await openSection(phone, 'Sabor');
       await expect(flavor.section).toContainText('Sin puntuar');
-      const wide = (await flavor.bar.boundingBox())!;
-      await phone.touchscreen.tap(wide.x + wide.width - 6, wide.y + wide.height / 2);
+      await tapBar(flavor.bar, 'end');
       await expect(flavor.section).toContainText('20/20');
       await flavor.section.getByLabel('Comentario').fill(COMMENT);
 

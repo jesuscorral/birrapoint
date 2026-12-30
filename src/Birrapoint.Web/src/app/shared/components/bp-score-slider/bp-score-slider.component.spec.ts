@@ -75,6 +75,14 @@ describe('BpScoreSliderComponent', () => {
     expect(text()).toContain('0/12');
   });
 
+  // Browsers send no click for a finger on a range control.
+  it('gives a 0 when a finger is lifted at its start', () => {
+    bar.dispatchEvent(new Event('pointerup'));
+    fixture.detectChanges();
+
+    expect(bar.getAttribute('aria-valuetext')).toBe('0 de 12');
+  });
+
   it.each(['Home', 'ArrowLeft', 'ArrowDown', 'PageDown'])('gives a 0 with the key %s', (key) => {
     press(key);
 

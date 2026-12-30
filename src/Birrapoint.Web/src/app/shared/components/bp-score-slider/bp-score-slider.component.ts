@@ -53,6 +53,7 @@ const KEYS_TO_START = new Set(['Home', 'ArrowLeft', 'ArrowDown', 'PageDown']);
         [attr.aria-invalid]="hasError()"
         [attr.aria-describedby]="hasError() && errorMessage() ? id() + '-error' : null"
         (input)="onInput($event)"
+        (pointerup)="scoreZeroIfEmpty()"
         (click)="scoreZeroIfEmpty()"
         (keydown)="onKeydown($event)"
         (blur)="onTouched()"
@@ -190,6 +191,8 @@ export class BpScoreSliderComponent implements ControlValueAccessor {
   }
 
   // The bar already rests on 0, so choosing it is not a change and the browser says nothing.
+  // A finger sends pointerup but no click; assistive technology may send only the click. Scrolling
+  // the page over the bar ends in pointercancel, so it scores nothing.
   protected scoreZeroIfEmpty(): void {
     if (this.score() === null) {
       this.give(0);
