@@ -1,4 +1,4 @@
-import { test, expect, APIRequestContext, Browser, Locator, Page } from '@playwright/test';
+import { test, expect, Browser, Locator, Page } from '@playwright/test';
 import { loginAsOrganizer } from './support/auth';
 import { addTable, dropBeerOnTable, pointerDrag } from './support/board';
 import { API_BASE_URL, BASE_URL } from './support/env';
@@ -13,13 +13,17 @@ import {
   judgeSeat,
   WIZARD_STEPS,
 } from './support/organizer-wizard';
+import { pay, PAYMENT_PAGES, replaceStripe } from './support/payments';
+import { registerFromSignIn } from './support/sign-up';
+import type { NewAccount } from './support/sign-up';
 
-// quickstart.md scenario J1: a competition with a price from its publication to the evaluation,
+// quickstart.md scenario E1: a competition with a price from its publication to the evaluation,
 // with accounts created on the way. The specs of each story own the details of every step; this one
 // proves that the steps fit together. The API runs with the simulated provider (e2e:stack selects
 // it); Stripe is replaced in the browser.
 
 const CATEGORY = 'Estilos clásicos';
+const HUB_PATH = '/hubs/competition';
 const JUDGE = { firstName: 'Julia', lastName: 'Catadora' };
 
 const SECTIONS = [
@@ -30,50 +34,16 @@ const SECTIONS = [
   { legend: 'Impresión general', score: 8, comment: 'A clean, well-executed example of it.' },
 ];
 
-/** Every page of Stripe is replaced by one with a link back. */
-async function replaceStripe(page: Page, link: () => string): Promise<void> {
-  await page.route('https://payments.simulated.invalid/**', (route) =>
-    route.fulfill({
-      contentType: 'text/html',
-      body: `<h1>Stripe</h1><a href="${BASE_URL}${link()}">Back</a>`,
-    }),
-  );
-}
-
-/** Pays the page and delivers to the webhook the notification that Stripe would send. */
-async function pay(request: APIRequestContext, checkoutUrl: string): Promise<void> {
-  const checkoutId = new URL(checkoutUrl).pathname.split('/').pop()!;
-  const simulated = await request.post(
-    `${API_BASE_URL}/api/v1/simulated-payments/${checkoutId}/paid`,
-  );
-  expect(simulated.status()).toBe(200);
-  const { payload, signature } = await simulated.json();
-  const delivered = await request.post(`${API_BASE_URL}/api/v1/webhooks/stripe`, {
-    headers: { 'Stripe-Signature': signature, 'Content-Type': 'application/json' },
-    data: Buffer.from(payload, 'utf8'),
-  });
-  expect(delivered.status()).toBe(200);
-}
-
 /** Presses a button of the public page and creates the account on the way. */
 async function signUpFrom(
   page: Page,
   competitionPath: string,
   button: string,
-  person: { firstName: string; lastName: string; email: string },
+  account: NewAccount,
 ): Promise<void> {
-  const password = `Journey-${crypto.randomUUID()}`;
   await page.goto(competitionPath);
   await page.getByRole('button', { name: button }).click();
-  await page.locator('a[href*="/login-actions/registration"]').click();
-  const form = page.locator('#kc-register-form');
-  await form.locator('input[name="firstName"]').fill(person.firstName);
-  await form.locator('input[name="lastName"]').fill(person.lastName);
-  await form.locator('input[name="email"]').fill(person.email);
-  await form.locator('input[name="password"]').fill(password);
-  await form.locator('input[name="password-confirm"]').fill(password);
-  await form.locator('input[name="acceptTerms"]').check();
-  await form.locator('input[type="submit"]').click();
+  await registerFromSignIn(page, account);
 }
 
 async function fillBeer(page: Page, position: number, name: string, style: string): Promise<void> {
@@ -87,17 +57,22 @@ async function fillBeer(page: Page, position: number, name: string, style: strin
   await textbox('Alcohol (% vol.)').fill('6,2');
 }
 
+interface Received {
+  path: string;
+  /** Null when it could not be read: a navigation cancelled the request. */
+  body: string | null;
+}
+
 /** Everything the API sends to the page from now on: responses and realtime messages. */
-function recordReceived(page: Page): () => Promise<{ path: string; body: string }[]> {
-  const received: Promise<{ path: string; body: string }>[] = [];
+function recordReceived(page: Page): () => Promise<Received[]> {
+  const received: Promise<Received>[] = [];
   page.on('response', (response) => {
     if (response.url().startsWith(API_BASE_URL) && response.request().method() !== 'OPTIONS') {
       const path = new URL(response.url()).pathname;
       received.push(
         response.text().then(
           (body) => ({ path, body }),
-          // The body of a request that a navigation cancelled cannot be read.
-          () => ({ path, body: '' }),
+          () => ({ path, body: null }),
         ),
       );
     }
@@ -190,7 +165,7 @@ test.describe('A competition with a price, from its publication to the evaluatio
       await loginAsOrganizer(page, organizer.email, organizer.password);
       await page.goto('/organizer/payments');
       await page.getByRole('button', { name: 'Conectar con Stripe' }).click();
-      await page.waitForURL('https://payments.simulated.invalid/**');
+      await page.waitForURL(`${PAYMENT_PAGES}/**`);
       await page.getByRole('link', { name: 'Back' }).click();
       await expect(page.locator('.state')).toContainText('Lista para cobrar');
 
@@ -255,7 +230,7 @@ test.describe('A competition with a price, from its publication to the evaluatio
         .getByRole('checkbox', { name: 'He leído y acepto el texto de privacidad' })
         .check();
       await toPayment.click();
-      await brewerPage.waitForURL('https://payments.simulated.invalid/checkout/**');
+      await brewerPage.waitForURL(`${PAYMENT_PAGES}/checkout/**`);
       const checkoutUrl = brewerPage.url();
       await brewerPage.getByRole('link', { name: 'Back' }).click();
       const paymentStatus = brewerPage.getByRole('status');
@@ -297,6 +272,15 @@ test.describe('A competition with a price, from its publication to the evaluatio
       await judgePage.goto('/judge/tables');
       await judgePage.getByRole('link', { name: /Mesa 1/ }).click();
       await expect(judgePage.locator('li.sample-row')).toHaveCount(2);
+      // The page joins its table while the samples load, and joining is its first call to the hub.
+      // Its completion (a record of type 3) means that the next messages will arrive.
+      await expect
+        .poll(async () =>
+          (await received()).some(
+            ({ path, body }) => path === HUB_PATH && body?.includes('"type":3'),
+          ),
+        )
+        .toBe(true);
       await judgePage.getByRole('button', { name: 'Fijar orden' }).click();
       await judgePage
         .getByRole('alertdialog', { name: 'Confirmar fijar orden' })
@@ -311,18 +295,28 @@ test.describe('A competition with a price, from its publication to the evaluatio
 
       // --- Nothing the judge received says whose the beers are (BR-01) ---
       const messages = await received();
-      const samples = messages.filter(
-        ({ path }) => path === `/api/v1/me/tables/${tableId}/samples`,
-      );
-      expect(samples.some(({ body }) => blindCodes.every((code) => body.includes(code)))).toBe(
-        true,
-      );
+      const hasBothSamples = (body: string | null) =>
+        blindCodes.every((code) => body?.includes(code));
       expect(
-        messages.some(({ path, body }) => path.includes('/hubs/') && body.includes(tableId)),
-        'realtime messages were recorded',
+        messages.some(
+          ({ path, body }) =>
+            path === `/api/v1/me/tables/${tableId}/samples` && hasBothSamples(body),
+        ),
+        'the response with the samples was read',
       ).toBe(true);
+      // The only realtime message of this journey that has data of the samples.
+      expect(
+        messages.some(
+          ({ path, body }) =>
+            path === HUB_PATH && body?.includes('"TableOrderFixed"') && hasBothSamples(body),
+        ),
+        'the realtime message with the samples was read',
+      ).toBe(true);
+      const read = new Set(messages.filter(({ body }) => body !== null).map(({ path }) => path));
+      const neverRead = messages.map(({ path }) => path).filter((path) => !read.has(path));
+      expect(neverRead, 'something was read of every address').toEqual([]);
       const identity = [brewer.lastName, brewer.email, ...beers.map((beer) => beer.name)];
-      const leaks = messages.filter(({ body }) => identity.some((value) => body.includes(value)));
+      const leaks = messages.filter(({ body }) => identity.some((value) => body?.includes(value)));
       expect(leaks.map(({ path }) => path)).toEqual([]);
     } finally {
       await judgePage.context().close();

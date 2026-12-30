@@ -504,7 +504,7 @@ Shared primitives live in `shared/components/` (`bp-button`, `bp-input`, `bp-ale
 | E2E on a running stack | `npm run e2e` | Same suite, no stack handling; if the stack is not running every test fails on its first navigation |
 | E2E script tests | `npm run test:scripts` | `node:test` for `scripts/e2e-stack.mjs` (args, stop command per platform, readiness summary, defaults) |
 
-E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`, `board`, `api`, `offline`, `keycloak-admin`, `organizer-wizard`, `auth`, `judges` (judges apply and are accepted), `brewers` (brewers register beers).
+E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`, `board`, `api`, `offline`, `keycloak-admin`, `organizer-wizard`, `auth`, `judges` (judges apply and are accepted), `brewers` (brewers register beers), `payments` (simulated provider), `sign-up` (Keycloak registration form).
 | Performance | `k6 run tests/perf/api-budgets.js`, `npm run build:budget` | API p95 budgets (needs a bearer token); gzip initial-bundle gate |
 | Lint/format | `ng lint`, `npm run format:check`, `dotnet format --verify-no-changes` | CI gates |
 | Infra | `terraform test` in each environment root and module (Azure: `infra/azure/environments/prod`, `infra/azure/modules/*`, `infra/shared/modules/neon`; AWS: `infra/aws/environments/prod`, `infra/aws/modules/*`), `Invoke-Pester infra/azure/scripts/tests, infra/aws/scripts/tests`, `version.test.sh`, `DaprSecretsEnv.test.sh`, `RealmProd.test.sh`, `ApiAdminSecretGuard.test.sh` | Terraform image/naming rules, teardown logic, release versioning, Keycloak secret loader, production realm derivation, admin-secret guard |
