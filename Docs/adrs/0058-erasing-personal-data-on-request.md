@@ -25,10 +25,12 @@ A judge or a brewer can ask for their personal data to be erased (GDPR art. 17).
 - There is no undo. A failed transaction leaves everything; a success leaves only the account to close.
 - While sheets are being made again, the archive answers `202`, and a result email retried in that window fails and is retried.
 - The roles of the service account do not change, but the API now uses them to delete accounts and remove roles.
+- Messaging error queues are tables of our own database and keep the text of the exception. SMTP servers repeat the rejected address in their answer, so `BuildingBlocks.EmailSender` throws `EmailRejectedException` with the status codes only. Messages that failed before this change can still have an address: they are deleted once (`Docs/deployment/azure.md`).
+- The account is kept if Keycloak says it is an organizer's when it is about to be deleted, because the role can be newer than the token.
 - What is out of reach or kept:
   - Backups and database branches keep the data until they expire or are deleted, and a restore brings it back. Repeating erasures is manual (`Docs/deployment/azure.md`).
   - Emails, sheets and files already sent or downloaded cannot be recalled.
   - The email provider and Stripe keep their own records.
-  - Application, proxy and Keycloak logs, traces and messaging error queues are not rewritten.
+  - Application, proxy and Keycloak logs and traces are not rewritten.
   - Judges' free-text comments stay: a judge who signed one is not detected.
   - What payment records may keep still needs a legal review.

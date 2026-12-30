@@ -100,6 +100,27 @@ public sealed class ResultEmailFailureTests(ApiFactory factory) : IntegrationEve
         Assert.Equal(delivery.LastError, row.GetProperty("lastError").GetString());
     }
 
+    // FR-359: the sheets that named an erased judge are being made again.
+    [Fact]
+    public async Task AnEmailIsNeverSentWithoutItsSheets()
+    {
+        await using var host = NewHost();
+        using var organizer = OrganizerClient(host.Factory, NewOrganizerSub());
+        var (closed, entry, _, _, _) = await FailingRunAsync(host, organizer, "NoSheets");
+        EmailOf(host).Recover(entry.ParticipantEmail);
+        await MessagingDb.ExecuteAsync(ConnectionString, "DELETE FROM publication.\"GeneratedScoreSheets\" WHERE \"BeerEntryId\" = @id", ("id", entry.EntryId));
+
+        using var retry = await RetryAsync(organizer, closed.CompetitionId, entry.ParticipantId);
+
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        await EventualAssert.TrueAsync(async () =>
+        {
+            var delivery = await DispatchDb.DeliveryAsync(ConnectionString, closed.CompetitionId, entry.ParticipantId);
+            return delivery is { Status: "Failed" } && delivery.LastError!.Contains("being made again", StringComparison.Ordinal);
+        }, "the delivery fails", Slow);
+        Assert.Equal(0, EmailOf(host).SentCount(entry.ParticipantEmail));
+    }
+
     // FR-137, FR-041: the retry sends again once SMTP is back; asking again for a Completed delivery sends nothing.
     [Fact]
     public async Task RetryingAFailedDeliveryAfterTheServerRecoversCompletesItAndAnotherRetryIsIgnored()

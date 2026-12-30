@@ -36,7 +36,7 @@ public sealed class EmailSenderIndependenceTests
         var exported = typeof(IEmailSender).Assembly.GetExportedTypes().Select(t => t.Name).Order(StringComparer.Ordinal);
 
         Assert.Equal(
-            ["EmailAttachment", "EmailSenderServiceCollectionExtensions", "IEmailSender", "SmtpOptions"],
+            ["EmailAttachment", "EmailRejectedException", "EmailSenderServiceCollectionExtensions", "IEmailSender", "SmtpOptions"],
             exported);
     }
 

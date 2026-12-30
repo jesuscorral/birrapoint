@@ -3,7 +3,6 @@ using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Errors;
 using BirraPoint.Organization.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace BirraPoint.Organization.Identity;
 
@@ -32,7 +31,20 @@ internal sealed class OrganizerResolver(OrganizationDbContext db) : IOrganizerRe
             return organizer;
         }
 
+        // Under the lock, two first uses at once (a double click, two tabs) create one row, and an erasure at the same time
+        // either sees the row and keeps the account, or is seen here (FR-352, FR-353).
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.LockJudgeProfileAsync(sub, ct);
         await db.EnsureNotErasedAsync(sub, ct);
+        organizer = await db.Organizers.FirstOrDefaultAsync(o => o.KeycloakUserId == sub, ct)
+            ?? await AdoptOrCreateAsync(sub, email, emailVerified, givenName, familyName, ct);
+        await transaction.CommitAsync(ct);
+        return organizer;
+    }
+
+    private async Task<Organizer> AdoptOrCreateAsync(
+        string sub, string? email, bool emailVerified, string? givenName, string? familyName, CancellationToken ct)
+    {
 
         // Keycloak's `sub` for a given person can change independently of the Organizer row here
         // (realm re-import, the dev container losing its store, an admin recreating the account) —
@@ -41,7 +53,7 @@ internal sealed class OrganizerResolver(OrganizationDbContext db) : IOrganizerRe
         // (including creating another competition) fails with a DbUpdateException.
         if (!string.IsNullOrWhiteSpace(email))
         {
-            organizer = await db.Organizers.FirstOrDefaultAsync(o => o.Email == email, ct);
+            var organizer = await db.Organizers.FirstOrDefaultAsync(o => o.Email == email, ct);
             if (organizer is not null)
             {
                 // The row carries the connected Stripe account: only the proven owner of the address takes it over.
@@ -57,7 +69,7 @@ internal sealed class OrganizerResolver(OrganizationDbContext db) : IOrganizerRe
             }
         }
 
-        organizer = new Organizer
+        var created = new Organizer
         {
             KeycloakUserId = sub,
             // Keycloak always issues an `email` claim for real users (birrapoint-realm.json
@@ -68,24 +80,8 @@ internal sealed class OrganizerResolver(OrganizationDbContext db) : IOrganizerRe
             LastName = string.IsNullOrWhiteSpace(familyName) ? sub : familyName,
         };
 
-        db.Organizers.Add(organizer);
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException exception)
-            when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-        {
-            // Two first uses at once (a double click, two tabs): the other one created the row.
-            db.Entry(organizer).State = EntityState.Detached;
-            if (await db.Organizers.FirstOrDefaultAsync(o => o.KeycloakUserId == sub, ct) is not { } created)
-            {
-                throw;
-            }
-
-            return created;
-        }
-
-        return organizer;
+        db.Organizers.Add(created);
+        await db.SaveChangesAsync(ct);
+        return created;
     }
 }

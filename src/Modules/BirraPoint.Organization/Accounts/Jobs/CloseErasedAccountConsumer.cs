@@ -1,5 +1,6 @@
 using BirraPoint.Common.Messaging;
 using BirraPoint.Common.Security;
+using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Keycloak.Admin;
 using MassTransit;
@@ -34,7 +35,7 @@ internal sealed partial class CloseErasedAccountConsumer(
 
         if (erasure.AccountClosedAt is null)
         {
-            if (!await TryCloseAsync(erasure.Id, account, erasure.KeepsAccount, cancellationToken))
+            if (!await TryCloseAsync(erasure, account, cancellationToken))
             {
                 await background.PublishAsync(context.Message, NextTry, cancellationToken);
                 await dbContext.SaveChangesAsync(cancellationToken);
@@ -52,11 +53,17 @@ internal sealed partial class CloseErasedAccountConsumer(
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task<bool> TryCloseAsync(Guid erasureId, string account, bool keepsAccount, CancellationToken cancellationToken)
+    private async Task<bool> TryCloseAsync(AccountErasure erasure, string account, CancellationToken cancellationToken)
     {
         try
         {
-            await (keepsAccount
+            // The role can be newer than the token that the person used to erase (FR-352).
+            if (!erasure.KeepsAccount && await keycloak.HasRealmRoleAsync(account, Policies.Organizer, cancellationToken))
+            {
+                erasure.KeepAccount();
+            }
+
+            await (erasure.KeepsAccount
                 ? keycloak.RemoveRealmRolesAsync(account, ErasedRoles, cancellationToken)
                 : keycloak.DeleteUserAsync(account, cancellationToken));
             return true;
@@ -64,7 +71,7 @@ internal sealed partial class CloseErasedAccountConsumer(
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             // The message of the exception can carry the address of the user, so only its type is logged (FR-361).
-            LogNotClosed(erasureId, exception.GetType().Name);
+            LogNotClosed(erasure.Id, exception.GetType().Name);
             return false;
         }
     }

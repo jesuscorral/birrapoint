@@ -75,6 +75,46 @@ public sealed class MailKitEmailSenderTests(OpenMailpitFixture mailpit) : IClass
         Assert.Equal("reloaded@example.test", (await mailpit.SingleMessageToAsync(second)).GetProperty("From").GetProperty("Address").GetString());
     }
 
+    /// <summary>Servers repeat the rejected address in their answer, and callers store the error.</summary>
+    [Fact]
+    public async Task ARejectedRecipientIsReportedWithoutTheirAddress()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+#pragma warning disable CA2025 // Awaited below, before the listener is disposed.
+        var server = RejectRecipientAsync(listener);
+#pragma warning restore CA2025
+        var sender = MailpitFixture.Sender(new SmtpOptions
+        {
+            Host = "127.0.0.1",
+            Port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port,
+            From = "no-reply@example.test",
+        });
+
+        var error = await Assert.ThrowsAsync<EmailRejectedException>(
+            () => sender.SendAsync("someone@example.test", "Hello", "<p>Hello</p>", TestContext.Current.CancellationToken));
+
+        await server;
+        Assert.Contains("550", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("someone", error.ToString(), StringComparison.Ordinal);
+    }
+
+    private static async Task RejectRecipientAsync(System.Net.Sockets.TcpListener listener)
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var connection = await listener.AcceptTcpClientAsync(token);
+        await using var stream = connection.GetStream();
+        using var reader = new StreamReader(stream, Encoding.ASCII);
+        await using var writer = new StreamWriter(stream, Encoding.ASCII) { NewLine = "\r\n", AutoFlush = true };
+        await writer.WriteLineAsync("220 ready");
+        while (await reader.ReadLineAsync(token) is { } line)
+        {
+            await writer.WriteLineAsync(line.StartsWith("RCPT", StringComparison.OrdinalIgnoreCase)
+                ? $"550 5.1.1 mailbox unavailable: {line}"
+                : "250 ok");
+        }
+    }
+
     [Fact]
     public async Task StartTlsIsRequestedWhenConfigured()
     {

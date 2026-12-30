@@ -552,7 +552,7 @@ E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`
 - **Privacy text is provisional** (`features/registration/beer-registration/privacy-text.ts`, consent version
   `provisional-2`). The final legal text is needed before production; changing it needs a new version in the PWA and in
   `PrivacyText`.
-- **Erasure**: logs, traces, messaging error queues, backups and database branches are not rewritten, and repeating
+- **Erasure**: logs, traces, backups and database branches are not rewritten, and repeating
   erasures after a restore is manual (`Docs/deployment/azure.md`). What is kept for payments needs a legal review.
 - **Beer registration and payments have no rate limit of their own**: only the maximum of 10 beers per brewer and
   competition bounds them. A brewer can hold places without paying by cancelling and registering again (ADR-0052).
@@ -579,7 +579,8 @@ E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`
 - **Single API replica**: scaling out needs a SignalR backplane and a migration job (consumers are multi-replica safe: row locks and idempotent steps, ADR-0047).
 - **Keycloak**: JDBC uses `sslmode=require` (API uses `VerifyFull`). The password policy is
   limited to length and username/email rules (ADR-0026).
-- **Messaging**: faulted messages go to the transport's `_error` queues, which have no UI or alert.
+- **Messaging**: faulted messages go to the transport's `_error` queues, which have no UI or alert. They keep the text of
+  the exception, so an exception thrown in a consumer must not carry personal data (ADR-0058).
 - **Monitor "Order fixed by"** note comes only from the live event; no REST backfill.
 - **Outbox rows** rejected definitively before ever persisting keep retrying with no UI to discard
   them.
