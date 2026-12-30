@@ -109,14 +109,15 @@ const KEYS_TO_START = new Set(['Home', 'ArrowLeft', 'ArrowDown', 'PageDown']);
       width: 100%;
       min-height: 44px;
       margin: 0;
-      accent-color: var(--color-bp-cobre-500);
+      /* A lighter colour makes Chromium paint the rest of the bar almost black. */
+      accent-color: var(--color-bp-cobre-700);
       cursor: pointer;
       /* A finger that scrolls the sheet does not change the score. */
       touch-action: pan-y;
     }
 
     input.is-empty {
-      accent-color: var(--color-bp-text-subtle);
+      accent-color: var(--color-bp-text-muted);
     }
 
     input:focus-visible {

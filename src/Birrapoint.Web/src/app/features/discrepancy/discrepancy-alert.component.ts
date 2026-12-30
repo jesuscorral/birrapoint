@@ -298,6 +298,12 @@ interface AdjustFormState {
         color: var(--color-bp-text);
       }
 
+      /* The legend floats to sit inside the section: what follows starts below it. */
+      .evaluation-section legend + * {
+        display: block;
+        clear: both;
+      }
+
       .comment-hint {
         margin: calc(-1 * var(--spacing-3)) 0 0;
         font-size: 0.875rem;

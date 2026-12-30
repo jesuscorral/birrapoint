@@ -121,7 +121,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       grid-area: range;
       min-width: 0;
       width: 100%;
-      accent-color: var(--color-bp-cobre-500);
+      accent-color: var(--color-bp-cobre-700);
       min-height: 44px;
     }
   `,

@@ -116,9 +116,11 @@ function errorMessage(error: ApiError): string {
             <li class="table-progress-row card" [attr.data-table-id]="row.tableId">
               <div class="table-progress-header">
                 <span class="table-name">{{ row.name }}</span>
-                <bp-badge [tone]="row.state === 'Open' ? 'success' : 'neutral'">{{
-                  tableStateLabel(row.state)
-                }}</bp-badge>
+                <bp-badge
+                  [class]="'badge badge--' + row.state.toLowerCase()"
+                  [tone]="row.state === 'Open' ? 'success' : 'neutral'"
+                  >{{ tableStateLabel(row.state) }}</bp-badge
+                >
                 <span class="table-progress-count"
                   >{{ row.completed }} / {{ row.expected }} ({{ row.percent }}%)</span
                 >
