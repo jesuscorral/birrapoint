@@ -53,6 +53,7 @@ Only the steps listed exist; other steps (e.g. `verde-200`) are not defined.
 | cobre-500 | `#D07A4C` | 208, 122, 76 | Brand copper; decorative / large elements only | 3.20:1 on white |
 | cobre-600 | `#B85C33` | 184, 92, 51 | **Primary button**, links | 4.55:1 on white |
 | cobre-700 | `#9A4B27` | 154, 75, 39 | Primary button hover / active | 6.16:1 on white |
+| cobre-800 | `#6F3318` | 111, 51, 24 | Text on cobre-100 ("full" state of the public pages) | 7.60:1 on cobre-100 |
 
 ### Bone neutrals (hueso) — backgrounds
 
@@ -270,7 +271,7 @@ State of a row or a card. The text must say the state by itself; the tone only a
 
 ### Automated check
 
-`src/app/design-system.spec.ts` (Jest, FR-372) fails when a component has a fixed colour (hex, `rgb()`, `hsl()`) or a `<button>` with neither a class nor a rule in its styles. The only colour exception is the drawing of the welcome page, listed in the test.
+`src/app/design-system.spec.ts` (Jest, FR-372) fails when any file under `src/app` has a fixed colour (hex, `rgb()`, `hsl()` or a common colour name), or a component has a `<button>` with neither a class nor a rule in its styles. The colour exceptions are listed in the test with their reason: the drawings of the welcome page and the logo, and the palette of the categories.
 
 ### Validation
 

@@ -38,6 +38,11 @@ describe('BpScoreSliderComponent', () => {
     return (fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
   }
 
+  function pointer(type: string, button = 0): void {
+    bar.dispatchEvent(new MouseEvent(type, { button }));
+    fixture.detectChanges();
+  }
+
   function press(key: string): void {
     bar.dispatchEvent(new KeyboardEvent('keydown', { key }));
     fixture.detectChanges();
@@ -50,7 +55,8 @@ describe('BpScoreSliderComponent', () => {
   });
 
   it('is labelled and shows its range', () => {
-    expect(bar.labels?.[0].textContent).toContain('Puntuación');
+    const name = document.getElementById(bar.getAttribute('aria-labelledby') ?? '');
+    expect(name?.textContent).toContain('Puntuación');
     expect([bar.min, bar.max, bar.step]).toEqual(['0', '12', '1']);
     const range = [...fixture.nativeElement.querySelectorAll('.score__range span')];
     expect(range.map((end: Element) => end.textContent)).toEqual(['0', '12']);
@@ -77,10 +83,31 @@ describe('BpScoreSliderComponent', () => {
 
   // Browsers send no click for a finger on a range control.
   it('gives a 0 when a finger is lifted at its start', () => {
-    bar.dispatchEvent(new Event('pointerup'));
-    fixture.detectChanges();
+    pointer('pointerdown');
+    pointer('pointerup');
 
     expect(bar.getAttribute('aria-valuetext')).toBe('0 de 12');
+  });
+
+  it('is still not scored after a tap on its name', () => {
+    fixture.nativeElement.querySelector('.score__label').click();
+    fixture.detectChanges();
+
+    expect(host.control.value).toBeNull();
+  });
+
+  it('is still not scored after a right click, a drag from elsewhere or a scroll', () => {
+    pointer('pointerdown', 2);
+    pointer('pointerup', 2);
+    expect(host.control.value).toBeNull();
+
+    pointer('pointerup');
+    expect(host.control.value).toBeNull();
+
+    pointer('pointerdown');
+    pointer('pointercancel');
+    pointer('pointerup');
+    expect(host.control.value).toBeNull();
   });
 
   it.each(['Home', 'ArrowLeft', 'ArrowDown', 'PageDown'])('gives a 0 with the key %s', (key) => {

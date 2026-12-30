@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { test, expect, Page, Locator } from '@playwright/test';
 import { createJudgeUser, deleteUser, ProvisionedJudge } from './support/keycloak-admin';
 import { goToLogin, submitKeycloakLogin, loginAsJudge } from './support/auth';
@@ -470,6 +471,11 @@ test.describe('US11 — discrepancy consensus', () => {
         await expect(openAlertCardsB).toHaveCount(1);
 
         await openAlertCardsB.getByRole('button', { name: 'Ajustar mi evaluación' }).click();
+        await expect(sectionFieldset(pageB, 'Aroma')).toBeVisible();
+        const axe = await new AxeBuilder({ page: pageB })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+          .analyze();
+        expect(axe.violations, JSON.stringify(axe.violations, null, 2)).toEqual([]);
         await fillAdjustmentForm(pageB, buildSections(JUDGE_B_ADJUSTED_SCORES, 'Judge B adjusted'));
 
         const submitAdjustmentButtonB = openAlertCardsB.getByRole('button', {

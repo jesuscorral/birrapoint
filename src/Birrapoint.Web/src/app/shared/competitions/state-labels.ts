@@ -1,12 +1,13 @@
-import type { CompetitionState } from '../../core/api/competitions-api.service';
 import type { BadgeTone } from '../components/bp-badge/bp-badge.component';
 
-const COMPETITION_STATES: Record<CompetitionState, { label: string; tone: BadgeTone }> = {
+const COMPETITION_STATES = {
   Draft: { label: 'Borrador', tone: 'accent' },
   Active: { label: 'Activa', tone: 'success' },
   InEvaluation: { label: 'En evaluación', tone: 'info' },
   Finalized: { label: 'Finalizada', tone: 'neutral' },
-};
+} satisfies Record<string, { label: string; tone: BadgeTone }>;
+
+type CompetitionState = keyof typeof COMPETITION_STATES;
 
 const TABLE_STATES: Record<string, string> = { Open: 'Abierta', Closed: 'Cerrada' };
 

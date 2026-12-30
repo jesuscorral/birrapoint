@@ -24,8 +24,9 @@ const KEYS_TO_START = new Set(['Home', 'ArrowLeft', 'ArrowDown', 'PageDown']);
   template: `
     <div class="score">
       <div class="score__header">
-        <label class="score__label" [for]="id()"
-          >{{ label() }} <span class="score__required" aria-hidden="true">*</span></label
+        <!-- Not a label element: it passes its taps to the bar, which would give a 0. -->
+        <span class="score__label" [id]="id() + '-label'"
+          >{{ label() }} <span class="score__required" aria-hidden="true">*</span></span
         >
         <!-- The control announces the same through aria-valuetext. -->
         <span
@@ -46,6 +47,7 @@ const KEYS_TO_START = new Set(['Home', 'ArrowLeft', 'ArrowDown', 'PageDown']);
         step="1"
         [max]="max()"
         [id]="id()"
+        [attr.aria-labelledby]="id() + '-label'"
         [class.is-empty]="score() === null"
         [disabled]="disabled()"
         [value]="score() ?? 0"
@@ -53,7 +55,9 @@ const KEYS_TO_START = new Set(['Home', 'ArrowLeft', 'ArrowDown', 'PageDown']);
         [attr.aria-invalid]="hasError()"
         [attr.aria-describedby]="hasError() && errorMessage() ? id() + '-error' : null"
         (input)="onInput($event)"
-        (pointerup)="scoreZeroIfEmpty()"
+        (pointerdown)="onPointerDown($event)"
+        (pointercancel)="pressed = false"
+        (pointerup)="onPointerUp()"
         (click)="scoreZeroIfEmpty()"
         (keydown)="onKeydown($event)"
         (blur)="onTouched()"
@@ -168,6 +172,9 @@ export class BpScoreSliderComponent implements ControlValueAccessor {
     return score === null ? `${NOT_SCORED}, máximo ${this.max()}` : `${score} de ${this.max()}`;
   });
 
+  /** The main button, or a finger, went down on the bar and is still there. */
+  protected pressed = false;
+
   private onChange: (value: number | null) => void = () => undefined;
   protected onTouched: () => void = () => undefined;
 
@@ -189,6 +196,17 @@ export class BpScoreSliderComponent implements ControlValueAccessor {
 
   protected onInput(event: Event): void {
     this.give((event.target as HTMLInputElement).valueAsNumber);
+  }
+
+  protected onPointerDown(event: PointerEvent): void {
+    this.pressed = event.button === 0;
+  }
+
+  protected onPointerUp(): void {
+    if (this.pressed) {
+      this.scoreZeroIfEmpty();
+    }
+    this.pressed = false;
   }
 
   // The bar already rests on 0, so choosing it is not a change and the browser says nothing.
