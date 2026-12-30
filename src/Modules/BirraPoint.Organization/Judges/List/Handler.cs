@@ -1,3 +1,4 @@
+using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Judges.Shared.Dtos;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
@@ -24,7 +25,8 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
             .AsNoTracking()
             .Where(j => j.CompetitionId == request.CompetitionId)
             .Select(j => new JudgeProfileDto(
-                j.Id, j.Email, j.DisplayName, j.BjcpRank, j.BjcpId, j.PreferredCategory, j.Preferences, AllergiesDto.From(j.Allergies)))
+                j.Id, ErasedIdentity.VisibleEmail(j.KeycloakUserId, j.Email), j.DisplayName, j.BjcpRank, j.BjcpId, j.PreferredCategory,
+                j.Preferences, AllergiesDto.From(j.Allergies)))
             .ToListAsync(cancellationToken);
     }
 }

@@ -1,3 +1,5 @@
+using BirraPoint.Common.Security;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -15,5 +17,12 @@ internal static class Setup
             .WithTags("Accounts");
 
         GrantRole.Endpoint.Map(group);
+
+        // Only who judges or enters beers has data to erase here (FR-346).
+        var erasure = endpoints.MapGroup("/api/v1/me/erasure")
+            .RequireAuthorization(new AuthorizeAttribute { Roles = $"{Policies.Judge},{Policies.Brewer}" })
+            .WithTags("Accounts");
+        PreviewErasure.Endpoint.Map(erasure);
+        EraseData.Endpoint.Map(erasure);
     }
 }

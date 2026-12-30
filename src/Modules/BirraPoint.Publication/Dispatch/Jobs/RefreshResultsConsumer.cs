@@ -84,7 +84,9 @@ internal sealed class RefreshResultsConsumer(
             await dbContext.SaveChangesAsync(cancellationToken);
         }
 
-        if (archiveExists)
+        // Asked again under the lock: it may have been removed meanwhile with the sheets that named an erased judge, and then
+        // the rebuild makes it, once they are all there (FR-359).
+        if (archiveExists && await dbContext.ResultsArchives.AnyAsync(a => a.CompetitionId == competitionId, cancellationToken))
         {
             await archiveBuilder.BuildAsync(competitionId, cancellationToken);
         }

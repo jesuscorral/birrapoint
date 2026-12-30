@@ -35,6 +35,12 @@ internal sealed class Handler(PublicationDbContext dbContext, ICurrentUser curre
             .Select(p => (DispatchStatus?)p.ArchiveStatus)
             .FirstOrDefaultAsync(cancellationToken);
 
-        return new Response(null, (archiveStatus ?? DispatchStatus.Pending).ToString());
+        // Complete and not there: it was removed because it named an erased judge, and it is being made again (FR-359).
+        return new Response(null, archiveStatus switch
+        {
+            null => nameof(DispatchStatus.Pending),
+            DispatchStatus.Completed => nameof(DispatchStatus.Running),
+            var status => status.Value.ToString(),
+        });
     }
 }

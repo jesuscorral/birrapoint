@@ -4,5 +4,5 @@ namespace BirraPoint.Organization.Domain;
 /// send, so both change together. It is provisional until the final legal text exists.</summary>
 internal static class PrivacyText
 {
-    public const string CurrentVersion = "provisional-1";
+    public const string CurrentVersion = "provisional-2";
 }

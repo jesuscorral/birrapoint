@@ -10,6 +10,9 @@ namespace BirraPoint.Organization.Entries.Shared;
 internal sealed record CompetitionRegistration(
     BeerEntry Entry, Participant Brewer, EntryPayment? Payment, string? CategoryName, string StyleName)
 {
+    /// <summary>Empty for a brewer who erased their data.</summary>
+    public string BrewerEmail => ErasedIdentity.VisibleEmail(Brewer.KeycloakUserId, Brewer.Email);
+
     public BeerEntryStatus StatusAt(DateTimeOffset now) => Entry.StatusAt(now);
 
     public OrganizerPaymentStatus PaymentStatusAt(DateTimeOffset now) => Payment?.StatusAt(now) switch

@@ -8,11 +8,25 @@ internal class Judge : Entity
 {
     public Guid CompetitionId { get; set; }
 
+    private string _email = string.Empty;
+
+    private string _keycloakUserId = string.Empty;
+
+#pragma warning disable S2292 // A required property is init-only, so a later change must go through the field (Erase).
     /// <summary>COI matching key vs Participant.Email + EntryCollaborator.Email; unique per competition.</summary>
-    public required string Email { get; init; }
+    public required string Email
+    {
+        get => _email;
+        init => _email = value;
+    }
 
     /// <summary>The account that applied: what recognises the judge everywhere, never the email (FR-328).</summary>
-    public required string KeycloakUserId { get; init; }
+    public required string KeycloakUserId
+    {
+        get => _keycloakUserId;
+        init => _keycloakUserId = value;
+    }
+#pragma warning restore S2292
 
     public required string DisplayName { get; set; }
 
@@ -65,6 +79,19 @@ internal class Judge : Entity
         }
 
         CopyFrom(application);
+    }
+
+    /// <summary>Leaves the row that the scores and the seats point to, without the person (FR-349, FR-357).</summary>
+    public void Erase()
+    {
+        _email = ErasedIdentity.NewEmail();
+        _keycloakUserId = ErasedIdentity.NewAccountId();
+        DisplayName = ErasedIdentity.JudgeName;
+        BjcpRank = null;
+        BjcpId = null;
+        PreferredCategory = null;
+        Preferences = null;
+        Allergies = null;
     }
 
     private void CopyFrom(JudgeApplication application)

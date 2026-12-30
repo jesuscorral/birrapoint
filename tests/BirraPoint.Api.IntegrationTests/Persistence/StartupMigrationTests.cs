@@ -130,7 +130,7 @@ public sealed class StartupMigrationTests(EmptyDatabaseApiFactory empty, SharedH
                     "publication" => "_ResultsPipelineAndDeliveries",
                     _ => null,
                 };
-                var laterMigrations = schema == "organization" ? 10 : 0;
+                var laterMigrations = schema == "organization" ? 11 : 0;
                 Assert.Equal((backgroundWorkMigration is null ? 2 : 3) + laterMigrations, applied.Count);
                 Assert.EndsWith("_DropLegacyOutbox", applied[1], StringComparison.Ordinal);
                 if (backgroundWorkMigration is not null)
@@ -153,6 +153,7 @@ public sealed class StartupMigrationTests(EmptyDatabaseApiFactory empty, SharedH
                     Assert.EndsWith("_PaymentConfirmation", applied[10], StringComparison.Ordinal);
                     Assert.EndsWith("_RemoveJudgeProvisioning", applied[11], StringComparison.Ordinal);
                     Assert.EndsWith("_RemoveBeerImport", applied[12], StringComparison.Ordinal);
+                    Assert.EndsWith("_AddAccountErasures", applied[13], StringComparison.Ordinal);
                 }
             }
             else

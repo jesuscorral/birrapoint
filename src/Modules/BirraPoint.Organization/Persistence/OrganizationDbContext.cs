@@ -36,6 +36,8 @@ internal sealed class OrganizationDbContext(DbContextOptions<OrganizationDbConte
 
     public DbSet<JudgeProfile> JudgeProfiles => Set<JudgeProfile>();
 
+    public DbSet<AccountErasure> AccountErasures => Set<AccountErasure>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

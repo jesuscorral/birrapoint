@@ -1,3 +1,4 @@
+using BirraPoint.Organization.Accounts.Shared;
 using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Errors;
 using BirraPoint.Organization.Persistence;
@@ -30,6 +31,8 @@ internal sealed class OrganizerResolver(OrganizationDbContext db) : IOrganizerRe
         {
             return organizer;
         }
+
+        await db.EnsureNotErasedAsync(sub, ct);
 
         // Keycloak's `sub` for a given person can change independently of the Organizer row here
         // (realm re-import, the dev container losing its store, an admin recreating the account) —

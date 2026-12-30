@@ -21,3 +21,8 @@ internal sealed record SendResultEmail(Guid CompetitionId, Guid ParticipantId);
 [EntityName("publication.refresh-results")]
 [MessageUrn("birrapoint:publication.refresh-results:v1")]
 internal sealed record RefreshResults(Guid CompetitionId, Guid BeerEntryId);
+
+/// <summary>Background message: make again, without emailing, the documents removed because they named an erased judge (FR-359).</summary>
+[EntityName("publication.rebuild-results")]
+[MessageUrn("birrapoint:publication.rebuild-results:v1")]
+internal sealed record RebuildResults(Guid CompetitionId);

@@ -26,7 +26,7 @@ public sealed class SchemaIsolationTests(ApiFactory factory) : IClassFixture<Api
         ["organization"] =
         [
             "Competitions", "Organizers", "CompetitionCategories", "CompetitionCategoryStyles", "Participants",
-            "BeerEntries", "EntryCollaborators", "Judges",
+            "AccountErasures", "BeerEntries", "EntryCollaborators", "Judges",
             "JudgeApplications", "JudgeProfiles", "BrewerProfiles", "StripeWebhookEvents", "EntryPayments",
         ],
         ["judging"] =

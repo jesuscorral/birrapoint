@@ -25,7 +25,7 @@ internal sealed class SendApplicationDecisionConsumer(
         var application = await dbContext.JudgeApplications
             .AsNoTracking()
             .FirstOrDefaultAsync(a => a.Id == applicationId, cancellationToken);
-        if (application?.DecidedAt != context.Message.DecidedAt)
+        if (application?.DecidedAt != context.Message.DecidedAt || ErasedIdentity.Is(application.KeycloakUserId))
         {
             return;
         }

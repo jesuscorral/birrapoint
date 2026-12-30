@@ -148,6 +148,10 @@ internal class EntryPayment : Entity
         return true;
     }
 
+    /// <summary>Forgets the address of the page, which shows the payer's data (FR-358). Everything that finds the charge
+    /// stays.</summary>
+    public void ErasePage() => CheckoutUrl = null;
+
     /// <summary>False when there was nothing to cancel. The caller withdraws its beers. An expired payment is cancelled only
     /// by the cancellation that closed its page: the notification of that may have come first (ADR-0052).</summary>
     public bool Cancel(bool pageClosed = false)

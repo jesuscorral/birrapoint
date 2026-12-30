@@ -25,7 +25,7 @@ internal sealed class SendEntryConfirmationConsumer(
 
         var recipient = await dbContext.Participants
             .AsNoTracking()
-            .Where(p => p.Id == participantId)
+            .Where(p => p.Id == participantId && !p.KeycloakUserId.StartsWith(ErasedIdentity.AccountPrefix))
             .Join(dbContext.Competitions, p => p.CompetitionId, c => c.Id, (p, c) => new { p.Name, p.Email, Competition = c.Name })
             .SingleOrDefaultAsync(cancellationToken);
         var beers = await dbContext.BeerEntries
@@ -36,7 +36,7 @@ internal sealed class SendEntryConfirmationConsumer(
             .Select(e => new { e.BeerName, e.StyleCode })
             .ToListAsync(cancellationToken);
 
-        // The competition or the entries were removed since: nothing left to confirm.
+        // The competition, the entries or the person were removed since: nothing left to confirm.
         if (recipient is null || beers.Count == 0)
         {
             return;

@@ -1,5 +1,6 @@
 using BirraPoint.Common.Persistence;
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -46,7 +47,8 @@ internal sealed class JudgeDirectory(
             .AsNoTracking()
             .Where(j => ids.Contains(j.Id))
             .OrderBy(j => j.DisplayName)
-            .Select(j => new JudgeSummary(j.Id, j.CompetitionId, j.Email, j.DisplayName, j.BjcpRank))
+            .Select(j => new JudgeSummary(
+                j.Id, j.CompetitionId, ErasedIdentity.VisibleEmail(j.KeycloakUserId, j.Email), j.DisplayName, j.BjcpRank))
             .ToListAsync(cancellationToken);
     }
 

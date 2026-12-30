@@ -10,4 +10,7 @@ public interface IStoredEvaluations
     /// list. Descriptors are already deserialized.</summary>
     Task<IReadOnlyDictionary<Guid, IReadOnlyList<StoredEvaluationDto>>> GetByEntriesAsync(
         IReadOnlyCollection<Guid> beerEntryIds, CancellationToken cancellationToken = default);
+
+    /// <summary>The entries with an evaluation of that judge, whatever its state.</summary>
+    Task<IReadOnlyList<Guid>> GetEvaluatedEntryIdsAsync(Guid judgeId, CancellationToken cancellationToken = default);
 }

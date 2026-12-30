@@ -24,7 +24,7 @@ internal sealed class ResultRecipients(OrganizationDbContext dbContext) : IResul
     public async Task<IReadOnlyList<ResultRecipient>> GetRecipientsAsync(Guid competitionId, CancellationToken cancellationToken = default) =>
         await dbContext.Participants
             .AsNoTracking()
-            .Where(p => p.CompetitionId == competitionId
+            .Where(p => p.CompetitionId == competitionId && !p.KeycloakUserId.StartsWith(ErasedIdentity.AccountPrefix)
                 && dbContext.BeerEntries.Any(e => e.ParticipantId == p.Id && e.Status == BeerEntryStatus.Registered))
             .Select(p => new ResultRecipient(p.Id, p.Email))
             .ToListAsync(cancellationToken);
@@ -32,7 +32,7 @@ internal sealed class ResultRecipients(OrganizationDbContext dbContext) : IResul
     public Task<ResultRecipient?> GetRecipientAsync(Guid participantId, CancellationToken cancellationToken = default) =>
         dbContext.Participants
             .AsNoTracking()
-            .Where(p => p.Id == participantId)
+            .Where(p => p.Id == participantId && !p.KeycloakUserId.StartsWith(ErasedIdentity.AccountPrefix))
             .Select(p => new ResultRecipient(p.Id, p.Email))
             .FirstOrDefaultAsync(cancellationToken);
 }

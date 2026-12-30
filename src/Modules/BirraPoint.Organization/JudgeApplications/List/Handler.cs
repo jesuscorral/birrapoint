@@ -26,7 +26,7 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
             .OrderBy(a => a.DisplayName)
             .ThenBy(a => a.Id)
             .Select(a => new Response(
-                a.Id, a.DisplayName, a.Email, a.BjcpRank, a.BjcpId, a.PreferredCategory, a.Preferences,
+                a.Id, a.DisplayName, ErasedIdentity.VisibleEmail(a.KeycloakUserId, a.Email), a.BjcpRank, a.BjcpId, a.PreferredCategory, a.Preferences,
                 // The organizer stops seeing the health data of an application that no longer counts (FR-256).
                 a.Status == JudgeApplicationStatus.Pending || a.Status == JudgeApplicationStatus.Accepted
                     ? AllergiesDto.From(a.Allergies)

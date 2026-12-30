@@ -76,7 +76,7 @@ public sealed class RegisterBeersApiTests(ApiFactory factory) : IClassFixture<Ap
 
         var participant = Assert.Single(await ParticipantsAsync(factory, competition.Id));
         Assert.Equal((account.Sub, account.Email), (participant.KeycloakUserId, participant.Email));
-        Assert.Equal("provisional-1", participant.ConsentVersion);
+        Assert.Equal("provisional-2", participant.ConsentVersion);
         Assert.NotNull(participant.ConsentAt);
 
         var stored = await EntriesAsync(factory, competition.Id);
