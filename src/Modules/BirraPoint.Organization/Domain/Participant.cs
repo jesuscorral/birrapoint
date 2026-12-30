@@ -11,6 +11,8 @@ internal class Participant : Entity
 
     private string _email = string.Empty;
 
+    private string _keycloakUserId = string.Empty;
+
     /// <summary>Where the results go; unique per competition.</summary>
 #pragma warning disable S2292 // A required property is init-only, so a later change must go through the field (ChangeEmail).
     public required string Email
@@ -29,7 +31,13 @@ internal class Participant : Entity
     public string? Phone { get; set; }
 
     /// <summary>The account that registered: what recognises the participant (FR-335) and what judges are compared by (FR-248).</summary>
-    public required string KeycloakUserId { get; init; }
+#pragma warning disable S2292 // As the address: only Erase changes it.
+    public required string KeycloakUserId
+    {
+        get => _keycloakUserId;
+        init => _keycloakUserId = value;
+    }
+#pragma warning restore S2292
 
     /// <summary>When the privacy text was accepted, and which version of it (FR-239).</summary>
     public DateTimeOffset? ConsentAt { get; private set; }
@@ -59,6 +67,19 @@ internal class Participant : Entity
         Phone = details.Phone;
         ConsentAt = consentAt;
         ConsentVersion = consentVersion;
+    }
+
+    /// <summary>Leaves the row that the beers and the payments point to, without the person (FR-349, FR-357).</summary>
+    public void Erase()
+    {
+        _email = ErasedIdentity.NewEmail();
+        _keycloakUserId = ErasedIdentity.NewAccountId();
+        Name = ErasedIdentity.ParticipantName;
+        AcceMemberNumber = null;
+        DateOfBirth = null;
+        Phone = null;
+        ConsentAt = null;
+        ConsentVersion = null;
     }
 
     /// <summary>Asks for the confirmation of the beers of a form, once they are registered (FR-244, FR-293).</summary>

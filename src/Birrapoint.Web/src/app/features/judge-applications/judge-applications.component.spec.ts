@@ -157,7 +157,7 @@ describe('JudgeApplicationsComponent', () => {
     expect(api.setAllergies).toHaveBeenCalledWith('a1', {
       allergens: ['Gluten', 'Milk'],
       other: 'Histamina',
-      consent: { accepted: true, version: 'provisional-1' },
+      consent: { accepted: true, version: 'provisional-2' },
     });
     expect(element.querySelector('li')?.textContent).toContain('Leche (incluida la lactosa)');
     expect(element.querySelector('[role="status"]')?.textContent).toContain('guardad');

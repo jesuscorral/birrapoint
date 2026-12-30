@@ -1,22 +1,20 @@
 using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Entries.Shared;
+using BirraPoint.Organization.EntryPayments.Shared;
 using BirraPoint.Organization.Errors;
-using BirraPoint.Organization.PaymentAccounts.Shared;
 using BirraPoint.Organization.Persistence;
 using BuildingBlocks.Audit;
 using BuildingBlocks.Identity;
-using BuildingBlocks.Payments;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 namespace BirraPoint.Organization.EntryPayments.Cancel;
 
 /// <summary>Withdraws every beer of a pending payment, but only once its page can no longer be paid (FR-303). The page is
 /// closed before any lock is taken, so nobody waits for Stripe.</summary>
 internal sealed class Handler(
-    OrganizationDbContext dbContext, ICurrentUser currentUser, IPaymentGateway gateway, IAuditWriter auditWriter,
-    TimeProvider timeProvider, ILogger<Handler> logger)
+    OrganizationDbContext dbContext, ICurrentUser currentUser, PaymentCanceller canceller, IAuditWriter auditWriter,
+    TimeProvider timeProvider)
     : IRequestHandler<Request, bool>
 {
     public async Task<bool> Handle(Request request, CancellationToken cancellationToken)
@@ -39,50 +37,13 @@ internal sealed class Handler(
                 throw OrganizationException.PaymentNotPending(payment.Status);
         }
 
-        if (payment.CheckoutId is { } checkoutId)
+        if (!await canceller.ClosePageAsync(payment, cancellationToken))
         {
-            await ClosePageAsync(payment.StripeAccountId, checkoutId, cancellationToken);
+            throw OrganizationException.PaymentNotPending(EntryPaymentStatus.Paid);
         }
 
         await WithdrawAsync(payment, cancellationToken);
         return true;
-    }
-
-    private async Task ClosePageAsync(string accountId, string checkoutId, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await gateway.ExpireCheckoutAsync(accountId, checkoutId, cancellationToken);
-        }
-        catch (PaymentException exception) when (exception.Error == PaymentError.Rejected)
-        {
-            // Stripe refuses to close a page that is not open: the reason decides.
-            switch (await StateAsync(accountId, checkoutId, cancellationToken))
-            {
-                case CheckoutState.Expired:
-                    return;
-                case CheckoutState.Paid:
-                    throw OrganizationException.PaymentNotPending(EntryPaymentStatus.Paid);
-                default:
-                    throw logger.Report(exception);
-            }
-        }
-        catch (PaymentException exception)
-        {
-            throw logger.Report(exception);
-        }
-    }
-
-    private async Task<CheckoutState> StateAsync(string accountId, string checkoutId, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await gateway.GetCheckoutStateAsync(accountId, checkoutId, cancellationToken);
-        }
-        catch (PaymentException exception)
-        {
-            throw logger.Report(exception);
-        }
     }
 
     private async Task WithdrawAsync(EntryPayment read, CancellationToken cancellationToken)
@@ -95,14 +56,7 @@ internal sealed class Handler(
             return;
         }
 
-        // A page that was still being opened when the payment was read may be payable by now.
-        if (!string.Equals(payment.CheckoutId, read.CheckoutId, StringComparison.Ordinal))
-        {
-            throw OrganizationException.PaymentsUnavailable(
-                new PaymentException(PaymentError.ProviderUnavailable, "The payment page was being opened."));
-        }
-
-        if (!payment.Cancel(pageClosed: read.CheckoutId is not null))
+        if (await canceller.CancelAsync(payment, read.CheckoutId, cancellationToken) is not { } withdrawnBeers)
         {
             // Another request got here first; only a payment made meanwhile matters.
             if (payment.IsSettled)
@@ -113,10 +67,8 @@ internal sealed class Handler(
             return;
         }
 
-        var beers = await dbContext.BeerEntries.Where(e => e.PaymentId == payment.Id).ToListAsync(cancellationToken);
-        beers.ForEach(beer => beer.Withdraw());
         auditWriter.Record(
-            "EntryPaymentCancelled", nameof(EntryPayment), payment.Id.ToString(), after: new { WithdrawnBeers = beers.Count });
+            "EntryPaymentCancelled", nameof(EntryPayment), payment.Id.ToString(), after: new { WithdrawnBeers = withdrawnBeers });
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }

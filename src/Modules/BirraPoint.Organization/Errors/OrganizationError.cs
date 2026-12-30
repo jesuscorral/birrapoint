@@ -27,4 +27,6 @@ internal enum OrganizationError
     PaymentsPaused,
     PaymentExpired,
     PaymentNotPending,
+    ErasureBlocked,
+    AccountErased,
 }

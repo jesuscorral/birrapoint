@@ -1,3 +1,4 @@
+using BirraPoint.Organization.Accounts.Shared;
 using BirraPoint.Organization.Domain;
 using BuildingBlocks.Payments;
 using BuildingBlocks.ProblemDetails;
@@ -52,6 +53,12 @@ internal sealed class OrganizationException : Exception
         OrganizationError.PaymentNotPending,
         "This payment is no longer pending.",
         new Dictionary<string, object?>(StringComparer.Ordinal) { ["status"] = status.ToString() });
+
+    /// <summary>The person takes part in competitions that need them for now (FR-355).</summary>
+    public static OrganizationException ErasureBlocked(IReadOnlyList<ErasureBlock> competitions) => new(
+        OrganizationError.ErasureBlocked,
+        "The person takes part in a competition that has not finished.",
+        new Dictionary<string, object?>(StringComparer.Ordinal) { ["competitions"] = competitions });
 
     /// <summary>Maps the exception to its catalogued ProblemDetails shape.</summary>
     internal static ProblemMapping ToProblem(OrganizationException exception)

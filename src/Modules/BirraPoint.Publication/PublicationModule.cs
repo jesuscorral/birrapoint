@@ -2,9 +2,11 @@ using BirraPoint.Common.Messaging;
 using BirraPoint.Common.Modules;
 using BirraPoint.Common.Persistence;
 using BirraPoint.Contracts.Judging.IntegrationEvents;
+using BirraPoint.Contracts.Organization;
 using BirraPoint.Contracts.Organization.IntegrationEvents;
 using BirraPoint.Publication.Dispatch.Jobs;
 using BirraPoint.Publication.Dispatch.Shared;
+using BirraPoint.Publication.Integration;
 using BirraPoint.Publication.Persistence;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -23,6 +25,7 @@ public sealed class PublicationModule : IModule
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddBirraPointDbContext<PublicationDbContext>();
+        services.AddScoped<IStoredResults, StoredResults>();
         services.AddScoped<ResultsArchiveBuilder>();
         services.AddScoped<DispatchProgressNotifier>();
         services.AddScoped<DispatchStepRecorder>();
@@ -32,6 +35,7 @@ public sealed class PublicationModule : IModule
         services.AddBirraPointConsumer<BundleZipConsumer>();
         services.AddBirraPointConsumer<SendResultEmailConsumer>();
         services.AddBirraPointConsumer<RefreshResultsConsumer>();
+        services.AddBirraPointConsumer<RebuildResultsConsumer>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

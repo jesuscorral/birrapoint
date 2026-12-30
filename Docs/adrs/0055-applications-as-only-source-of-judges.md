@@ -1,6 +1,6 @@
 # 0055 - An accepted application is the only source of a judge
 
-**Status:** Accepted (supersedes [ADR-0029](0029-notify-judges-rate-limit-and-duplicate-guard.md); amends [ADR-0026](0026-production-keycloak-hardening.md), [ADR-0032](0032-unified-import-feature.md), [ADR-0037](0037-building-blocks-phase-2.md), [ADR-0047](0047-background-work-on-masstransit.md) and [ADR-0054](0054-judge-applications-as-source-of-accepted-judges.md)). Amended by [ADR-0056](0056-registration-as-only-source-of-beers.md): only collaborators are compared by email
+**Status:** Accepted (supersedes [ADR-0029](0029-notify-judges-rate-limit-and-duplicate-guard.md); amends [ADR-0026](0026-production-keycloak-hardening.md), [ADR-0032](0032-unified-import-feature.md), [ADR-0037](0037-building-blocks-phase-2.md), [ADR-0047](0047-background-work-on-masstransit.md) and [ADR-0054](0054-judge-applications-as-source-of-accepted-judges.md)). Amended by [ADR-0056](0056-registration-as-only-source-of-beers.md): only collaborators are compared by email; [ADR-0058](0058-erasing-personal-data-on-request.md) adds role removal and account deletion to the Keycloak Admin client
 **Date:** 2026-12-29
 
 ## Context

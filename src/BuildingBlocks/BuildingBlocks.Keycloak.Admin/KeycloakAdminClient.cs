@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
@@ -31,6 +32,68 @@ internal sealed class KeycloakAdminClient : IKeycloakAdminClient
     {
         var token = await GetAdminAccessTokenAsync(cancellationToken).ConfigureAwait(false);
         await EnsureRealmRoleAsync(userId, realmRole, token, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task RemoveRealmRolesAsync(
+        string userId, IReadOnlyCollection<string> realmRoles, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(realmRoles);
+        var token = await GetAdminAccessTokenAsync(cancellationToken).ConfigureAwait(false);
+        var roleMappings = $"{UserUrl(userId)}/role-mappings/realm";
+
+        using var assignedRequest = Authorized(HttpMethod.Get, roleMappings, token);
+        using var assignedResponse = await _httpClient.SendAsync(assignedRequest, cancellationToken).ConfigureAwait(false);
+        if (assignedResponse.StatusCode == HttpStatusCode.NotFound)
+        {
+            return;
+        }
+
+        assignedResponse.EnsureSuccessStatusCode();
+        var assigned = await assignedResponse.Content.ReadFromJsonAsync<JsonArray>(cancellationToken).ConfigureAwait(false);
+        var toRemove = (assigned ?? [])
+            .OfType<JsonObject>()
+            .Where(role => realmRoles.Contains(role["name"]?.GetValue<string>() ?? string.Empty, StringComparer.Ordinal))
+            .Select(role => role.DeepClone())
+            .ToArray();
+        if (toRemove.Length == 0)
+        {
+            return;
+        }
+
+        using var removeRequest = Authorized(HttpMethod.Delete, roleMappings, token);
+        removeRequest.Content = JsonContent.Create(new JsonArray(toRemove));
+        using var removeResponse = await _httpClient.SendAsync(removeRequest, cancellationToken).ConfigureAwait(false);
+        EnsureDoneOrGone(removeResponse);
+    }
+
+    public async Task DeleteUserAsync(string userId, CancellationToken cancellationToken)
+    {
+        var token = await GetAdminAccessTokenAsync(cancellationToken).ConfigureAwait(false);
+        using var request = Authorized(HttpMethod.Delete, UserUrl(userId), token);
+        using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        EnsureDoneOrGone(response);
+    }
+
+    private string UserUrl(string userId)
+    {
+        // An empty id would address the whole collection of users.
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        return $"{AdminRealmBaseUrl}/users/{Uri.EscapeDataString(userId)}";
+    }
+
+    private static HttpRequestMessage Authorized(HttpMethod method, string url, string token)
+    {
+        var request = new HttpRequestMessage(method, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return request;
+    }
+
+    private static void EnsureDoneOrGone(HttpResponseMessage response)
+    {
+        if (response.StatusCode != HttpStatusCode.NotFound)
+        {
+            response.EnsureSuccessStatusCode();
+        }
     }
 
     private async Task<string> GetAdminAccessTokenAsync(CancellationToken cancellationToken)

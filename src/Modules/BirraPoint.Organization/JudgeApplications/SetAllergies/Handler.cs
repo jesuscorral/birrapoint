@@ -29,10 +29,16 @@ internal sealed class Handler(OrganizationDbContext dbContext, ICurrentUser curr
         var competition = (await dbContext.LockCompetitionAsync(competitionId.Value, cancellationToken))!;
 
         // The profile is shared by the account's applications in every competition, as when applying.
-        var profileKey = "organization.judge-profile:" + sub;
-        await dbContext.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtext({profileKey}))", cancellationToken);
+        await dbContext.LockJudgeProfileAsync(sub, cancellationToken);
 
-        var application = await dbContext.JudgeApplications.SingleAsync(a => a.Id == request.ApplicationId, cancellationToken);
+        // No longer theirs when they erased their data meanwhile.
+        var application = await dbContext.JudgeApplications.SingleOrDefaultAsync(
+            a => a.Id == request.ApplicationId && a.KeycloakUserId == sub, cancellationToken);
+        if (application is null)
+        {
+            return false;
+        }
+
         var declaration = AllergiesBody.ToDeclaration(request.Allergies, timeProvider.GetUtcNow());
         application.SetAllergies(declaration, competition.State);
 

@@ -25,15 +25,22 @@ internal sealed class SendRefundNoticeConsumer(OrganizationDbContext dbContext, 
         var brewer = await dbContext.Participants
             .AsNoTracking()
             .Where(p => p.Id == payment.ParticipantId)
-            .Join(dbContext.Competitions, p => p.CompetitionId, c => c.Id, (p, c) => new { p.Name, p.Email, Competition = c.Name })
+            .Join(dbContext.Competitions, p => p.CompetitionId, c => c.Id, (p, c) => new { p.Name, p.Email, p.KeycloakUserId, Competition = c.Name })
             .SingleAsync(cancellationToken);
+        var erased = ErasedIdentity.Is(brewer.KeycloakUserId);
+        if (erased && context.Message.Recipient == RefundNoticeRecipient.Brewer)
+        {
+            return;
+        }
+
         var beers = await dbContext.BeerEntries
             .AsNoTracking()
             .Where(e => e.PaymentId == paymentId)
             .OrderBy(e => e.Id)
             .Select(e => e.BeerName ?? "Sin nombre")
             .ToListAsync(cancellationToken);
-        var notice = new RefundNotice(brewer.Competition, brewer.Name, brewer.Email, beers, payment.TotalCents);
+        var notice = new RefundNotice(
+            brewer.Competition, brewer.Name, ErasedIdentity.VisibleEmail(brewer.KeycloakUserId, brewer.Email), beers, payment.TotalCents);
 
         if (context.Message.Recipient == RefundNoticeRecipient.Brewer)
         {

@@ -47,4 +47,12 @@ internal sealed class StoredEvaluations(JudgingDbContext dbContext, IJudgeDirect
                     ev.FeedbackComment))
                 .ToList());
     }
+
+    public async Task<IReadOnlyList<Guid>> GetEvaluatedEntryIdsAsync(Guid judgeId, CancellationToken cancellationToken = default) =>
+        await dbContext.Evaluations
+            .AsNoTracking()
+            .Where(ev => ev.JudgeId == judgeId)
+            .Select(ev => ev.BeerEntryId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
 }

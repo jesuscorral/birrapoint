@@ -28,5 +28,7 @@ internal static class OrganizationErrorCatalog
             [OrganizationError.PaymentsPaused] = ("urn:birrapoint:payments-paused", StatusCodes.Status409Conflict, "Payments paused"),
             [OrganizationError.PaymentExpired] = ("urn:birrapoint:payment-expired", StatusCodes.Status409Conflict, "Payment expired"),
             [OrganizationError.PaymentNotPending] = ("urn:birrapoint:payment-not-pending", StatusCodes.Status409Conflict, "Payment not pending"),
+            [OrganizationError.ErasureBlocked] = ("urn:birrapoint:erasure-blocked", StatusCodes.Status409Conflict, "Erasure blocked"),
+            [OrganizationError.AccountErased] = ("urn:birrapoint:account-erased", StatusCodes.Status409Conflict, "Account erased"),
         };
 }

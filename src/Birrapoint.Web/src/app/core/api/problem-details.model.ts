@@ -49,6 +49,8 @@ export const BIRRAPOINT_ERROR_URNS = [
   'urn:birrapoint:payments-paused',
   'urn:birrapoint:payment-expired',
   'urn:birrapoint:payment-not-pending',
+  'urn:birrapoint:erasure-blocked',
+  'urn:birrapoint:account-erased',
 ] as const;
 
 export type BirraPointErrorUrn = (typeof BIRRAPOINT_ERROR_URNS)[number];

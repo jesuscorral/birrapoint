@@ -68,7 +68,8 @@ internal sealed class PaymentSettler(
     private async Task<bool> CanRegisterAsync(
         Competition competition, EntryPayment payment, List<BeerEntry> beers, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (competition.State != CompetitionState.Active || beers.Count != payment.Quantity)
+        if (competition.State != CompetitionState.Active || beers.Count != payment.Quantity
+            || await IsBrewerErasedAsync(payment, cancellationToken))
         {
             return false;
         }
@@ -81,6 +82,11 @@ internal sealed class PaymentSettler(
             _ => false,
         };
     }
+
+    /// <summary>Nobody is left to enter the beers for: the charge is to be returned (FR-318).</summary>
+    private Task<bool> IsBrewerErasedAsync(EntryPayment payment, CancellationToken cancellationToken) =>
+        dbContext.Participants.AnyAsync(
+            p => p.Id == payment.ParticipantId && p.KeycloakUserId.StartsWith(ErasedIdentity.AccountPrefix), cancellationToken);
 
     /// <summary>The places were free meanwhile, and the organizer may have removed the category: both are checked again.</summary>
     private async Task<bool> FitAsync(

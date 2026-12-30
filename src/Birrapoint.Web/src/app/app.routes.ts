@@ -81,6 +81,13 @@ export const routes: Routes = [
         (m) => m.PublicCompetitionDetailComponent,
       ),
   },
+  // Where an erasure ends, already without a session (US81).
+  {
+    path: 'cuenta-borrada',
+    loadComponent: () =>
+      import('./features/settings/account-erased.component').then((m) => m.AccountErasedComponent),
+    data: { label: 'Datos borrados' },
+  },
   // Registration pages of a competition, at their definitive addresses (FR-202).
   {
     path: 'concursos/:slug/juez',

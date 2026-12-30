@@ -1,4 +1,5 @@
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Organization.Accounts.Shared;
 using BirraPoint.Organization.Competitions.Shared;
 using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Entries.Shared;
@@ -54,8 +55,8 @@ internal sealed class Handler(
 
         // The profile is shared by the account's registrations in every competition, which the competition lock does not
         // order. Always taken after that lock.
-        var profileKey = "organization.brewer-profile:" + sub;
-        await dbContext.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtext({profileKey}))", cancellationToken);
+        await dbContext.LockBrewerProfileAsync(sub, cancellationToken);
+        await dbContext.EnsureNotErasedAsync(sub, cancellationToken);
 
         var participant = await dbContext.Participants
             .SingleOrDefaultAsync(p => p.CompetitionId == competition.Id && p.KeycloakUserId == sub, cancellationToken);

@@ -21,7 +21,7 @@ describe('keycloak config', () => {
     expect(keycloakInitOptions.pkceMethod).toBe('S256');
   });
 
-  it.each(['/concursos', '/concursos/', '/concursos/golden-ale-cup'])(
+  it.each(['/concursos', '/concursos/', '/concursos/golden-ale-cup', '/cuenta-borrada'])(
     'contacts Keycloak for nothing when the app starts on the public page %s (FR-193)',
     (path) => {
       const options = buildKeycloakInitOptions(path);

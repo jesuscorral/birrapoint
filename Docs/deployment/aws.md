@@ -597,6 +597,10 @@ Same procedure as Azure ([Restore](azure.md#restore-neon-point-in-time-recovery-
 the API and Keycloak services: `aws ecs update-service --cluster <ecs_cluster_name> --service <name>
 --force-new-deployment` for the `api` and `keycloak` entries of `terraform output ecs_service_names`.
 
+Erased personal data stays in the recovery history for `neon_history_retention_seconds` (default 6 hours), and in any
+branch or dump until you delete it. A restore brings it back: repeat the erasures made after the restore point by
+hand, following [Erasures after a restore](azure.md#erasures-after-a-restore).
+
 ### Tear down (wipes everything, data included)
 
 ```powershell

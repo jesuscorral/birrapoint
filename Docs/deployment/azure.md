@@ -588,7 +588,49 @@ window:
 
 PITR only works while the Neon project exists: `teardown.ps1` deletes it, so nothing can be restored afterwards.
 For a non-destructive check first, create a branch from a past timestamp (Neon console, Branches, New branch,
-"Past data") and inspect it with `psql` before restoring `main`.
+"Past data") and inspect it with `psql` before restoring `main`. Delete it afterwards.
+
+### Erased personal data and backups (ADR-0058)
+
+Data that a person erased stays in the recovery history for `neon_history_retention_seconds` (default 6 hours). A
+**branch or dump keeps it until you delete it**, including the pre-restore branch that a restore creates. Logs, sent
+emails, the email provider and Stripe keep their own records.
+
+#### Erasures after a restore
+
+A restore undoes every erasure made after the restore point `T`, Keycloak account included, and restores
+`AccountErasures` to `T` too. Repeat them by hand right after restoring, using the pre-restore branch ("before") and
+the restored `main` ("after"). Each branch has its own connection string in the Neon console.
+
+1. On "before", database `birrapoint`, count what has to be repeated (use `T` in UTC):
+
+   ```sql
+   SELECT "ErasedAt", "KeepsAccount" FROM organization."AccountErasures" WHERE "ErasedAt" > 'T' ORDER BY 1;
+   ```
+
+   No rows: go to step 4.
+2. Find the accounts. Save each query below with `psql -At -c "<query>"`, once per branch, sorted (`| sort`). The
+   lines that are only in "after" (`comm -23 after.txt before.txt`) are the candidates of both lists.
+   - Deleted accounts, database `keycloak`:
+
+     ```sql
+     SELECT u.id FROM user_entity u JOIN realm r ON r.id = u.realm_id WHERE r.name = 'birrapoint';
+     ```
+
+   - People whose data was anonymised or deleted, organizers included, database `birrapoint`:
+
+     ```sql
+     SELECT "KeycloakUserId" FROM organization."Participants"
+     UNION SELECT "KeycloakUserId" FROM organization."JudgeApplications"
+     UNION SELECT "KeycloakUserId" FROM organization."JudgeProfiles"
+     UNION SELECT "KeycloakUserId" FROM organization."BrewerProfiles";
+     ```
+
+   Check the result against step 1: an account that somebody deleted by hand in Keycloak shows up too.
+3. For each account, set a password in the Keycloak admin console ([`keycloak-admin.md`](keycloak-admin.md), Users,
+   Credentials), sign in to the app as that user in a private window, and use "Ajustes" → "Borrar mis datos". This runs
+   the whole erasure again, result sheets and account included. If a competition refuses it, repeat when it finishes.
+4. Delete the pre-restore branch, and any other branch or dump taken for the restore. This also gives up undoing it.
 
 ### Tear down (wipes everything, data included)
 

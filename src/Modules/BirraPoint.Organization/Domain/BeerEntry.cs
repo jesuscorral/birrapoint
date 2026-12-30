@@ -147,6 +147,22 @@ internal class BeerEntry : Entity
         return true;
     }
 
+    /// <summary>Deletes what the brewer wrote, which can identify them (FR-351). The blind code, the category, the style and
+    /// the alcohol stay with the scores. The collaborators must be loaded.</summary>
+    public void EraseTexts()
+    {
+        BeerName = null;
+        BrewDate = null;
+        BottlingDate = null;
+        Malts = null;
+        Hops = null;
+        Yeast = null;
+        OtherIngredients = null;
+        EntryInstructions = null;
+        Collaborators.Clear();
+        Version++;
+    }
+
     private bool ReplaceCollaborators(IReadOnlyList<string> emails)
     {
         var wanted = emails.ToHashSet(StringComparer.OrdinalIgnoreCase);

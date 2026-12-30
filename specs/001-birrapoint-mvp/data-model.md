@@ -99,6 +99,22 @@ One row per notification that had an effect, written in the same transaction. No
 | Type | string(100) | required |
 | ReceivedAt | timestamptz | required |
 
+### AccountErasure *(FR-352, FR-353, FR-360, ADR-0058)*
+
+One row per erasure. It never has the erased data.
+
+| Field | Type | Constraints |
+|-------|------|-------------|
+| Id | Guid | PK; the actor that replaces the account in the audit log is `erased:{Id}` |
+| KeycloakUserId | string(255)? | kept only until the Keycloak account is closed and its last token has expired, then `null`; index |
+| KeepsAccount | bool | the account is also an organizer's: only the judge and brewer roles are removed |
+| ErasedAt | DateTimeOffset | required |
+| AccountClosedAt | DateTimeOffset? | when Keycloak confirmed it |
+
+An erased `Judge`, `JudgeApplication` or `Participant` keeps its row with `KeycloakUserId = erased:{random}`, `Email =
+{random}@erased.invalid` (a different value in each row, never returned nor written to), a fixed name and everything else
+`null`. Its `BeerEntry` rows lose the name, ingredients, instructions and collaborators, and its `EntryPayment` rows `CheckoutUrl`.
+
 ### BjcpStyle *(read-only seed, FR-012/FR-049; owned by the Catalog module, ADR-0034)*
 
 | Field | Type | Constraints |

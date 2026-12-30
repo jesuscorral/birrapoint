@@ -56,6 +56,11 @@ internal sealed class SendResultEmailConsumer(
                 .Where(s => entryIds.Contains(s.BeerEntryId))
                 .Select(s => new { s.BeerEntryId, s.PdfBytes })
                 .ToDictionaryAsync(s => s.BeerEntryId, s => s.PdfBytes, cancellationToken);
+            if (await IsBeingRebuiltAsync(competitionId, cancellationToken))
+            {
+                throw new InvalidOperationException("The score sheets are being made again.");
+            }
+
             var attachments = entries
                 .Where(e => pdfByEntryId.ContainsKey(e.EntryId))
                 .Select(e => new EmailAttachment($"{e.StyleCode}_{e.BlindCode}.pdf", pdfByEntryId[e.EntryId], "application/pdf"))
@@ -76,6 +81,13 @@ internal sealed class SendResultEmailConsumer(
         await dbContext.SaveChangesAsync(cancellationToken);
         notifier.Notify(competitionId, nameof(SendResultEmail), DispatchStatus.Completed);
     }
+
+    /// <summary>The documents that named an erased judge were removed and are not there yet (FR-359): an email sent now would
+    /// go without its sheets.</summary>
+    private async Task<bool> IsBeingRebuiltAsync(Guid competitionId, CancellationToken cancellationToken) =>
+        await dbContext.ResultsPipelines.AnyAsync(
+            p => p.CompetitionId == competitionId && p.ArchiveStatus == DispatchStatus.Completed, cancellationToken)
+        && !await dbContext.ResultsArchives.AnyAsync(a => a.CompetitionId == competitionId, cancellationToken);
 
     private static (string Subject, string Body) BuildResultEmail(string competitionName)
     {

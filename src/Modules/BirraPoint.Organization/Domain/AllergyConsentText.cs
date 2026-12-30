@@ -4,5 +4,5 @@ namespace BirraPoint.Organization.Domain;
 /// PWA; this is the version it must send, so both change together. Provisional until the final legal text exists.</summary>
 internal static class AllergyConsentText
 {
-    public const string CurrentVersion = "provisional-1";
+    public const string CurrentVersion = "provisional-2";
 }

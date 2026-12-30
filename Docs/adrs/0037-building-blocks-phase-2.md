@@ -1,6 +1,6 @@
 # 0037 - BuildingBlocks phase 2: Dapr secrets, Keycloak, ProblemDetails, validation, spreadsheets and jobs
 
-**Status:** Accepted; `BuildingBlocks.Keycloak.Admin` now only grants realm roles ([ADR-0055](0055-applications-as-only-source-of-judges.md)). `BuildingBlocks.Spreadsheet` is removed ([ADR-0056](0056-registration-as-only-source-of-beers.md))
+**Status:** Accepted; `BuildingBlocks.Keycloak.Admin` now only grants realm roles ([ADR-0055](0055-applications-as-only-source-of-judges.md)). `BuildingBlocks.Spreadsheet` is removed ([ADR-0056](0056-registration-as-only-source-of-beers.md)); [ADR-0058](0058-erasing-personal-data-on-request.md) adds role removal and account deletion to the Keycloak Admin client
 **Date:** 2026-11-06
 **Note:** the Jobs block is superseded and removed, see ADR-0047.
 **Note:** `BirraPoint.Api` was renamed `BirraPoint.Host` (ADR-0044); paths below are historical.

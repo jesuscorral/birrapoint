@@ -126,6 +126,25 @@ internal class JudgeApplication : Entity
         return true;
     }
 
+    /// <summary>Leaves the row without the person (FR-349). While the judges are still being chosen it also stops counting
+    /// (FR-356).</summary>
+    public void Erase(CompetitionState competitionState)
+    {
+        if (!SelectionClosed(competitionState) && Status is JudgeApplicationStatus.Pending or JudgeApplicationStatus.Accepted)
+        {
+            Status = JudgeApplicationStatus.Withdrawn;
+        }
+
+        KeycloakUserId = ErasedIdentity.NewAccountId();
+        Email = ErasedIdentity.NewEmail();
+        DisplayName = ErasedIdentity.JudgeName;
+        BjcpRank = null;
+        BjcpId = null;
+        PreferredCategory = null;
+        Preferences = null;
+        Allergies = null;
+    }
+
     private void Send(ApplicantAccount applicant, JudgeData data, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(data);

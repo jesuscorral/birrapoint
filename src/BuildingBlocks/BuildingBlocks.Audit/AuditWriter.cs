@@ -29,4 +29,15 @@ public sealed class AuditWriter<TContext>(TContext dbContext, IAuditActorAccesso
             OccurredAt = timeProvider.GetUtcNow(),
         });
     }
+
+    public async Task ReplaceActorAsync(string actor, string replacement, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(actor);
+        ArgumentException.ThrowIfNullOrWhiteSpace(replacement);
+
+        await dbContext.Set<AuditLog>()
+            .Where(a => a.ActorUserId == actor)
+            .ExecuteUpdateAsync(set => set.SetProperty(a => a.ActorUserId, replacement), cancellationToken)
+            .ConfigureAwait(false);
+    }
 }

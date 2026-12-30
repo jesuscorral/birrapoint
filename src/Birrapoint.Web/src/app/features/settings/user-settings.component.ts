@@ -7,6 +7,7 @@ import { ActiveRoleService } from '../../core/auth/active-role.service';
 import type { AppRole } from '../../core/auth/active-role.service';
 import { effectiveRole, heldAppRoles, landingPathFor } from '../../core/auth/role-landing';
 import { BpPageShellComponent } from '../../core/layout/bp-page-shell/bp-page-shell.component';
+import { EraseDataComponent } from './erase-data.component';
 
 const BACK_LABELS: Record<AppRole, string> = {
   ORGANIZER: 'Volver a competiciones',
@@ -25,14 +26,14 @@ const BACK_LABELS: Record<AppRole, string> = {
 // always pointing at the organizer dashboard.
 @Component({
   selector: 'app-user-settings',
-  imports: [BpPageShellComponent, RouterLink],
+  imports: [BpPageShellComponent, RouterLink, EraseDataComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bp-page-shell [homeLink]="backLink().href">
       <div class="settings-shell">
         <!-- An anchor, not a button: this is navigation, so it gets open-in-new-tab, the link role
              and Enter-to-follow for free. The wizard's own "back to list" is a button only because
-             it has to run the FR-007 unsaved-changes guard first; this screen is read-only. -->
+             it has to run the FR-007 unsaved-changes guard first; this screen has no form of its own. -->
         <a [routerLink]="backLink().href" class="back-to-list-link">
           <span aria-hidden="true">←</span> {{ backLink().label }}
         </a>
@@ -77,6 +78,10 @@ const BACK_LABELS: Record<AppRole, string> = {
               </div>
             }
           </dl>
+        }
+
+        @if (canErase()) {
+          <app-erase-data />
         }
       </div>
     </bp-page-shell>
@@ -184,6 +189,12 @@ export class UserSettingsComponent {
   protected rolesLabel(): string {
     const appRoles = heldAppRoles(this.keycloak.tokenParsed?.realm_access?.roles ?? []);
     return appRoles.length > 0 ? appRoles.join(', ') : '—';
+  }
+
+  /** Only a judge or a brewer has data to erase here (FR-346). */
+  protected canErase(): boolean {
+    const held = heldAppRoles(this.keycloak.tokenParsed?.realm_access?.roles ?? []);
+    return held.includes('JUDGE') || held.includes('BREWER');
   }
 
   protected memberSinceLabel(): string | null {

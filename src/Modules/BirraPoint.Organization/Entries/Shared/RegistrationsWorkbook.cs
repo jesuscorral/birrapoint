@@ -23,7 +23,7 @@ internal static class RegistrationsWorkbook
         ("Fecha del pago", 18, (r, _) => Moment(r.Payment?.ConfirmedAt), TimeFormat),
         ("Referencia del pago", 32, (r, _) => Text(r.Payment?.PaymentIntentId), null),
         ("Cervecero", 28, (r, _) => r.Brewer.Name, null),
-        ("Correo electrónico", 32, (r, _) => r.Brewer.Email, null),
+        ("Correo electrónico", 32, (r, _) => r.BrewerEmail, null),
         ("Teléfono", 16, (r, _) => Text(r.Brewer.Phone), null),
         ("Fecha de nacimiento", 20, (r, _) => Day(r.Brewer.DateOfBirth), DateFormat),
         ("N.º de socio ACCE", 18, (r, _) => Text(r.Brewer.AcceMemberNumber), null),

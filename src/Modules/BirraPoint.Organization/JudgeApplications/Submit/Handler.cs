@@ -1,4 +1,5 @@
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Organization.Accounts.Shared;
 using BirraPoint.Organization.Domain;
 using BirraPoint.Organization.Errors;
 using BirraPoint.Organization.JudgeApplications.Shared;
@@ -37,8 +38,8 @@ internal sealed class Handler(
 
         // The profile is shared by the account's applications in every competition, which the competition lock does not
         // order.
-        var profileKey = "organization.judge-profile:" + applicant.KeycloakUserId;
-        await dbContext.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtext({profileKey}))", cancellationToken);
+        await dbContext.LockJudgeProfileAsync(applicant.KeycloakUserId, cancellationToken);
+        await dbContext.EnsureNotErasedAsync(applicant.KeycloakUserId, cancellationToken);
 
         var application = await dbContext.JudgeApplications.SingleOrDefaultAsync(
             a => a.CompetitionId == competition.Id && a.KeycloakUserId == applicant.KeycloakUserId, cancellationToken);
