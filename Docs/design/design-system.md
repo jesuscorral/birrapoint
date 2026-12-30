@@ -2,7 +2,7 @@
 
 **Version:** 1.0  
 **Palette:** Bottle and copper  
-**Last updated:** July 2026 (components and implementation notes aligned with the code, November 2026)
+**Last updated:** 30 December 2026
 
 ---
 
@@ -16,7 +16,7 @@ The palette deliberately avoids the amber/brown that is standard in beer apps: b
 
 1. **Never rely on colour alone**: states are never communicated by colour only (e.g. success green and brand green are deliberately separated in saturation).
 2. **Typography first**: the hierarchy of size, weight and family (Fraunces vs. Inter) matters more than colour.
-3. **Tokens, not hard-coded values**: every colour, spacing and radius lives in `styles.css` as a Tailwind v4 `@theme`. Angular constants use those same values.
+3. **Tokens, not hard-coded values**: colours, spacing and radius come from `styles.css`. A Jest check enforces it for colours (see [Automated check](#automated-check)).
 4. **Accessible by default**: every control has a touch target of ≥44 px; all text passes WCAG AA (4.5:1 minimum); the focus ring is visible, 3 px, with sufficient contrast.
 
 ---
@@ -93,6 +93,28 @@ Only the steps listed exist; other steps (e.g. `verde-200`) are not defined.
 | aviso-500 | `#D9902E` | 2.40:1 on aviso-50 (decorative / large only) |
 | aviso-600 | `#B8741C` | 3.44:1 on aviso-50 |
 
+### Alert and badge shades
+
+| Token | Hex | Use | Contrast on its `-50` |
+|---|---|---|---|
+| danger-200 | `#EFC9C5` | Error alert border | — |
+| danger-800 | `#7B1E17` | Error alert text | 9.31:1 |
+| exito-200 | `#C6DDD0` | Success alert border | — |
+| exito-800 | `#245A3B` | Success alert text | 7.34:1 |
+| info-200 | `#C4D8E2` | Info alert border | — |
+| info-800 | `#22536B` | Info alert text | 7.51:1 |
+| aviso-200 | `#F0D3A8` | Warning border | — |
+| aviso-800 | `#7A4A0E` | **Warning text** (aviso-500 and aviso-600 are too light for text) | 6.80:1 |
+
+### Overlays
+
+| Token | Value | Use |
+|---|---|---|
+| backdrop | `rgba(4, 23, 18, 0.45)` | Behind a dialog |
+| focus-halo | `rgba(226, 162, 119, 0.2)` | Halo of a focused field |
+| focus-halo-danger | `rgba(163, 39, 31, 0.18)` | Same, with an error |
+| mark-highlight | `rgba(255, 255, 255, 0.32)` | Top edge of the brand mark |
+
 ### Text and surface
 
 | Token | Hex | Use | Contrast on white |
@@ -102,6 +124,7 @@ Only the steps listed exist; other steps (e.g. `verde-200`) are not defined.
 | **text-muted** | `#5B655F` | Subtitles, labels, captions | 6.05:1 |
 | **text-subtle** | `#8A8F8A` | Placeholders, hints (below 4.5:1: not for essential text) | 3.29:1 |
 | **text-on-dark** | `#FBFAF6` | Text on dark green | 12.73:1 on verde-800 |
+| **text-on-action** | `#FFFFFF` | Text on copper actions | 4.55:1 on cobre-600 |
 | **border-strong** | `#C7BFAE` | Control border (input, card); below the 3:1 of WCAG 1.4.11 | 1.83:1 |
 | **border** | `#E2DDD3` | Decorative divider | 1.35:1 |
 
@@ -155,12 +178,19 @@ Components are Angular standalone components under `src/Birrapoint.Web/src/app/s
 
 | Component | Selector | Main inputs |
 |-----------|----------|-------------|
-| Button | `bp-button` | `label`, `variant` (`primary`, `secondary`, `ghost`), `size` (`sm`, `md`, `lg`), `type`, `loading`, `disabled`, `block`, `ariaLabel`; output `clicked` |
+| Button | `bp-button` | `label`, `variant` (`primary`, `secondary`, `ghost`), `size` (`sm`, `md`, `lg`), `type`, `loading`, `disabled`, `ariaDisabled`, `block`, `ariaLabel`; output `clicked` |
 | Text input | `bp-input` | `label`, `type`, `placeholder`, `required`, `hint`, `hasError`, `errorMessage`, `min`, `max` |
 | Textarea | `bp-textarea` | see component |
 | Checkbox | `bp-checkbox` | `checked`, `disabled` |
 | Alert | `bp-alert` | `type` (`error`, `info`, `success`), `title`, `role` (`alert`, `status`) |
-| Step actions, top bar | `bp-step-actions`, `bp-topbar` | see components |
+| Score bar | `bp-score-slider` | `id`, `label`, `max`, `hasError`, `errorMessage`; form control (`number \| null`) |
+| Badge | `bp-badge` | `tone` (`neutral`, `success`, `info`, `warning`, `danger`, `accent`); projected text |
+| Confirmation dialog | `bp-confirm-dialog` | `heading`, `message`, `confirmLabel`, `busy`; projected content; outputs `confirmed`, `cancelled` |
+| Step actions, top bar, public page | `bp-step-actions`, `bp-topbar`, `bp-public-page` | see components |
+
+Pages inside `bp-page-shell` add `PAGE_STYLES` (`core/layout/bp-page-shell/page.styles.ts`) to their `styles` for titles, the back link (`.page-link`) and cards (`.card`).
+
+Competition and table states are shown with the Spanish labels and badge tones of `shared/competitions/state-labels.ts`, never the raw enum value.
 
 ### Button
 
@@ -169,6 +199,7 @@ Components are Angular standalone components under `src/Birrapoint.Web/src/app/s
 - **Touch target**: min height 44 px.
 - **Focus**: 3 px ring with offset 2 (`focus-visible:ring-3 focus-visible:ring-offset-2`).
 - **Disabled**: reduced opacity, no pointer events. `loading` shows a spinner and sets `aria-busy`; the spinner slows under `prefers-reduced-motion`.
+- **`ariaDisabled`**: looks and is announced as disabled but keeps focus and clicks, so the screen can explain why the action is not possible yet (e.g. "Cerrar mesa").
 
 ```html
 <bp-button label="Sign in" variant="primary" (clicked)="signIn()" />
@@ -199,6 +230,24 @@ Icon (18 px) + content. Variants: `error` (danger-50 / danger-600), `info` (info
 
 `bp-checkbox` wraps the native checkbox; the label is associated through `for`/`id`.
 
+### Score bar
+
+`bp-score-slider` enters a section score (FR-364 to FR-367) on a native range input, whole numbers from 0 to `max`.
+
+- Shows the score as `score/max`, with 0 and the maximum under the bar.
+- `null` means not scored: it says "Sin puntuar" (also in `aria-valuetext`) and never counts as 0.
+- A 0 is given by tapping or clicking the bar at its start, or with Home, Page Down or the left or down arrow.
+- `touch-action: pan-y`: scrolling the page over the bar does not score.
+- Min height 44 px.
+
+### Badge
+
+State of a row or a card. The text must say the state by itself; the tone only adds to it.
+
+### Confirmation dialog
+
+`role="alertdialog"` over `backdrop`. Focus stays inside and Escape cancels. `busy` disables the confirm button while the action runs.
+
 ---
 
 ## Accessibility
@@ -218,6 +267,10 @@ Icon (18 px) + content. Variants: `error` (danger-50 / danger-600), `info` (info
 - [ ] An icon without text uses `aria-label` or `role="img"` + `<title>`.
 - [ ] Alerts use `role="alert"` and titles are `<strong>`.
 - [ ] Nothing flashes or changes colour outside the user's control (animations honour `prefers-reduced-motion`).
+
+### Automated check
+
+`src/app/design-system.spec.ts` (Jest, FR-372) fails when a component has a fixed colour (hex, `rgb()`, `hsl()`) or a `<button>` with neither a class nor a rule in its styles. The only colour exception is the drawing of the welcome page, listed in the test.
 
 ### Validation
 

@@ -51,7 +51,7 @@ FR-371 asked for every text in Spanish. The tables board and the messages of the
 ## Test strategy
 
 - **Jest, first and failing**: the bar (not scored, 0 by tap and by key, range, screen reader text, disabled), sheet and discrepancy with it, draft out of range, shared components, translated texts, the style check.
-- **E2E**: new `us84-score-bars.spec.ts` (score by keyboard and touch, a 0, a section not scored, reload without connection) and `us85-tasting-order.spec.ts` (360 px without sideways scroll, targets of 44 px, axe).
+- **E2E**: one new `us84-judge-screens.spec.ts` for US84 and US85, in one walk on a phone: score by keyboard and touch, a 0, a section not scored, the draft after a reload (without connection: `us7-offline`), 360 px without sideways scroll, targets of 44 px, axe.
 - **By eye**: every judge screen at 360, 768 and 1280 px, and the three organizer screens at 1280 px, with captures before and after.
 - **SC-127** is measured once and the result goes in the PR.
 - The complete E2E suite runs once before the PR, because texts used by most specs change.
