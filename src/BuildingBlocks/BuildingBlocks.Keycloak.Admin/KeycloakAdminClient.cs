@@ -66,6 +66,15 @@ internal sealed class KeycloakAdminClient : IKeycloakAdminClient
         EnsureDoneOrGone(removeResponse);
     }
 
+    public async Task<bool> HasRealmRoleAsync(string userId, string realmRole, CancellationToken cancellationToken)
+    {
+        var token = await GetAdminAccessTokenAsync(cancellationToken).ConfigureAwait(false);
+        using var request = Authorized(HttpMethod.Get, $"{UserUrl(userId)}/role-mappings/realm", token);
+        using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        return response.StatusCode != HttpStatusCode.NotFound
+            && await ContainsRoleAsync(response, realmRole, cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task DeleteUserAsync(string userId, CancellationToken cancellationToken)
     {
         var token = await GetAdminAccessTokenAsync(cancellationToken).ConfigureAwait(false);
@@ -166,6 +175,11 @@ internal sealed class KeycloakAdminClient : IKeycloakAdminClient
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        return await ContainsRoleAsync(response, realmRole, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<bool> ContainsRoleAsync(HttpResponseMessage response, string realmRole, CancellationToken cancellationToken)
+    {
         response.EnsureSuccessStatusCode();
 
         var assignedRoles = await response.Content.ReadFromJsonAsync<JsonArray>(cancellationToken).ConfigureAwait(false);

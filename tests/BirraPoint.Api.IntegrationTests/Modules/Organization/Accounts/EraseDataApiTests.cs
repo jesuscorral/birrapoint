@@ -162,6 +162,9 @@ public sealed class EraseDataApiTests(ApiFactory factory) : IClassFixture<ApiFac
         Assert.Equal("De otra persona", await after.BeerEntries.Where(e => e.Id == sharedId).Select(e => e.BeerName).SingleAsync(Token));
         Assert.Equal(["otra@brew.example"], await after.EntryCollaborators.Where(c => c.BeerEntryId == sharedId).Select(c => c.Email).ToListAsync(Token));
 
+        // A form that its owner had open is refused, or it would store the address again.
+        Assert.Equal(1, await after.BeerEntries.Where(e => e.Id == sharedId).Select(e => e.Version).SingleAsync(Token));
+
         // The audit log still has what happened, and that there was an erasure.
         var audit = await after.AuditLogs.AsNoTracking().ToListAsync(Token);
         var actor = Assert.Single(audit, a => a.EntityId == withdrawn.ToString()).ActorUserId;
@@ -264,6 +267,25 @@ public sealed class EraseDataApiTests(ApiFactory factory) : IClassFixture<ApiFac
         Assert.Equal(HttpStatusCode.Created, another.StatusCode);
         await using var db = TestDb.Connect(factory.ConnectionString);
         Assert.True(await db.AuditLogs.AnyAsync(a => a.EntityId == ownId.ToString() && a.ActorUserId == person.Sub, Token));
+    }
+
+    // FR-352: the token is older than the role, and there is no competition yet.
+    [Fact]
+    public async Task AnAccountThatHasJustBecomeAnOrganizersIsNotDeleted()
+    {
+        var person = Person.New();
+        using var client = ErasureApi.ClientFor(factory, person, "BREWER");
+        using var granted = await client.PostAsJsonAsync("/api/v1/me/roles", new { role = "ORGANIZER" }, Token);
+        Assert.Equal(HttpStatusCode.NoContent, granted.StatusCode);
+
+        await EraseOkAsync(client);
+
+        await AssertAccountClosedAsync(person.Sub);
+        Assert.False(Keycloak(factory).IsDeleted(person.Sub));
+        Assert.Equal(2, Keycloak(factory).RemovedRoles(person.Sub).Count);
+        using var organizer = ErasureApi.ClientFor(factory, person, "ORGANIZER");
+        using var created = await organizer.PostAsJsonAsync("/api/v1/competitions", CompetitionBody(), Token);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
     }
 
     // FR-346, FR-348.

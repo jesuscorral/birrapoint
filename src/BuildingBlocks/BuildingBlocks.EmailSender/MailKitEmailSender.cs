@@ -66,7 +66,18 @@ internal sealed class MailKitEmailSender(IOptionsMonitor<SmtpOptions> options) :
             await client.AuthenticateAsync(settings.Username!, settings.Password!, cancellationToken).ConfigureAwait(false);
         }
 
-        await client.SendAsync(message, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await client.SendAsync(message, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SmtpCommandException exception)
+        {
+#pragma warning disable MA0054 // The answer of the server is left out on purpose: see EmailRejectedException.
+            throw new EmailRejectedException(
+                $"The SMTP server refused the email ({exception.ErrorCode}, {(int)exception.StatusCode} {exception.StatusCode}).");
+#pragma warning restore MA0054
+        }
+
         await client.DisconnectAsync(true, cancellationToken).ConfigureAwait(false);
     }
 }

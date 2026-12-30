@@ -38,6 +38,12 @@ internal sealed class FakeKeycloakAdminClient : IKeycloakAdminClient
         return Task.CompletedTask;
     }
 
+    public Task<bool> HasRealmRoleAsync(string userId, string realmRole, CancellationToken cancellationToken)
+    {
+        Check(userId);
+        return Task.FromResult(GrantedRoles(userId).Contains(realmRole, StringComparer.Ordinal));
+    }
+
     public Task RemoveRealmRolesAsync(string userId, IReadOnlyCollection<string> realmRoles, CancellationToken cancellationToken)
     {
         Check(userId);

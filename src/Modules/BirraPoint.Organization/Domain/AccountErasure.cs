@@ -36,6 +36,9 @@ internal class AccountErasure : Entity
     /// <summary>Who the audit log names instead of the person.</summary>
     public string Actor => ErasedIdentity.AccountPrefix + Id.ToString("N");
 
+    /// <summary>The account turned out to be an organizer's when it was about to be deleted.</summary>
+    public void KeepAccount() => KeepsAccount = true;
+
     public void AccountClosed(DateTimeOffset now) => AccountClosedAt ??= now;
 
     /// <summary>Forgets the account id once no token of it can be valid. Returns how long is left until then, or null when

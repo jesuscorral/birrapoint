@@ -30,7 +30,7 @@ internal sealed class PersonEraser(
         var erasure = new AccountErasure(person.Sub, person.KeepsAccount, now);
         dbContext.AccountErasures.Add(erasure);
 
-        var rows = await LoadAsync(person.Sub, cancellationToken);
+        var rows = await LoadAsync(person, cancellationToken);
         await CancelPaymentsAsync(rows.Payments, closedPages, erasure.Actor, now, cancellationToken);
 
         var ownedByJudge = new Dictionary<Guid, IReadOnlySet<Guid>>();
@@ -61,7 +61,7 @@ internal sealed class PersonEraser(
             rows.Applications.Find(a => a.CompetitionId == id)?.Erase(participation.State);
         }
 
-        await RemoveFromBeersOfOthersAsync(EmailsOf(person, rows), [.. rows.Beers.Select(e => e.Id)], cancellationToken);
+        await RemoveFromBeersOfOthersAsync(rows.Emails, [.. rows.Beers.Select(e => e.Id)], cancellationToken);
         rows.Beers.ForEach(beer => beer.EraseTexts());
         rows.Payments.ForEach(payment => payment.ErasePage());
         rows.Participants.ForEach(participant => participant.Erase());
@@ -88,28 +88,34 @@ internal sealed class PersonEraser(
 
     private sealed record PersonRows(
         List<Judge> Judges, List<JudgeApplication> Applications, List<Participant> Participants, List<BeerEntry> Beers,
-        List<EntryPayment> Payments);
+        List<EntryPayment> Payments, string[] Emails);
 
-    /// <summary>The judge and beer rows are locked, in the order of a table being saved, before anything is read: that table
-    /// is either seen here or refused.</summary>
-    private async Task<PersonRows> LoadAsync(string sub, CancellationToken cancellationToken)
+    /// <summary>The judge and beer rows are locked before the beers are read, in the order of a table being saved: that table
+    /// is either seen here or refused. The beers where they collaborate are locked with their own, all by id, because they are
+    /// written later.</summary>
+    private async Task<PersonRows> LoadAsync(ErasedPerson person, CancellationToken cancellationToken)
     {
+        var sub = person.Sub;
         await dbContext.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT 1 FROM organization.\"Judges\" WHERE \"KeycloakUserId\" = {sub} ORDER BY \"Id\" FOR UPDATE", cancellationToken);
+        var judges = await dbContext.Judges.Where(j => j.KeycloakUserId == sub).ToListAsync(cancellationToken);
+        var applications = await dbContext.JudgeApplications.Where(a => a.KeycloakUserId == sub).ToListAsync(cancellationToken);
+        var participants = await dbContext.Participants.Where(p => p.KeycloakUserId == sub).ToListAsync(cancellationToken);
+        var emails = EmailsOf(person, judges, applications, participants);
         await dbContext.Database.ExecuteSqlInterpolatedAsync(
             $"""
             SELECT 1 FROM organization."BeerEntries" WHERE "ParticipantId" IN
-                (SELECT "Id" FROM organization."Participants" WHERE "KeycloakUserId" = {sub})
+                    (SELECT "Id" FROM organization."Participants" WHERE "KeycloakUserId" = {sub})
+                OR "Id" IN (SELECT "BeerEntryId" FROM organization."EntryCollaborators" WHERE lower("Email") = ANY({emails}))
             ORDER BY "Id" FOR UPDATE
             """,
             cancellationToken);
 
         return new PersonRows(
-            await dbContext.Judges.Where(j => j.KeycloakUserId == sub).ToListAsync(cancellationToken),
-            await dbContext.JudgeApplications.Where(a => a.KeycloakUserId == sub).ToListAsync(cancellationToken),
-            await dbContext.Participants.Where(p => p.KeycloakUserId == sub).ToListAsync(cancellationToken),
+            judges, applications, participants,
             await dbContext.OwnedBy(sub).Include(e => e.Collaborators).ToListAsync(cancellationToken),
-            await LockPaymentsAsync(sub, cancellationToken));
+            await LockPaymentsAsync(sub, cancellationToken),
+            emails);
     }
 
     private async Task<List<EntryPayment>> LockPaymentsAsync(string sub, CancellationToken cancellationToken)
@@ -157,25 +163,33 @@ internal sealed class PersonEraser(
         }
     }
 
-    private static string[] EmailsOf(ErasedPerson person, PersonRows rows) =>
+    /// <summary>Every address known of the person, in lower case.</summary>
+#pragma warning disable CA1308 // Compared with SQL lower().
+    private static string[] EmailsOf(
+        ErasedPerson person, List<Judge> judges, List<JudgeApplication> applications, List<Participant> participants) =>
     [
-        .. rows.Judges.Select(j => j.Email)
-            .Concat(rows.Applications.Select(a => a.Email))
-            .Concat(rows.Participants.Select(p => p.Email))
+        .. judges.Select(j => j.Email)
+            .Concat(applications.Select(a => a.Email))
+            .Concat(participants.Select(p => p.Email))
             .Append(person.Email ?? string.Empty)
+            .Select(email => email.Trim().ToLowerInvariant())
             .Where(email => email.Length > 0)
-            .Select(email => email.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase),
+            .Distinct(StringComparer.Ordinal),
     ];
+#pragma warning restore CA1308
 
-    /// <summary>Case-insensitive, compared in PostgreSQL.</summary>
-    private Task<int> RemoveFromBeersOfOthersAsync(string[] emails, IReadOnlyCollection<Guid> ownBeers, CancellationToken cancellationToken)
+    /// <summary>Case-insensitive, compared in PostgreSQL. The version grows, so a form that the owner already had open
+    /// cannot store the address again (FR-268).</summary>
+    private async Task RemoveFromBeersOfOthersAsync(
+        string[] emails, IReadOnlyCollection<Guid> ownBeers, CancellationToken cancellationToken)
     {
-#pragma warning disable CA1304, CA1308, CA1311, MA0011 // The left side is translated to SQL lower(), where no culture applies.
-        var lowered = emails.Select(email => email.ToLowerInvariant()).ToList();
-        return dbContext.EntryCollaborators
-            .Where(c => lowered.Contains(c.Email.ToLower()) && !ownBeers.Contains(c.BeerEntryId))
-            .ExecuteDeleteAsync(cancellationToken);
-#pragma warning restore CA1304, CA1308, CA1311, MA0011
+#pragma warning disable CA1304, CA1311, MA0011 // Translated to SQL lower(), where no culture applies.
+        var theirs = dbContext.EntryCollaborators
+            .Where(c => emails.Contains(c.Email.ToLower()) && !ownBeers.Contains(c.BeerEntryId));
+#pragma warning restore CA1304, CA1311, MA0011
+        await dbContext.BeerEntries
+            .Where(e => theirs.Any(c => c.BeerEntryId == e.Id))
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.Version, e => e.Version + 1), cancellationToken);
+        await theirs.ExecuteDeleteAsync(cancellationToken);
     }
 }

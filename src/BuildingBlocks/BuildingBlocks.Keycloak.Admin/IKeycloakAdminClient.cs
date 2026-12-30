@@ -12,6 +12,9 @@ public interface IKeycloakAdminClient
     /// <param name="cancellationToken">Cancels the Keycloak calls.</param>
     Task GrantRealmRoleAsync(string userId, string realmRole, CancellationToken cancellationToken);
 
+    /// <summary>Whether the user has the realm role now, whatever their token says. A user that no longer exists has none.</summary>
+    Task<bool> HasRealmRoleAsync(string userId, string realmRole, CancellationToken cancellationToken);
+
     /// <summary>Removes the named realm roles from a user and keeps the others. Roles they do not have, and a user that no
     /// longer exists, are not an error.</summary>
     Task RemoveRealmRolesAsync(string userId, IReadOnlyCollection<string> realmRoles, CancellationToken cancellationToken);

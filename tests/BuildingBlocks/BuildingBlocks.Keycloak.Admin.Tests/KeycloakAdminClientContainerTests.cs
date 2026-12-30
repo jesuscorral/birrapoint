@@ -63,6 +63,8 @@ public sealed class KeycloakAdminClientContainerTests(KeycloakFixture keycloak) 
         await client.RemoveRealmRolesAsync(userId, [KeycloakFixture.GrantableRole], Ct);
         await client.RemoveRealmRolesAsync(userId, [KeycloakFixture.GrantableRole], Ct);
 
+        Assert.False(await client.HasRealmRoleAsync(userId, KeycloakFixture.GrantableRole, Ct));
+        Assert.True(await client.HasRealmRoleAsync(userId, KeycloakFixture.OtherGrantableRole, Ct));
         var roles = await keycloak.RealmRolesOfAsync(userId);
         Assert.DoesNotContain(KeycloakFixture.GrantableRole, roles);
         Assert.Contains(KeycloakFixture.OtherGrantableRole, roles);
@@ -77,6 +79,7 @@ public sealed class KeycloakAdminClientContainerTests(KeycloakFixture keycloak) 
         await client.DeleteUserAsync(userId, Ct);
         await client.DeleteUserAsync(userId, Ct);
 
+        Assert.False(await client.HasRealmRoleAsync(userId, KeycloakFixture.GrantableRole, Ct));
         await Assert.ThrowsAsync<HttpRequestException>(() => client.GrantRealmRoleAsync(userId, KeycloakFixture.GrantableRole, Ct));
     }
 

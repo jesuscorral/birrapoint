@@ -596,6 +596,20 @@ Data that a person erased stays in the recovery history for `neon_history_retent
 **branch or dump keeps it until you delete it**, including the pre-restore branch that a restore creates. Logs, sent
 emails, the email provider and Stripe keep their own records.
 
+#### Error queues from before erasures existed
+
+Until the version that brought "Borrar mis datos", a failed email could leave the address of its recipient in the error
+queues. Once, after deploying it, look at what is there and delete it (database `birrapoint`). Those messages were
+already given up; nothing processes them.
+
+```sql
+SELECT q.name, count(*) FROM transport.queue q JOIN transport.message_delivery d ON d.queue_id = q.id
+WHERE q.type = 2 GROUP BY 1;
+
+DELETE FROM transport.message m USING transport.message_delivery d, transport.queue q
+WHERE q.type = 2 AND d.queue_id = q.id AND d.transport_message_id = m.transport_message_id;
+```
+
 #### Erasures after a restore
 
 A restore undoes every erasure made after the restore point `T`, Keycloak account included, and restores
