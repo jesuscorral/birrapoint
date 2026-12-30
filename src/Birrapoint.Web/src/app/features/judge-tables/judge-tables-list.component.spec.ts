@@ -54,8 +54,8 @@ describe('JudgeTablesListComponent', () => {
     expect(fakeApi.getMyTables).toHaveBeenCalled();
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Table 1');
-    expect(text).toContain('Active');
-    expect(text).toContain('Open');
+    expect(text).toContain('Activa');
+    expect(text).toContain('Mesa abierta');
   });
 
   it('shows an order-not-fixed badge when the table order is not fixed', () => {

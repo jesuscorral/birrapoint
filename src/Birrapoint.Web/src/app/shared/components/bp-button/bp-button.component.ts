@@ -12,6 +12,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
       (click)="clicked.emit()"
       [attr.aria-busy]="loading()"
       [attr.aria-label]="ariaLabel()"
+      [attr.aria-disabled]="ariaDisabled() ? 'true' : null"
     >
       @if (loading()) {
         <span class="spinner" aria-hidden="true"></span>
@@ -59,6 +60,8 @@ export class BpButtonComponent {
   readonly type = input<'button' | 'submit' | 'reset'>('button');
   readonly loading = input(false);
   readonly disabled = input(false);
+  // Looks and is announced as disabled but keeps focus and clicks, so that it can explain itself.
+  readonly ariaDisabled = input(false);
   readonly block = input(false);
   readonly clicked = output<void>();
 
@@ -74,6 +77,9 @@ export class BpButtonComponent {
   });
 
   private variantClasses(): string {
+    if (this.ariaDisabled()) {
+      return 'min-h-11 px-5 bg-bp-hueso-100 text-bp-text-muted border-1.5 border-bp-border-strong focus-visible:ring-bp-hueso-50 focus-visible:ring-offset-bp-cobre-500';
+    }
     switch (this.variant()) {
       // cobre-600, not cobre-500: white on cobre-500 is 3.19:1, well under the 4.5:1 AA floor, and
       // this is the primary button on every screen. cobre-600 is 4.55:1 — a narrow pass, so treat

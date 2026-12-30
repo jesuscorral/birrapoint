@@ -123,7 +123,7 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
       textarea:focus {
         outline: none;
         border-color: var(--color-bp-cobre-500);
-        box-shadow: 0 0 0 3px rgba(226, 162, 119, 0.2);
+        box-shadow: 0 0 0 3px var(--color-bp-focus-halo);
       }
 
       textarea[aria-invalid='true'] {
@@ -132,7 +132,7 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
       }
 
       textarea[aria-invalid='true']:focus {
-        box-shadow: 0 0 0 3px rgba(163, 39, 31, 0.18);
+        box-shadow: 0 0 0 3px var(--color-bp-focus-halo-danger);
       }
 
       textarea:disabled {

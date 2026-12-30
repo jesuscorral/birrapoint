@@ -28,8 +28,8 @@ async function advanceCompetitionState(
 ): Promise<void> {
   const row = page.locator('li.competition-list-row').filter({ hasText: competitionName });
   await row.getByRole('button', { name: actionLabel, exact: true }).click();
-  const dialog = page.getByRole('alertdialog', { name: 'Confirm advance competition state' });
-  await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Confirmar cambio de estado' });
+  await dialog.getByRole('button', { name: 'Confirmar', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(row.locator('.badge')).toHaveText(expectedState);
 }
@@ -148,7 +148,7 @@ test.describe('US45 — close-table readiness', () => {
     }
 
     await page.goto('/organizer/dashboard');
-    await advanceCompetitionState(page, competitionName, 'Start evaluation', 'InEvaluation');
+    await advanceCompetitionState(page, competitionName, 'Iniciar evaluación', 'En evaluación');
 
     const contextA = await browser.newContext();
     const contextB = await browser.newContext();

@@ -242,7 +242,7 @@ const byLabel = (a: Option, b: Option): number => a.label.localeCompare(b.label,
     }
 
     .error {
-      color: #7b1e17;
+      color: var(--color-bp-danger-800);
       font-weight: 600;
     }
   `,

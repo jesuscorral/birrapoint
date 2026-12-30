@@ -88,20 +88,20 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
       .alert-error {
         background: var(--color-bp-danger-50);
-        border-color: #efc9c5;
-        color: #7b1e17;
+        border-color: var(--color-bp-danger-200);
+        color: var(--color-bp-danger-800);
       }
 
       .alert-info {
         background: var(--color-bp-info-50);
-        border-color: #c4d8e2;
-        color: #22536b;
+        border-color: var(--color-bp-info-200);
+        color: var(--color-bp-info-800);
       }
 
       .alert-success {
         background: var(--color-bp-exito-50);
-        border-color: #c6ddd0;
-        color: #245a3b;
+        border-color: var(--color-bp-exito-200);
+        color: var(--color-bp-exito-800);
       }
     `,
   ],

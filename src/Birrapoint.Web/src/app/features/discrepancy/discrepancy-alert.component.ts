@@ -19,6 +19,13 @@ import type {
   DiscrepancyResolvedEvent,
 } from '../../core/realtime/competition-hub.events';
 import { BpPageShellComponent } from '../../core/layout/bp-page-shell/bp-page-shell.component';
+import { PAGE_STYLES } from '../../core/layout/bp-page-shell/page.styles';
+import {
+  BpAlertComponent,
+  BpButtonComponent,
+  BpScoreSliderComponent,
+  BpTextareaComponent,
+} from '../../shared/components';
 import { DiscrepancyApiService } from './discrepancy-api.service';
 import type { DiscrepancyView } from './discrepancy-api.service';
 
@@ -131,20 +138,28 @@ interface AdjustFormState {
 // DiscrepancyApiService's doc comment); it is not routed through the offline outbox.
 @Component({
   selector: 'app-discrepancy-alert',
-  imports: [ReactiveFormsModule, RouterLink, BpPageShellComponent],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    BpPageShellComponent,
+    BpAlertComponent,
+    BpButtonComponent,
+    BpScoreSliderComponent,
+    BpTextareaComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bp-page-shell homeLink="/judge/tables">
-      <p><a [routerLink]="['/judge', 'tables', tableId]">&larr; Volver a la mesa</a></p>
+      <a [routerLink]="['/judge', 'tables', tableId]" class="page-link">&larr; Volver a la mesa</a>
       <h1>Alertas de discrepancia</h1>
 
       @if (loadError(); as message) {
-        <p role="alert">{{ message }}</p>
+        <bp-alert type="error">{{ message }}</bp-alert>
       }
 
       @if (!loadError()) {
         @for (resolved of resolvedAlerts(); track resolved.alertId) {
-          <div class="alert-card alert-card--resolved" role="status">
+          <div class="alert-card alert-card--resolved card" role="status">
             <h2>{{ resolved.blindCode }}</h2>
             <p>Resuelta — tu evaluación ha quedado confirmada.</p>
           </div>
@@ -153,12 +168,12 @@ interface AdjustFormState {
         @if (alerts().length === 0) {
           <p>
             No hay discrepancias abiertas en esta mesa.
-            <a [routerLink]="['/judge', 'tables', tableId]">Volver a la mesa</a>
+            <a [routerLink]="['/judge', 'tables', tableId]" class="page-link">Volver a la mesa</a>
           </p>
         }
 
         @for (alert of alerts(); track alert.alertId) {
-          <div class="alert-card">
+          <div class="alert-card card">
             <h2>{{ alert.blindCode }}</h2>
             <table class="totals-table">
               <thead>
@@ -179,29 +194,27 @@ interface AdjustFormState {
 
             @if (mineEvaluationId(alert); as evaluationId) {
               @if (!isExpanded(alert.alertId)) {
-                <button type="button" (click)="onAdjustClick(alert.alertId)">
-                  Ajustar mi evaluación
-                </button>
+                <bp-button label="Ajustar mi evaluación" (clicked)="onAdjustClick(alert.alertId)" />
               } @else {
                 <form [formGroup]="formFor(alert.alertId)" (ngSubmit)="onAdjustSubmit(alert)">
                   @for (section of sections; track section.key) {
                     <fieldset class="evaluation-section">
                       <legend>{{ section.label }} (0–{{ section.max }})</legend>
 
-                      <label>
-                        Puntuación
-                        <input
-                          type="number"
-                          [min]="0"
-                          [max]="section.max"
-                          [formControlName]="section.scoreControl"
-                        />
-                      </label>
+                      <bp-score-slider
+                        label="Puntuación"
+                        [id]="alert.alertId + '-' + section.key + '-score'"
+                        [max]="section.max"
+                        [formControlName]="section.scoreControl"
+                      />
 
-                      <label>
-                        Comentario
-                        <textarea [formControlName]="section.commentControl" rows="3"></textarea>
-                      </label>
+                      <bp-textarea
+                        label="Comentario"
+                        [id]="alert.alertId + '-' + section.key + '-comment'"
+                        [rows]="3"
+                        [required]="true"
+                        [formControlName]="section.commentControl"
+                      />
                       <p class="comment-hint">
                         @if (remainingChars(alert.alertId, section.key) > 0) {
                           {{
@@ -220,22 +233,22 @@ interface AdjustFormState {
                   }
 
                   @if (adjustError(alert.alertId); as message) {
-                    <p role="alert">{{ message }}</p>
+                    <bp-alert type="error">{{ message }}</bp-alert>
                   }
 
-                  <button
-                    type="submit"
-                    [disabled]="formFor(alert.alertId).invalid || isSubmitting(alert.alertId)"
-                  >
-                    Enviar ajuste
-                  </button>
-                  <button
-                    type="button"
-                    [disabled]="isSubmitting(alert.alertId)"
-                    (click)="onCancelAdjust(alert.alertId)"
-                  >
-                    Cancelar
-                  </button>
+                  <div class="adjust-actions">
+                    <bp-button
+                      type="submit"
+                      label="Enviar ajuste"
+                      [disabled]="formFor(alert.alertId).invalid || isSubmitting(alert.alertId)"
+                    />
+                    <bp-button
+                      label="Cancelar"
+                      variant="secondary"
+                      [disabled]="isSubmitting(alert.alertId)"
+                      (clicked)="onCancelAdjust(alert.alertId)"
+                    />
+                  </div>
                 </form>
               }
             }
@@ -244,48 +257,67 @@ interface AdjustFormState {
       }
     </bp-page-shell>
   `,
-  styles: `
-    .alert-card {
-      border: 1px solid #d1d5db;
-      border-radius: 0.5rem;
-      padding: 1rem;
-      margin: 1rem 0;
-    }
+  styles: [
+    PAGE_STYLES,
+    `
+      .alert-card {
+        margin: var(--spacing-4) 0;
+      }
 
-    .alert-card--resolved {
-      border-color: #86efac;
-      background: #f0fdf4;
-    }
+      .alert-card--resolved {
+        border-color: var(--color-bp-exito-200);
+        background: var(--color-bp-exito-50);
+        color: var(--color-bp-exito-800);
+      }
 
-    .totals-table {
-      width: 100%;
-      border-collapse: collapse;
-      margin: 0.5rem 0;
-    }
+      .totals-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: var(--spacing-2) 0 var(--spacing-4);
+      }
 
-    .totals-table th,
-    .totals-table td {
-      text-align: left;
-      padding: 0.25rem 0.5rem;
-      border-bottom: 1px solid #e5e7eb;
-    }
+      .totals-table th,
+      .totals-table td {
+        text-align: left;
+        padding: var(--spacing-2);
+        border-bottom: 1px solid var(--color-bp-border);
+      }
 
-    .evaluation-section {
-      border: 1px solid #d1d5db;
-      border-radius: 0.5rem;
-      padding: 0.75rem 1rem;
-      margin: 1rem 0;
-      display: flex;
-      flex-direction: column;
-      gap: 0.5rem;
-    }
+      .evaluation-section {
+        border: 0;
+        border-top: 1px solid var(--color-bp-border);
+        padding: var(--spacing-4) 0 0;
+        margin: var(--spacing-4) 0 0;
+      }
 
-    .comment-hint {
-      margin: 0;
-      font-size: 0.85rem;
-      color: #6b7280;
-    }
-  `,
+      .evaluation-section legend {
+        float: left;
+        width: 100%;
+        margin-bottom: var(--spacing-3);
+        font-weight: 700;
+        color: var(--color-bp-text);
+      }
+
+      /* The legend floats to sit inside the section: what follows starts below it. */
+      .evaluation-section legend + * {
+        display: block;
+        clear: both;
+      }
+
+      .comment-hint {
+        margin: calc(-1 * var(--spacing-3)) 0 0;
+        font-size: 0.875rem;
+        color: var(--color-bp-text-muted);
+      }
+
+      .adjust-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--spacing-3);
+        margin-top: var(--spacing-6);
+      }
+    `,
+  ],
 })
 export class DiscrepancyAlertComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);

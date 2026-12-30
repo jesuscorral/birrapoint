@@ -55,12 +55,12 @@ async function advanceCompetitionState(
   const row = competitionRow(page, competitionName);
   await row.getByRole('button', { name: actionLabel, exact: true }).click();
 
-  const dialog = page.getByRole('alertdialog', { name: 'Confirm advance competition state' });
+  const dialog = page.getByRole('alertdialog', { name: 'Confirmar cambio de estado' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('heading', { name: actionLabel, exact: true })).toBeVisible();
-  await expect(dialog).toContainText(`This moves "${competitionName}" to`);
+  await expect(dialog).toContainText(`"${competitionName}" pasará al estado`);
 
-  await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Confirmar', exact: true }).click();
   await expect(dialog).not.toBeVisible();
 }
 
@@ -106,7 +106,7 @@ test.describe('US13 — organizer competition selection', () => {
     await expect(itemA.locator('.competition-dates')).toHaveText('2026-09-01 – 2026-09-03');
     const badgeA = itemA.locator('.badge');
     await expect(badgeA).toHaveClass(/badge--draft/);
-    await expect(badgeA).toHaveText('Draft');
+    await expect(badgeA).toHaveText('Borrador');
 
     const itemB = dashboardItem(page, activeName);
     await expect(itemB).toBeVisible();
@@ -114,7 +114,7 @@ test.describe('US13 — organizer competition selection', () => {
     await expect(itemB.locator('.competition-dates')).toHaveText('2026-09-01 – 2026-09-03');
     const badgeB = itemB.locator('.badge');
     await expect(badgeB).toHaveClass(/badge--active/);
-    await expect(badgeB).toHaveText('Active');
+    await expect(badgeB).toHaveText('Activa');
 
     // --- Acceptance scenario 2 (Draft -> setup wizard) ---
     await dashboardItem(page, draftName).click();
@@ -129,7 +129,7 @@ test.describe('US13 — organizer competition selection', () => {
 
     // --- Acceptance scenario 3: "new competition" opens the wizard empty ---
     await page.goto('/organizer/dashboard');
-    await page.getByRole('link', { name: 'New competition' }).click();
+    await page.getByRole('link', { name: 'Nueva competición' }).click();
     await page.waitForURL('**/organizer/competitions/new');
     await expect(page.getByLabel('Nombre de la competición')).toHaveValue('');
   });
@@ -144,18 +144,18 @@ test.describe('US13 — organizer competition selection', () => {
 
     await page.goto('/organizer/dashboard');
     const badge = competitionRow(page, name).locator('.badge');
-    await expect(badge).toHaveText('Draft');
+    await expect(badge).toHaveText('Borrador');
 
     await advanceCompetitionState(page, name, 'Publicar');
 
     // No navigation/reload -- still on the dashboard, badge updated in place from the refetch.
     await expect(page).toHaveURL(/\/organizer\/dashboard$/);
-    await expect(badge).toHaveText('Active');
+    await expect(badge).toHaveText('Activa');
     await expect(badge).toHaveClass(/badge--active/);
 
     // Next-state relabeling: the same row's action now reads the Active -> InEvaluation label.
     await expect(
-      competitionRow(page, name).getByRole('button', { name: 'Start evaluation', exact: true }),
+      competitionRow(page, name).getByRole('button', { name: 'Iniciar evaluación', exact: true }),
     ).toBeVisible();
   });
 
@@ -171,7 +171,7 @@ test.describe('US13 — organizer competition selection', () => {
 
     await page.goto('/organizer/dashboard');
     await advanceCompetitionState(page, name, 'Publicar'); // Draft -> Active
-    await expect(competitionRow(page, name).locator('.badge')).toHaveText('Active');
+    await expect(competitionRow(page, name).locator('.badge')).toHaveText('Activa');
 
     // A table must exist and stay open (never closed) to trigger FR-036's block. Table creation
     // requires Draft/Active (src/Modules/BirraPoint.Judging/Tables/Create/Handler.cs), so it
@@ -184,19 +184,19 @@ test.describe('US13 — organizer competition selection', () => {
     await expect(tableCard(page, 'Blocking Table')).toBeVisible();
 
     await page.goto('/organizer/dashboard');
-    await advanceCompetitionState(page, name, 'Start evaluation'); // Active -> InEvaluation
+    await advanceCompetitionState(page, name, 'Iniciar evaluación'); // Active -> InEvaluation
     const badge = competitionRow(page, name).locator('.badge');
-    await expect(badge).toHaveText('InEvaluation');
+    await expect(badge).toHaveText('En evaluación');
 
     // Attempt InEvaluation -> Finalized: blocked because the table above is still open.
-    await advanceCompetitionState(page, name, 'Finalize');
+    await advanceCompetitionState(page, name, 'Finalizar');
 
     const alert = page.locator('[role="alert"]');
-    await expect(alert).toContainText('1 table(s) still open');
+    await expect(alert).toContainText('Mesas sin cerrar: 1');
 
     // The transition was rejected server-side: the refetched list still shows InEvaluation, not a
     // silently-applied Finalized.
-    await expect(badge).toHaveText('InEvaluation');
+    await expect(badge).toHaveText('En evaluación');
     await expect(badge).toHaveClass(/badge--inevaluation/);
   });
 });

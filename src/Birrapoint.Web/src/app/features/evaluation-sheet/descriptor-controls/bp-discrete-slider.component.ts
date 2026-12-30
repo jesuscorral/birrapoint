@@ -88,7 +88,7 @@ import { INTENSITY_LABELS } from '../evaluation-descriptor-catalog';
 
     input[type='range'] {
       width: 100%;
-      accent-color: var(--color-bp-cobre-500);
+      accent-color: var(--color-bp-cobre-700);
       min-height: 44px;
     }
 

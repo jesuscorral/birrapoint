@@ -94,9 +94,9 @@ async function advanceCompetitionState(
   const row = competitionRow(page, competitionName);
   await row.getByRole('button', { name: actionLabel, exact: true }).click();
 
-  const dialog = page.getByRole('alertdialog', { name: 'Confirm advance competition state' });
+  const dialog = page.getByRole('alertdialog', { name: 'Confirmar cambio de estado' });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Confirmar', exact: true }).click();
   await expect(dialog).not.toBeVisible();
 }
 
@@ -323,9 +323,9 @@ test.describe('WCAG 2.1 AA sweep — every organizer and judge route', () => {
 
     // --- Active -> InEvaluation, via the real dashboard advance-state control ---
     await page.goto('/organizer/dashboard');
-    await advanceCompetitionState(page, competitionName, 'Start evaluation');
+    await advanceCompetitionState(page, competitionName, 'Iniciar evaluación');
     await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText(
-      'InEvaluation',
+      'En evaluación',
     );
 
     // --- /organizer/competitions/:id/monitor ---
@@ -443,19 +443,21 @@ test.describe('WCAG 2.1 AA sweep — every organizer and judge route', () => {
     if (mode === 'full') {
       // --- Finalize (InEvaluation -> Finalized) and reach /organizer/competitions/:id/dispatch ---
       await page.goto('/organizer/dashboard');
-      await advanceCompetitionState(page, competitionName, 'Finalize');
-      await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText('Finalized');
+      await advanceCompetitionState(page, competitionName, 'Finalizar');
+      await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText(
+        'Finalizada',
+      );
 
       await competitionRow(page, competitionName).locator('a.competition-list-item').click();
       await page.waitForURL(new RegExp(`/organizer/competitions/${competitionId}/monitor$`));
-      await page.getByRole('link', { name: 'Results & Dispatch' }).click();
+      await page.getByRole('link', { name: 'Resultados y envío' }).click();
       await page.waitForURL(new RegExp(`/organizer/competitions/${competitionId}/dispatch$`));
-      await expect(page.getByRole('heading', { name: 'Results & Dispatch' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Resultados y envío' })).toBeVisible();
       // Dispatch status rows populate asynchronously once the Finalize-triggered pipeline actually
       // starts — an active retry via the real "Refresh status" control (mirroring
       // us10-dispatch.spec.ts's toPass polling) is more robust under load than a single passive wait.
       await expect(async () => {
-        await page.getByRole('button', { name: 'Refresh status' }).click();
+        await page.getByRole('button', { name: 'Actualizar estado' }).click();
         await expect(page.locator('tr[data-participant-id]').first()).toBeVisible();
       }).toPass({ timeout: 30_000 });
       await scanOrganizer('/organizer/competitions/:id/dispatch');

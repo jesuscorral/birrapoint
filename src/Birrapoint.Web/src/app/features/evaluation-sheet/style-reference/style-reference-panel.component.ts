@@ -101,30 +101,43 @@ function errorMessage(error: ApiError): string {
   `,
   styles: `
     .style-reference-panel {
-      margin: 1rem 0;
-      border: 1px solid #d1d5db;
-      border-radius: 0.5rem;
+      margin: var(--spacing-4) 0;
+      border: 1px solid var(--color-bp-border);
+      border-radius: var(--radius-lg);
+      background: var(--color-bp-surface);
+      overflow: hidden;
     }
 
     .style-reference-toggle {
       width: 100%;
       text-align: left;
-      padding: 0.75rem 1rem;
-      background: #f9fafb;
+      min-height: 44px;
+      padding: var(--spacing-3) var(--spacing-4);
+      background: var(--color-bp-hueso-100);
+      color: var(--color-bp-text);
       border: none;
-      border-radius: 0.5rem;
       font-weight: 600;
       cursor: pointer;
     }
 
+    .style-reference-toggle:focus-visible {
+      outline: 2px solid var(--color-bp-cobre-700);
+      outline-offset: -2px;
+    }
+
     .style-reference-content {
-      padding: 0 1rem 1rem;
+      padding: var(--spacing-4);
+    }
+
+    .style-reference-content h3 {
+      margin: var(--spacing-4) 0 var(--spacing-1);
+      font-weight: 700;
     }
 
     .vital-statistics {
       display: grid;
       grid-template-columns: max-content 1fr;
-      gap: 0.25rem 0.75rem;
+      gap: var(--spacing-1) var(--spacing-3);
     }
 
     .vital-statistics dt {

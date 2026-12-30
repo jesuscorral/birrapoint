@@ -79,7 +79,7 @@ function initialsOf(displayName: string): string {
       /* White text on --color-bp-verde-600 (#2e6b57) is ~6.25:1 -- comfortably passes WCAG AA's
          4.5:1 for this small (0.7rem) bold label. */
       background: var(--color-bp-verde-600);
-      color: #fff;
+      color: var(--color-bp-text-on-action);
       font-size: 0.7rem;
       font-weight: 600;
     }
@@ -132,13 +132,13 @@ function initialsOf(displayName: string): string {
       text-align: left;
     }
 
-    /* #7b1e17 on --color-bp-danger-50 is about 9:1. */
+    /* var(--color-bp-danger-800) on --color-bp-danger-50 is about 9:1. */
     .judge-seat__allergy {
       padding: 0 var(--spacing-1);
       border: 1px solid currentColor;
       border-radius: var(--radius-sm);
       background: var(--color-bp-danger-50);
-      color: #7b1e17;
+      color: var(--color-bp-danger-800);
       font-size: 0.625rem;
       font-weight: 700;
       line-height: 1.4;

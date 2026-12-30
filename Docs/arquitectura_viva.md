@@ -452,8 +452,7 @@ audience in `contracts/signalr-hub.md`.
 
 Standalone components + Signals, zone-based change detection (ADR-0003), PWA (`ngsw`, production
 only), Tailwind CSS v4, Angular-lockstep packages pinned to 20.x (ADR-0002). UI text is Spain
-Spanish in the wizard, the judge screens, the public pages and "Cobros"; the other organizer screens are still English
-apart from publishing and the public link.
+Spanish; the tables board and the messages that come from the API are still English.
 Initial bundle ≈ 251 kB gzip (budget 500 kB).
 
 ### Core (`core/`)
@@ -514,12 +513,12 @@ Initial bundle ≈ 251 kB gzip (budget 500 kB).
 | `/organizer/competitions/:id/monitor` | `features/dashboard` (monitor) | live progress (hub events patch rows), judge removal, read-only audit drill-down, links to wizard and dispatch |
 | `/organizer/competitions/:id/dispatch` | `features/results-dispatch` | per-participant email status, retry, ZIP download (blob via `HttpClient`) |
 | `/judge/tables` | `features/judge-tables` | assigned tables; ejection banner |
-| `/judge/tables/:tableId` | `features/judge-tables` | blind sample list, reorder (drag + move up/down), fix order, sequential "Evaluate", close table (disabled with its reasons until the server says it can close, FR-178), discrepancy banner |
-| `/judge/tables/:tableId/samples/:beerEntryId` | `features/evaluation-sheet` | five capped sections with free navigation, structured descriptors (sliders, closed lists, off-flavors, "inappropriate" flags), feedback, summary + submit; offline badge; collapsible BJCP style reference |
-| `/judge/tables/:tableId/discrepancies` | `features/discrepancy` | open alerts with totals comparison and adjustment form (online-only) |
+| `/judge/tables/:tableId` | `features/judge-tables` | blind sample list, reorder (drag + move up/down), fix order, sequential "Evaluar", close table (marked unavailable, and explains why, until the server says it can close, FR-178), discrepancy banner |
+| `/judge/tables/:tableId/samples/:beerEntryId` | `features/evaluation-sheet` | five capped sections with free navigation, each scored on a bar that starts as not scored and blocks sending until used (FR-364, FR-366), structured descriptors (sliders, closed lists, off-flavors, "inappropriate" flags), feedback, summary + submit; offline badge; collapsible BJCP style reference |
+| `/judge/tables/:tableId/discrepancies` | `features/discrepancy` | open alerts with totals comparison and adjustment form with the same score bars (online-only) |
 
 Shared primitives live in `shared/components/` (`bp-button`, `bp-input`, `bp-alert`, `bp-topbar`,
-`bp-textarea`, `bp-checkbox`, `bp-step-actions`, `bp-public-page`, `bp-confirm-dialog`). Design tokens and guidance: `Docs/design/`.
+`bp-textarea`, `bp-checkbox`, `bp-step-actions`, `bp-public-page`, `bp-confirm-dialog`, `bp-score-slider`, `bp-badge`). Design tokens and guidance: `Docs/design/`.
 
 ## Testing and quality gates
 
@@ -527,7 +526,7 @@ Shared primitives live in `shared/components/` (`bp-button`, `bp-input`, `bp-ale
 |---|---|---|
 | Backend unit | `dotnet test tests/BirraPoint.Api.UnitTests` | pure rules, validators, handlers, auth, consumers |
 | Backend integration | `dotnet test tests/BirraPoint.Api.IntegrationTests` | `WebApplicationFactory` + one Testcontainers PostgreSQL per run (`TestHost/SharedPostgres`), each test class on its own database cloned from a migrated template; `TestJwtIssuer` signs test tokens with real `realm_access` claims; contract tests assert blind DTO field absence |
-| Frontend unit | `cd src/Birrapoint.Web && npx jest` | jest-preset-angular, jsdom, `fake-indexeddb`; hand-rolled fakes, no mocking library |
+| Frontend unit | `cd src/Birrapoint.Web && npx jest` | jest-preset-angular, jsdom, `fake-indexeddb`; hand-rolled fakes, no mocking library; `design-system.spec.ts` rejects fixed colours and unstyled buttons (FR-372) |
 | E2E + a11y (full) | `cd src/Birrapoint.Web && npm run e2e:stack -- <playwright args>` | Playwright (Chromium) per story + `e2e/a11y/routes.a11y.spec.ts` axe sweep (organizer, judge and `/select-role` routes). `scripts/e2e-stack.mjs` starts the AppHost only if nothing answers on :4200, waits for PWA, API, Keycloak and Mailpit, runs Playwright and stops only what it started; an AppHost it starts uses the simulated payment provider (log: `e2e-logs/apphost.log`). Cold stack start 61-154 s; full run with `--workers=2` 726-852 s wall. Config uses `workers: 2` locally |
 | E2E smoke | `npm run e2e:smoke` (excludes `@quarantine`; runs in CI on PR, `main` and release; the full suite runs nightly, ADR-0048; CI smoke job 5.6-6.3 min on ubuntu-latest, stack ready in about 98 s) | Tests tagged `@smoke` (11): the brewer sign-up path and journeys J1-J5 (organizer login, judge applications, beers step, tables, offline, discrepancy, close, dispatch, organizer isolation) plus the judge-route a11y test. 356-388 s wall |
 | E2E on a running stack | `npm run e2e` | Same suite, no stack handling; if the stack is not running every test fails on its first navigation |
@@ -588,4 +587,5 @@ E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`
   no WebKit project in Playwright yet (iOS Safari is the offline target).
 - **Lighthouse TTI** (< 3 s on 4G) not measured: every route needs login first.
 - **Descriptor labels** in the results PDF are English tokens, not localized.
+- **English UI text**: the tables board and the API error messages are not translated (#218).
 - **Line endings**: `.gitattributes` pins LF only for container-executed files and the BJCP JSON.

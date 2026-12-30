@@ -1,4 +1,3 @@
-import { CdkTrapFocus } from '@angular/cdk/a11y';
 import type { OnDestroy, OnInit } from '@angular/core';
 import {
   ChangeDetectionStrategy,
@@ -33,12 +32,26 @@ import type {
   TableOrderFixedEvent,
 } from '../../core/realtime/competition-hub.events';
 import { BpPageShellComponent } from '../../core/layout/bp-page-shell/bp-page-shell.component';
+import { PAGE_STYLES } from '../../core/layout/bp-page-shell/page.styles';
+import {
+  BpAlertComponent,
+  BpBadgeComponent,
+  BpButtonComponent,
+  BpConfirmDialogComponent,
+} from '../../shared/components';
+import { competitionStateLabel, tableStateLabel } from '../../shared/competitions/state-labels';
 
 function toGenericApiError(error: unknown): ApiError {
   return error instanceof ApiError
     ? error
-    : new ApiError({ status: 0, title: 'An unexpected error occurred.', urn: null });
+    : new ApiError({ status: 0, title: 'Ha ocurrido un error inesperado.', urn: null });
 }
+
+const EVALUATION_STATUSES: Record<string, string> = {
+  Submitted: 'Enviada',
+  PendingConsensus: 'Pendiente de consenso',
+  Confirmed: 'Confirmada',
+};
 
 function errorMessage(error: ApiError): string {
   return error.detail ?? error.title;
@@ -55,42 +68,59 @@ function errorMessage(error: ApiError): string {
 // consolidatedScores payload — simpler, and correctness only depends on one round trip per click.
 @Component({
   selector: 'app-competition-monitor',
-  imports: [RouterLink, CdkTrapFocus, BpPageShellComponent],
+  imports: [
+    RouterLink,
+    BpPageShellComponent,
+    BpAlertComponent,
+    BpBadgeComponent,
+    BpButtonComponent,
+    BpConfirmDialogComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bp-page-shell>
-      <p><a routerLink="/organizer/dashboard">&larr; Competitions</a></p>
+      <a routerLink="/organizer/dashboard" class="page-link">&larr; Competiciones</a>
 
       @if (loadError(); as message) {
-        <p role="alert">{{ message }}</p>
+        <bp-alert type="error">{{ message }}</bp-alert>
       }
 
       @if (!loadError()) {
         @if (competition(); as comp) {
           <h1>{{ comp.name }}</h1>
-          <p class="competition-meta">{{ comp.venue }} &middot; {{ comp.state }}</p>
+          <p class="competition-meta">
+            {{ comp.venue }} &middot; {{ competitionStateLabel(comp.state) }}
+          </p>
           <p>
-            <a [routerLink]="['/organizer', 'competitions', comp.id]">Ver configuración</a>
+            <a [routerLink]="['/organizer', 'competitions', comp.id]" class="page-link"
+              >Ver configuración</a
+            >
           </p>
           @if (comp.state === 'Finalized') {
             <p>
-              <a [routerLink]="['/organizer', 'competitions', comp.id, 'dispatch']"
-                >Results &amp; Dispatch</a
+              <a
+                [routerLink]="['/organizer', 'competitions', comp.id, 'dispatch']"
+                class="page-link"
+                >Resultados y envío</a
               >
             </p>
           }
         }
 
         @if (removeJudgeError(); as message) {
-          <p role="alert">{{ message }}</p>
+          <bp-alert type="error">{{ message }}</bp-alert>
         }
 
         <ul class="table-progress-list">
           @for (row of tableRows(); track row.tableId) {
-            <li class="table-progress-row" [attr.data-table-id]="row.tableId">
+            <li class="table-progress-row card" [attr.data-table-id]="row.tableId">
               <div class="table-progress-header">
                 <span class="table-name">{{ row.name }}</span>
-                <span [class]="tableBadgeClass(row.state)">{{ row.state }}</span>
+                <bp-badge
+                  [class]="'badge badge--' + row.state.toLowerCase()"
+                  [tone]="row.state === 'Open' ? 'success' : 'neutral'"
+                  >{{ tableStateLabel(row.state) }}</bp-badge
+                >
                 <span class="table-progress-count"
                   >{{ row.completed }} / {{ row.expected }} ({{ row.percent }}%)</span
                 >
@@ -100,11 +130,12 @@ function errorMessage(error: ApiError): string {
                 <p role="status" class="order-fixed-note">{{ note }}</p>
               }
 
-              <ul class="sample-list" [attr.aria-label]="'Samples at ' + row.name">
+              <ul class="sample-list" [attr.aria-label]="'Muestras de ' + row.name">
                 @for (entry of samplesByTable().get(row.tableId) ?? []; track entry.id) {
                   <li>
                     <button
                       type="button"
+                      class="sample-action"
                       [attr.data-entry-id]="entry.id"
                       (click)="onSelectSample(entry)"
                     >
@@ -114,18 +145,18 @@ function errorMessage(error: ApiError): string {
                 }
               </ul>
 
-              <ul class="judge-list" [attr.aria-label]="'Judges at ' + row.name">
+              <ul class="judge-list" [attr.aria-label]="'Jueces de ' + row.name">
                 @for (judge of judgesByTable().get(row.tableId) ?? []; track judge.id) {
                   <li class="judge-row" [attr.data-judge-id]="judge.id">
                     <span class="judge-name">{{ judge.displayName }}</span>
                     @if (row.state === 'Open') {
-                      <button
-                        type="button"
+                      <bp-button
                         class="remove-judge-action"
-                        (click)="onRequestRemoveJudge(row.tableId, row.name, judge)"
-                      >
-                        Remove
-                      </button>
+                        label="Eliminar"
+                        variant="secondary"
+                        [ariaLabel]="'Eliminar a ' + judge.displayName + ' de ' + row.name"
+                        (clicked)="onRequestRemoveJudge(row.tableId, row.name, judge)"
+                      />
                     }
                   </li>
                 }
@@ -136,62 +167,54 @@ function errorMessage(error: ApiError): string {
       }
 
       @if (confirmingRemoveJudge(); as target) {
-        <div class="modal-backdrop" role="presentation" (click)="onCancelRemoveJudge()">
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            aria-label="Confirm remove judge"
-            class="modal-panel"
-            cdkTrapFocus
-            cdkTrapFocusAutoCapture
-            (click)="$event.stopPropagation()"
-            (keydown.escape)="onCancelRemoveJudge()"
-          >
-            <h2>Remove judge</h2>
-            <p>
-              This immediately revokes {{ target.judgeDisplayName }}'s access to
-              {{ target.tableName }} and cannot be undone. Their already-submitted evaluations stay
-              valid. Continue?
-            </p>
-            <button type="button" [disabled]="removingJudge()" (click)="onConfirmRemoveJudge()">
-              Confirm remove judge
-            </button>
-            <button type="button" (click)="onCancelRemoveJudge()">Cancel</button>
-          </div>
-        </div>
+        <bp-confirm-dialog
+          heading="Confirmar eliminar juez"
+          confirmLabel="Confirmar eliminar juez"
+          [message]="
+            target.judgeDisplayName +
+            ' dejará de tener acceso a ' +
+            target.tableName +
+            ' ahora mismo y no se puede deshacer. Las evaluaciones que ya ha enviado siguen siendo válidas. ¿Continuar?'
+          "
+          [busy]="removingJudge()"
+          (confirmed)="onConfirmRemoveJudge()"
+          (cancelled)="onCancelRemoveJudge()"
+        />
       }
 
       @if (selectedEntry(); as entry) {
-        <section [attr.aria-label]="'Evaluations for ' + entry.blindCode" class="drill-down">
+        <section [attr.aria-label]="'Evaluaciones de ' + entry.blindCode" class="drill-down card">
           <h2>{{ entry.blindCode }}</h2>
-          <button type="button" (click)="onCloseDrillDown()">Close</button>
+          <bp-button label="Cerrar" variant="secondary" (clicked)="onCloseDrillDown()" />
 
           @if (entryEvaluationsLoading()) {
-            <p>Loading…</p>
+            <p role="status">Cargando…</p>
           }
           @if (entryEvaluationsError(); as message) {
-            <p role="alert">{{ message }}</p>
+            <bp-alert type="error">{{ message }}</bp-alert>
           }
           @if (entryEvaluations(); as result) {
             <p class="consolidated-mean">
-              Consolidated mean:
-              {{ result.consolidatedMean !== null ? result.consolidatedMean : 'not yet closed' }}
+              Media consolidada:
+              {{ result.consolidatedMean !== null ? result.consolidatedMean : 'mesa sin cerrar' }}
             </p>
 
             @for (evaluation of result.evaluations; track $index) {
               <article class="evaluation-audit">
                 <h3>{{ evaluation.judgeDisplayName }}</h3>
-                <p class="evaluation-status">Status: {{ evaluation.status }}</p>
+                <p class="evaluation-status">
+                  Estado: {{ evaluationStatusLabel(evaluation.status) }}
+                </p>
                 <dl>
                   <dt>Aroma</dt>
                   <dd>{{ evaluation.scores.aroma }} — {{ evaluation.comments.aroma }}</dd>
-                  <dt>Appearance</dt>
+                  <dt>Apariencia</dt>
                   <dd>{{ evaluation.scores.appearance }} — {{ evaluation.comments.appearance }}</dd>
-                  <dt>Flavor</dt>
+                  <dt>Sabor</dt>
                   <dd>{{ evaluation.scores.flavor }} — {{ evaluation.comments.flavor }}</dd>
-                  <dt>Mouthfeel</dt>
+                  <dt>Sensación en boca</dt>
                   <dd>{{ evaluation.scores.mouthfeel }} — {{ evaluation.comments.mouthfeel }}</dd>
-                  <dt>Overall</dt>
+                  <dt>Impresión general</dt>
                   <dd>{{ evaluation.scores.overall }} — {{ evaluation.comments.overall }}</dd>
                 </dl>
                 <p class="evaluation-total">Total: {{ evaluation.total }}</p>
@@ -202,120 +225,121 @@ function errorMessage(error: ApiError): string {
       }
     </bp-page-shell>
   `,
-  styles: `
-    .competition-meta {
-      color: #4b5563;
-    }
+  styles: [
+    PAGE_STYLES,
+    `
+      .competition-meta {
+        margin: 0;
+        color: var(--color-bp-text-muted);
+      }
 
-    .table-progress-list {
-      list-style: none;
-      margin: 1rem 0 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 0.75rem;
-    }
+      .table-progress-list {
+        list-style: none;
+        margin: var(--spacing-4) 0 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--spacing-3);
+      }
 
-    .table-progress-row {
-      border: 1px solid #d1d5db;
-      border-radius: 0.5rem;
-      padding: 0.75rem 1rem;
-    }
+      .table-progress-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--spacing-3);
+      }
 
-    .table-progress-header {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-    }
+      .table-name {
+        font-weight: 700;
+        color: var(--color-bp-text);
+      }
 
-    .table-name {
-      font-weight: 600;
-    }
+      .table-progress-count {
+        margin-left: auto;
+        color: var(--color-bp-text-muted);
+      }
 
-    .badge {
-      padding: 0.15rem 0.5rem;
-      border-radius: 9999px;
-      font-size: 0.8rem;
-    }
+      .order-fixed-note {
+        margin: var(--spacing-2) 0 0;
+        color: var(--color-bp-info-800);
+        font-size: 0.875rem;
+      }
 
-    .badge--open {
-      background: #dcfce7;
-      color: #166534;
-    }
+      .sample-list {
+        list-style: none;
+        margin: var(--spacing-3) 0 0;
+        padding: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--spacing-2);
+      }
 
-    .badge--closed {
-      background: #e5e7eb;
-      color: #374151;
-    }
+      .sample-action {
+        min-height: 44px;
+        padding: 0 var(--spacing-4);
+        border: 1.5px solid var(--color-bp-border-strong);
+        border-radius: var(--radius-md);
+        background: var(--color-bp-surface);
+        color: var(--color-bp-text);
+        font-weight: 600;
+        cursor: pointer;
+      }
 
-    .table-progress-count {
-      margin-left: auto;
-      color: #4b5563;
-    }
+      .sample-action:hover {
+        background: var(--color-bp-cobre-50);
+        border-color: var(--color-bp-cobre-400);
+      }
 
-    .order-fixed-note {
-      color: #92400e;
-      font-size: 0.9rem;
-    }
+      .sample-action:focus-visible {
+        outline: 2px solid var(--color-bp-cobre-700);
+        outline-offset: 2px;
+      }
 
-    .sample-list {
-      list-style: none;
-      margin: 0.5rem 0 0;
-      padding: 0;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.5rem;
-    }
+      .judge-list {
+        list-style: none;
+        margin: var(--spacing-3) 0 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--spacing-2);
+      }
 
-    .drill-down {
-      margin-top: 1.5rem;
-      border: 1px solid #d1d5db;
-      border-radius: 0.5rem;
-      padding: 1rem;
-    }
+      .judge-row {
+        display: flex;
+        align-items: center;
+        gap: var(--spacing-3);
+      }
 
-    .evaluation-audit {
-      border-top: 1px solid #e5e7eb;
-      padding-top: 0.75rem;
-      margin-top: 0.75rem;
-    }
+      .remove-judge-action {
+        margin-left: auto;
+      }
 
-    .judge-list {
-      list-style: none;
-      margin: 0.5rem 0 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 0.25rem;
-    }
+      .drill-down {
+        margin-top: var(--spacing-6);
+      }
 
-    .judge-row {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
+      .consolidated-mean {
+        margin: var(--spacing-3) 0;
+        font-weight: 600;
+      }
 
-    .remove-judge-action {
-      margin-left: auto;
-      color: #991b1b;
-    }
+      .evaluation-audit {
+        border-top: 1px solid var(--color-bp-border);
+        padding-top: var(--spacing-3);
+        margin-top: var(--spacing-3);
+      }
 
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgb(0 0 0 / 50%);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
+      .evaluation-audit h3,
+      .evaluation-audit dt,
+      .evaluation-total {
+        font-weight: 700;
+      }
 
-    .modal-panel {
-      background: #fff;
-      border-radius: 0.5rem;
-      padding: 1.5rem;
-      min-width: 20rem;
-    }
-  `,
+      .evaluation-audit dd {
+        margin: 0 0 var(--spacing-2);
+      }
+    `,
+  ],
 })
 export class CompetitionMonitorComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
@@ -407,8 +431,11 @@ export class CompetitionMonitorComponent implements OnInit, OnDestroy {
     });
   }
 
-  protected tableBadgeClass(state: TableProgressSummary['state']): string {
-    return `badge badge--${state.toLowerCase()}`;
+  protected readonly competitionStateLabel = competitionStateLabel;
+  protected readonly tableStateLabel = tableStateLabel;
+
+  protected evaluationStatusLabel(status: string): string {
+    return EVALUATION_STATUSES[status] ?? status;
   }
 
   protected orderFixedNote(tableId: string): string | null {
@@ -484,7 +511,7 @@ export class CompetitionMonitorComponent implements OnInit, OnDestroy {
         if (error instanceof ApiError && error.status === 409) {
           // Our cached table was stale (changed elsewhere): re-fetch so a retry sends fresh state.
           this.removeJudgeError.set(
-            'This table changed in the meantime. The list was refreshed — please try again.',
+            'Esta mesa ha cambiado mientras tanto. La lista se ha actualizado: inténtalo de nuevo.',
           );
           this.tablesApi.getTables(this.competitionId).subscribe({
             next: (tables) => this.tables.set(tables),
@@ -562,7 +589,7 @@ export class CompetitionMonitorComponent implements OnInit, OnDestroy {
   private applyTableOrderFixed(event: TableOrderFixedEvent): void {
     this.orderFixedNotes.update((notes) => {
       const next = new Map(notes);
-      next.set(event.tableId, `Order fixed by ${event.fixedByDisplayName}.`);
+      next.set(event.tableId, `Orden fijado por ${event.fixedByDisplayName}.`);
       return next;
     });
   }

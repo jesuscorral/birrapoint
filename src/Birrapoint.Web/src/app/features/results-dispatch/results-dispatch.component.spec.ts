@@ -135,16 +135,16 @@ describe('ResultsDispatchComponent', () => {
     expect(fakeDispatchApi.getDispatchStatus).toHaveBeenCalledWith('c1');
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('ada@example.com');
-    expect(text).toContain('Completed');
+    expect(text).toContain('Completado');
     expect(text).toContain('grace@example.com');
-    expect(text).toContain('Failed');
+    expect(text).toContain('Fallido');
     expect(text).toContain('SMTP timeout');
   });
 
   it('surfaces a load error message when the dispatch status request fails', async () => {
     fakeDispatchApi.getDispatchStatus.mockReturnValue(
       throwError(
-        () => new ApiError({ status: 500, title: 'An unexpected error occurred.', urn: null }),
+        () => new ApiError({ status: 500, title: 'Ha ocurrido un error inesperado.', urn: null }),
       ),
     );
     const fixture = createComponent();
@@ -152,7 +152,7 @@ describe('ResultsDispatchComponent', () => {
     fixture.detectChanges();
 
     const alert = fixture.nativeElement.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain('An unexpected error occurred.');
+    expect(alert?.textContent).toContain('Ha ocurrido un error inesperado.');
   });
 
   it('joins the competition SignalR group on init and leaves it on destroy', async () => {
@@ -176,8 +176,8 @@ describe('ResultsDispatchComponent', () => {
     dispatchProgressSubject.next({ jobType: 'GeneratePdfs', status: 'Running' });
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('Generating PDFs');
-    expect(fixture.nativeElement.textContent).toContain('Running');
+    expect(fixture.nativeElement.textContent).toContain('Creando los PDF');
+    expect(fixture.nativeElement.textContent).toContain('curso');
   });
 
   it('only shows a Retry button for Failed rows', async () => {
@@ -188,8 +188,8 @@ describe('ResultsDispatchComponent', () => {
     const completedRow = fixture.nativeElement.querySelector('[data-participant-id="p1"]');
     const failedRow = fixture.nativeElement.querySelector('[data-participant-id="p2"]');
 
-    expect(buttonWithText(completedRow, 'Retry')).toBeNull();
-    expect(buttonWithText(failedRow, 'Retry')).not.toBeNull();
+    expect(buttonWithText(completedRow, 'Reintentar')).toBeNull();
+    expect(buttonWithText(failedRow, 'Reintentar')).not.toBeNull();
   });
 
   it('retries a single failed participant and refreshes the list', async () => {
@@ -199,7 +199,7 @@ describe('ResultsDispatchComponent', () => {
     fakeDispatchApi.getDispatchStatus.mockClear();
 
     const failedRow = fixture.nativeElement.querySelector('[data-participant-id="p2"]');
-    buttonWithText(failedRow, 'Retry')!.click();
+    buttonWithText(failedRow, 'Reintentar')!.click();
     fixture.detectChanges();
     await flush();
     fixture.detectChanges();
@@ -211,7 +211,7 @@ describe('ResultsDispatchComponent', () => {
   it('surfaces a retry error without crashing', async () => {
     fakeDispatchApi.retryDispatch.mockReturnValue(
       throwError(
-        () => new ApiError({ status: 500, title: 'An unexpected error occurred.', urn: null }),
+        () => new ApiError({ status: 500, title: 'Ha ocurrido un error inesperado.', urn: null }),
       ),
     );
     const fixture = createComponent();
@@ -219,13 +219,13 @@ describe('ResultsDispatchComponent', () => {
     fixture.detectChanges();
 
     const failedRow = fixture.nativeElement.querySelector('[data-participant-id="p2"]');
-    buttonWithText(failedRow, 'Retry')!.click();
+    buttonWithText(failedRow, 'Reintentar')!.click();
     fixture.detectChanges();
     await flush();
     fixture.detectChanges();
 
     const alert = fixture.nativeElement.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain('An unexpected error occurred.');
+    expect(alert?.textContent).toContain('Ha ocurrido un error inesperado.');
   });
 
   it('offers a "Retry all failed" bulk action when more than one row failed', async () => {
@@ -241,7 +241,7 @@ describe('ResultsDispatchComponent', () => {
     await flush();
     fixture.detectChanges();
 
-    const bulkButton = buttonWithText(fixture.nativeElement, 'Retry all failed');
+    const bulkButton = buttonWithText(fixture.nativeElement, 'Reintentar todos los fallidos');
     expect(bulkButton).not.toBeNull();
     bulkButton!.click();
     fixture.detectChanges();
@@ -255,7 +255,7 @@ describe('ResultsDispatchComponent', () => {
     await flush();
     fixture.detectChanges();
 
-    expect(buttonWithText(fixture.nativeElement, 'Retry all failed')).toBeNull();
+    expect(buttonWithText(fixture.nativeElement, 'Reintentar todos los fallidos')).toBeNull();
   });
 
   it('disables the download action until the archive is ready', async () => {
@@ -268,7 +268,7 @@ describe('ResultsDispatchComponent', () => {
     await flush();
     fixture.detectChanges();
 
-    const downloadButton = buttonWithText(fixture.nativeElement, 'Download results ZIP');
+    const downloadButton = buttonWithText(fixture.nativeElement, 'Descargar resultados (ZIP)');
     expect(downloadButton!.disabled).toBe(true);
   });
 
@@ -285,7 +285,7 @@ describe('ResultsDispatchComponent', () => {
     dispatchProgressSubject.next({ jobType: 'BundleZip', status: 'Completed' });
     fixture.detectChanges();
 
-    const downloadButton = buttonWithText(fixture.nativeElement, 'Download results ZIP');
+    const downloadButton = buttonWithText(fixture.nativeElement, 'Descargar resultados (ZIP)');
     expect(downloadButton!.disabled).toBe(false);
   });
 
@@ -294,7 +294,7 @@ describe('ResultsDispatchComponent', () => {
     await flush();
     fixture.detectChanges();
 
-    const downloadButton = buttonWithText(fixture.nativeElement, 'Download results ZIP');
+    const downloadButton = buttonWithText(fixture.nativeElement, 'Descargar resultados (ZIP)');
     expect(downloadButton!.disabled).toBe(false);
   });
 
@@ -303,7 +303,7 @@ describe('ResultsDispatchComponent', () => {
     await flush();
     fixture.detectChanges();
 
-    buttonWithText(fixture.nativeElement, 'Download results ZIP')!.click();
+    buttonWithText(fixture.nativeElement, 'Descargar resultados (ZIP)')!.click();
     await flush();
     fixture.detectChanges();
 
@@ -326,12 +326,12 @@ describe('ResultsDispatchComponent', () => {
     await flush();
     fixture.detectChanges();
 
-    buttonWithText(fixture.nativeElement, 'Download results ZIP')!.click();
+    buttonWithText(fixture.nativeElement, 'Descargar resultados (ZIP)')!.click();
     await flush();
     fixture.detectChanges();
 
     expect(clickSpy).not.toHaveBeenCalled();
-    expect(fixture.nativeElement.textContent).toContain('Running');
+    expect(fixture.nativeElement.textContent).toContain('curso');
   });
 
   it('refreshes the dispatch status list on a manual refresh action', async () => {
@@ -340,7 +340,7 @@ describe('ResultsDispatchComponent', () => {
     fixture.detectChanges();
     fakeDispatchApi.getDispatchStatus.mockClear();
 
-    buttonWithText(fixture.nativeElement, 'Refresh status')!.click();
+    buttonWithText(fixture.nativeElement, 'Actualizar estado')!.click();
     await flush();
     fixture.detectChanges();
 

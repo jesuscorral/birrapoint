@@ -182,6 +182,22 @@ describe('DiscrepancyAlertComponent', () => {
     expect(submitButton.disabled).toBe(true);
   });
 
+  it('asks for the five scores with bars that start as not scored', async () => {
+    const fixture = createComponent();
+    await flush();
+    fixture.detectChanges();
+    buttonWithText(fixture.nativeElement, 'Ajustar mi evaluación').click();
+    fixture.detectChanges();
+
+    const bars = [
+      ...fixture.nativeElement.querySelectorAll('bp-score-slider input'),
+    ] as HTMLInputElement[];
+    expect(bars.map((bar) => bar.max)).toEqual(['12', '3', '20', '5', '10']);
+    expect(bars.every((bar) => bar.getAttribute('aria-valuetext')?.startsWith('Sin puntuar'))).toBe(
+      true,
+    );
+  });
+
   it('cancelling the inline form hides it again without calling adjustEvaluation', async () => {
     const fixture = createComponent();
     await flush();

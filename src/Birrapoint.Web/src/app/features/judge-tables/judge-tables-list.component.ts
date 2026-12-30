@@ -3,6 +3,9 @@ import { RouterLink } from '@angular/router';
 
 import { ApiError } from '../../core/api/api-error';
 import { BpPageShellComponent } from '../../core/layout/bp-page-shell/bp-page-shell.component';
+import { PAGE_STYLES } from '../../core/layout/bp-page-shell/page.styles';
+import { BpAlertComponent, BpBadgeComponent, BpButtonComponent } from '../../shared/components';
+import { competitionStateLabel, tableStateLabel } from '../../shared/competitions/state-labels';
 import { TastingOrderApiService } from './tasting-order-api.service';
 import type { JudgeTableSummary } from './tasting-order-api.service';
 
@@ -38,22 +41,28 @@ function errorMessage(error: ApiError): string {
 // used to carry its own copy of moved into BpPageShellComponent itself.
 @Component({
   selector: 'app-judge-tables-list',
-  imports: [RouterLink, BpPageShellComponent],
+  imports: [
+    RouterLink,
+    BpPageShellComponent,
+    BpAlertComponent,
+    BpBadgeComponent,
+    BpButtonComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bp-page-shell homeLink="/judge/tables">
       <h1>Mis mesas</h1>
-      <a routerLink="/judge/applications" class="applications-link">Mis solicitudes</a>
+      <a routerLink="/judge/applications" class="page-link">Mis solicitudes</a>
 
       @if (ejectionNotice(); as notice) {
         <p role="status" class="ejection-banner">
           El organizador te ha eliminado de {{ notice.tableName ?? 'una mesa' }}.
-          <button type="button" (click)="dismissEjectionNotice()">Descartar</button>
+          <bp-button label="Descartar" variant="secondary" (clicked)="dismissEjectionNotice()" />
         </p>
       }
 
       @if (loadError(); as message) {
-        <p role="alert">{{ message }}</p>
+        <bp-alert type="error">{{ message }}</bp-alert>
       }
 
       @if (loading()) {
@@ -67,13 +76,13 @@ function errorMessage(error: ApiError): string {
           <li>
             <a [routerLink]="['/judge', 'tables', table.tableId]" class="table-list-item">
               <span class="table-name">{{ table.name }}</span>
-              <span class="table-state">{{ table.competitionState }} · {{ table.tableState }}</span>
+              <span class="table-state">{{ stateText(table) }}</span>
               @if (table.orderFixed) {
-                <span class="badge badge--fixed">
+                <bp-badge tone="success">
                   Orden fijado{{ table.orderFixedBy ? ' por ' + table.orderFixedBy : '' }}
-                </span>
+                </bp-badge>
               } @else {
-                <span class="badge badge--pending">Orden sin fijar</span>
+                <bp-badge tone="warning">Orden sin fijar</bp-badge>
               }
             </a>
           </li>
@@ -81,72 +90,68 @@ function errorMessage(error: ApiError): string {
       </ul>
     </bp-page-shell>
   `,
-  styles: `
-    .applications-link {
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
-      font-weight: 600;
-      color: var(--color-bp-cobre-700);
-    }
+  styles: [
+    PAGE_STYLES,
+    `
+      .ejection-banner {
+        background: var(--color-bp-aviso-50);
+        color: var(--color-bp-aviso-800);
+        border: 1px solid var(--color-bp-aviso-200);
+        padding: var(--spacing-3) var(--spacing-4);
+        border-radius: var(--radius-md);
+        font-weight: 600;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--spacing-3);
+      }
 
-    .ejection-banner {
-      background: #fef3c7;
-      color: #92400e;
-      padding: 0.5rem 0.75rem;
-      border-radius: 0.5rem;
-      font-weight: 600;
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-    }
+      .table-list {
+        list-style: none;
+        margin: var(--spacing-4) 0 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--spacing-3);
+      }
 
-    .table-list {
-      list-style: none;
-      margin: 1rem 0 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 0.5rem;
-    }
+      .table-list-item {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--spacing-3);
+        min-height: 44px;
+        padding: var(--spacing-4);
+        background: var(--color-bp-surface);
+        border: 1px solid var(--color-bp-border);
+        border-radius: var(--radius-lg);
+        text-decoration: none;
+        color: inherit;
+      }
 
-    .table-list-item {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.75rem;
-      padding: 0.75rem 1rem;
-      border: 1px solid #d1d5db;
-      border-radius: 0.5rem;
-      text-decoration: none;
-      color: inherit;
-    }
+      .table-list-item:hover {
+        border-color: var(--color-bp-cobre-400);
+      }
 
-    .table-name {
-      font-weight: 600;
-    }
+      .table-list-item:focus-visible {
+        outline: 2px solid var(--color-bp-cobre-700);
+        outline-offset: 2px;
+      }
 
-    .table-state {
-      color: #4b5563;
-    }
+      .table-name {
+        font-weight: 700;
+        color: var(--color-bp-text);
+      }
 
-    .badge {
-      margin-left: auto;
-      padding: 0.15rem 0.5rem;
-      border-radius: 9999px;
-      font-size: 0.8rem;
-    }
+      .table-state {
+        color: var(--color-bp-text-muted);
+      }
 
-    .badge--fixed {
-      background: #dcfce7;
-      color: #166534;
-    }
-
-    .badge--pending {
-      background: #fef3c7;
-      color: #92400e;
-    }
-  `,
+      .table-list-item bp-badge {
+        margin-left: auto;
+      }
+    `,
+  ],
 })
 export class JudgeTablesListComponent {
   private readonly api = inject(TastingOrderApiService);
@@ -159,6 +164,11 @@ export class JudgeTablesListComponent {
   // here after this judge was live-removed from a table (judge-table-order.component.ts,
   // evaluation-sheet.component.ts). Doesn't need to survive a reload — read once at construction.
   protected readonly ejectionNotice = signal(readEjectionNotice());
+
+  protected stateText(table: JudgeTableSummary): string {
+    const tableState = tableStateLabel(table.tableState).toLowerCase();
+    return `${competitionStateLabel(table.competitionState)} · Mesa ${tableState}`;
+  }
 
   constructor() {
     this.loadTables();

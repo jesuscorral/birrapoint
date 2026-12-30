@@ -27,10 +27,10 @@ export async function publishWithOpenRegistration(
     .filter({ has: page.locator(`a[href^="/organizer/competitions/${competitionId}"]`) });
   await row.getByRole('button', { name: 'Publicar', exact: true }).click();
   await page
-    .getByRole('alertdialog', { name: 'Confirm advance competition state' })
-    .getByRole('button', { name: 'Confirm', exact: true })
+    .getByRole('alertdialog', { name: 'Confirmar cambio de estado' })
+    .getByRole('button', { name: 'Confirmar', exact: true })
     .click();
-  await expect(row.locator('.badge')).toHaveText('Active');
+  await expect(row.locator('.badge')).toHaveText('Activa');
 }
 
 export async function openJudgesStep(page: Page, competitionId: string): Promise<void> {

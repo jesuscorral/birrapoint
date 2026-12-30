@@ -161,7 +161,7 @@ const BACK_LABELS: Record<AppRole, string> = {
     [role='alert'] {
       color: var(--color-bp-danger-600);
       background: var(--color-bp-danger-50);
-      border: 1px solid #efc9c5;
+      border: 1px solid var(--color-bp-danger-200);
       border-radius: var(--radius-md);
       padding: var(--spacing-3) var(--spacing-4);
       margin-bottom: var(--spacing-4);

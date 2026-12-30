@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { test, expect, Page, Locator } from '@playwright/test';
 import { createJudgeUser, deleteUser, ProvisionedJudge } from './support/keycloak-admin';
 import { goToLogin, submitKeycloakLogin, loginAsJudge } from './support/auth';
@@ -154,9 +155,9 @@ async function advanceCompetitionState(
   const row = competitionRow(page, competitionName);
   await row.getByRole('button', { name: actionLabel, exact: true }).click();
 
-  const dialog = page.getByRole('alertdialog', { name: 'Confirm advance competition state' });
+  const dialog = page.getByRole('alertdialog', { name: 'Confirmar cambio de estado' });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Confirmar', exact: true }).click();
   await expect(dialog).not.toBeVisible();
 }
 
@@ -264,9 +265,9 @@ test.describe('US11 — discrepancy consensus', () => {
       // --- Active -> InEvaluation: POST .../evaluations requires InEvaluation specifically
       // (not just Active), per contracts/rest-api.md's Judge workspace table ---
       await page.goto('/organizer/dashboard');
-      await advanceCompetitionState(page, competitionName, 'Start evaluation');
+      await advanceCompetitionState(page, competitionName, 'Iniciar evaluación');
       await expect(competitionRow(page, competitionName).locator('.badge')).toHaveText(
-        'InEvaluation',
+        'En evaluación',
       );
 
       // --- Two independent judge sessions (separate browser contexts -> separate Keycloak SSO
@@ -470,6 +471,11 @@ test.describe('US11 — discrepancy consensus', () => {
         await expect(openAlertCardsB).toHaveCount(1);
 
         await openAlertCardsB.getByRole('button', { name: 'Ajustar mi evaluación' }).click();
+        await expect(sectionFieldset(pageB, 'Aroma')).toBeVisible();
+        const axe = await new AxeBuilder({ page: pageB })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+          .analyze();
+        expect(axe.violations, JSON.stringify(axe.violations, null, 2)).toEqual([]);
         await fillAdjustmentForm(pageB, buildSections(JUDGE_B_ADJUSTED_SCORES, 'Judge B adjusted'));
 
         const submitAdjustmentButtonB = openAlertCardsB.getByRole('button', {

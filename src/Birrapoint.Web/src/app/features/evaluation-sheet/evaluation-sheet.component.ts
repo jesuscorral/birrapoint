@@ -22,7 +22,10 @@ import { SyncService } from '../../core/offline/sync.service';
 import { CompetitionHubService } from '../../core/realtime/competition-hub.service';
 import type { JudgeRemovedEvent } from '../../core/realtime/competition-hub.events';
 import { BpPageShellComponent } from '../../core/layout/bp-page-shell/bp-page-shell.component';
+import { PAGE_STYLES } from '../../core/layout/bp-page-shell/page.styles';
 import { BpInputComponent } from '../../shared/components/bp-input/bp-input.component';
+import { BpAlertComponent } from '../../shared/components/bp-alert/bp-alert.component';
+import { BpScoreSliderComponent } from '../../shared/components/bp-score-slider/bp-score-slider.component';
 import { BpStepActionsComponent } from '../../shared/components/bp-step-actions/bp-step-actions.component';
 import { BpTextareaComponent } from '../../shared/components/bp-textarea/bp-textarea.component';
 import { BpBipolarSliderComponent } from './descriptor-controls/bp-bipolar-slider.component';
@@ -440,7 +443,9 @@ function fromDescriptorsPayload(payload: EvaluationDescriptors | undefined): Des
     RouterLink,
     StyleReferencePanelComponent,
     BpPageShellComponent,
+    BpAlertComponent,
     BpInputComponent,
+    BpScoreSliderComponent,
     BpTextareaComponent,
     BpStepActionsComponent,
     BpDiscreteSliderComponent,
@@ -449,14 +454,14 @@ function fromDescriptorsPayload(payload: EvaluationDescriptors | undefined): Des
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bp-page-shell homeLink="/judge/tables">
-      <p><a [routerLink]="['/judge', 'tables', tableId]">&larr; Volver a la mesa</a></p>
+      <a [routerLink]="['/judge', 'tables', tableId]" class="page-link">&larr; Volver a la mesa</a>
 
       @if (isOffline()) {
         <p role="status" class="offline-badge">Modo sin conexión — datos protegidos localmente</p>
       }
 
       @if (loadError(); as message) {
-        <p role="alert">{{ message }}</p>
+        <bp-alert type="error">{{ message }}</bp-alert>
       }
 
       @if (!loadError() && sample(); as currentSample) {
@@ -810,17 +815,14 @@ function fromDescriptorsPayload(payload: EvaluationDescriptors | undefined): Des
                   </div>
 
                   <div class="score-group">
-                    <bp-input
-                      type="number"
+                    <bp-score-slider
                       label="Puntuación"
                       [id]="section.key + '-score'"
-                      [min]="0"
                       [max]="section.max"
-                      [required]="true"
                       [formControl]="control(section.scoreControl)"
                       [hasError]="hasScoreError(section)"
                       [errorMessage]="'Indica una puntuación entre 0 y ' + section.max + '.'"
-                    ></bp-input>
+                    />
 
                     <bp-textarea
                       label="Comentario"
@@ -842,7 +844,11 @@ function fromDescriptorsPayload(payload: EvaluationDescriptors | undefined): Des
                     <div class="review-row">
                       <span class="review-row__label">{{ section.label }}</span>
                       <span class="review-row__score">
-                        {{ scoreValue(section) }} / {{ section.max }}
+                        @if (scoreValue(section) === null) {
+                          Sin puntuar
+                        } @else {
+                          {{ scoreValue(section) }} / {{ section.max }}
+                        }
                       </span>
                       <p class="review-row__comment">{{ commentValue(section) }}</p>
                     </div>
@@ -878,7 +884,7 @@ function fromDescriptorsPayload(payload: EvaluationDescriptors | undefined): Des
                 </section>
 
                 @if (submitError(); as message) {
-                  <p role="alert">{{ message }}</p>
+                  <bp-alert type="error">{{ message }}</bp-alert>
                 }
 
                 <bp-step-actions
@@ -895,266 +901,270 @@ function fromDescriptorsPayload(payload: EvaluationDescriptors | undefined): Des
       }
     </bp-page-shell>
   `,
-  styles: `
-    .offline-badge {
-      background: #fef3c7;
-      color: #92400e;
-      padding: 0.5rem 0.75rem;
-      border-radius: 0.5rem;
-      font-weight: 600;
-      display: inline-block;
-    }
+  styles: [
+    PAGE_STYLES,
+    `
+      .offline-badge {
+        background: var(--color-bp-aviso-50);
+        color: var(--color-bp-aviso-800);
+        border: 1px solid var(--color-bp-aviso-200);
+        padding: var(--spacing-2) var(--spacing-3);
+        border-radius: var(--radius-md);
+        font-weight: 600;
+        display: inline-block;
+      }
 
-    .sample-style {
-      color: #4b5563;
-    }
+      .sample-style {
+        color: var(--color-bp-text-muted);
+      }
 
-    /* Organizer follow-up (Session 2026-09-21): the sheet used to inherit bp-page-shell's full
+      /* Organizer follow-up (Session 2026-09-21): the sheet used to inherit bp-page-shell's full
        88rem page-container width unconditionally, which read as too wide/empty on a desktop
        screen. Capping it here (not in the shared shell, which other screens still rely on at full
        width) keeps this one judge-facing form centered and book-like instead of stretched. Same
        cap on .evaluation-sheet-header (blind code, style line, style reference panel) so that
        header stays aligned with the form beneath it instead of sitting at the shell's full width. */
-    .evaluation-sheet-header,
-    .evaluation-sheet-form {
-      max-width: 56rem;
-      margin: 0 auto;
-      width: 100%;
-    }
+      .evaluation-sheet-header,
+      .evaluation-sheet-form {
+        max-width: 56rem;
+        margin: 0 auto;
+        width: 100%;
+      }
 
-    .evaluation-sheet-header {
-      display: flex;
-      flex-direction: column;
-      gap: var(--spacing-1);
-    }
+      .evaluation-sheet-header {
+        display: flex;
+        flex-direction: column;
+        gap: var(--spacing-1);
+      }
 
-    .evaluation-sheet-header > h1,
-    .evaluation-sheet-header > .sample-style {
-      margin: 0;
-    }
+      .evaluation-sheet-header > h1,
+      .evaluation-sheet-header > .sample-style {
+        margin: 0;
+      }
 
-    .evaluation-sheet-form {
-      display: flex;
-      flex-direction: column;
-      gap: var(--spacing-3);
-    }
+      .evaluation-sheet-form {
+        display: flex;
+        flex-direction: column;
+        gap: var(--spacing-3);
+      }
 
-    .section-nav {
-      display: flex;
-      gap: var(--spacing-2);
-      overflow-x: auto;
-      padding: var(--spacing-2) 0;
-      -webkit-overflow-scrolling: touch;
-    }
+      .section-nav {
+        display: flex;
+        gap: var(--spacing-2);
+        overflow-x: auto;
+        padding: var(--spacing-2) 0;
+        -webkit-overflow-scrolling: touch;
+      }
 
-    .section-nav__item {
-      flex: none;
-      display: inline-flex;
-      align-items: center;
-      gap: var(--spacing-1);
-      min-height: 40px;
-      padding: 0 var(--spacing-4);
-      border-radius: var(--radius-full);
-      border: 1.5px solid var(--color-bp-border-strong);
-      background: var(--color-bp-surface);
-      color: var(--color-bp-text-muted);
-      font-weight: 600;
-      font-size: 0.875rem;
-      cursor: pointer;
-      white-space: nowrap;
-    }
+      .section-nav__item {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        gap: var(--spacing-1);
+        min-height: 40px;
+        padding: 0 var(--spacing-4);
+        border-radius: var(--radius-full);
+        border: 1.5px solid var(--color-bp-border-strong);
+        background: var(--color-bp-surface);
+        color: var(--color-bp-text-muted);
+        font-weight: 600;
+        font-size: 0.875rem;
+        cursor: pointer;
+        white-space: nowrap;
+      }
 
-    .section-nav__item.is-active {
-      background: var(--color-bp-cobre-600);
-      border-color: var(--color-bp-cobre-600);
-      color: #fff;
-    }
+      .section-nav__item.is-active {
+        background: var(--color-bp-cobre-600);
+        border-color: var(--color-bp-cobre-600);
+        color: var(--color-bp-text-on-action);
+      }
 
-    .section-nav__item:focus-visible {
-      outline: 2px solid var(--color-bp-cobre-500);
-      outline-offset: 2px;
-    }
+      .section-nav__item:focus-visible {
+        outline: 2px solid var(--color-bp-cobre-500);
+        outline-offset: 2px;
+      }
 
-    .section-nav__done {
-      color: var(--color-bp-exito-600);
-    }
+      .section-nav__done {
+        color: var(--color-bp-exito-600);
+      }
 
-    .section-nav__item.is-active .section-nav__done {
-      color: #fff;
-    }
+      .section-nav__item.is-active .section-nav__done {
+        color: var(--color-bp-text-on-action);
+      }
 
-    .evaluation-card {
-      border: 1px solid var(--color-bp-border);
-      border-radius: var(--radius-lg);
-      background: var(--color-bp-surface);
-      padding: var(--spacing-6);
-      --bp-step-actions-inset: var(--spacing-6);
-    }
+      .evaluation-card {
+        border: 1px solid var(--color-bp-border);
+        border-radius: var(--radius-lg);
+        background: var(--color-bp-surface);
+        padding: var(--spacing-6);
+        --bp-step-actions-inset: var(--spacing-6);
+      }
 
-    .evaluation-section {
-      border: 0;
-      padding: 0;
-      margin: 0;
-    }
+      .evaluation-section {
+        border: 0;
+        padding: 0;
+        margin: 0;
+      }
 
-    .evaluation-section legend {
-      font-family: 'Fraunces', serif;
-      font-size: 1.25rem;
-      font-weight: 600;
-      color: var(--color-bp-text);
-      padding: 0 0 var(--spacing-4);
-    }
+      .evaluation-section legend {
+        font-family: 'Fraunces', serif;
+        font-size: 1.25rem;
+        font-weight: 600;
+        color: var(--color-bp-text);
+        padding: 0 0 var(--spacing-4);
+      }
 
-    .descriptor-group {
-      display: flex;
-      flex-direction: column;
-    }
+      .descriptor-group {
+        display: flex;
+        flex-direction: column;
+      }
 
-    /* Desktop only: two fields side by side instead of one long single-column list — the sheet
+      /* Desktop only: two fields side by side instead of one long single-column list — the sheet
        is capped well under the viewport width above (.evaluation-sheet-form), so this is what
        actually puts the freed-up horizontal space to use rather than leaving it as dead margin.
        Free-text fields (Textura, Otros/Notas) stay full-width — a two-column textarea reads
        worse, not better. */
-    @media (min-width: 720px) {
-      .descriptor-group {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        column-gap: var(--spacing-6);
-        align-items: start;
+      @media (min-width: 720px) {
+        .descriptor-group {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          column-gap: var(--spacing-6);
+          align-items: start;
+        }
+
+        .descriptor-group > bp-input,
+        .descriptor-group > bp-textarea {
+          grid-column: 1 / -1;
+        }
       }
 
-      .descriptor-group > bp-input,
-      .descriptor-group > bp-textarea {
-        grid-column: 1 / -1;
+      .descriptor-field {
+        margin: var(--spacing-3) 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--spacing-2);
       }
-    }
 
-    .descriptor-field {
-      margin: var(--spacing-3) 0;
-      display: flex;
-      flex-direction: column;
-      gap: var(--spacing-2);
-    }
+      .descriptor-field__header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--spacing-2) var(--spacing-3);
+      }
 
-    .descriptor-field__header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--spacing-2) var(--spacing-3);
-    }
+      .descriptor-field__header > label[for] {
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: var(--color-bp-text);
+      }
 
-    .descriptor-field__header > label[for] {
-      font-size: 0.875rem;
-      font-weight: 600;
-      color: var(--color-bp-text);
-    }
+      .descriptor-field__inappropriate {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: var(--spacing-1);
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: var(--color-bp-text-muted);
+        white-space: nowrap;
+      }
 
-    .descriptor-field__inappropriate {
-      flex: none;
-      display: flex;
-      align-items: center;
-      gap: var(--spacing-1);
-      font-size: 0.75rem;
-      font-weight: 500;
-      color: var(--color-bp-text-muted);
-      white-space: nowrap;
-    }
+      .descriptor-field select {
+        min-height: 44px;
+        padding: 0 var(--spacing-4);
+        font: inherit;
+        font-size: 1rem;
+        color: var(--color-bp-text);
+        background: var(--color-bp-surface);
+        border: 1.5px solid var(--color-bp-border-strong);
+        border-radius: var(--radius-md);
+      }
 
-    .descriptor-field select {
-      min-height: 44px;
-      padding: 0 var(--spacing-4);
-      font: inherit;
-      font-size: 1rem;
-      color: var(--color-bp-text);
-      background: var(--color-bp-surface);
-      border: 1.5px solid var(--color-bp-border-strong);
-      border-radius: var(--radius-md);
-    }
-
-    /* Score/comment now come after the descriptors (organizer follow-up, Session 2026-09-21) — a
+      /* Score/comment now come after the descriptors (organizer follow-up, Session 2026-09-21) — a
        visible divider marks where the "official" scored part of the section starts. */
-    .score-group {
-      margin-top: var(--spacing-6);
-      padding-top: var(--spacing-4);
-      border-top: 1px solid var(--color-bp-border);
-      display: flex;
-      flex-direction: column;
-    }
-
-    .review-summary {
-      display: flex;
-      flex-direction: column;
-      gap: var(--spacing-4);
-    }
-
-    .review-summary h2 {
-      font-family: 'Fraunces', serif;
-      font-size: 1.25rem;
-      font-weight: 600;
-      margin: 0;
-      color: var(--color-bp-text);
-    }
-
-    .review-row {
-      border: 1px solid var(--color-bp-border);
-      border-radius: var(--radius-md);
-      padding: var(--spacing-3) var(--spacing-4);
-    }
-
-    .review-row__label {
-      font-weight: 600;
-    }
-
-    .review-row__score {
-      float: right;
-      font-weight: 600;
-      color: var(--color-bp-cobre-700);
-    }
-
-    .review-row__comment {
-      margin: var(--spacing-2) 0 0;
-      color: var(--color-bp-text-muted);
-      clear: both;
-    }
-
-    .total-display {
-      font-weight: 600;
-      margin: 0;
-    }
-
-    .off-flavors {
-      border: 1px solid var(--color-bp-border);
-      border-radius: var(--radius-md);
-      padding: var(--spacing-4);
-      margin: 0;
-    }
-
-    .off-flavors legend {
-      font-weight: 600;
-      padding: 0 var(--spacing-2);
-    }
-
-    .off-flavor-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
-      gap: var(--spacing-2) var(--spacing-4);
-    }
-
-    .off-flavor-option {
-      display: flex;
-      align-items: center;
-      gap: var(--spacing-2);
-      font-size: 0.875rem;
-    }
-
-    @media (max-width: 640px) {
-      .evaluation-card {
-        padding: var(--spacing-4);
-        --bp-step-actions-inset: var(--spacing-4);
+      .score-group {
+        margin-top: var(--spacing-6);
+        padding-top: var(--spacing-4);
+        border-top: 1px solid var(--color-bp-border);
+        display: flex;
+        flex-direction: column;
       }
-    }
-  `,
+
+      .review-summary {
+        display: flex;
+        flex-direction: column;
+        gap: var(--spacing-4);
+      }
+
+      .review-summary h2 {
+        font-family: 'Fraunces', serif;
+        font-size: 1.25rem;
+        font-weight: 600;
+        margin: 0;
+        color: var(--color-bp-text);
+      }
+
+      .review-row {
+        border: 1px solid var(--color-bp-border);
+        border-radius: var(--radius-md);
+        padding: var(--spacing-3) var(--spacing-4);
+      }
+
+      .review-row__label {
+        font-weight: 600;
+      }
+
+      .review-row__score {
+        float: right;
+        font-weight: 600;
+        color: var(--color-bp-cobre-700);
+      }
+
+      .review-row__comment {
+        margin: var(--spacing-2) 0 0;
+        color: var(--color-bp-text-muted);
+        clear: both;
+      }
+
+      .total-display {
+        font-weight: 600;
+        margin: 0;
+      }
+
+      .off-flavors {
+        border: 1px solid var(--color-bp-border);
+        border-radius: var(--radius-md);
+        padding: var(--spacing-4);
+        margin: 0;
+      }
+
+      .off-flavors legend {
+        font-weight: 600;
+        padding: 0 var(--spacing-2);
+      }
+
+      .off-flavor-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+        gap: var(--spacing-2) var(--spacing-4);
+      }
+
+      .off-flavor-option {
+        display: flex;
+        align-items: center;
+        gap: var(--spacing-2);
+        font-size: 0.875rem;
+      }
+
+      @media (max-width: 640px) {
+        .evaluation-card {
+          padding: var(--spacing-4);
+          --bp-step-actions-inset: var(--spacing-4);
+        }
+      }
+    `,
+  ],
 })
 export class EvaluationSheetComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
@@ -1467,6 +1477,13 @@ export class EvaluationSheetComponent implements OnInit, OnDestroy {
     }
   }
 
+  // The number field of earlier versions could leave a draft out of range. The bar cannot show it,
+  // so the section is scored again (FR-366).
+  private scoreInRange(key: SectionKey, score: number | null | undefined): number | null {
+    const max = SECTIONS.find((section) => section.key === key)!.max;
+    return Number.isInteger(score) && score! >= 0 && score! <= max ? score! : null;
+  }
+
   private async initialize(): Promise<void> {
     this.loadSample();
     this.loadTableSummary();
@@ -1475,15 +1492,15 @@ export class EvaluationSheetComponent implements OnInit, OnDestroy {
     if (draft) {
       this.form.patchValue(
         {
-          aromaScore: draft.scores.aroma,
+          aromaScore: this.scoreInRange('aroma', draft.scores.aroma),
           aromaComment: draft.comments.aroma,
-          appearanceScore: draft.scores.appearance,
+          appearanceScore: this.scoreInRange('appearance', draft.scores.appearance),
           appearanceComment: draft.comments.appearance,
-          flavorScore: draft.scores.flavor,
+          flavorScore: this.scoreInRange('flavor', draft.scores.flavor),
           flavorComment: draft.comments.flavor,
-          mouthfeelScore: draft.scores.mouthfeel,
+          mouthfeelScore: this.scoreInRange('mouthfeel', draft.scores.mouthfeel),
           mouthfeelComment: draft.comments.mouthfeel,
-          overallScore: draft.scores.overall,
+          overallScore: this.scoreInRange('overall', draft.scores.overall),
           overallComment: draft.comments.overall,
           feedback: draft.feedback ?? '',
         },

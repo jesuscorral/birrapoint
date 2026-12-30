@@ -42,17 +42,17 @@ export const PUBLIC_PAGE_STYLES = `
 
   .state--open {
     background: var(--color-bp-exito-50);
-    color: #245a3b;
+    color: var(--color-bp-exito-800);
   }
 
   .state--upcoming {
     background: var(--color-bp-info-50);
-    color: #22536b;
+    color: var(--color-bp-info-800);
   }
 
   .state--full {
     background: var(--color-bp-cobre-100);
-    color: #6f3318;
+    color: var(--color-bp-cobre-800);
   }
 
   .state--closed {
@@ -84,13 +84,13 @@ export const PUBLIC_PAGE_STYLES = `
     font-weight: 600;
     cursor: pointer;
     background: var(--color-bp-cobre-600);
-    color: #fff;
+    color: var(--color-bp-text-on-action);
   }
 
   .error {
     color: var(--color-bp-danger-600);
     background: var(--color-bp-danger-50);
-    border: 1px solid #efc9c5;
+    border: 1px solid var(--color-bp-danger-200);
     border-radius: var(--radius-md);
     padding: var(--spacing-3) var(--spacing-4);
     margin: 0 0 var(--spacing-4);

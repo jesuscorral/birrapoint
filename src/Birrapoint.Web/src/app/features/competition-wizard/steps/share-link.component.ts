@@ -56,11 +56,11 @@ import { BpButtonComponent } from '../../../shared/components/bp-button/bp-butto
 
     .link-status {
       font-weight: 600;
-      color: #245a3b;
+      color: var(--color-bp-exito-800);
     }
 
     .link-status--failed {
-      color: #7b1e17;
+      color: var(--color-bp-danger-800);
     }
   `,
 })

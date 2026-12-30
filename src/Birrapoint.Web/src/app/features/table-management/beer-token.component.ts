@@ -212,7 +212,7 @@ export type BeerTokenVariant = 'full' | 'mini';
     }
 
     .beer-token__chip--category {
-      background: #fff;
+      background: var(--color-bp-surface);
       color: var(--color-bp-cobre-700);
       font-weight: 700;
     }

@@ -260,12 +260,12 @@ test.describe('A competition with a price, from its publication to the evaluatio
 
       await page.goto('/organizer/dashboard');
       const row = dashboardRow(page, name);
-      await row.getByRole('button', { name: 'Start evaluation', exact: true }).click();
+      await row.getByRole('button', { name: 'Iniciar evaluación', exact: true }).click();
       await page
-        .getByRole('alertdialog', { name: 'Confirm advance competition state' })
-        .getByRole('button', { name: 'Confirm', exact: true })
+        .getByRole('alertdialog', { name: 'Confirmar cambio de estado' })
+        .getByRole('button', { name: 'Confirmar', exact: true })
         .click();
-      await expect(row.locator('.badge')).toHaveText('InEvaluation');
+      await expect(row.locator('.badge')).toHaveText('En evaluación');
 
       // --- The judge evaluates both beers ---
       const received = recordReceived(judgePage);

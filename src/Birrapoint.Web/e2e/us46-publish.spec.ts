@@ -36,12 +36,12 @@ async function publish(page: Page, competitionName: string): Promise<void> {
     .getByRole('button', { name: 'Publicar', exact: true })
     .click();
 
-  const dialog = page.getByRole('alertdialog', { name: 'Confirm advance competition state' });
+  const dialog = page.getByRole('alertdialog', { name: 'Confirmar cambio de estado' });
   await expect(dialog.getByRole('heading', { name: 'Publicar', exact: true })).toBeVisible();
-  await expect(dialog).toContainText(`This moves "${competitionName}" to`);
+  await expect(dialog).toContainText(`"${competitionName}" pasará al estado`);
   // FR-182: the confirmation says the competition becomes publicly visible.
   await expect(dialog).toContainText(/p[uú]blic/i);
-  await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Confirmar', exact: true }).click();
   await expect(dialog).not.toBeVisible();
 }
 
@@ -73,7 +73,7 @@ test.describe('US46-US48 — publish a competition and browse it signed out', ()
     await expect(refusal).toContainText(/fin de inscripci|registration end/i);
     await expect(refusal).toContainText(/categor/i);
     const row = competitionRow(page, name);
-    await expect(row.locator('.badge')).toHaveText('Draft');
+    await expect(row.locator('.badge')).toHaveText('Borrador');
     await expect(row.locator('a[href*="/concursos/"]')).toHaveCount(0);
 
     // --- Complete it, publish it and copy the link (FR-186) ---
@@ -82,7 +82,7 @@ test.describe('US46-US48 — publish a competition and browse it signed out', ()
 
     await page.goto('/organizer/dashboard');
     await publish(page, name);
-    await expect(row.locator('.badge')).toHaveText('Active');
+    await expect(row.locator('.badge')).toHaveText('Activa');
 
     const publicLink = row.locator('a[href*="/concursos/"]');
     await expect(publicLink).toBeVisible();

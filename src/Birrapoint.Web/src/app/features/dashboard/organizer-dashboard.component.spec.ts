@@ -37,7 +37,7 @@ function clickAdvance(fixture: ComponentFixture<OrganizerDashboardComponent>, la
 }
 
 function clickConfirm(fixture: ComponentFixture<OrganizerDashboardComponent>): void {
-  findButtonByText(fixture.nativeElement as Element, 'Confirm').click();
+  findButtonByText(fixture.nativeElement as Element, 'Confirmar').click();
   fixture.detectChanges();
 }
 
@@ -83,7 +83,7 @@ describe('OrganizerDashboardComponent', () => {
     expect(text).toContain('Town Hall');
     expect(text).toContain('2026-08-01');
     expect(text).toContain('2026-08-02');
-    expect(text).toContain('Draft');
+    expect(text).toContain('Borrador');
   });
 
   it('links a Draft competition to the setup wizard', () => {
@@ -119,7 +119,7 @@ describe('OrganizerDashboardComponent', () => {
     const fixture = createComponent();
 
     const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('No competitions yet');
+    expect(text).toContain('Todavía no hay competiciones');
     const link = fixture.nativeElement.querySelector('a[href="/organizer/competitions/new"]');
     expect(link).not.toBeNull();
   });
@@ -127,13 +127,13 @@ describe('OrganizerDashboardComponent', () => {
   it('surfaces an error message when loading competitions fails', () => {
     fakeApi.list.mockReturnValue(
       throwError(
-        () => new ApiError({ status: 500, title: 'An unexpected error occurred.', urn: null }),
+        () => new ApiError({ status: 500, title: 'Ha ocurrido un error inesperado.', urn: null }),
       ),
     );
     const fixture = createComponent();
 
     const alert = fixture.nativeElement.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain('An unexpected error occurred.');
+    expect(alert?.textContent).toContain('Ha ocurrido un error inesperado.');
   });
 
   it('always shows a "New competition" action, whether or not there are competitions', () => {
@@ -141,7 +141,7 @@ describe('OrganizerDashboardComponent', () => {
 
     const link = fixture.nativeElement.querySelector('a[href="/organizer/competitions/new"]');
     expect(link).not.toBeNull();
-    expect(link.textContent).toContain('New competition');
+    expect(link.textContent).toContain('Nueva competición');
   });
 
   // Settings link / Cambiar rol / Log out moved into BpPageShellComponent itself (Session
@@ -151,8 +151,8 @@ describe('OrganizerDashboardComponent', () => {
   describe('advance-state action (FR-051)', () => {
     it.each([
       ['Draft', 'Publicar'],
-      ['Active', 'Start evaluation'],
-      ['InEvaluation', 'Finalize'],
+      ['Active', 'Iniciar evaluación'],
+      ['InEvaluation', 'Finalizar'],
     ] as const)('shows a "%s" state as "%s"', (state, label) => {
       fakeApi.list.mockReturnValue(of([competitionFixture({ state })]));
       const fixture = createComponent();
@@ -167,7 +167,7 @@ describe('OrganizerDashboardComponent', () => {
       const buttons = Array.from(
         (fixture.nativeElement as Element).querySelectorAll('button'),
       ) as HTMLButtonElement[];
-      const advanceLabels = ['Publicar', 'Start evaluation', 'Finalize'];
+      const advanceLabels = ['Publicar', 'Iniciar evaluación', 'Finalizar'];
       expect(
         buttons.some((button) => advanceLabels.includes(button.textContent?.trim() ?? '')),
       ).toBe(false);
@@ -201,7 +201,7 @@ describe('OrganizerDashboardComponent', () => {
       const fixture = createComponent();
 
       clickAdvance(fixture, 'Publicar');
-      findButtonByText(fixture.nativeElement as Element, 'Cancel').click();
+      findButtonByText(fixture.nativeElement as Element, 'Cancelar').click();
       fixture.detectChanges();
 
       expect(fakeApi.changeState).not.toHaveBeenCalled();
@@ -225,7 +225,7 @@ describe('OrganizerDashboardComponent', () => {
       clickConfirm(fixture);
 
       const status = fixture.nativeElement.querySelector('[role="status"]');
-      expect(status?.textContent).toContain('Active');
+      expect(status?.textContent).toContain('Activa');
     });
 
     it('names how many tables are blocking on 409 tables-still-open', () => {
@@ -243,11 +243,11 @@ describe('OrganizerDashboardComponent', () => {
       );
       const fixture = createComponent();
 
-      clickAdvance(fixture, 'Finalize');
+      clickAdvance(fixture, 'Finalizar');
       clickConfirm(fixture);
 
       const alert = fixture.nativeElement.querySelector('[role="alert"]');
-      expect(alert?.textContent).toContain('2 table(s) still open');
+      expect(alert?.textContent).toContain('Mesas sin cerrar: 2');
       expect(fixture.nativeElement.querySelector('[role="alertdialog"]')).toBeNull();
     });
 
@@ -269,7 +269,7 @@ describe('OrganizerDashboardComponent', () => {
       clickConfirm(fixture);
 
       const alert = fixture.nativeElement.querySelector('[role="alert"]');
-      expect(alert?.textContent).toContain('already changed');
+      expect(alert?.textContent).toContain('ya ha cambiado');
       expect(fakeApi.list).toHaveBeenCalledTimes(2);
     });
   });
@@ -291,7 +291,7 @@ describe('OrganizerDashboardComponent', () => {
 
       const dialog = fixture.nativeElement.querySelector('[role="alertdialog"]') as HTMLElement;
       const text = dialog.textContent?.replace(/\s+/g, ' ');
-      expect(text).toContain('This moves "Golden Ale Cup" to Active and cannot be undone.');
+      expect(text).toContain('"Golden Ale Cup" pasará al estado «Activa» y no se puede deshacer.');
       expect(text).toContain('visible públicamente');
     });
 

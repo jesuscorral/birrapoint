@@ -43,7 +43,7 @@ function isValidationProblemDetails(body: ProblemDetails): body is ValidationPro
   return typeof body['errors'] === 'object' && body['errors'] !== null;
 }
 
-const GENERIC_TITLE = 'An unexpected error occurred.';
+const GENERIC_TITLE = 'Ha ocurrido un error inesperado.';
 const STANDARD_PROBLEM_DETAILS_KEYS = new Set([
   'type',
   'title',

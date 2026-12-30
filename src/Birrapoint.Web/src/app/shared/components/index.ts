@@ -1,4 +1,7 @@
 export { BpButtonComponent } from './bp-button/bp-button.component';
+export { BpBadgeComponent } from './bp-badge/bp-badge.component';
+export { BpConfirmDialogComponent } from './bp-confirm-dialog/bp-confirm-dialog.component';
+export { BpScoreSliderComponent } from './bp-score-slider/bp-score-slider.component';
 export { BpInputComponent } from './bp-input/bp-input.component';
 export { BpTextareaComponent } from './bp-textarea/bp-textarea.component';
 export { BpAlertComponent } from './bp-alert/bp-alert.component';
