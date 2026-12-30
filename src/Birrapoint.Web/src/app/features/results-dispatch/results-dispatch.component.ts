@@ -8,13 +8,16 @@ import { DispatchApiService } from '../../core/api/dispatch-api.service';
 import type { DispatchStatusRow } from '../../core/api/dispatch-api.service';
 import { CompetitionHubService } from '../../core/realtime/competition-hub.service';
 import type { DispatchProgressEvent } from '../../core/realtime/competition-hub.events';
+import type { BadgeTone } from '../../shared/components/bp-badge/bp-badge.component';
 import { BpPageShellComponent } from '../../core/layout/bp-page-shell/bp-page-shell.component';
+import { PAGE_STYLES } from '../../core/layout/bp-page-shell/page.styles';
+import { BpAlertComponent, BpBadgeComponent, BpButtonComponent } from '../../shared/components';
 import { downloadBlob } from '../../shared/download-blob';
 
 function toGenericApiError(error: unknown): ApiError {
   return error instanceof ApiError
     ? error
-    : new ApiError({ status: 0, title: 'An unexpected error occurred.', urn: null });
+    : new ApiError({ status: 0, title: 'Ha ocurrido un error inesperado.', urn: null });
 }
 
 function errorMessage(error: ApiError): string {
@@ -22,10 +25,21 @@ function errorMessage(error: ApiError): string {
 }
 
 const JOB_TYPE_LABEL: Record<string, string> = {
-  GeneratePdfs: 'Generating PDFs',
-  BundleZip: 'Bundling ZIP',
-  SendResultEmail: 'Sending emails',
+  GeneratePdfs: 'Creando los PDF',
+  BundleZip: 'Creando el ZIP',
+  SendResultEmail: 'Enviando correos',
 };
+
+const STATUSES: Record<string, { label: string; tone: BadgeTone }> = {
+  Pending: { label: 'Pendiente', tone: 'warning' },
+  Running: { label: 'En curso', tone: 'info' },
+  Completed: { label: 'Completado', tone: 'success' },
+  Failed: { label: 'Fallido', tone: 'danger' },
+};
+
+function statusLabel(status: string): string {
+  return STATUSES[status]?.label ?? status;
+}
 
 // US10: post-Finalized results & dispatch screen. There is no cheap standalone "is the ZIP
 // ready" check in the contract (contracts/rest-api.md GET .../results/archive is the readiness
@@ -40,23 +54,27 @@ const JOB_TYPE_LABEL: Record<string, string> = {
 // unsafe direction. The archive endpoint itself is only ever called on an explicit user click.
 @Component({
   selector: 'app-results-dispatch',
-  imports: [RouterLink, BpPageShellComponent],
+  imports: [
+    RouterLink,
+    BpPageShellComponent,
+    BpAlertComponent,
+    BpBadgeComponent,
+    BpButtonComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bp-page-shell>
-      <p>
-        <a [routerLink]="['/organizer', 'competitions', competitionId, 'monitor']"
-          >&larr; Monitor</a
-        >
-      </p>
+      <a [routerLink]="['/organizer', 'competitions', competitionId, 'monitor']" class="page-link"
+        >&larr; Seguimiento</a
+      >
 
-      <h1>Results &amp; Dispatch</h1>
+      <h1>Resultados y envío</h1>
 
       @if (loadError(); as message) {
-        <p role="alert">{{ message }}</p>
+        <bp-alert type="error">{{ message }}</bp-alert>
       }
       @if (retryError(); as message) {
-        <p role="alert">{{ message }}</p>
+        <bp-alert type="error">{{ message }}</bp-alert>
       }
 
       @if (pipelineStageLabel(); as label) {
@@ -64,10 +82,12 @@ const JOB_TYPE_LABEL: Record<string, string> = {
       }
 
       <div class="archive-actions">
-        <button type="button" [disabled]="!archiveReady() || downloading()" (click)="onDownload()">
-          Download results ZIP
-        </button>
-        <button type="button" (click)="onRefresh()">Refresh status</button>
+        <bp-button
+          label="Descargar resultados (ZIP)"
+          [disabled]="!archiveReady() || downloading()"
+          (clicked)="onDownload()"
+        />
+        <bp-button label="Actualizar estado" variant="secondary" (clicked)="onRefresh()" />
         @if (archiveNotReadyMessage(); as message) {
           <p role="status">{{ message }}</p>
         }
@@ -75,95 +95,88 @@ const JOB_TYPE_LABEL: Record<string, string> = {
 
       @if (!loadError()) {
         @if (failedParticipantIds().length > 1) {
-          <button type="button" [disabled]="retryingAll()" (click)="onRetryAllFailed()">
-            Retry all failed
-          </button>
+          <bp-button
+            label="Reintentar todos los fallidos"
+            variant="secondary"
+            [disabled]="retryingAll()"
+            (clicked)="onRetryAllFailed()"
+          />
         }
 
-        <table class="dispatch-table">
-          <thead>
-            <tr>
-              <th scope="col">Email</th>
-              <th scope="col">Status</th>
-              <th scope="col">Attempts</th>
-              <th scope="col">Last error</th>
-              <th scope="col">Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (row of rows(); track row.participantId) {
-              <tr [attr.data-participant-id]="row.participantId">
-                <td>{{ row.email }}</td>
-                <td>
-                  <span [class]="statusBadgeClass(row.status)">{{ row.status }}</span>
-                </td>
-                <td>{{ row.attempts }}</td>
-                <td>{{ row.lastError ?? '—' }}</td>
-                <td>
-                  @if (row.status === 'Failed') {
-                    <button
-                      type="button"
-                      [disabled]="isRetrying(row.participantId)"
-                      (click)="onRetry(row)"
-                    >
-                      Retry
-                    </button>
-                  }
-                </td>
+        <div class="dispatch-scroll card">
+          <table class="dispatch-table">
+            <thead>
+              <tr>
+                <th scope="col">Correo</th>
+                <th scope="col">Estado</th>
+                <th scope="col">Intentos</th>
+                <th scope="col">Último error</th>
+                <th scope="col">Acción</th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (row of rows(); track row.participantId) {
+                <tr [attr.data-participant-id]="row.participantId">
+                  <td>{{ row.email }}</td>
+                  <td>
+                    <bp-badge [tone]="statusTone(row.status)">{{
+                      statusLabel(row.status)
+                    }}</bp-badge>
+                  </td>
+                  <td>{{ row.attempts }}</td>
+                  <td>{{ row.lastError ?? '—' }}</td>
+                  <td>
+                    @if (row.status === 'Failed') {
+                      <bp-button
+                        label="Reintentar"
+                        variant="secondary"
+                        [disabled]="isRetrying(row.participantId)"
+                        (clicked)="onRetry(row)"
+                      />
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       }
     </bp-page-shell>
   `,
-  styles: `
-    .pipeline-stage {
-      color: #1e40af;
-    }
+  styles: [
+    PAGE_STYLES,
+    `
+      .pipeline-stage {
+        color: var(--color-bp-info-800);
+        font-weight: 600;
+      }
 
-    .archive-actions {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      margin: 1rem 0;
-    }
+      .archive-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--spacing-3);
+        margin: var(--spacing-4) 0;
+      }
 
-    .dispatch-table {
-      width: 100%;
-      border-collapse: collapse;
-      margin-top: 1rem;
-    }
+      .dispatch-scroll {
+        margin-top: var(--spacing-4);
+        overflow-x: auto;
+      }
 
-    .dispatch-table th,
-    .dispatch-table td {
-      text-align: left;
-      padding: 0.5rem 0.75rem;
-      border-bottom: 1px solid #e5e7eb;
-    }
+      .dispatch-table {
+        width: 100%;
+        border-collapse: collapse;
+      }
 
-    .badge {
-      padding: 0.15rem 0.5rem;
-      border-radius: 9999px;
-      font-size: 0.8rem;
-    }
-
-    .badge--completed {
-      background: #dcfce7;
-      color: #166534;
-    }
-
-    .badge--failed {
-      background: #fee2e2;
-      color: #991b1b;
-    }
-
-    .badge--pending,
-    .badge--running {
-      background: #fef3c7;
-      color: #92400e;
-    }
-  `,
+      .dispatch-table th,
+      .dispatch-table td {
+        text-align: left;
+        padding: var(--spacing-2) var(--spacing-3);
+        border-bottom: 1px solid var(--color-bp-border);
+      }
+    `,
+  ],
 })
 export class ResultsDispatchComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
@@ -208,7 +221,7 @@ export class ResultsDispatchComponent implements OnInit, OnDestroy {
       return null;
     }
     const label = JOB_TYPE_LABEL[event.jobType] ?? event.jobType;
-    return `${label}: ${event.status}${event.detail ? ` — ${event.detail}` : ''}`;
+    return `${label}: ${statusLabel(event.status)}${event.detail ? ` — ${event.detail}` : ''}`;
   });
 
   constructor() {
@@ -226,8 +239,10 @@ export class ResultsDispatchComponent implements OnInit, OnDestroy {
     });
   }
 
-  protected statusBadgeClass(status: string): string {
-    return `badge badge--${status.toLowerCase()}`;
+  protected readonly statusLabel = statusLabel;
+
+  protected statusTone(status: string): BadgeTone {
+    return STATUSES[status]?.tone ?? 'neutral';
   }
 
   protected isRetrying(participantId: string): boolean {
@@ -288,10 +303,10 @@ export class ResultsDispatchComponent implements OnInit, OnDestroy {
       next: (result) => {
         this.downloading.set(false);
         if (result.ready) {
-          downloadBlob(result.blob, `results-${this.competitionId}.zip`);
+          downloadBlob(result.blob, `resultados-${this.competitionId}.zip`);
         } else {
           this.archiveNotReadyMessage.set(
-            `Results archive is still being generated (${result.status}). Try again shortly.`,
+            `El archivo de resultados todavía se está creando (${statusLabel(result.status).toLowerCase()}). Inténtalo en unos minutos.`,
           );
         }
       },

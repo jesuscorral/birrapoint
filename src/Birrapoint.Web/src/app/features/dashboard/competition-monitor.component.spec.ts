@@ -284,7 +284,7 @@ describe('CompetitionMonitorComponent', () => {
     const link = fixture.nativeElement.querySelector(
       'a[href="/organizer/competitions/c1/dispatch"]',
     );
-    expect(link?.textContent).toContain('Results & Dispatch');
+    expect(link?.textContent).toContain('Resultados y envío');
   });
 
   it('does not show the Results & Dispatch link while the competition is not yet Finalized', async () => {
@@ -383,7 +383,7 @@ describe('CompetitionMonitorComponent', () => {
     tableClosedSubject.next({ tableId: 't1' });
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('Closed');
+    expect(fixture.nativeElement.textContent).toContain('Cerrada');
   });
 
   it('ignores a TableClosed event for a different table', async () => {
@@ -394,8 +394,8 @@ describe('CompetitionMonitorComponent', () => {
     tableClosedSubject.next({ tableId: 'other-table' });
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('Open');
-    expect(fixture.nativeElement.textContent).not.toContain('Closed');
+    expect(fixture.nativeElement.textContent).toContain('Abierta');
+    expect(fixture.nativeElement.textContent).not.toContain('Cerrada');
   });
 
   it('shows a transient note on a live TableOrderFixed event', async () => {
@@ -410,7 +410,7 @@ describe('CompetitionMonitorComponent', () => {
     });
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('Order fixed by Grace Hopper');
+    expect(fixture.nativeElement.textContent).toContain('Orden fijado por Grace Hopper');
   });
 
   it('drills down into a sample: fetches and renders every judge score, comment, total, and status', async () => {
@@ -429,7 +429,7 @@ describe('CompetitionMonitorComponent', () => {
     expect(text).toContain('10');
     expect(text).toContain('Clean malt aroma with light hop notes');
     expect(text).toContain('44');
-    expect(text).toContain('Submitted');
+    expect(text).toContain('Estado: Enviada');
   });
 
   it('shows "not yet closed" wording when the consolidated mean is null', async () => {
@@ -442,7 +442,7 @@ describe('CompetitionMonitorComponent', () => {
     await flush();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('not yet closed');
+    expect(fixture.nativeElement.textContent).toContain('mesa sin cerrar');
   });
 
   it('shows the consolidated mean once present', async () => {
@@ -472,7 +472,7 @@ describe('CompetitionMonitorComponent', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Ada Lovelace');
 
-    buttonWithText(fixture.nativeElement, 'Close').click();
+    buttonWithText(fixture.nativeElement, 'Cerrar').click();
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).not.toContain('Ada Lovelace');
@@ -525,15 +525,15 @@ describe('CompetitionMonitorComponent', () => {
 
       (
         fixture.nativeElement.querySelector(
-          '[data-judge-id="j1"] .remove-judge-action',
+          '[data-judge-id="j1"] .remove-judge-action button',
         ) as HTMLButtonElement
       ).click();
       fixture.detectChanges();
 
       expect(fakeTablesApi.removeJudge).not.toHaveBeenCalled();
-      expect(fixture.nativeElement.textContent).toContain('cannot be undone');
+      expect(fixture.nativeElement.textContent).toContain('no se puede deshacer');
 
-      buttonWithText(fixture.nativeElement, 'Confirm remove judge').click();
+      buttonWithText(fixture.nativeElement, 'Confirmar eliminar juez').click();
       fixture.detectChanges();
       await flush();
       fixture.detectChanges();
@@ -550,11 +550,11 @@ describe('CompetitionMonitorComponent', () => {
 
       (
         fixture.nativeElement.querySelector(
-          '[data-judge-id="j1"] .remove-judge-action',
+          '[data-judge-id="j1"] .remove-judge-action button',
         ) as HTMLButtonElement
       ).click();
       fixture.detectChanges();
-      buttonWithText(fixture.nativeElement, 'Cancel').click();
+      buttonWithText(fixture.nativeElement, 'Cancelar').click();
       fixture.detectChanges();
 
       expect(fakeTablesApi.removeJudge).not.toHaveBeenCalled();
@@ -579,11 +579,11 @@ describe('CompetitionMonitorComponent', () => {
 
       (
         fixture.nativeElement.querySelector(
-          '[data-judge-id="j1"] .remove-judge-action',
+          '[data-judge-id="j1"] .remove-judge-action button',
         ) as HTMLButtonElement
       ).click();
       fixture.detectChanges();
-      buttonWithText(fixture.nativeElement, 'Confirm remove judge').click();
+      buttonWithText(fixture.nativeElement, 'Confirmar eliminar juez').click();
       fixture.detectChanges();
       await flush();
       fixture.detectChanges();
@@ -595,11 +595,11 @@ describe('CompetitionMonitorComponent', () => {
     async function openConfirmAndSubmit(fixture: ReturnType<typeof createComponent>) {
       (
         fixture.nativeElement.querySelector(
-          '[data-judge-id="j1"] .remove-judge-action',
+          '[data-judge-id="j1"] .remove-judge-action button',
         ) as HTMLButtonElement
       ).click();
       fixture.detectChanges();
-      buttonWithText(fixture.nativeElement, 'Confirm remove judge').click();
+      buttonWithText(fixture.nativeElement, 'Confirmar eliminar juez').click();
       fixture.detectChanges();
       await flush();
       fixture.detectChanges();
@@ -643,7 +643,7 @@ describe('CompetitionMonitorComponent', () => {
 
       expect(fakeTablesApi.getTables).toHaveBeenCalledWith('c1');
       const alert = fixture.nativeElement.querySelector('[role="alert"]') as Element;
-      expect(alert.textContent).toContain('This table changed in the meantime');
+      expect(alert.textContent).toContain('Esta mesa ha cambiado mientras tanto');
       expect(fixture.nativeElement.textContent).toContain('Fresh Judge');
       expect(fixture.nativeElement.textContent).not.toContain('Grace Hopper');
     });
@@ -669,7 +669,7 @@ describe('CompetitionMonitorComponent', () => {
   it('surfaces a load error message when any initial request fails', async () => {
     fakeMonitoringApi.getProgress.mockReturnValue(
       throwError(
-        () => new ApiError({ status: 500, title: 'An unexpected error occurred.', urn: null }),
+        () => new ApiError({ status: 500, title: 'Ha ocurrido un error inesperado.', urn: null }),
       ),
     );
     const fixture = createComponent();
@@ -677,6 +677,6 @@ describe('CompetitionMonitorComponent', () => {
     fixture.detectChanges();
 
     const alert = fixture.nativeElement.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain('An unexpected error occurred.');
+    expect(alert?.textContent).toContain('Ha ocurrido un error inesperado.');
   });
 });

@@ -1,4 +1,3 @@
-import { CdkTrapFocus } from '@angular/cdk/a11y';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -15,11 +14,22 @@ import { CompetitionsApiService } from '../../core/api/competitions-api.service'
 import type { CompetitionState, CompetitionSummary } from '../../core/api/competitions-api.service';
 import { describeMissingForPublication } from '../../core/api/publication-missing';
 import { BpPageShellComponent } from '../../core/layout/bp-page-shell/bp-page-shell.component';
+import { PAGE_STYLES } from '../../core/layout/bp-page-shell/page.styles';
+import {
+  BpAlertComponent,
+  BpBadgeComponent,
+  BpButtonComponent,
+  BpConfirmDialogComponent,
+} from '../../shared/components';
+import {
+  competitionStateLabel,
+  competitionStateTone,
+} from '../../shared/competitions/state-labels';
 
 function toGenericApiError(error: unknown): ApiError {
   return error instanceof ApiError
     ? error
-    : new ApiError({ status: 0, title: 'An unexpected error occurred.', urn: null });
+    : new ApiError({ status: 0, title: 'Ha ocurrido un error inesperado.', urn: null });
 }
 
 function errorMessage(error: ApiError): string {
@@ -38,8 +48,8 @@ const NEXT_STATE: Record<CompetitionState, CompetitionState | null> = {
 // Describes what the transition does, not just "Advance" (FR-051).
 const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
   Draft: 'Publicar',
-  Active: 'Start evaluation',
-  InEvaluation: 'Finalize',
+  Active: 'Iniciar evaluación',
+  InEvaluation: 'Finalizar',
   Finalized: null,
 };
 
@@ -59,14 +69,21 @@ const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
 // available actions reconcile against the server, same convention as the rest of the codebase.
 @Component({
   selector: 'app-organizer-dashboard',
-  imports: [RouterLink, CdkTrapFocus, BpPageShellComponent],
+  imports: [
+    RouterLink,
+    BpPageShellComponent,
+    BpAlertComponent,
+    BpBadgeComponent,
+    BpButtonComponent,
+    BpConfirmDialogComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bp-page-shell>
-      <h1>Competitions</h1>
+      <h1>Competiciones</h1>
 
       @if (loadError(); as message) {
-        <p role="alert">{{ message }}</p>
+        <bp-alert type="error">{{ message }}</bp-alert>
       }
       @if (advanceError(); as message) {
         <p #advanceOutcome role="alert" tabindex="-1">{{ message }}</p>
@@ -75,14 +92,16 @@ const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
         <p #advanceOutcome role="status" tabindex="-1">{{ message }}</p>
       }
 
-      <a routerLink="/organizer/competitions/new" class="new-competition-action">New competition</a>
-      <a routerLink="/organizer/payments" class="payments-link" lang="es">Cobros</a>
+      <a routerLink="/organizer/competitions/new" class="new-competition-action"
+        >Nueva competición</a
+      >
+      <a routerLink="/organizer/payments" class="payments-link">Cobros</a>
 
       @if (!loadError()) {
         @if (competitions().length === 0) {
           <div class="empty-state">
-            <h2>No competitions yet</h2>
-            <p>Create your first competition to get started.</p>
+            <h2>Todavía no hay competiciones</h2>
+            <p>Crea la primera para empezar.</p>
           </div>
         } @else {
           <ul class="competition-list">
@@ -98,21 +117,20 @@ const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
                   <span class="competition-dates"
                     >{{ competition.startDate }} – {{ competition.endDate }}</span
                   >
-                  <span [class]="badgeClass(competition.state)">{{ competition.state }}</span>
+                  <bp-badge class="badge" [tone]="stateTone(competition.state)">{{
+                    stateLabel(competition.state)
+                  }}</bp-badge>
                 </a>
                 @if (advanceLabel(competition.state); as label) {
-                  <button
-                    type="button"
-                    class="advance-state-action"
-                    (click)="onRequestAdvance(competition)"
-                  >
-                    {{ label }}
-                  </button>
+                  <bp-button
+                    variant="secondary"
+                    [label]="label"
+                    (clicked)="onRequestAdvance(competition)"
+                  />
                 }
                 @if (competition.slug; as slug) {
                   <div
                     class="public-link flex basis-full flex-wrap items-center gap-3 pl-4 text-sm"
-                    lang="es"
                   >
                     <a
                       class="break-all text-bp-cobre-700 underline"
@@ -148,284 +166,165 @@ const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
       }
 
       @if (confirmingAdvance(); as target) {
-        <div class="modal-backdrop" role="presentation" (click)="onCancelAdvanceConfirm()">
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            aria-label="Confirm advance competition state"
-            class="modal-panel"
-            cdkTrapFocus
-            cdkTrapFocusAutoCapture
-            (click)="$event.stopPropagation()"
-            (keydown.escape)="onCancelAdvanceConfirm()"
-          >
-            <h2>{{ advanceLabel(target.state) }}</h2>
+        <bp-confirm-dialog
+          heading="Confirmar cambio de estado"
+          confirmLabel="Confirmar"
+          [message]="advanceMessage(target)"
+          [busy]="advancing()"
+          (confirmed)="onConfirmAdvance()"
+          (cancelled)="onCancelAdvanceConfirm()"
+        >
+          @if (target.state === 'Draft') {
             <p>
-              This moves "{{ target.name }}" to {{ nextState(target.state) }} and cannot be undone.
-              Continue?
+              La competición será visible públicamente: cualquier persona podrá verla sin iniciar
+              sesión.
             </p>
-            @if (target.state === 'Draft') {
-              <p lang="es">
-                La competición será visible públicamente: cualquier persona podrá verla sin iniciar
-                sesión.
-              </p>
-            }
-            <button type="button" [disabled]="advancing()" (click)="onConfirmAdvance()">
-              Confirm
-            </button>
-            <button type="button" (click)="onCancelAdvanceConfirm()">Cancel</button>
-          </div>
-        </div>
+          }
+        </bp-confirm-dialog>
       }
     </bp-page-shell>
   `,
-  styles: `
-    h1 {
-      font-family: 'Fraunces', serif;
-      font-size: 1.75rem;
-      font-weight: 600;
-      letter-spacing: -0.02em;
-      color: var(--color-bp-text);
-      margin: 0 0 var(--spacing-4);
-    }
-
-    .new-competition-action {
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
-      margin: var(--spacing-2) 0 var(--spacing-6);
-      padding: 0 var(--spacing-5);
-      border-radius: var(--radius-md);
-      /* cobre-500 (#d07a4c) under white is 3.19:1 — the axe sweep flags it as soon as the gate
+  styles: [
+    PAGE_STYLES,
+    `
+      .new-competition-action {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        margin: var(--spacing-2) 0 var(--spacing-6);
+        padding: 0 var(--spacing-5);
+        border-radius: var(--radius-md);
+        /* cobre-500 (#d07a4c) under white is 3.19:1 — the axe sweep flags it as soon as the gate
          runs again. cobre-600 is 4.55:1, cobre-700 6.16:1. */
-      background: var(--color-bp-cobre-600);
-      color: #fff;
-      text-decoration: none;
-      font-weight: 600;
-      box-shadow: var(--shadow-sm);
-      transition: background 0.15s ease;
-    }
+        background: var(--color-bp-cobre-600);
+        color: var(--color-bp-text-on-action);
+        text-decoration: none;
+        font-weight: 600;
+        box-shadow: var(--shadow-sm);
+        transition: background 0.15s ease;
+      }
 
-    .new-competition-action:hover {
-      background: var(--color-bp-cobre-700);
-    }
+      .new-competition-action:hover {
+        background: var(--color-bp-cobre-700);
+      }
 
-    .new-competition-action:focus-visible {
-      outline: none;
-      box-shadow:
-        0 0 0 3px var(--color-bp-hueso-50),
-        0 0 0 5px var(--color-bp-cobre-500);
-    }
+      .new-competition-action:focus-visible {
+        outline: none;
+        box-shadow:
+          0 0 0 3px var(--color-bp-hueso-50),
+          0 0 0 5px var(--color-bp-cobre-500);
+      }
 
-    .empty-state {
-      padding: var(--spacing-12) var(--spacing-4);
-      text-align: center;
-      color: var(--color-bp-text-muted);
-      background: var(--color-bp-surface);
-      border: 1px solid var(--color-bp-border);
-      border-radius: var(--radius-lg);
-    }
+      .empty-state {
+        padding: var(--spacing-12) var(--spacing-4);
+        text-align: center;
+        color: var(--color-bp-text-muted);
+        background: var(--color-bp-surface);
+        border: 1px solid var(--color-bp-border);
+        border-radius: var(--radius-lg);
+      }
 
-    .empty-state h2 {
-      font-family: 'Fraunces', serif;
-      color: var(--color-bp-text);
-      margin: 0 0 var(--spacing-2);
-    }
+      .empty-state h2 {
+        font-family: 'Fraunces', serif;
+        color: var(--color-bp-text);
+        margin: 0 0 var(--spacing-2);
+      }
 
-    .payments-link {
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
-      margin-left: var(--spacing-4);
-      font-weight: 600;
-      color: var(--color-bp-cobre-700);
-    }
+      .payments-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        margin-left: var(--spacing-4);
+        font-weight: 600;
+        color: var(--color-bp-cobre-700);
+      }
 
-    .payments-link:focus-visible {
-      outline: 2px solid var(--color-bp-cobre-700);
-      outline-offset: 2px;
-    }
+      .payments-link:focus-visible {
+        outline: 2px solid var(--color-bp-cobre-700);
+        outline-offset: 2px;
+      }
 
-    .competition-list {
-      list-style: none;
-      margin: var(--spacing-4) 0 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: var(--spacing-3);
-    }
+      .competition-list {
+        list-style: none;
+        margin: var(--spacing-4) 0 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--spacing-3);
+      }
 
-    .competition-list-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--spacing-3);
-    }
+      .competition-list-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--spacing-3);
+      }
 
-    /* Basis 0: a long name wraps inside the card instead of pushing the button to the next line. */
-    .competition-list-item {
-      flex: 1 1 0;
-      min-width: 0;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--spacing-3);
-      padding: var(--spacing-4);
-      background: var(--color-bp-surface);
-      border: 1px solid var(--color-bp-border);
-      border-radius: var(--radius-lg);
-      text-decoration: none;
-      color: inherit;
-      transition:
-        border-color 0.15s ease,
-        box-shadow 0.15s ease;
-    }
+      /* Basis 0: a long name wraps inside the card instead of pushing the button to the next line. */
+      .competition-list-item {
+        flex: 1 1 0;
+        min-width: 0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--spacing-3);
+        padding: var(--spacing-4);
+        background: var(--color-bp-surface);
+        border: 1px solid var(--color-bp-border);
+        border-radius: var(--radius-lg);
+        text-decoration: none;
+        color: inherit;
+        transition:
+          border-color 0.15s ease,
+          box-shadow 0.15s ease;
+      }
 
-    .competition-list-item:hover {
-      border-color: var(--color-bp-cobre-400);
-      box-shadow: var(--shadow-sm);
-    }
+      .competition-list-item:hover {
+        border-color: var(--color-bp-cobre-400);
+        box-shadow: var(--shadow-sm);
+      }
 
-    .competition-list-item:focus-visible {
-      outline: none;
-      box-shadow:
-        0 0 0 3px var(--color-bp-hueso-50),
-        0 0 0 5px var(--color-bp-cobre-500);
-    }
+      .competition-list-item:focus-visible {
+        outline: none;
+        box-shadow:
+          0 0 0 3px var(--color-bp-hueso-50),
+          0 0 0 5px var(--color-bp-cobre-500);
+      }
 
-    .competition-name {
-      font-weight: 700;
-      color: var(--color-bp-text);
-    }
+      .competition-name {
+        font-weight: 700;
+        color: var(--color-bp-text);
+      }
 
-    .competition-venue,
-    .competition-dates {
-      color: var(--color-bp-text-muted);
-      font-size: 0.9375rem;
-    }
+      .competition-venue,
+      .competition-dates {
+        color: var(--color-bp-text-muted);
+        font-size: 0.9375rem;
+      }
 
-    .badge {
-      margin-left: auto;
-      padding: 3px 10px;
-      border-radius: var(--radius-full);
-      font-size: 0.75rem;
-      font-weight: 700;
-      letter-spacing: 0.02em;
-    }
+      .badge {
+        margin-left: auto;
+      }
 
-    .badge--draft {
-      background: var(--color-bp-cobre-100);
-      color: var(--color-bp-cobre-700);
-    }
+      p[role='alert'] {
+        color: var(--color-bp-danger-600);
+        background: var(--color-bp-danger-50);
+        border: 1px solid var(--color-bp-danger-200);
+        border-radius: var(--radius-md);
+        padding: var(--spacing-3) var(--spacing-4);
+        margin-bottom: var(--spacing-4);
+      }
 
-    .badge--active {
-      background: var(--color-bp-exito-50);
-      color: var(--color-bp-exito-600);
-    }
-
-    .badge--inevaluation {
-      background: var(--color-bp-info-50);
-      color: var(--color-bp-info-600);
-    }
-
-    .badge--finalized {
-      background: var(--color-bp-hueso-200);
-      color: var(--color-bp-text-muted);
-    }
-
-    .advance-state-action {
-      flex: 0 0 auto;
-      min-height: 40px;
-      padding: 0 var(--spacing-4);
-      border-radius: var(--radius-md);
-      border: 1.5px solid var(--color-bp-cobre-500);
-      background: var(--color-bp-surface);
-      color: var(--color-bp-cobre-700);
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 0.15s ease;
-    }
-
-    .advance-state-action:hover {
-      background: var(--color-bp-cobre-50);
-    }
-
-    .advance-state-action:focus-visible {
-      outline: none;
-      box-shadow:
-        0 0 0 3px var(--color-bp-hueso-50),
-        0 0 0 5px var(--color-bp-cobre-500);
-    }
-
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(4, 23, 18, 0.45);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: var(--spacing-4);
-    }
-
-    .modal-panel {
-      background: var(--color-bp-surface);
-      border-radius: var(--radius-lg);
-      box-shadow: var(--shadow-lg);
-      padding: var(--spacing-6);
-      min-width: 20rem;
-    }
-
-    .modal-panel h2 {
-      font-family: 'Fraunces', serif;
-      font-size: 1.25rem;
-      margin: 0 0 var(--spacing-3);
-      color: var(--color-bp-text);
-    }
-
-    .modal-panel p {
-      color: var(--color-bp-text-muted);
-      margin: 0 0 var(--spacing-6);
-    }
-
-    .modal-panel button {
-      min-height: 40px;
-      padding: 0 var(--spacing-4);
-      border-radius: var(--radius-md);
-      font-weight: 600;
-      cursor: pointer;
-      margin-right: var(--spacing-3);
-    }
-
-    .modal-panel button[type='button']:first-of-type {
-      background: var(--color-bp-cobre-600);
-      color: #fff;
-      border: 1.5px solid var(--color-bp-cobre-600);
-    }
-
-    .modal-panel button:last-of-type {
-      background: var(--color-bp-surface);
-      color: var(--color-bp-text-muted);
-      border: 1.5px solid var(--color-bp-border-strong);
-    }
-
-    [role='alert'] {
-      color: var(--color-bp-danger-600);
-      background: var(--color-bp-danger-50);
-      border: 1px solid #efc9c5;
-      border-radius: var(--radius-md);
-      padding: var(--spacing-3) var(--spacing-4);
-      margin-bottom: var(--spacing-4);
-    }
-
-    p[role='status'] {
-      color: var(--color-bp-exito-600);
-      background: var(--color-bp-exito-50);
-      border: 1px solid #c6ddd0;
-      border-radius: var(--radius-md);
-      padding: var(--spacing-3) var(--spacing-4);
-      margin-bottom: var(--spacing-4);
-    }
-  `,
+      p[role='status'] {
+        color: var(--color-bp-exito-600);
+        background: var(--color-bp-exito-50);
+        border: 1px solid var(--color-bp-exito-200);
+        border-radius: var(--radius-md);
+        padding: var(--spacing-3) var(--spacing-4);
+        margin-bottom: var(--spacing-4);
+      }
+    `,
+  ],
 })
 export class OrganizerDashboardComponent {
   private readonly api = inject(CompetitionsApiService);
@@ -513,8 +412,12 @@ export class OrganizerDashboardComponent {
     }
   }
 
-  protected badgeClass(state: CompetitionSummary['state']): string {
-    return `badge badge--${state.toLowerCase()}`;
+  protected readonly stateLabel = competitionStateLabel;
+  protected readonly stateTone = competitionStateTone;
+
+  protected advanceMessage(target: CompetitionSummary): string {
+    const next = competitionStateLabel(this.nextState(target.state)!);
+    return `"${target.name}" pasará al estado «${next}» y no se puede deshacer. ¿Continuar?`;
   }
 
   protected nextState(state: CompetitionState): CompetitionState | null {
@@ -550,7 +453,9 @@ export class OrganizerDashboardComponent {
       next: () => {
         this.advancing.set(false);
         this.confirmingAdvance.set(null);
-        this.advanceSuccessMessage.set(`"${target.name}" advanced to ${targetState}.`);
+        this.advanceSuccessMessage.set(
+          `"${target.name}" ha pasado al estado «${competitionStateLabel(targetState)}».`,
+        );
         this.loadCompetitions();
       },
       error: (error: unknown) => {
@@ -583,15 +488,15 @@ export class OrganizerDashboardComponent {
       const count = Array.isArray(openTableIds) ? openTableIds.length : null;
       this.advanceError.set(
         count !== null
-          ? `${count} table(s) still open — close them before finalizing.`
-          : 'Some tables are still open — close them before finalizing.',
+          ? `Mesas sin cerrar: ${count}. Ciérralas antes de finalizar.`
+          : 'Quedan mesas sin cerrar. Ciérralas antes de finalizar.',
       );
       return;
     }
 
     if (apiError.urn === 'urn:birrapoint:invalid-state-transition') {
       this.advanceError.set(
-        "This competition's state was already changed elsewhere. The list has been refreshed.",
+        'El estado de esta competición ya ha cambiado en otro sitio. La lista se ha actualizado.',
       );
       this.loadCompetitions();
       return;
