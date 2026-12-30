@@ -117,7 +117,7 @@ The organizer still has the scores, results and payments of a competition after 
 - **FR-357**: Scores, comments, totals, means, discrepancies, table order and closing MUST NOT change. An erased judge MUST appear as "Juez anónimo", and an erased brewer as "Participante eliminado", in every screen, file and document.
 - **FR-358**: Payments MUST keep amount, currency, dates, status and provider reference, and nothing that identifies the brewer.
 - **FR-359**: The stored result sheets with the judge's name, and the archives that contain them, MUST be made again without it. Until then they MUST NOT be offered. No email MUST be sent.
-- **FR-360**: The audit log MUST record each erasure without the erased data. In the earlier records of the person the account id MUST be replaced by an anonymous one. No record is deleted.
+- **FR-360**: The audit log MUST record each erasure without the erased data. In the earlier records of the person the account id MUST be replaced by an anonymous one. No record is deleted. When the account stays because it is an organizer's, its records keep the id.
 
 **Privacy and documentation**
 

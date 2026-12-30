@@ -107,6 +107,10 @@ entrant, brewer, organizer or entry data, internal ids or entry counts (FR-190).
 | Method & Path | Role | Description |
 |---|---|---|
 | `POST /me/roles` | any authenticated | Grants a role to the caller's own account (FR-197, ADR-0049). Body `{ role: "ORGANIZER" \| "JUDGE" \| "BREWER" }`, exact names. `204`, also when already held; other roles are kept. Any other value → `400 validation`. The role is in the next token, so the client must refresh it. Limited per account (10 per minute by default): `429 rate-limited` with `Retry-After`. |
+| `GET /me/erasure` | JUDGE, BREWER | What erasing the caller's data would do (FR-347): `{ keepsAccount, blockedBy: [{ id, name, reason }], withdrawals: [{ id, name, judge, beers }], paidBeers }`. `reason` is `InEvaluation` or `SendingResults`; `withdrawals` are the competitions that have not reached the evaluation; `paidBeers` counts the paid beers among them. `keepsAccount` is true for an organizer's account. |
+| `POST /me/erasure` | JUDGE, BREWER | Erases the caller's personal data (FR-346 to FR-361). Body `{ confirmation: "BORRAR" }`, exact; anything else → `400 validation`. `204` when our database is done; the Keycloak account is closed and the results are made again afterwards. `409 erasure-blocked` with `competitions` (as `blockedBy`) and no change; `503 payments-unavailable` when a payment page cannot be closed. |
+
+A person erased from a competition keeps an anonymous row: the judge's name is "Juez anónimo", the brewer's "Participante eliminado", and every email of theirs is an empty string.
 
 ## Judge applications
 
@@ -219,6 +223,8 @@ Mapped only with `Payments:Provider=Simulated`, which a production host refuses 
 | `payments-paused` | 409 | FR-298 the organizer's account cannot charge |
 | `payment-expired` | 409 | FR-302 the payment can no longer be continued |
 | `payment-not-pending` | 409 | FR-302, FR-303 the payment is already paid or cancelled (`status`) |
+| `erasure-blocked` | 409 | FR-355 the person takes part in a competition in evaluation, or whose results are being sent (`competitions`) |
+| `account-erased` | 409 | FR-353 the account was erased and its token has not expired yet; it cannot create data |
 | `category-in-use` | 409 | FR-250 `PUT .../categories` that would lose a category or style with beers (`categories`: their names) |
 | `entry-locked` | 409 | FR-266 the beer can no longer be changed (`reason`) |
 | `concurrent-edit` | 409 | FR-268 the beer changed since it was loaded |

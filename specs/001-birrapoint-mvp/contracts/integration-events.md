@@ -66,10 +66,12 @@ Payloads are identifiers only; no personal data, no secrets.
 | `organization.send-entry-confirmation` | Organization | a beer registration (domain event) | `{ participantId, submissionId }` | emails the brewer the list of beers of that submission, without blind codes (FR-244) |
 | `organization.expire-entry-payment` | Organization | the reservation of a paid registration (domain event), delivered at its `reservedUntil` | `{ paymentId }` | expires the payment and its beers if it is still pending (FR-316); when it arrives early it publishes itself again for the time left |
 | `organization.send-refund-notice` | Organization | a payment left as `RefundDue` (domain event), one per recipient | `{ paymentId, recipient: "Organizer" \| "Brewer" }` | emails that recipient (FR-319) |
+| `organization.close-erased-account` | Organization | an erasure (domain event) | `{ erasureId }` | deletes the Keycloak account, or removes its judge and brewer roles when it is an organizer's; publishes itself again after 5 minutes while Keycloak fails, and one hour after closing it to clear the account id (FR-353) |
 | `publication.generate-pdfs` | Publication | `organization.competition-finalized` consumer | `{ competitionId }` | one score sheet per entry, `SheetsStatus = Completed`, publishes `bundle-zip` |
 | `publication.bundle-zip` | Publication | `generate-pdfs` consumer | `{ competitionId }` | builds the ZIP, `ArchiveStatus = Completed`, creates a `ResultEmailDelivery` and publishes `send-result-email` per participant, publishes the pending refreshes |
 | `publication.send-result-email` | Publication | `bundle-zip` consumer; `POST .../dispatch/retries` (domain event) | `{ competitionId, participantId }` | emails the participant's sheets unless the delivery is `Completed` |
 | `publication.refresh-results` | Publication | `judging.evaluation-corrected` consumer; `bundle-zip` consumer (pending refreshes) | `{ competitionId, beerEntryId }` | while the archive is not built: adds the entry to the pending list; otherwise regenerates the sheet and rebuilds the ZIP when they exist; never emails |
+| `publication.rebuild-results` | Publication | the removal of the results that named an erased judge (domain event) | `{ competitionId }` | makes the missing sheets and the archive again; never emails (FR-359) |
 
 Status that must survive a failed attempt (`Running`, attempts, last error, final `Failed`) is written in a separate
 transaction; `DispatchProgress` (signalr-hub.md) is pushed by the Publication consumers after each step's state change
