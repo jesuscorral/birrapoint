@@ -169,7 +169,8 @@ const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
 
       @if (confirmingAdvance(); as target) {
         <bp-confirm-dialog
-          heading="Confirmar cambio de estado"
+          name="Confirmar cambio de estado"
+          [heading]="advanceLabel(target.state)!"
           confirmLabel="Confirmar"
           [message]="advanceMessage(target)"
           [busy]="advancing()"

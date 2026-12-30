@@ -14,7 +14,8 @@ import { BpButtonComponent } from '../bp-button/bp-button.component';
       <div
         role="alertdialog"
         aria-modal="true"
-        aria-labelledby="bp-confirm-title"
+        [attr.aria-label]="name() || null"
+        [attr.aria-labelledby]="name() ? null : 'bp-confirm-title'"
         aria-describedby="bp-confirm-body"
         class="panel"
         cdkTrapFocus
@@ -76,6 +77,8 @@ import { BpButtonComponent } from '../bp-button/bp-button.component';
 })
 export class BpConfirmDialogComponent {
   readonly heading = input.required<string>();
+  // For a heading that is too short to say what is confirmed.
+  readonly name = input('');
   readonly message = input.required<string>();
   readonly confirmLabel = input.required<string>();
   // While the confirmed action runs.

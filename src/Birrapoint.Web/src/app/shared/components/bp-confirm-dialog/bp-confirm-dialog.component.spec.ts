@@ -26,6 +26,18 @@ describe('BpConfirmDialogComponent', () => {
     expect(button('Cancelar').disabled).toBe(false);
   });
 
+  it('is named by its heading, or by a name of its own', () => {
+    const dialog = fixture.nativeElement.querySelector('[role="alertdialog"]') as HTMLElement;
+    expect(dialog.getAttribute('aria-labelledby')).toBe('bp-confirm-title');
+
+    fixture.componentRef.setInput('name', 'Confirmar cierre');
+    fixture.detectChanges();
+
+    expect(dialog.getAttribute('aria-label')).toBe('Confirmar cierre');
+    expect(dialog.hasAttribute('aria-labelledby')).toBe(false);
+    expect(dialog.querySelector('h2')?.textContent).toBe('Cerrar mesa');
+  });
+
   it('is cancelled with Escape', () => {
     const cancelled = jest.fn();
     fixture.componentInstance.cancelled.subscribe(cancelled);
