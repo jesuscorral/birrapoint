@@ -379,21 +379,21 @@ import { TablesStepComponent } from './steps/tables-step.component';
       .stepper__item.is-active .stepper__marker {
         background: var(--color-bp-cobre-700);
         border-color: var(--color-bp-cobre-700);
-        color: #fff;
+        color: var(--color-bp-text-on-action);
       }
 
       /* Passed and fully filled in. */
       .stepper__item.is-complete .stepper__marker {
         background: var(--color-bp-exito-600);
         border-color: var(--color-bp-exito-600);
-        color: #fff;
+        color: var(--color-bp-text-on-action);
       }
 
       /* Passed but still missing data. */
       .stepper__item.is-partial .stepper__marker {
         background: var(--color-bp-aviso-600);
         border-color: var(--color-bp-aviso-600);
-        color: #fff;
+        color: var(--color-bp-text-on-action);
       }
 
       .stepper__label {
@@ -445,7 +445,7 @@ import { TablesStepComponent } from './steps/tables-step.component';
       .modal-backdrop {
         position: fixed;
         inset: 0;
-        background: rgba(4, 23, 18, 0.45);
+        background: var(--color-bp-backdrop);
         display: flex;
         align-items: center;
         justify-content: center;

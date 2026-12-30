@@ -91,7 +91,7 @@ import { ShareLinkComponent } from './share-link.component';
     }
 
     .error {
-      color: #7b1e17;
+      color: var(--color-bp-danger-800);
       font-weight: 600;
     }
   `,

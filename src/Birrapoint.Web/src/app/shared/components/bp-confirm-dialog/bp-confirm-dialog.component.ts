@@ -23,10 +23,13 @@ import { BpButtonComponent } from '../bp-button/bp-button.component';
         (keydown.escape)="cancelled.emit()"
       >
         <h2 id="bp-confirm-title">{{ heading() }}</h2>
-        <p id="bp-confirm-body">{{ message() }}</p>
+        <div id="bp-confirm-body">
+          <p>{{ message() }}</p>
+          <ng-content />
+        </div>
         <div class="actions">
           <bp-button label="Cancelar" variant="secondary" (clicked)="cancelled.emit()" />
-          <bp-button [label]="confirmLabel()" (clicked)="confirmed.emit()" />
+          <bp-button [label]="confirmLabel()" [disabled]="busy()" (clicked)="confirmed.emit()" />
         </div>
       </div>
     </div>
@@ -35,7 +38,7 @@ import { BpButtonComponent } from '../bp-button/bp-button.component';
     .backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(4, 23, 18, 0.45);
+      background: var(--color-bp-backdrop);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -75,6 +78,8 @@ export class BpConfirmDialogComponent {
   readonly heading = input.required<string>();
   readonly message = input.required<string>();
   readonly confirmLabel = input.required<string>();
+  // While the confirmed action runs.
+  readonly busy = input(false);
   readonly confirmed = output<void>();
   readonly cancelled = output<void>();
 }

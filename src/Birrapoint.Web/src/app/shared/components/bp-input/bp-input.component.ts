@@ -141,7 +141,7 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
       input:focus {
         outline: none;
         border-color: var(--color-bp-cobre-500);
-        box-shadow: 0 0 0 3px rgba(226, 162, 119, 0.2);
+        box-shadow: 0 0 0 3px var(--color-bp-focus-halo);
       }
 
       input[aria-invalid='true'] {
@@ -150,7 +150,7 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
       }
 
       input[aria-invalid='true']:focus {
-        box-shadow: 0 0 0 3px rgba(163, 39, 31, 0.18);
+        box-shadow: 0 0 0 3px var(--color-bp-focus-halo-danger);
       }
 
       input:disabled {

@@ -18,6 +18,20 @@ describe('BpButtonComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  // It keeps focus and clicks, so it can explain why the action is not possible yet.
+  it('should stay clickable when only aria-disabled', () => {
+    const clicked = jest.fn();
+    component.clicked.subscribe(clicked);
+    fixture.componentRef.setInput('ariaDisabled', true);
+    fixture.detectChanges();
+
+    const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+    button.click();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.disabled).toBe(false);
+    expect(clicked).toHaveBeenCalledTimes(1);
+  });
+
   describe('Rendering', () => {
     it('should render button with label', () => {
       fixture.componentRef.setInput('label', 'Click me');

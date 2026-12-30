@@ -314,7 +314,7 @@ import { BpButtonComponent } from '../../../shared/components/bp-button/bp-butto
         background: linear-gradient(150deg, #d07a4c, #9a4b27);
         display: grid;
         place-items: center;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+        box-shadow: inset 0 1px 0 var(--color-bp-mark-highlight);
       }
 
       .brand-panel__claim {
@@ -448,7 +448,7 @@ import { BpButtonComponent } from '../../../shared/components/bp-button/bp-butto
       .error {
         color: var(--color-bp-danger-600);
         background: var(--color-bp-danger-50);
-        border: 1px solid #efc9c5;
+        border: 1px solid var(--color-bp-danger-200);
         border-radius: var(--radius-md);
         padding: var(--spacing-3) var(--spacing-4);
         margin: 0 0 var(--spacing-4);

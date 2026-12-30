@@ -29,15 +29,24 @@
   --color-bp-hueso-200: #e6ded0;
 
   --color-bp-danger-50: #fdf1ef;
+  --color-bp-danger-200: #efc9c5;
   --color-bp-danger-600: #a3271f;
+  --color-bp-danger-800: #7b1e17;
 
   --color-bp-exito-50: #eef6f0;
+  --color-bp-exito-200: #c6ddd0;
   --color-bp-exito-600: #2e6b57;
+  --color-bp-exito-800: #245a3b;
   --color-bp-info-50: #eef4f7;
+  --color-bp-info-200: #c4d8e2;
   --color-bp-info-600: #2c5f7a;
+  --color-bp-info-800: #22536b;
   --color-bp-aviso-50: #fdf3e5;
+  --color-bp-aviso-200: #f0d3a8;
   --color-bp-aviso-500: #d9902e;
   --color-bp-aviso-600: #b8741c;
+  /* aviso-600 on aviso-50 is 3.44:1, not enough for text. */
+  --color-bp-aviso-800: #7a4a0e;
 
   --color-bp-surface: #ffffff;
   --color-bp-border: #e2ddd3;
@@ -47,6 +56,15 @@
   --color-bp-text-muted: #5b655f;
   --color-bp-text-subtle: #8a8f8a;
   --color-bp-text-on-dark: #fbfaf6;
+  --color-bp-text-on-action: #ffffff;
+
+  /* Behind a dialog. */
+  --color-bp-backdrop: rgba(4, 23, 18, 0.45);
+  /* Halo of a focused field, normal and with an error. */
+  --color-bp-focus-halo: rgba(226, 162, 119, 0.2);
+  --color-bp-focus-halo-danger: rgba(163, 39, 31, 0.18);
+  /* Light on the top edge of the brand mark. */
+  --color-bp-mark-highlight: rgba(255, 255, 255, 0.32);
 }
 
 :root {

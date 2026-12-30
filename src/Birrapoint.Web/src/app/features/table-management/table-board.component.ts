@@ -449,7 +449,7 @@ function parseTableId(containerId: string, prefix: string, unassignedId: string)
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(4, 23, 18, 0.45);
+      background: var(--color-bp-backdrop);
       display: flex;
       align-items: center;
       justify-content: center;

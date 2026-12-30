@@ -214,16 +214,16 @@ function tableNames(error: ApiError): string {
 
     .badge--accepted {
       background: var(--color-bp-exito-50);
-      color: #245a3b;
+      color: var(--color-bp-exito-800);
     }
 
     .badge--rejected {
       background: var(--color-bp-danger-50);
-      color: #7b1e17;
+      color: var(--color-bp-danger-800);
     }
 
     .error {
-      color: #7b1e17;
+      color: var(--color-bp-danger-800);
       background: var(--color-bp-danger-50);
       border-radius: var(--radius-md);
       padding: var(--spacing-3) var(--spacing-4);

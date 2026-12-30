@@ -74,10 +74,10 @@ import { RouterLink } from '@angular/router';
         height: 30px;
         flex: none;
         border-radius: 8px;
-        background: linear-gradient(150deg, #d07a4c, #9a4b27);
+        background: linear-gradient(150deg, var(--color-bp-cobre-500), var(--color-bp-cobre-700));
         display: grid;
         place-items: center;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+        box-shadow: inset 0 1px 0 var(--color-bp-mark-highlight);
       }
 
       .topbar__title {

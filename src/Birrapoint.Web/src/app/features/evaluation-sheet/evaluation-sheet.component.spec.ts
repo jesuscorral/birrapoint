@@ -263,6 +263,51 @@ describe('EvaluationSheetComponent', () => {
     });
   });
 
+  it('leaves a draft score out of range as not scored', async () => {
+    fakeSync.loadDraft.mockResolvedValue({
+      beerEntryId: 'e1',
+      tastingTableId: 't1',
+      scores: { ...validScores(), aroma: 13, appearance: 0, flavor: 7.5 },
+      comments: validComments(),
+      updatedAt: new Date().toISOString(),
+    });
+    const fixture = createComponent();
+    await flush();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance['form'].getRawValue()).toMatchObject({
+      aromaScore: null,
+      appearanceScore: 0,
+      flavorScore: null,
+      overallScore: 8,
+    });
+  });
+
+  it('scores each section with its own bar and says which is not scored in the summary', async () => {
+    const fixture = createComponent();
+    await flush();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+
+    const caps = { Apariencia: 3, Aroma: 12, Sabor: 20, 'Sensación en boca': 5 };
+    for (const [label, max] of Object.entries(caps)) {
+      sectionNavButton(root, label).click();
+      fixture.detectChanges();
+      const bar = root.querySelector('bp-score-slider input') as HTMLInputElement;
+      expect(bar.max).toBe(String(max));
+      expect(bar.getAttribute('aria-valuetext')).toContain('Sin puntuar');
+      bar.value = '2';
+      bar.dispatchEvent(new Event('input'));
+    }
+    sectionNavButton(root, 'Resumen').click();
+    fixture.detectChanges();
+
+    const rows = [...root.querySelectorAll('.review-row')].map((row) => row.textContent);
+    expect(rows[0]).toContain('2 / 3');
+    expect(rows[4]).toContain('Sin puntuar');
+    expect((root.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('starts blank when there is no existing draft', async () => {
     const fixture = createComponent();
     await flush();
