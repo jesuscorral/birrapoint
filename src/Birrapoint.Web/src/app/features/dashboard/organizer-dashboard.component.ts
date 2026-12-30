@@ -117,9 +117,11 @@ const ADVANCE_LABEL: Record<CompetitionState, string | null> = {
                   <span class="competition-dates"
                     >{{ competition.startDate }} – {{ competition.endDate }}</span
                   >
-                  <bp-badge class="badge" [tone]="stateTone(competition.state)">{{
-                    stateLabel(competition.state)
-                  }}</bp-badge>
+                  <bp-badge
+                    [class]="badgeClass(competition.state)"
+                    [tone]="stateTone(competition.state)"
+                    >{{ stateLabel(competition.state) }}</bp-badge
+                  >
                 </a>
                 @if (advanceLabel(competition.state); as label) {
                   <bp-button
@@ -410,6 +412,10 @@ export class OrganizerDashboardComponent {
         failed: true,
       });
     }
+  }
+
+  protected badgeClass(state: CompetitionState): string {
+    return `badge badge--${state.toLowerCase()}`;
   }
 
   protected readonly stateLabel = competitionStateLabel;

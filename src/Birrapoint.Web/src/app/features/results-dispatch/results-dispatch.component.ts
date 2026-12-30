@@ -119,9 +119,11 @@ function statusLabel(status: string): string {
                 <tr [attr.data-participant-id]="row.participantId">
                   <td>{{ row.email }}</td>
                   <td>
-                    <bp-badge [tone]="statusTone(row.status)">{{
-                      statusLabel(row.status)
-                    }}</bp-badge>
+                    <span class="badge"
+                      ><bp-badge [tone]="statusTone(row.status)">{{
+                        statusLabel(row.status)
+                      }}</bp-badge></span
+                    >
                   </td>
                   <td>{{ row.attempts }}</td>
                   <td>{{ row.lastError ?? '—' }}</td>

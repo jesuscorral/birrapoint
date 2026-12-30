@@ -134,7 +134,6 @@ function errorMessage(error: ApiError): string {
                     <button
                       type="button"
                       class="sample-action"
-                      [attr.aria-label]="'Ver evaluaciones de ' + entry.blindCode"
                       [attr.data-entry-id]="entry.id"
                       (click)="onSelectSample(entry)"
                     >
