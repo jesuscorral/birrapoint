@@ -46,6 +46,15 @@ describe('liveCompetition', () => {
 
   afterEach(() => jest.useRealTimers());
 
+  /** The page is open and in the group; the refresh that joining asks for is over (FR-387). */
+  async function joined(tableId?: string) {
+    const fixture = open(tableId);
+    await flush();
+    jest.advanceTimersByTime(1000);
+    refreshes = 0;
+    return fixture;
+  }
+
   function open(tableId?: string) {
     @Component({ template: '' })
     class HostComponent {
@@ -62,10 +71,8 @@ describe('liveCompetition', () => {
   const emit = (name: string, tableId = 't1') => events.get(name)!.next({ tableId });
 
   it('asks for the data again on every event of the competition', async () => {
-    open();
-    await flush();
+    await joined();
     expect(hub.joinCompetitionAsOrganizer).toHaveBeenCalledWith('c1');
-    expect(refreshes).toBe(0);
 
     const names = [
       'EvaluationCompleted',
@@ -83,8 +90,7 @@ describe('liveCompetition', () => {
   });
 
   it('joins a burst of events in two refreshes, the last one after all of them', async () => {
-    open();
-    await flush();
+    await joined();
 
     for (let i = 0; i < 10; i++) {
       emit('EvaluationCompleted');
@@ -95,8 +101,7 @@ describe('liveCompetition', () => {
   });
 
   it('ignores the other tables when it watches one', async () => {
-    open('t1');
-    await flush();
+    await joined('t1');
 
     emit('EvaluationCompleted', 't2');
     expect(refreshes).toBe(0);
@@ -105,8 +110,7 @@ describe('liveCompetition', () => {
   });
 
   it('refreshes when the connection comes back', async () => {
-    const fixture = open();
-    await flush();
+    const fixture = await joined();
 
     hub.state.set(HubConnectionState.Reconnecting);
     fixture.detectChanges();
@@ -117,7 +121,15 @@ describe('liveCompetition', () => {
     expect(hub.joinCompetitionAsOrganizer).toHaveBeenCalledTimes(1);
   });
 
-  it('refreshes once joined when it was not connected yet, as something may have been missed', async () => {
+  it('refreshes once joined, as an event may have been missed since the page asked for its data', async () => {
+    open();
+    expect(refreshes).toBe(0);
+    await flush();
+
+    expect(refreshes).toBe(1);
+  });
+
+  it('joins and refreshes when the connection arrives after the page', async () => {
     hub.state.set(HubConnectionState.Disconnected);
     const fixture = open();
     await flush();
@@ -132,9 +144,7 @@ describe('liveCompetition', () => {
   });
 
   it('leaves the group on destroy, only if it had asked to join', async () => {
-    const joined = open();
-    await flush();
-    joined.destroy();
+    (await joined()).destroy();
     expect(hub.leaveCompetition).toHaveBeenCalledWith('c1');
 
     hub.leaveCompetition.mockClear();
@@ -143,12 +153,44 @@ describe('liveCompetition', () => {
     expect(hub.leaveCompetition).not.toHaveBeenCalled();
   });
 
-  it('stays quiet when the connection cannot start', async () => {
+  it('starts again when the connection is lost for good, and joins and refreshes on the new one', async () => {
+    const fixture = await joined();
+    hub.start.mockClear();
+
+    hub.state.set(HubConnectionState.Disconnected);
+    fixture.detectChanges();
+    jest.advanceTimersByTime(5000);
+    expect(hub.start).toHaveBeenCalledTimes(1);
+
+    // A new connection: neither the group nor the listeners of the old one are in it.
+    hub.on.mockClear();
+    hub.state.set(HubConnectionState.Connected);
+    fixture.detectChanges();
+    await flush();
+    expect(hub.joinCompetitionAsOrganizer).toHaveBeenCalledTimes(2);
+    expect(hub.on).toHaveBeenCalledTimes(6);
+    expect(refreshes).toBe(1);
+
+    jest.advanceTimersByTime(1000);
+    emit('EvaluationCompleted');
+    expect(refreshes).toBe(2);
+  });
+
+  it('keeps trying while the connection cannot start, until the page closes', async () => {
     hub.state.set(HubConnectionState.Disconnected);
     hub.start.mockRejectedValue(new Error('no connection'));
-    open();
-    await flush();
-
+    const fixture = open();
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await flush();
+      expect(hub.start).toHaveBeenCalledTimes(attempt);
+      jest.advanceTimersByTime(5000);
+    }
     expect(refreshes).toBe(0);
+
+    // One attempt is on its way when the page closes.
+    fixture.destroy();
+    await flush();
+    jest.advanceTimersByTime(60_000);
+    expect(hub.start).toHaveBeenCalledTimes(4);
   });
 });

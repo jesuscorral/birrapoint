@@ -7,7 +7,10 @@ import { GENERIC_MESSAGE } from '../../core/api/error-messages';
 import { ApiError } from '../../core/api/api-error';
 import { CatalogApiService } from '../../core/api/catalog-api.service';
 import { SyncService } from '../../core/offline/sync.service';
-import type { EvaluationComments, EvaluationScores } from '../../core/offline/db';
+import type {
+  EvaluationComments,
+  EvaluationScores,
+} from '../../shared/evaluations/evaluation-record';
 import { CompetitionHubService } from '../../core/realtime/competition-hub.service';
 import type { JudgeRemovedEvent } from '../../core/realtime/competition-hub.events';
 import { EvaluationSheetComponent } from './evaluation-sheet.component';

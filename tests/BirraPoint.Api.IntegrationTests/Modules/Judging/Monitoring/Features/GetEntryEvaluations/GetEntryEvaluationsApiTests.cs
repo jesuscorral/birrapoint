@@ -65,6 +65,23 @@ public sealed class GetEntryEvaluationsApiTests(ApiFactory factory) : Monitoring
     }
 
     [Fact]
+    public async Task TheEvaluationsOfARemovedJudgeAreMarked()
+    {
+        using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
+        var table = await SeedProgressTableAsync(organizer);
+
+        var response = await GetEntryEvaluationsAsync(organizer, table.CompetitionId, table.FirstBeer);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        var removed = document.RootElement.GetProperty("evaluations").EnumerateArray()
+            .Where(e => e.GetProperty("removed").GetBoolean())
+            .Select(e => e.GetProperty("judgeDisplayName").GetString()!)
+            .ToList();
+        Assert.StartsWith("carla-", Assert.Single(removed), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task GetEntryEvaluationsRoundTripsDescriptorsAndFeedbackWhenPresent()
     {
         using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");

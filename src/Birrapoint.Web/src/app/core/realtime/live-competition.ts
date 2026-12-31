@@ -21,12 +21,15 @@ export type LiveEvent = {
   [K in LiveEventName]: { name: K; payload: CompetitionHubServerEvents[K] };
 }[LiveEventName];
 
+/** How long to wait before starting a connection that failed or was lost for good. */
+const RETRY_MS = 5000;
+
 export interface LiveCompetition {
   /** The data on screen may be old: ask for it again. */
   refresh$: Observable<unknown>;
   /** Each event as it arrives. */
   events$: Observable<LiveEvent>;
-  /** The connection came back, or came late: any event may have been missed. */
+  /** Events reach this page from now on, at first or again: any earlier one may have been missed. */
   connected$: Observable<void>;
 }
 
@@ -39,15 +42,17 @@ export function burst<T>(): MonoTypeOperatorFunction<T> {
  * Follows the judging of a competition as its organizer (FR-387), for as long as the calling component lives; only one table
  * when `tableId` is given. Call it in an injection context. Events are notifications and REST has the truth
  * (contracts/signalr-hub.md), so whatever may have been missed, a lost connection included, ends in a refresh. Without a
- * connection the screen keeps working, without live changes.
+ * connection the screen keeps working, without live changes, and tries to connect again until it does.
  */
 export function liveCompetition(competitionId: string, tableId?: string): LiveCompetition {
   const hub = inject(CompetitionHubService);
   const connected = new Subject<void>();
   const events = new Subject<LiveEvent>();
-  const connectedAtStart = untracked(hub.state) === HubConnectionState.Connected;
   let asked = false;
   let joined = false;
+  let wasConnected = false;
+  let closed = false;
+  let retry: ReturnType<typeof setTimeout> | undefined;
 
   const listen = <K extends LiveEventName>(name: K) =>
     hub.on(name).subscribe((payload) => {
@@ -66,9 +71,8 @@ export function liveCompetition(competitionId: string, tableId?: string): LiveCo
     try {
       await hub.joinCompetitionAsOrganizer(competitionId);
       joined = true;
-      if (!connectedAtStart) {
-        connected.next();
-      }
+      // Also when the hub was connected already: an event may have come after the page asked for its data.
+      connected.next();
     } catch {
       // Best effort: the next connection tries again.
       stopListening.forEach((stop) => stop());
@@ -76,12 +80,32 @@ export function liveCompetition(competitionId: string, tableId?: string): LiveCo
     }
   };
 
+  // The automatic reconnection of the hub gives up after a while and does not cover the first start.
+  const start = () => {
+    hub.start().catch(() => startLater());
+  };
+  const startLater = () => {
+    clearTimeout(retry);
+    if (!closed) {
+      retry = setTimeout(start, RETRY_MS);
+    }
+  };
+
   // The service only reports Connected once it is back in its groups.
   effect(() => {
-    if (hub.state() !== HubConnectionState.Connected) {
-      return;
-    }
+    const state = hub.state();
     untracked(() => {
+      if (state === HubConnectionState.Disconnected && wasConnected) {
+        // The next connection is a new one, without this group or these listeners.
+        stopListening.forEach((stop) => stop());
+        stopListening = [];
+        wasConnected = asked = joined = false;
+        startLater();
+      }
+      if (state !== HubConnectionState.Connected) {
+        return;
+      }
+      wasConnected = true;
       if (joined) {
         connected.next();
       } else if (!asked) {
@@ -90,11 +114,11 @@ export function liveCompetition(competitionId: string, tableId?: string): LiveCo
     });
   });
 
-  hub.start().catch(() => {
-    // Best effort, see above.
-  });
+  start();
 
   inject(DestroyRef).onDestroy(() => {
+    closed = true;
+    clearTimeout(retry);
     stopListening.forEach((stop) => stop());
     connected.complete();
     events.complete();

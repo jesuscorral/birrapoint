@@ -192,6 +192,9 @@ import { reloadable } from './reloadable';
             @for (evaluation of result.evaluations; track $index) {
               <article class="evaluation-audit">
                 <h3>{{ evaluation.judgeDisplayName }}</h3>
+                @if (evaluation.removed) {
+                  <bp-badge>Retirado</bp-badge>
+                }
                 <app-evaluation-record [evaluation]="evaluation" />
               </article>
             }

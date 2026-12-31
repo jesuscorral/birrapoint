@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
 
-import type { EvaluationDescriptors } from '../offline/db';
+import type { EvaluationRecord } from '../../shared/evaluations/evaluation-record';
 import { ApiClient } from './api-client.service';
 
 // A beer of a table, by blind code and style only (FR-389), with how many of its active judges have evaluated it.
@@ -42,24 +42,9 @@ export interface TableProgressDetail extends TableProgressSummary {
   }[];
 }
 
-/** What a judge wrote about a beer. */
-export interface EvaluationRecord {
-  scores: { aroma: number; appearance: number; flavor: number; mouthfeel: number; overall: number };
-  comments: {
-    aroma: string;
-    appearance: string;
-    flavor: string;
-    mouthfeel: string;
-    overall: string;
-  };
-  total: number;
-  status: string;
-  descriptors: EvaluationDescriptors | null;
-  feedback: string | null;
-}
-
 export interface EvaluationAuditItem extends EvaluationRecord {
   judgeDisplayName: string;
+  removed: boolean;
 }
 
 // GET /competitions/{id}/tables/{tableId}/judges/{judgeId}/evaluations (US91). `evaluation` is null while pending.

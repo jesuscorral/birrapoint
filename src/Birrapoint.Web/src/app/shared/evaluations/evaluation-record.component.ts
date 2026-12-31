@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
-import type { EvaluationRecord } from '../../core/api/monitoring-api.service';
+import type { EvaluationRecord } from './evaluation-record';
 import { descriptorGroups } from './descriptor-texts';
 import { evaluationStatusLabel } from './evaluation-status';
 

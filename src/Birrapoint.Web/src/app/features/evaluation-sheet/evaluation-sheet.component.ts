@@ -18,7 +18,7 @@ import type {
   EvaluationComments,
   EvaluationDescriptors,
   EvaluationScores,
-} from '../../core/offline/db';
+} from '../../shared/evaluations/evaluation-record';
 import { SyncService } from '../../core/offline/sync.service';
 import { CompetitionHubService } from '../../core/realtime/competition-hub.service';
 import type { JudgeRemovedEvent } from '../../core/realtime/competition-hub.events';

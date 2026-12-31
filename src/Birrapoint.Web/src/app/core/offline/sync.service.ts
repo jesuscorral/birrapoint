@@ -1,16 +1,15 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom, timeout } from 'rxjs';
 
-import { ApiClient } from '../api/api-client.service';
-import { ApiError } from '../api/api-error';
-import { db } from './db';
 import type {
-  DraftRow,
   EvaluationComments,
   EvaluationDescriptors,
   EvaluationScores,
-  OutboxRow,
-} from './db';
+} from '../../shared/evaluations/evaluation-record';
+import { ApiClient } from '../api/api-client.service';
+import { ApiError } from '../api/api-error';
+import { db } from './db';
+import type { DraftRow, OutboxRow } from './db';
 
 // SC-003/FR-026: a draft must be durable within 300ms of the judge's last change, but rapid
 // keystrokes must coalesce into a single Dexie write rather than one per keystroke — a debounce

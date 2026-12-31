@@ -1,4 +1,4 @@
-import type { EvaluationDescriptors } from '../../core/offline/db';
+import type { EvaluationDescriptors } from './evaluation-record';
 import type { DescriptorOption } from './evaluation-descriptor-catalog';
 import {
   CLARITY_OPTIONS,

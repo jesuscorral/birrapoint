@@ -495,7 +495,8 @@ Initial bundle ≈ 251 kB gzip (budget 500 kB).
   pending start when there is one. Features re-fetch state after reconnect. `live-competition.ts` is the shared live
   following of the organizer monitoring screens: it joins the competition (optionally filtered to one table), listens to
   `EvaluationCompleted`, `TableOrderFixed`, `DiscrepancyRaised`/`Resolved`, `TableClosed` and `JudgeRemoved`, asks for
-  a refresh on them and on (re)connection (throttled to 250 ms), and leaves on destroy.
+  a refresh on them and each time it joins or reconnects (throttled to 250 ms), starts the connection again every 5 s
+  when it cannot start or is lost for good, and leaves on destroy.
 - **`offline/`** (R-08): Dexie `drafts` (key `beerEntryId`, index `tastingTableId`) and `outbox`
   (key `idempotencyKey`, index `tastingTableId`). `SyncService.saveDraft` debounces ≤ 300 ms.
   `submit()` writes the outbox first, then tries one send (15 s timeout): `200/201` clears it,

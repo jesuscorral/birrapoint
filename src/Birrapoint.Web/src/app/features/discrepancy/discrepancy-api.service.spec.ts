@@ -2,7 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 
 import { ApiClient } from '../../core/api/api-client.service';
-import type { EvaluationComments, EvaluationScores } from '../../core/offline/db';
+import type {
+  EvaluationComments,
+  EvaluationScores,
+} from '../../shared/evaluations/evaluation-record';
 import { DiscrepancyApiService } from './discrepancy-api.service';
 import type { AdjustEvaluationResult, DiscrepancyView } from './discrepancy-api.service';
 

@@ -101,6 +101,7 @@ function evaluationsResultFixture(
     evaluations: [
       {
         judgeDisplayName: 'Ada Lovelace',
+        removed: false,
         scores: { aroma: 10, appearance: 3, flavor: 18, mouthfeel: 4, overall: 9 },
         comments: {
           aroma: 'Clean malt aroma with light hop notes',
@@ -329,13 +330,12 @@ describe('CompetitionMonitorComponent', () => {
     expect(fakeHub.leaveCompetition).toHaveBeenCalledWith('c1');
   });
 
-  it('re-fetches on a reconnect (state Connected -> Disconnected -> Connected), but not on the initial connect', async () => {
+  it('asks for its data on opening, once it is in the group and on a reconnect (FR-387)', async () => {
     const fixture = createComponent();
     await flush();
 
-    // Initial load: one call each, from the constructor's loadAll() — the effect's first
-    // observation of "Connected" must not trigger a second fetch.
-    expect(fakeMonitoringApi.getProgress).toHaveBeenCalledTimes(1);
+    // The second one covers an event sent between the first one and the group.
+    expect(fakeMonitoringApi.getProgress).toHaveBeenCalledTimes(2);
 
     fakeHub.state.set(HubConnectionState.Reconnecting);
     fixture.detectChanges();
@@ -343,14 +343,15 @@ describe('CompetitionMonitorComponent', () => {
     fixture.detectChanges();
     await flush();
 
-    expect(fakeMonitoringApi.getProgress).toHaveBeenCalledTimes(2);
-    expect(fakeCompetitionsApi.getById).toHaveBeenCalledTimes(2);
+    expect(fakeMonitoringApi.getProgress).toHaveBeenCalledTimes(3);
+    expect(fakeCompetitionsApi.getById).toHaveBeenCalledTimes(3);
   });
 
   it('shows the new progress of the table and the beer on a live event, without reloading', async () => {
     const fixture = createComponent();
     await flush();
     fixture.detectChanges();
+    fakeCompetitionsApi.getById.mockClear();
     fakeMonitoringApi.getProgress.mockReturnValue(
       of([
         progressFixture({
@@ -373,7 +374,7 @@ describe('CompetitionMonitorComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('2 / 2 (100%)');
     expect(fixture.nativeElement.textContent).toContain('Cerrada');
     expect(fixture.nativeElement.textContent).not.toContain('0 de 1');
-    expect(fakeCompetitionsApi.getById).toHaveBeenCalledTimes(1);
+    expect(fakeCompetitionsApi.getById).not.toHaveBeenCalled();
   });
 
   it('shows a transient note on a live TableOrderFixed event', async () => {
@@ -412,9 +413,30 @@ describe('CompetitionMonitorComponent', () => {
     expect(text).toContain('Repetiría.');
   });
 
-  it('brings the open detail of a beer up to date on a live event, without hiding it (FR-387)', async () => {
+  it('marks in the detail of a beer the judges removed from the table (FR-388)', async () => {
+    const [ada] = evaluationsResultFixture().evaluations;
+    fakeMonitoringApi.getEntryEvaluations.mockReturnValue(
+      of(
+        evaluationsResultFixture({
+          evaluations: [ada!, { ...ada!, judgeDisplayName: 'Carla', removed: true }],
+        }),
+      ),
+    );
     const fixture = createComponent();
     await flush();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('[data-entry-id="e1"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const sheets = [...fixture.nativeElement.querySelectorAll('.evaluation-audit')] as Element[];
+    expect(sheets.map((sheet) => sheet.textContent!.includes('Retirado'))).toEqual([false, true]);
+  });
+
+  it('brings the open detail of a beer up to date on a live event, without hiding it (FR-387)', async () => {
+    jest.useFakeTimers();
+    const fixture = createComponent();
+    await flush();
+    jest.advanceTimersByTime(1000);
     fixture.detectChanges();
     (fixture.nativeElement.querySelector('[data-entry-id="e1"]') as HTMLButtonElement).click();
     fixture.detectChanges();
@@ -428,6 +450,7 @@ describe('CompetitionMonitorComponent', () => {
     answer.next(evaluationsResultFixture({ consolidatedMean: 41 }));
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Media consolidada: 41');
+    jest.useRealTimers();
   });
 
   it('shows "not yet closed" wording when the consolidated mean is null', async () => {
