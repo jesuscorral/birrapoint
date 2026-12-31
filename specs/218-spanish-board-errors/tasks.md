@@ -23,9 +23,9 @@
 
 ## Phase 4: End to end and polish
 
-- [ ] T010 (MS) Texts of the existing E2E files; new `us87-spanish-errors-board.spec.ts` (SC-132, SC-133)
+- [X] T010 (MS) Texts of the existing E2E files; new `us87-spanish-errors-board.spec.ts` (SC-132, SC-133)
 - [X] T011 (DK) `Docs/arquitectura_viva.md`, `Docs/design/design-system.md`
-- [ ] T012 (MS) Gates: Jest, lint, format, `build:budget`, one complete E2E run
+- [X] T012 (MS) Gates: Jest, lint, format, `build:budget`, one complete E2E run
 
 ## Dependencies
 
