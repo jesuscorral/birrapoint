@@ -2,7 +2,7 @@
 
 **Version:** 1.0  
 **Palette:** Bottle and copper  
-**Last updated:** 30 December 2026
+**Last updated:** 31 December 2026
 
 ---
 
@@ -203,8 +203,8 @@ Competition and table states are shown with the Spanish labels and badge tones o
 - **`ariaDisabled`**: looks and is announced as disabled but keeps focus and clicks, so the screen can explain why the action is not possible yet (e.g. "Cerrar mesa").
 
 ```html
-<bp-button label="Sign in" variant="primary" (clicked)="signIn()" />
-<bp-button label="Cancel" variant="secondary" />
+<bp-button label="Entrar" variant="primary" (clicked)="signIn()" />
+<bp-button label="Cancelar" variant="secondary" />
 ```
 
 Pass `ariaLabel` when several buttons share the same visible label (one per list row).
@@ -216,7 +216,7 @@ Pass `ariaLabel` when several buttons share the same visible label (one per list
 - Disabled: `bp-hueso-100` background, `cursor-not-allowed`.
 
 ```html
-<bp-input label="Email" type="email" placeholder="you@club.com" [required]="true" />
+<bp-input label="Correo" type="email" placeholder="tu@club.es" [required]="true" />
 ```
 
 ### Alert
@@ -224,7 +224,7 @@ Pass `ariaLabel` when several buttons share the same visible label (one per list
 Icon (18 px) + content. Variants: `error` (danger-50 / danger-600), `info` (info-50 / info-600), `success` (exito-50 / exito-600). `role="alert"` by default, `status` for non-urgent messages.
 
 ```html
-<bp-alert type="error" title="Could not sign in">Check your credentials.</bp-alert>
+<bp-alert type="error" title="No has podido entrar">Revisa tus datos.</bp-alert>
 ```
 
 ### Checkbox
@@ -248,6 +248,24 @@ State of a row or a card. The text must say the state by itself; the tone only a
 ### Confirmation dialog
 
 `role="alertdialog"` over `backdrop`. Focus stays inside and Escape cancels. `busy` disables the confirm button while the action runs.
+
+---
+
+## Texts
+
+### Language
+
+- UI text is Spain Spanish, including accessible names and descriptions. `index.html` declares `lang="es"`.
+- Text in another language is its own element with its `lang`, so a screen reader changes voice: the BJCP style guide and technical error details use `lang="en"`.
+
+### Error messages
+
+- Take the message from `core/api/error-messages.ts`: `errorMessage(error)`, or `fieldMessages(error, messages)` for rejected fields. It is chosen by the error type, never by the API text.
+- Never show the `title`, `detail` or field texts of an API error.
+- A screen may show its own message when it can say more (for example, the names of the open tables).
+- A rejected field shows its message next to it. If it has no place on the screen, show a general message.
+- A technical detail (a failed email) goes below a Spanish sentence, marked `lang="en"`.
+- A new error type in `rest-api.md` needs its message. `src/app/error-texts.spec.ts` (Jest, FR-381) checks this and that no screen shows the API text.
 
 ---
 
@@ -285,7 +303,7 @@ Tokens live in `src/Birrapoint.Web/src/styles.css` (`@theme`); Tailwind generate
 
 ```html
 <!-- Preferred: shared component -->
-<bp-button label="Action" />
+<bp-button label="Guardar" />
 
 <!-- Override or layout: generated utilities -->
 <div class="bg-bp-verde-50 border-bp-border-strong text-bp-text">Content</div>
