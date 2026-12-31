@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { forkJoin, merge, Subject } from 'rxjs';
+import { catchError, EMPTY, forkJoin, map, merge, of, Subject, switchMap } from 'rxjs';
 
 import { ApiError } from '../../core/api/api-error';
 import { errorMessage } from '../../core/api/error-messages';
@@ -30,7 +30,7 @@ import { reloadable } from './reloadable';
 // US9, US89: live progress of every table and beer. REST is the source of truth and hub events are notifications
 // (contracts/signalr-hub.md): each one reads the progress again, without reloading the page (FR-037, FR-387).
 //
-// The detail of a beer (FR-038) is read-only and always fetched on selection, so it is correct after one round trip.
+// The detail of a beer (FR-038) is read-only, fetched on selection and again on each event.
 @Component({
   selector: 'app-competition-monitor',
   imports: [
@@ -329,6 +329,8 @@ export class CompetitionMonitorComponent {
   protected readonly competitionId = inject(ActivatedRoute).snapshot.paramMap.get('id')!;
   private readonly live = liveCompetition(this.competitionId);
   private readonly judgeRemovedHere = new Subject<void>();
+  /** The beer whose detail is open changed, or there is none any more. */
+  private readonly detailRequested = new Subject<void>();
 
   // The names of the beers are not asked for: judges can be near the screen (FR-389).
   private readonly loadedSetup = reloadable(this.live.connected$, () =>
@@ -382,6 +384,33 @@ export class CompetitionMonitorComponent {
         this.applyJudgeRemoved(event.payload);
       }
     });
+
+    // The open detail follows the judging too (FR-387); what it shows stays until the new answer arrives.
+    merge(this.detailRequested, this.live.refresh$)
+      .pipe(
+        switchMap(() => {
+          const entry = this.selectedEntry();
+          return entry ? this.loadDetail(entry.beerEntryId) : EMPTY;
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe((apply) => apply());
+  }
+
+  private loadDetail(beerEntryId: string) {
+    return this.monitoringApi.getEntryEvaluations(this.competitionId, beerEntryId).pipe(
+      map((result) => () => {
+        this.entryEvaluationsLoading.set(false);
+        this.entryEvaluationsError.set(null);
+        this.entryEvaluations.set(result);
+      }),
+      catchError((error: unknown) =>
+        of(() => {
+          this.entryEvaluationsLoading.set(false);
+          this.entryEvaluationsError.set(errorMessage(error));
+        }),
+      ),
+    );
   }
 
   protected readonly competitionStateLabel = competitionStateLabel;
@@ -406,23 +435,14 @@ export class CompetitionMonitorComponent {
     this.entryEvaluations.set(null);
     this.entryEvaluationsError.set(null);
     this.entryEvaluationsLoading.set(true);
-
-    this.monitoringApi.getEntryEvaluations(this.competitionId, entry.beerEntryId).subscribe({
-      next: (result) => {
-        this.entryEvaluationsLoading.set(false);
-        this.entryEvaluations.set(result);
-      },
-      error: (error: unknown) => {
-        this.entryEvaluationsLoading.set(false);
-        this.entryEvaluationsError.set(errorMessage(error));
-      },
-    });
+    this.detailRequested.next();
   }
 
   protected onCloseDrillDown(): void {
     this.selectedEntry.set(null);
     this.entryEvaluations.set(null);
     this.entryEvaluationsError.set(null);
+    this.detailRequested.next();
   }
 
   protected onRequestRemoveJudge(tableId: string, tableName: string, judge: TableJudge): void {

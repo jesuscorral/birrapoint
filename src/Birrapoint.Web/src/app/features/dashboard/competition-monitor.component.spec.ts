@@ -412,6 +412,24 @@ describe('CompetitionMonitorComponent', () => {
     expect(text).toContain('Repetiría.');
   });
 
+  it('brings the open detail of a beer up to date on a live event, without hiding it (FR-387)', async () => {
+    const fixture = createComponent();
+    await flush();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('[data-entry-id="e1"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const answer = new Subject<EntryEvaluationsResult>();
+    fakeMonitoringApi.getEntryEvaluations.mockReturnValue(answer);
+
+    tableClosedSubject.next({ tableId: 't1' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('mesa sin cerrar');
+
+    answer.next(evaluationsResultFixture({ consolidatedMean: 41 }));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Media consolidada: 41');
+  });
+
   it('shows "not yet closed" wording when the consolidated mean is null', async () => {
     const fixture = createComponent();
     await flush();

@@ -134,6 +134,22 @@ describe('TableProgressComponent', () => {
     expect(text).toContain('AB12: Ana 39, Berta 24');
   });
 
+  it('does not highlight the consensus of a removed judge, which nobody waits for', () => {
+    api.getTableProgress.mockReturnValue(
+      of({
+        ...TABLE,
+        evaluations: [
+          { judgeId: 'carla', beerEntryId: 'e1', status: 'PendingConsensus', total: 40 },
+        ],
+        discrepancies: [],
+      }),
+    );
+    const { element } = render();
+
+    expect(element.textContent).toContain('Pendiente de consenso (40)');
+    expect(element.querySelector('[data-state="consensus"]')).toBeNull();
+  });
+
   it('links to what each judge wrote and changes nothing', () => {
     const { element } = render();
 

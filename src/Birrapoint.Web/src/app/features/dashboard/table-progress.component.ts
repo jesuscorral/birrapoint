@@ -256,7 +256,9 @@ export class TableProgressComponent {
       return {
         key,
         text: `${evaluationStatusLabel(evaluation.status)} (${evaluation.total})`,
-        state: evaluation.status === 'PendingConsensus' ? 'consensus' : 'submitted',
+        // Nobody waits for the consensus of a removed judge.
+        state:
+          evaluation.status === 'PendingConsensus' && !judge.removed ? 'consensus' : 'submitted',
       };
     };
   });
