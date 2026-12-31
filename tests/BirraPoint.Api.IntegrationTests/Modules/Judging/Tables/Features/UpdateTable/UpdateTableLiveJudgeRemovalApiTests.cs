@@ -376,6 +376,34 @@ public sealed class UpdateTableLiveJudgeRemovalApiTests(ApiFactory factory) : IC
         Assert.Contains(evaluations, e => e.GetProperty("total").GetInt32() == 39); // aroma 10 + appearance 2 + flavor 15 + mouthfeel 4 + overall 8
     }
 
+    [Fact]
+    public async Task TheProgressCountsOnlyTheActiveJudgesAndIsTheSameEverywhere()
+    {
+        var organizerSub = $"organizer-{Guid.NewGuid():N}";
+        using var organizer = OrganizerClient(organizerSub);
+        var fixture = await SeedReadyTableAsync(organizer);
+        using var removed = JudgeClient(fixture.Judges[0].JudgeSub);
+        using var active = JudgeClient(fixture.Judges[1].JudgeSub);
+        await SubmitAsync(removed, fixture.TableId, fixture.EntryIds[0]);
+        await RemoveJudgeAsync(organizer, fixture.CompetitionId, fixture.TableId, fixture.Judges[0].JudgeId);
+        await using var hub = await HubTestClient.ConnectAsync(factory.Server, TestJwtIssuer.IssueToken(organizerSub, null, "ORGANIZER"));
+        await hub.InvokeAsync("JoinCompetitionAsOrganizer", fixture.CompetitionId);
+
+        Assert.Equal(HttpStatusCode.Created, (await SubmitAsync(active, fixture.TableId, fixture.EntryIds[0])).StatusCode);
+
+        var expected = (1, fixture.EntryIds.Count);
+        var pushed = await hub.NextAsync("EvaluationCompleted", TimeSpan.FromSeconds(5));
+        Assert.NotNull(pushed);
+        var live = pushed.Value.GetProperty("tableProgress");
+        Assert.Equal(expected, (live.GetProperty("completed").GetInt32(), live.GetProperty("expected").GetInt32()));
+        var progress = Assert.Single((await organizer.GetFromJsonAsync<JsonElement>(
+            $"/api/v1/competitions/{fixture.CompetitionId}/progress", TestContext.Current.CancellationToken)).EnumerateArray());
+        Assert.Equal(expected, (progress.GetProperty("completed").GetInt32(), progress.GetProperty("expected").GetInt32()));
+        var board = Assert.Single((await organizer.GetFromJsonAsync<JsonElement>(
+            $"/api/v1/competitions/{fixture.CompetitionId}/tables", TestContext.Current.CancellationToken)).EnumerateArray()).GetProperty("progress");
+        Assert.Equal(expected, (board.GetProperty("submitted").GetInt32(), board.GetProperty("total").GetInt32()));
+    }
+
     // ---- Removal reconciles open discrepancies at the table (FR-039 — see RemoveJudge.cs doc) ------
 
     [Fact]

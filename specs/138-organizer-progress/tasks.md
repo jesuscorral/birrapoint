@@ -6,22 +6,22 @@
 
 ## Phase 1: Shared base
 
-- [ ] T002 (MS) Failing integration tests, then `EvaluationsOfActiveJudges` in the three places that count today (FR-383, FR-388, R-138-1)
+- [X] T002 (MS) Failing integration tests, then `EvaluationsOfActiveJudges` in the three places that count today (FR-383, FR-388, R-138-1)
 - [ ] T003 (MS) Failing Jest tests, then `CompetitionHubService.start()` and `LiveCompetition` (FR-387, R-138-3 to R-138-5)
 
 ## Phase 2: User Story 89 - See where the judging is stuck (P1)
 
-- [ ] T004 [US89] (MS) Failing integration tests, then `samples` in `GetProgress` (FR-382, FR-389, FR-390)
+- [X] T004 [US89] (MS) Failing integration tests, then `samples` in `GetProgress` (FR-382, FR-389, FR-390)
 - [ ] T005 [US89] (MS) Failing Jest tests, then `competition-monitor`: beers with progress and discrepancy, link to each table, without `GET .../entries` (FR-382, FR-386, FR-389, FR-393, R-138-6)
 
 ## Phase 3: User Story 90 - Look inside a table (P1)
 
-- [ ] T006 [US90] (MS) Failing integration tests, then `Monitoring/GetTableProgress` (FR-384, FR-388 to FR-391)
+- [X] T006 [US90] (MS) Failing integration tests, then `Monitoring/GetTableProgress` (FR-384, FR-388 to FR-391)
 - [ ] T007 [US90] (MS) Failing Jest tests, then the page `table-progress` and its route (FR-384, FR-386 to FR-388, FR-393)
 
 ## Phase 4: User Story 91 - Read what a judge has written (P2)
 
-- [ ] T008 [US91] (MS) Failing integration tests, then `Monitoring/GetJudgeEvaluations` (FR-385, FR-388 to FR-391)
+- [X] T008 [US91] (MS) Failing integration tests, then `Monitoring/GetJudgeEvaluations` (FR-385, FR-388 to FR-391)
 - [ ] T009 [US91] (MS) Failing Jest tests, then the read-only sheet in `shared/evaluations`, also in the detail of a beer (FR-385, FR-392, R-138-8)
 - [ ] T010 [US91] (MS) Failing Jest tests, then the page `judge-evaluations` and its route (FR-385 to FR-388, FR-393)
 

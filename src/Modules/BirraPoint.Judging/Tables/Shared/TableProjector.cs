@@ -1,5 +1,6 @@
 using BirraPoint.Contracts.Catalog;
 using BirraPoint.Contracts.Organization;
+using BirraPoint.Judging.Evaluations.Shared;
 using BirraPoint.Judging.Persistence;
 using BirraPoint.Judging.Tables.Shared.Dtos;
 using Microsoft.EntityFrameworkCore;
@@ -43,8 +44,7 @@ internal sealed class TableProjector(
         var styleCodes = entries.Select(e => e.StyleCode).Distinct(StringComparer.Ordinal).ToList();
         var styleByCode = await styleCatalog.GetByCodesAsync(styleCodes, cancellationToken);
 
-        var submittedByTableId = (await dbContext.Evaluations
-                .AsNoTracking()
+        var submittedByTableId = (await dbContext.EvaluationsOfActiveJudges()
                 .Where(e => tableIds.Contains(e.TastingTableId))
                 .GroupBy(e => e.TastingTableId)
                 .Select(g => new { TableId = g.Key, Count = g.Count() })
