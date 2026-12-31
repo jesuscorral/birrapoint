@@ -17,7 +17,8 @@
   competition's link with them (US75–US76). Beers come only from brewers'
   registrations, which the organizer lists and shares the link for (US77–US78). The organizer sees every entry with its status and
   payment and downloads them as `.xlsx` (US79–US80). A judge or brewer can erase their personal data (US81–US83,
-  ADR-0058). None of it has run against real Stripe (see Known gaps).
+  ADR-0058). During the evaluation the organizer follows the progress by table, beer and judge and reads what each judge
+  wrote (US89–US91). None of it has run against real Stripe (see Known gaps).
 - **MVP complete**; new work is tracked as GitHub issues and specified per feature under
   `specs/<issue-number>-<slug>/` (spec-driven from the issue). `specs/001-birrapoint-mvp/` stays as
   the baseline spec.
@@ -391,6 +392,10 @@ Event flows (MassTransit outbox/inbox, ADR-0045; payloads and subscribers in `co
   **A new table or column with personal data must be added to `PersonEraser`** (Publication data through
   `IStoredResults`). The integration test `NothingOfThePersonIsLeftInAnyTable` searches every table, but only for the
   values it enters, so add them there too.
+- **Table progress (FR-383)**: one rule, `Judging/Evaluations/Shared/TableProgressCount`: only active judges count, in
+  what is expected and in what is done. A removed judge's evaluations stay valid and readable. Used by `GetProgress` and
+  `GetTableProgress` (both through `Monitoring/Shared/TableProgressReader`), `Tables/Shared/TableProjector` and
+  `EvaluationCompletedHandler`.
 - **Judge decision (FR-222)**: `JudgeApplication.Decide` raises `JudgeApplicationDecided`, whose handler publishes
   `SendApplicationDecision` through the outbox; the consumer emails only while the decision is the current one.
 - **Correction after `Finalized` (FR-083)**: `CorrectEvaluationCommand` publishes `EvaluationCorrected`; Publication
@@ -439,7 +444,7 @@ slices. Namespaces equal folders (IDE0130). Integration tests mirror the routes.
 | **Tables** | `/competitions/{id}/tables`: list, create, `PUT {tableId}` (full desired state; also the only live judge-removal surface, ADR-0030)  (ORGANIZER) | `TableAssignmentApplier` validates conflict of interest over the whole submitted set before any write (`409 conflict-of-interest`, FR-017) and returns the entries the added judges own, to warn the organizer. It locks the judges' rows before saving, so a rejected judge is never seated (ADR-0054), and then the beers' rows, so a withdrawn beer is never seated. Stats per table: mean real ABV, style count/list. Slices `Tables/Create`, `Tables/List`, `Tables/Update`; shared `TableAssignmentApplier`, `LiveEditRules`, `LiveJudgeRemoval` in `Tables/Shared/`. In `InEvaluation`, `UpdateTable` accepts only a pure judge removal (`LiveEditRules`: name and samples unchanged, judges a subset of active ones; anything else `409 invalid-state-transition`); `LiveJudgeRemoval` soft-removes under a table row lock, keeps submitted evaluations, re-reconciles open discrepancies, audits `JudgeRemoved`, emits `JudgeRemoved` + `DiscrepancyResolved` after commit |
 | **TastingOrder** | `/me/tables`: list, `{tableId}/samples`, `{tableId}/judges`, `POST {tableId}/order` (JUDGE) | blind DTOs (`TastingOrder/Shared/Dtos/JudgeSampleDto.cs` + slice `Response` types): blind code, style, ABV, entry instructions — never beer name or participant fields (FR-019, exception for `EntryInstructions`, ADR-0056). Fix order is one-shot under `SELECT … FOR UPDATE`; emits `TableOrderFixed` to judges and organizers |
 | **Evaluations** | `POST /me/tables/{tableId}/evaluations`, `PUT …/evaluations/{id}` (adjust), `GET /me/tables/{tableId}/discrepancies`, `POST /me/tables/{tableId}/close`, `GET /me/tables/{tableId}/close-readiness` (JUDGE); `PUT /competitions/{id}/evaluations/{id}` (ORGANIZER correction) | submit: replay check first (idempotent `200`), then gates (state `InEvaluation`, order fixed, table open, strict sequence), insert, unique-violation catch → replay (race-safe, R-07). Discrepancy: a judge is involved if their total differs by > 7 from another judge's on the same sample; `PendingConsensus` + one `DiscrepancyAlert`; only involved judges can adjust. Close: row lock, requires every active judge × sample and no open alert; emits `TableClosed` (`{tableId}` to judges, + consolidated means to organizers). Correction: any table state, same caps, audited (FR-035). Optional structured descriptors + feedback stored as jsonb (ADR-0015) |
-| **Monitoring** | `GET /competitions/{id}/progress`, `GET /competitions/{id}/entries/{entryId}/evaluations` (ORGANIZER) | per-table completed/expected/percent (constant query count); read-only audit drill-down with consolidated mean once the table is closed |
+| **Monitoring** | `GET /competitions/{id}/progress`, `GET …/tables/{tableId}/progress`, `GET …/tables/{tableId}/judges/{judgeId}/evaluations`, `GET …/entries/{entryId}/evaluations` (ORGANIZER) | read-only, own competitions only (`404` otherwise). Progress: per table and, in `samples`, per beer (blind code and style, open-discrepancy flag; no beer name or entrant). Table read: judges (removed ones marked), beers, submitted evaluations (a missing judge and beer pair is pending) and open discrepancies. Judge read: that judge's sheet for each beer of the table. The progress reads run a fixed number of queries. Entry drill-down: full evaluations with judge names, consolidated mean once the table is closed |
 | **Dispatch** | `GET /competitions/{id}/results/archive` (`200` ZIP / `202` status), `GET …/dispatch`, `POST …/dispatch/retries` (ORGANIZER) | `GeneratePdfs` (QuestPDF, one sheet per entry, no entrant identity) → `BundleZip` (`{Competition}/{ParticipantId}/{Style}_{BlindCode}.pdf`) → `SendResultEmail` per participant. Bytes stored as `bytea` (ADR-0010). Competition-wide, including entries never assigned to a table. Retry re-publishes the failed step |
 
 ### SignalR events
@@ -486,8 +491,11 @@ Initial bundle ≈ 251 kB gzip (budget 500 kB).
   entries, brewer entries, entry payments, tables, monitoring, dispatch, judge applications, payment account).
 - **`navigation/`**: `ExternalNavigation`, the testable way to leave the app (Stripe's pages).
 - **`realtime/`**: `CompetitionHubService` — token via `accessTokenFactory`, automatic
-  reconnect, re-joins tracked groups on reconnect, typed `on<K>()` streams. Features re-fetch
-  state after reconnect.
+  reconnect, re-joins tracked groups on reconnect, typed `on<K>()` streams; `start()` returns the
+  pending start when there is one. Features re-fetch state after reconnect. `live-competition.ts` is the shared live
+  following of the organizer monitoring screens: it joins the competition (optionally filtered to one table), listens to
+  `EvaluationCompleted`, `TableOrderFixed`, `DiscrepancyRaised`/`Resolved`, `TableClosed` and `JudgeRemoved`, asks for
+  a refresh on them and on (re)connection (throttled to 250 ms), and leaves on destroy.
 - **`offline/`** (R-08): Dexie `drafts` (key `beerEntryId`, index `tastingTableId`) and `outbox`
   (key `idempotencyKey`, index `tastingTableId`). `SyncService.saveDraft` debounces ≤ 300 ms.
   `submit()` writes the outbox first, then tries one send (15 s timeout): `200/201` clears it,
@@ -515,7 +523,9 @@ Initial bundle ≈ 251 kB gzip (budget 500 kB).
 | `/organizer/payments` | `features/organizer-payments` (lazy) | "Cobros": the four account states (not connected, incomplete, under review, ready), connect or continue in Stripe; `?stripe=return` refreshes from Stripe, `?stripe=expired` shows a notice (`ORGANIZER`) |
 | `/organizer/competitions/new` · `/:id` | `features/competition-wizard` | 6 steps: basics → details → categories/styles → beers (public link with copy button while `Active`; read-only list of every entry with blind code, brewer, status and payment, filtered in the browser, and the `.xlsx` download of all of them) → judges (same shared link component, applications review with accept/reject) → table board. `?step=N` in the URL; unsaved-changes guard between steps; read-only ("Modo consulta") in `InEvaluation`/`Finalized` |
 | `/organizer/competitions/:id/tables` | `features/table-management` | standalone table board (same `TableBoardComponent` as wizard step 6): drag & drop with keyboard "Mover a" fallback, click-vs-drag directive, pool filters/sort, COI dialog, BOS banner; judges who declared allergies are marked, with the detail in the judge panel. The applications review (wizard step 5) lists them too |
-| `/organizer/competitions/:id/monitor` | `features/dashboard` (monitor) | live progress (hub events patch rows), judge removal, read-only audit drill-down, links to wizard and dispatch |
+| `/organizer/competitions/:id/monitor` | `features/dashboard` (monitor) | live progress per table and beer, from `GET …/progress` (it does not ask for `GET …/entries`, which has beer names); link to each table; judge removal (lists active judges only); read-only detail of a beer, fetched when selected and again on each live event; links to wizard and dispatch |
+| `/organizer/competitions/:id/monitor/tables/:tableId` | `features/dashboard` (`table-progress`, lazy) | live state of each evaluation by judge and by beer, open discrepancies with totals, removed judges marked; link to each judge |
+| `…/monitor/tables/:tableId/judges/:judgeId` | `features/dashboard` (`judge-evaluations`, lazy) | live, read-only sheet of one judge for each beer of the table |
 | `/organizer/competitions/:id/dispatch` | `features/results-dispatch` | per-participant email status, retry, ZIP download (blob via `HttpClient`) |
 | `/judge/tables` | `features/judge-tables` | assigned tables; ejection banner |
 | `/judge/tables/:tableId` | `features/judge-tables` | blind sample list, reorder (drag + move up/down), fix order, sequential "Evaluar", close table (marked unavailable, and explains why, until the server says it can close, FR-178), discrepancy banner |
@@ -524,6 +534,8 @@ Initial bundle ≈ 251 kB gzip (budget 500 kB).
 
 Shared primitives live in `shared/components/` (`bp-button`, `bp-input`, `bp-alert`, `bp-topbar`,
 `bp-textarea`, `bp-checkbox`, `bp-step-actions`, `bp-public-page`, `bp-confirm-dialog`, `bp-score-slider`, `bp-badge`). Design tokens and guidance: `Docs/design/`.
+`shared/evaluations/` holds the descriptor catalog, its Spanish texts and the read-only `app-evaluation-record`
+(detail of a beer on the monitor and the judge page).
 
 ## Testing and quality gates
 
@@ -538,7 +550,7 @@ Shared primitives live in `shared/components/` (`bp-button`, `bp-input`, `bp-ale
 | E2E script tests | `npm run test:scripts` | `node:test` for `scripts/e2e-stack.mjs` (args, stop command per platform, readiness summary, defaults) |
 
 E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`, `board`, `api`, `offline`, `keycloak-admin`, `organizer-wizard`, `auth`, `judges` (judges apply and are accepted), `brewers` (brewers register beers), `payments` (simulated provider), `sign-up` (Keycloak registration form).
-| Performance | `k6 run tests/perf/api-budgets.js`, `npm run build:budget` | API p95 budgets (needs a bearer token); gzip initial-bundle gate |
+| Performance | `k6 run tests/perf/api-budgets.js`, `npm run build:budget` | API p95 budgets (needs a bearer token); gzip initial-bundle gate. The three progress reads, measured once with 20 tables × 5 judges × 12 beers: p95 53 / 41 / 31 ms (in-process host, Testcontainers Postgres), not with k6 |
 | Lint/format | `ng lint`, `npm run format:check`, `dotnet format --verify-no-changes` | CI gates |
 | Infra | `terraform test` in each environment root and module (Azure: `infra/azure/environments/prod`, `infra/azure/modules/*`, `infra/shared/modules/neon`; AWS: `infra/aws/environments/prod`, `infra/aws/modules/*`), `Invoke-Pester infra/azure/scripts/tests, infra/aws/scripts/tests`, `version.test.sh`, `DaprSecretsEnv.test.sh`, `RealmProd.test.sh`, `ApiAdminSecretGuard.test.sh` | Terraform image/naming rules, teardown logic, release versioning, Keycloak secret loader, production realm derivation, admin-secret guard |
 

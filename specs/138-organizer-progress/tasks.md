@@ -27,10 +27,10 @@
 
 ## Phase 5: End to end and polish
 
-- [ ] T011 (MS) `us89-organizer-progress.spec.ts` (SC-134 to SC-136, SC-138)
-- [ ] T012 (MS) `api-budgets.js` and the measurement of SC-137
-- [ ] T013 (DK) `Docs/arquitectura_viva.md`
-- [ ] T014 (MS) Gates: build, format, unit and integration, Jest, lint, `build:budget`, E2E `@smoke`, `us9`, `us11`, `us12`
+- [X] T011 (MS) `us89-organizer-progress.spec.ts` (SC-134 to SC-136, SC-138)
+- [X] T012 (MS) `api-budgets.js` and the measurement of SC-137
+- [X] T013 (DK) `Docs/arquitectura_viva.md`
+- [X] T014 (MS) Gates: build, format, unit and integration, Jest, lint, `build:budget`, E2E `@smoke`, `us9`, `us11`, `us12`
 
 ## Dependencies
 
