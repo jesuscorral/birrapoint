@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import type { Subscription } from 'rxjs';
 
-import { ApiError } from '../../core/api/api-error';
+import { errorMessage } from '../../core/api/error-messages';
 import { DispatchApiService } from '../../core/api/dispatch-api.service';
 import type { DispatchStatusRow } from '../../core/api/dispatch-api.service';
 import { CompetitionHubService } from '../../core/realtime/competition-hub.service';
@@ -13,16 +13,6 @@ import { BpPageShellComponent } from '../../core/layout/bp-page-shell/bp-page-sh
 import { PAGE_STYLES } from '../../core/layout/bp-page-shell/page.styles';
 import { BpAlertComponent, BpBadgeComponent, BpButtonComponent } from '../../shared/components';
 import { downloadBlob } from '../../shared/download-blob';
-
-function toGenericApiError(error: unknown): ApiError {
-  return error instanceof ApiError
-    ? error
-    : new ApiError({ status: 0, title: 'Ha ocurrido un error inesperado.', urn: null });
-}
-
-function errorMessage(error: ApiError): string {
-  return error.detail ?? error.title;
-}
 
 const JOB_TYPE_LABEL: Record<string, string> = {
   GeneratePdfs: 'Creando los PDF',
@@ -39,6 +29,11 @@ const STATUSES: Record<string, { label: string; tone: BadgeTone }> = {
 
 function statusLabel(status: string): string {
   return STATUSES[status]?.label ?? status;
+}
+
+// The technical detail of a failed email goes below this sentence, marked as English (FR-377).
+function failureLabel(status: string): string {
+  return status === 'Failed' ? 'No se ha podido enviar el correo.' : 'Un intento anterior falló.';
 }
 
 // US10: post-Finalized results & dispatch screen. There is no cheap standalone "is the ZIP
@@ -78,7 +73,12 @@ function statusLabel(status: string): string {
       }
 
       @if (pipelineStageLabel(); as label) {
-        <p role="status" class="pipeline-stage">{{ label }}</p>
+        <div role="status" class="pipeline-stage">
+          {{ label }}
+          @if (pipelineEvent()?.detail; as detail) {
+            <span class="technical-detail" lang="en">{{ detail }}</span>
+          }
+        </div>
       }
 
       <div class="archive-actions">
@@ -126,7 +126,14 @@ function statusLabel(status: string): string {
                     >
                   </td>
                   <td>{{ row.attempts }}</td>
-                  <td>{{ row.lastError ?? '—' }}</td>
+                  <td>
+                    @if (row.lastError; as detail) {
+                      {{ failureLabel(row.status) }}
+                      <span class="technical-detail" lang="en">{{ detail }}</span>
+                    } @else {
+                      —
+                    }
+                  </td>
                   <td>
                     @if (row.status === 'Failed') {
                       <bp-button
@@ -151,6 +158,13 @@ function statusLabel(status: string): string {
       .pipeline-stage {
         color: var(--color-bp-info-800);
         font-weight: 600;
+      }
+
+      .technical-detail {
+        display: block;
+        color: var(--color-bp-text-muted);
+        font-size: 0.875rem;
+        font-weight: 400;
       }
 
       .archive-actions {
@@ -222,8 +236,11 @@ export class ResultsDispatchComponent implements OnInit, OnDestroy {
     if (!event) {
       return null;
     }
+    if (event.jobType === 'SendResultEmail' && event.detail) {
+      return failureLabel(event.status);
+    }
     const label = JOB_TYPE_LABEL[event.jobType] ?? event.jobType;
-    return `${label}: ${statusLabel(event.status)}${event.detail ? ` — ${event.detail}` : ''}`;
+    return `${label}: ${statusLabel(event.status)}`;
   });
 
   constructor() {
@@ -242,6 +259,7 @@ export class ResultsDispatchComponent implements OnInit, OnDestroy {
   }
 
   protected readonly statusLabel = statusLabel;
+  protected readonly failureLabel = failureLabel;
 
   protected statusTone(status: string): BadgeTone {
     return STATUSES[status]?.tone ?? 'neutral';
@@ -269,7 +287,7 @@ export class ResultsDispatchComponent implements OnInit, OnDestroy {
       },
       error: (error: unknown) => {
         this.clearRetrying(row.participantId);
-        this.retryError.set(errorMessage(toGenericApiError(error)));
+        this.retryError.set(errorMessage(error));
       },
     });
   }
@@ -289,7 +307,7 @@ export class ResultsDispatchComponent implements OnInit, OnDestroy {
       },
       error: (error: unknown) => {
         this.retryingAll.set(false);
-        this.retryError.set(errorMessage(toGenericApiError(error)));
+        this.retryError.set(errorMessage(error));
       },
     });
   }
@@ -314,7 +332,7 @@ export class ResultsDispatchComponent implements OnInit, OnDestroy {
       },
       error: (error: unknown) => {
         this.downloading.set(false);
-        this.archiveNotReadyMessage.set(errorMessage(toGenericApiError(error)));
+        this.archiveNotReadyMessage.set(errorMessage(error));
       },
     });
   }
@@ -331,7 +349,7 @@ export class ResultsDispatchComponent implements OnInit, OnDestroy {
     this.loadError.set(null);
     this.dispatchApi.getDispatchStatus(this.competitionId).subscribe({
       next: (rows) => this.rows.set(rows),
-      error: (error: unknown) => this.loadError.set(errorMessage(toGenericApiError(error))),
+      error: (error: unknown) => this.loadError.set(errorMessage(error)),
     });
   }
 

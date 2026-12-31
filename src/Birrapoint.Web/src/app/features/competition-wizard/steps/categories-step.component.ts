@@ -12,7 +12,9 @@ import {
 } from '@angular/core';
 import { forkJoin } from 'rxjs';
 
-import { ApiError } from '../../../core/api/api-error';
+import { asApiError } from '../../../core/api/api-error';
+import type { ApiError } from '../../../core/api/api-error';
+import { errorMessage, fieldMessages } from '../../../core/api/error-messages';
 import { CatalogApiService } from '../../../core/api/catalog-api.service';
 import type { StyleSummary } from '../../../core/api/catalog-api.service';
 import { CompetitionsApiService } from '../../../core/api/competitions-api.service';
@@ -34,11 +36,10 @@ interface StyleGroup {
   styles: StyleSummary[];
 }
 
-function toGenericApiError(error: unknown): ApiError {
-  return error instanceof ApiError
-    ? error
-    : new ApiError({ status: 0, title: 'Ha ocurrido un error inesperado.', urn: null });
-}
+const FIELD_MESSAGES = {
+  categories:
+    'Revisa las categorías: cada una necesita un nombre de hasta 100 caracteres que no se repita, un estilo solo puede estar en una, y tiene que haber al menos un estilo asignado.',
+};
 
 @Component({
   selector: 'app-categories-step',
@@ -588,7 +589,7 @@ export class CategoriesStepComponent implements OnInit {
       },
       error: (error: unknown) => {
         this.loading.set(false);
-        this.apiError.set(toGenericApiError(error));
+        this.apiError.set(asApiError(error));
       },
     });
   }
@@ -715,11 +716,7 @@ export class CategoriesStepComponent implements OnInit {
       const list = Array.isArray(names) ? names.join(', ') : '';
       return `Estas categorías tienen cervezas inscritas: ${list}. No puedes eliminarlas, cambiarles el nombre ni quitarles estilos con cervezas.`;
     }
-    if (error.errors) {
-      const firstMessage = Object.values(error.errors)[0]?.[0];
-      return firstMessage ?? error.detail ?? error.title;
-    }
-    return error.detail ?? error.title;
+    return fieldMessages(error, FIELD_MESSAGES).fields.categories ?? errorMessage(error);
   }
 
   // "Siguiente": persists the categories/style assignments when there's something valid to save
@@ -749,7 +746,7 @@ export class CategoriesStepComponent implements OnInit {
       },
       error: (error: unknown) => {
         this.submitting.set(false);
-        this.apiError.set(toGenericApiError(error));
+        this.apiError.set(asApiError(error));
       },
     });
   }
@@ -771,7 +768,7 @@ export class CategoriesStepComponent implements OnInit {
       },
       error: (error: unknown) => {
         this.submitting.set(false);
-        this.apiError.set(toGenericApiError(error));
+        this.apiError.set(asApiError(error));
       },
     });
   }

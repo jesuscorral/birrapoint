@@ -27,7 +27,7 @@ import type { TableSummary } from './table-management-api.service';
       <header class="mesa-header">
         <h3>{{ table().name }}</h3>
 
-        <dl class="mesa-stats" aria-label="Table stats">
+        <dl class="mesa-stats" aria-label="Datos de la mesa">
           <div class="mesa-stats__item mesa-stats__item--primary">
             <dt>Cervezas</dt>
             <dd data-stat="beers">{{ table().samples.length }}</dd>
@@ -57,7 +57,7 @@ import type { TableSummary } from './table-management-api.service';
         <p class="mesa-zone__label">Jueces</p>
         <ul
           class="mesa-seats"
-          aria-label="Assigned judges"
+          aria-label="Jueces asignados"
           cdkDropList
           [id]="judgeListId()"
           [cdkDropListConnectedTo]="connectedJudgeListIds()"
@@ -85,7 +85,7 @@ import type { TableSummary } from './table-management-api.service';
         <p class="mesa-zone__label">Cervezas</p>
         <ul
           class="mesa-tokens"
-          aria-label="Assigned beers"
+          aria-label="Cervezas asignadas"
           cdkDropList
           [id]="beerListId()"
           [cdkDropListConnectedTo]="connectedBeerListIds()"

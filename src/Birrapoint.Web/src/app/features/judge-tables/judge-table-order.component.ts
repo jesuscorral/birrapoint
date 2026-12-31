@@ -16,7 +16,8 @@ import { HubConnectionState } from '@microsoft/signalr';
 import type { Subscription } from 'rxjs';
 import { catchError, filter, forkJoin, merge, of, Subject, switchMap } from 'rxjs';
 
-import { ApiError } from '../../core/api/api-error';
+import { asApiError } from '../../core/api/api-error';
+import { errorMessage } from '../../core/api/error-messages';
 import { SyncService } from '../../core/offline/sync.service';
 import { CompetitionHubService } from '../../core/realtime/competition-hub.service';
 import type {
@@ -44,16 +45,6 @@ import type {
   JudgeTableMember,
   JudgeTableSummary,
 } from './tasting-order-api.service';
-
-function toGenericApiError(error: unknown): ApiError {
-  return error instanceof ApiError
-    ? error
-    : new ApiError({ status: 0, title: 'Ha ocurrido un error inesperado.', urn: null });
-}
-
-function errorMessage(error: ApiError): string {
-  return error.detail ?? error.title;
-}
 
 function describeCloseBlocker({ code, blindCodes }: CloseBlocker): string {
   switch (code) {
@@ -757,7 +748,7 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
         this.loading.set(false);
       },
       error: (error: unknown) => {
-        this.loadError.set(errorMessage(toGenericApiError(error)));
+        this.loadError.set(errorMessage(error));
         this.loading.set(false);
       },
     });
@@ -816,7 +807,7 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
   }
 
   private handleFixError(error: unknown): void {
-    const apiError = toGenericApiError(error);
+    const apiError = asApiError(error);
 
     if (apiError.urn === 'urn:birrapoint:order-already-fixed') {
       const fixedBy = (apiError.extensions['fixedBy'] as string | null | undefined) ?? null;
@@ -846,7 +837,7 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
   }
 
   private handleCloseError(error: unknown): void {
-    const apiError = toGenericApiError(error);
+    const apiError = asApiError(error);
     this.closeErrorDiscrepancy.set(false);
     this.refreshCloseReadiness();
 
@@ -888,7 +879,7 @@ export class JudgeTableOrderComponent implements OnInit, OnDestroy {
         this.onTableProgress();
       },
       error: (error: unknown) => {
-        if (toGenericApiError(error).status === 404) {
+        if (asApiError(error).status === 404) {
           void this.handleEjected();
         }
       },

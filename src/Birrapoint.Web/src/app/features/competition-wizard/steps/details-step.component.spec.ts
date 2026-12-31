@@ -195,7 +195,8 @@ describe('DetailsStepComponent', () => {
     fixture.componentInstance['onSaveDraft']();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('Something went wrong');
+    expect(fixture.nativeElement.textContent).not.toContain('Something went wrong');
+    expect(fixture.nativeElement.textContent).toContain('Algo ha fallado en el servidor');
     expect(navigateSpy).not.toHaveBeenCalled();
   });
 

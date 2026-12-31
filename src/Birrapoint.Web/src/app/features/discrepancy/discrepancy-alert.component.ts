@@ -11,7 +11,8 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import type { Subscription } from 'rxjs';
 import { filter } from 'rxjs';
 
-import { ApiError } from '../../core/api/api-error';
+import { asApiError } from '../../core/api/api-error';
+import { errorMessage } from '../../core/api/error-messages';
 import type { EvaluationComments, EvaluationScores } from '../../core/offline/db';
 import { CompetitionHubService } from '../../core/realtime/competition-hub.service';
 import type {
@@ -28,16 +29,6 @@ import {
 } from '../../shared/components';
 import { DiscrepancyApiService } from './discrepancy-api.service';
 import type { DiscrepancyView } from './discrepancy-api.service';
-
-function toGenericApiError(error: unknown): ApiError {
-  return error instanceof ApiError
-    ? error
-    : new ApiError({ status: 0, title: 'Ha ocurrido un error inesperado.', urn: null });
-}
-
-function errorMessage(error: ApiError): string {
-  return error.detail ?? error.title;
-}
 
 // Same caps/minimum as evaluation-sheet.component.ts (FR-023/FR-025) — duplicated rather than
 // coupled, per this codebase's "unrelated slices don't share code" convention (see
@@ -458,7 +449,7 @@ export class DiscrepancyAlertComponent implements OnInit, OnDestroy {
   }
 
   private describeAdjustError(error: unknown): string {
-    const apiError = toGenericApiError(error);
+    const apiError = asApiError(error);
     if (apiError.urn === 'urn:birrapoint:evaluation-locked') {
       return 'Esta evaluación ya no está abierta para ajustes — puede que ya haya sido resuelta.';
     }
@@ -488,7 +479,7 @@ export class DiscrepancyAlertComponent implements OnInit, OnDestroy {
     this.loadError.set(null);
     this.api.getDiscrepancies(this.tableId).subscribe({
       next: (alerts) => this.alerts.set(alerts),
-      error: (error: unknown) => this.loadError.set(errorMessage(toGenericApiError(error))),
+      error: (error: unknown) => this.loadError.set(errorMessage(error)),
     });
   }
 }

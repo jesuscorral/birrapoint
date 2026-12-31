@@ -141,6 +141,30 @@ describe('ResultsDispatchComponent', () => {
     expect(text).toContain('SMTP timeout');
   });
 
+  it('explains a failed email in Spanish, with the technical detail below in English (FR-377)', async () => {
+    const fixture = createComponent();
+    await flush();
+    fixture.detectChanges();
+
+    const row = fixture.nativeElement.querySelector('[data-participant-id="p2"]') as HTMLElement;
+    expect(row.textContent).toContain('No se ha podido enviar el correo.');
+    expect(row.querySelector('[lang="en"]')?.textContent).toBe('SMTP timeout');
+    expect(
+      fixture.nativeElement.querySelector('[data-participant-id="p1"] [lang="en"]'),
+    ).toBeNull();
+
+    dispatchProgressSubject.next({
+      jobType: 'SendResultEmail',
+      status: 'Failed',
+      detail: 'Mailbox full',
+    });
+    fixture.detectChanges();
+
+    const notice = fixture.nativeElement.querySelector('.pipeline-stage') as HTMLElement;
+    expect(notice.textContent).toContain('No se ha podido enviar el correo.');
+    expect(notice.querySelector('[lang="en"]')?.textContent).toBe('Mailbox full');
+  });
+
   it('surfaces a load error message when the dispatch status request fails', async () => {
     fakeDispatchApi.getDispatchStatus.mockReturnValue(
       throwError(
@@ -152,7 +176,7 @@ describe('ResultsDispatchComponent', () => {
     fixture.detectChanges();
 
     const alert = fixture.nativeElement.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain('Ha ocurrido un error inesperado.');
+    expect(alert?.textContent).toContain('Algo ha fallado en el servidor');
   });
 
   it('joins the competition SignalR group on init and leaves it on destroy', async () => {
@@ -225,7 +249,7 @@ describe('ResultsDispatchComponent', () => {
     fixture.detectChanges();
 
     const alert = fixture.nativeElement.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain('Ha ocurrido un error inesperado.');
+    expect(alert?.textContent).toContain('Algo ha fallado en el servidor');
   });
 
   it('offers a "Retry all failed" bulk action when more than one row failed', async () => {

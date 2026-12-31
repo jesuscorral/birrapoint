@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import Keycloak from 'keycloak-js';
 import { of, Subject, throwError } from 'rxjs';
 
+import { GENERIC_MESSAGE } from '../../core/api/error-messages';
 import { ApiError } from '../../core/api/api-error';
 import { CatalogApiService } from '../../core/api/catalog-api.service';
 import { SyncService } from '../../core/offline/sync.service';
@@ -186,7 +187,7 @@ describe('EvaluationSheetComponent', () => {
     await flush();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('Not found');
+    expect(fixture.nativeElement.textContent).toContain(GENERIC_MESSAGE);
   });
 
   it('falls back to the last cached sample when a restart-while-offline fetch cannot reach the server (status 0)', async () => {

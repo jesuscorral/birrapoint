@@ -25,7 +25,7 @@ export const UNASSIGNED_BEERS_LIST_ID = 'beers-unassigned';
   imports: [CdkDropList, JudgeSeatComponent, BeerTokenComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="unassigned-column" aria-label="Unassigned">
+    <section class="unassigned-column" aria-label="Sin asignar">
       <h3>Jueces sin asignar ({{ judges().length }})</h3>
       <ul
         class="unassigned-list unassigned-list--judges"

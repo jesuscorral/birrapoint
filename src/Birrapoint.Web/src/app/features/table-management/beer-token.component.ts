@@ -50,7 +50,7 @@ export type BeerTokenVariant = 'full' | 'mini';
       [attr.data-entry-id]="beer().id"
       role="button"
       tabindex="0"
-      [attr.aria-label]="'Beer ' + beer().blindCode + ' — view details'"
+      [attr.aria-label]="'Cerveza ' + beer().blindCode + ' — ver detalles'"
       [attr.aria-describedby]="describedBy()"
       appClickVsDrag
       (appClickVsDrag)="activated.emit()"
@@ -100,11 +100,11 @@ export type BeerTokenVariant = 'full' | 'mini';
     </div>
 
     <!-- WCAG 1.4.1 + 1.3.1: the style/category/ABV shown visually (and the BOS ring) must reach a
-         screen reader too. aria-label is E2E-locked to "Beer {code} — view details" across eight
+         screen reader too. aria-label is E2E-locked to "Cerveza {code} — ver detalles" across eight
          specs, so this information is attached as a *description* instead of folded into the name. -->
     <span [id]="detailsNoteId()" class="sr-only">{{ srDescription() }}</span>
     @if (beer().notValidForBos) {
-      <span [id]="bosNoteId()" class="sr-only">Not valid for Best of Show</span>
+      <span [id]="bosNoteId()" class="sr-only">No es válida para Best of Show</span>
     }
   `,
   styles: `
@@ -270,7 +270,7 @@ export class BeerTokenComponent {
 
   // WCAG 1.4.1 (Use of Color): the BOS-flagged state must not be conveyed by the ring color alone
   // (this describedby, plus the visible aria-hidden marker glyph in the template) — the base
-  // aria-label deliberately stays exactly "Beer {code} — view details" regardless of flag state,
+  // aria-label deliberately stays exactly "Cerveza {code} — ver detalles" regardless of flag state,
   // since several E2E specs (us5/us6/us9-tables/-order/-dashboard) locate a flagged beer by that
   // exact accessible name; describedby adds information without changing the name they match on.
   protected readonly describedBy = computed(() =>

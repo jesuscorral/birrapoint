@@ -133,7 +133,7 @@ describe('OrganizerDashboardComponent', () => {
     const fixture = createComponent();
 
     const alert = fixture.nativeElement.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain('Ha ocurrido un error inesperado.');
+    expect(alert?.textContent).toContain('Algo ha fallado en el servidor');
   });
 
   it('always shows a "New competition" action, whether or not there are competitions', () => {

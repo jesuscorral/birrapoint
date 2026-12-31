@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   effect,
   inject,
   input,
@@ -11,7 +12,9 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import type { AbstractControl, ValidationErrors } from '@angular/forms';
 import { Router } from '@angular/router';
 
-import { ApiError } from '../../../core/api/api-error';
+import { asApiError } from '../../../core/api/api-error';
+import type { ApiError } from '../../../core/api/api-error';
+import { errorMessage, fieldMessages } from '../../../core/api/error-messages';
 import { CompetitionsApiService } from '../../../core/api/competitions-api.service';
 import type {
   CompetitionDetail,
@@ -58,11 +61,12 @@ function extractDetailFields(detail: CompetitionDetail | null): DetailFields {
   };
 }
 
-function toGenericApiError(error: unknown): ApiError {
-  return error instanceof ApiError
-    ? error
-    : new ApiError({ status: 0, title: 'Ha ocurrido un error inesperado.', urn: null });
-}
+const FIELD_MESSAGES = {
+  name: 'Revisa el nombre: es obligatorio y admite hasta 200 caracteres.',
+  venue: 'Revisa la sede: es obligatoria y admite hasta 200 caracteres.',
+  startDate: 'Revisa la fecha de inicio.',
+  endDate: 'Revisa la fecha de fin: debe ser igual o posterior a la de inicio.',
+};
 
 @Component({
   selector: 'app-basics-step',
@@ -220,6 +224,7 @@ export class BasicsStepComponent {
 
   protected readonly submitting = signal(false);
   protected readonly apiError = signal<ApiError | null>(null);
+  private readonly rejected = computed(() => fieldMessages(this.apiError(), FIELD_MESSAGES));
 
   constructor() {
     effect(() => {
@@ -247,19 +252,20 @@ export class BasicsStepComponent {
     });
   }
 
-  protected fieldError(field: string): string | null {
-    return this.apiError()?.errors?.[field]?.[0] ?? null;
+  protected fieldError(field: keyof typeof FIELD_MESSAGES): string | null {
+    return this.rejected().fields[field] ?? null;
   }
 
   protected bannerError(): string | null {
     const error = this.apiError();
-    if (!error || error.errors) {
+    // A field with its message next to it needs no banner; one of another step does (FR-378).
+    if (!error || (error.errors && !this.rejected().other)) {
       return null;
     }
     if (error.urn === 'urn:birrapoint:email-not-verified') {
       return 'Ya existe un organizador con tu correo. Verifica tu dirección de correo, vuelve a entrar e inténtalo de nuevo.';
     }
-    return error.detail ?? error.title;
+    return errorMessage(error);
   }
 
   protected onNext(): void {
@@ -289,7 +295,7 @@ export class BasicsStepComponent {
       },
       error: (error: unknown) => {
         this.submitting.set(false);
-        this.apiError.set(toGenericApiError(error));
+        this.apiError.set(asApiError(error));
       },
     });
   }
@@ -317,7 +323,7 @@ export class BasicsStepComponent {
       },
       error: (error: unknown) => {
         this.submitting.set(false);
-        this.apiError.set(toGenericApiError(error));
+        this.apiError.set(asApiError(error));
       },
     });
   }

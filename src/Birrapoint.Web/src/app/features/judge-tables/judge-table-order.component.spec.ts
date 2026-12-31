@@ -7,6 +7,7 @@ import Keycloak from 'keycloak-js';
 import { of, Subject, throwError } from 'rxjs';
 import type { CdkDragDrop } from '@angular/cdk/drag-drop';
 
+import { GENERIC_MESSAGE } from '../../core/api/error-messages';
 import { ApiError } from '../../core/api/api-error';
 import { SyncService } from '../../core/offline/sync.service';
 import { CompetitionHubService } from '../../core/realtime/competition-hub.service';
@@ -534,9 +535,7 @@ describe('JudgeTableOrderComponent', () => {
     await flush();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain(
-      'orderedBeerEntryIds must be an exact permutation.',
-    );
+    expect(fixture.nativeElement.textContent).toContain('Hay datos que no son válidos');
   });
 
   it('shows no evaluation entry point while the order is not fixed', async () => {
@@ -636,7 +635,7 @@ describe('JudgeTableOrderComponent', () => {
     await flush();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('Not found.');
+    expect(fixture.nativeElement.textContent).toContain(GENERIC_MESSAGE);
   });
 
   describe('closing the table', () => {

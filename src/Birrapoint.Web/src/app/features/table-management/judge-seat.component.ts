@@ -49,7 +49,7 @@ function initialsOf(displayName: string): string {
       }
       @if (declaredAllergies()) {
         <!-- A word, not only a colour (FR-257); the accessible name above says it too. -->
-        <span class="judge-seat__allergy" lang="es" aria-hidden="true">Alergia</span>
+        <span class="judge-seat__allergy" aria-hidden="true">Alergia</span>
       }
     </div>
   `,
@@ -169,7 +169,7 @@ export class JudgeSeatComponent {
 
   protected readonly accessibleName = computed(() => {
     const mark = this.declaredAllergies() ? ' — alergias o intolerancias declaradas' : '';
-    return `Judge ${this.judge().displayName}${mark} — view details`;
+    return `Juez ${this.judge().displayName}${mark} — ver detalles`;
   });
 
   protected readonly initials = computed(() => initialsOf(this.judge().displayName));

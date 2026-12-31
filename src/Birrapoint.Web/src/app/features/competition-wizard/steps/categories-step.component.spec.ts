@@ -669,6 +669,36 @@ describe('CategoriesStepComponent', () => {
     expect(texts).toContain('Guardar borrador');
   });
 
+  it('says what to check when the API rejects the categories (FR-378)', () => {
+    fakeCatalogApi.getStyles.mockReturnValue(of([styleFixture()]));
+    fakeCompetitionsApi.getCategories.mockReturnValue(
+      of(
+        categoriesResponseFixture({
+          categories: [{ id: 'cat-1', name: 'A', displayOrder: 0, styleCodes: ['18A'] }],
+        }),
+      ),
+    );
+    fakeCompetitionsApi.setCategories.mockReturnValue(
+      throwError(
+        () =>
+          new ApiError({
+            status: 400,
+            title: 'Validation failed',
+            urn: 'urn:birrapoint:validation',
+            errors: { 'categories[0].name': ['Category names must be unique.'] },
+          }),
+      ),
+    );
+    const fixture = createComponent();
+
+    buttonWithText(fixture.nativeElement, 'Siguiente').click();
+    fixture.detectChanges();
+
+    const alert = fixture.nativeElement.querySelector('[role="alert"]') as HTMLElement;
+    expect(alert.textContent).toContain('Revisa las categorías');
+    expect(alert.textContent).not.toContain('unique');
+  });
+
   it('names the categories whose registered beers would be lost (FR-250)', () => {
     fakeCatalogApi.getStyles.mockReturnValue(of([styleFixture()]));
     fakeCompetitionsApi.getCategories.mockReturnValue(

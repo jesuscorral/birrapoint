@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 
+import { GENERIC_MESSAGE } from '../../../core/api/error-messages';
 import { ApiError } from '../../../core/api/api-error';
 import { CatalogApiService } from '../../../core/api/catalog-api.service';
 import type { StyleDetail } from '../../../core/api/catalog-api.service';
@@ -85,6 +86,19 @@ describe('StyleReferencePanelComponent', () => {
     expect(text).toContain('1.056');
   });
 
+  it('marks the texts of the BJCP guide as English (FR-380)', () => {
+    const fixture = createComponent();
+
+    (fixture.nativeElement.querySelector('button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const content = fixture.nativeElement.querySelector('.style-reference-content') as HTMLElement;
+    const unmarked = [...content.querySelectorAll('p, li')].filter(
+      (element) => !element.matches('[lang="en"]') && !element.querySelector('[lang="en"]'),
+    );
+    expect(unmarked).toEqual([]);
+  });
+
   it('does not refetch on a later collapse/expand cycle', () => {
     const fixture = createComponent();
     const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
@@ -112,7 +126,7 @@ describe('StyleReferencePanelComponent', () => {
     button.click();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('Not found');
+    expect(fixture.nativeElement.textContent).toContain(GENERIC_MESSAGE);
 
     fakeCatalog.getStyleDetail.mockReturnValue(of(styleDetailFixture()));
     button.click(); // collapse

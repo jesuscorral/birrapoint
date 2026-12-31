@@ -35,7 +35,7 @@ describe('JudgeSeatComponent', () => {
     expect(name.textContent?.trim()).toBe('Ada Lovelace');
     // The accessible name already carries it; announcing it twice would duplicate every seat.
     expect(name.getAttribute('aria-hidden')).toBe('true');
-    expect(seat.getAttribute('aria-label')).toBe('Judge Ada Lovelace — view details');
+    expect(seat.getAttribute('aria-label')).toBe('Juez Ada Lovelace — ver detalles');
   });
 
   it('falls back to the bare avatar when showName is off', () => {
@@ -94,6 +94,6 @@ describe('JudgeSeatComponent', () => {
 
     const seat = fixture.nativeElement.querySelector('.judge-seat') as HTMLDivElement;
     expect(seat.classList.contains('cdk-drag-disabled')).toBe(true);
-    expect(seat.getAttribute('aria-label')).toBe('Judge Ada Lovelace — view details');
+    expect(seat.getAttribute('aria-label')).toBe('Juez Ada Lovelace — ver detalles');
   });
 });

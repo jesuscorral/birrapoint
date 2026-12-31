@@ -57,12 +57,12 @@ export class TablesStepComponent {
   // InEvaluation or Finalized. Forwarded straight to the embedded table-board.
   readonly readOnly = input(false);
   readonly back = output<void>();
-  // "Finalizar" — handled by the wizard shell via onRequestExit(), so an un-submitted "Add table"
+  // "Finalizar" — handled by the wizard shell via onRequestExit(), so an un-submitted "Añadir mesa"
   // name still raises the FR-007 stay-or-discard prompt instead of being dropped on the way out.
   readonly finished = output<void>();
   // Forwarded straight from app-table-board's own dirtyChange (see table-board.component.ts):
-  // the only in-progress, un-persisted state this step can hold is an un-submitted "Add table"
-  // name -- every other mutation (drag-drop, click-to-detail "Move to") saves immediately via
+  // the only in-progress, un-persisted state this step can hold is an un-submitted "Añadir mesa"
+  // name -- every other mutation (drag-drop, click-to-detail "Mover a") saves immediately via
   // the API.
   readonly dirtyChange = output<boolean>();
   // Forwarded straight from app-table-board's own statusChange, for the wizard stepper marker.
