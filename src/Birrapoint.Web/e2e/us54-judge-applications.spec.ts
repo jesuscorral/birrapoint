@@ -215,7 +215,7 @@ test.describe('US54-US56 — judge applications', () => {
       const mesa = organizer.locator('article.mesa-card').filter({ hasText: 'Mesa 1' });
       const mesaId = await mesa.getAttribute('data-table-id');
       const unassigned = organizer.locator('#judges-unassigned');
-      await expect(unassigned.getByRole('button', { name: /^Judge / })).toHaveCount(1);
+      await expect(unassigned.getByRole('button', { name: /^Juez / })).toHaveCount(1);
       await expect(organizer.locator('.beer-token--bos-flagged')).toHaveCount(1);
 
       const seats = organizer.locator(`#judges-${mesaId}`);

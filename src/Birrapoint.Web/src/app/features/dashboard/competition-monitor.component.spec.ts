@@ -588,7 +588,7 @@ describe('CompetitionMonitorComponent', () => {
       await flush();
       fixture.detectChanges();
 
-      expect(fixture.nativeElement.textContent).toContain('Table or judge not found.');
+      expect(fixture.nativeElement.textContent).toContain('No hemos podido completar');
       expect(fixture.nativeElement.textContent).toContain('Grace Hopper');
     });
 
@@ -677,6 +677,6 @@ describe('CompetitionMonitorComponent', () => {
     fixture.detectChanges();
 
     const alert = fixture.nativeElement.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain('Ha ocurrido un error inesperado.');
+    expect(alert?.textContent).toContain('Algo ha fallado en el servidor');
   });
 });

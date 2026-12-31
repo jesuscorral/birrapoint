@@ -174,10 +174,10 @@ export async function blindCodeForStyle(
 
 /** The board's beer token, addressed by the accessible name nine specs pin. */
 export function beerToken(scope: Page | Locator, blindCode: string): Locator {
-  return scope.getByRole('button', { name: `Beer ${blindCode} — view details`, exact: true });
+  return scope.getByRole('button', { name: `Cerveza ${blindCode} — ver detalles`, exact: true });
 }
 
 /** The board's judge seat, addressed by the accessible name nine specs pin. */
 export function judgeSeat(scope: Page | Locator, displayName: string): Locator {
-  return scope.getByRole('button', { name: `Judge ${displayName} — view details`, exact: true });
+  return scope.getByRole('button', { name: `Juez ${displayName} — ver detalles`, exact: true });
 }

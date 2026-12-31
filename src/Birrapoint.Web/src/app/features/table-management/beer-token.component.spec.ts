@@ -135,7 +135,7 @@ describe('BeerTokenComponent', () => {
     const fixture = createComponent(beerFixture(), 'full');
 
     const token = tokenOf(fixture);
-    expect(token.getAttribute('aria-label')).toBe('Beer AB12 — view details');
+    expect(token.getAttribute('aria-label')).toBe('Cerveza AB12 — ver detalles');
 
     const describedById = token.getAttribute('aria-describedby');
     expect(describedById).toBe('beer-note-e1');
@@ -150,13 +150,13 @@ describe('BeerTokenComponent', () => {
     const fixture = createComponent(beerFixture({ notValidForBos: true }));
 
     const token = tokenOf(fixture);
-    expect(token.getAttribute('aria-label')).toBe('Beer AB12 — view details');
+    expect(token.getAttribute('aria-label')).toBe('Cerveza AB12 — ver detalles');
 
     // Both the details description and the BOS note, in that order.
     expect(token.getAttribute('aria-describedby')).toBe('beer-note-e1 bos-note-e1');
 
     const bosNote = fixture.nativeElement.querySelector('#bos-note-e1') as HTMLElement;
-    expect(bosNote.textContent?.trim()).toBe('Not valid for Best of Show');
+    expect(bosNote.textContent?.trim()).toBe('No es válida para Best of Show');
 
     const marker = token.querySelector('.bos-marker') as HTMLElement;
     expect(marker).not.toBeNull();
@@ -198,6 +198,6 @@ describe('BeerTokenComponent', () => {
 
     const token = tokenOf(fixture);
     expect(token.classList.contains('cdk-drag-disabled')).toBe(true);
-    expect(token.getAttribute('aria-label')).toBe('Beer AB12 — view details');
+    expect(token.getAttribute('aria-label')).toBe('Cerveza AB12 — ver detalles');
   });
 });

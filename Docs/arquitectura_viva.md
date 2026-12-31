@@ -4,7 +4,7 @@
 > step 6). It describes what exists, not how it got there: history lives in git and PRs, decisions
 > with trade-offs in `Docs/adrs/`, the approved design in `specs/001-birrapoint-mvp/`.
 
-**Last updated:** 2026-12-30
+**Last updated:** 2026-12-31
 
 ## Status
 
@@ -452,11 +452,16 @@ audience in `contracts/signalr-hub.md`.
 
 Standalone components + Signals, zone-based change detection (ADR-0003), PWA (`ngsw`, production
 only), Tailwind CSS v4, Angular-lockstep packages pinned to 20.x (ADR-0002). UI text is Spain
-Spanish; the tables board and the messages that come from the API are still English.
+Spanish and the page declares `lang="es"`; the BJCP guide and the technical detail of a failed
+email are marked `lang="en"`.
 Initial bundle ≈ 251 kB gzip (budget 500 kB).
 
 ### Core (`core/`)
 
+- **`api/error-messages.ts`** (FR-373 to FR-378): the only place that turns an API error into a
+  message, chosen by its type (`errorMessage`, `fieldMessages` for rejected fields); the API texts
+  are never shown. `app/error-texts.spec.ts` fails when the types differ from the `rest-api.md`
+  catalog or a screen shows the text of the API.
 - **`config/`** (ADR-0017): `main.ts` loads and validates `/config.json` before bootstrap and
   provides `APP_CONFIG`. Cached by the service worker (`freshness`) so an installed PWA boots
   offline.
@@ -509,7 +514,7 @@ Initial bundle ≈ 251 kB gzip (budget 500 kB).
 | `/organizer/dashboard` | `features/dashboard` | own competitions with state badge, advance-state action with confirm (FR-051; the first one is "Publicar" and names what is missing), public link with copy button, link to "Cobros"; routes `Draft`/`Active` to the wizard, `InEvaluation`/`Finalized` to the monitor |
 | `/organizer/payments` | `features/organizer-payments` (lazy) | "Cobros": the four account states (not connected, incomplete, under review, ready), connect or continue in Stripe; `?stripe=return` refreshes from Stripe, `?stripe=expired` shows a notice (`ORGANIZER`) |
 | `/organizer/competitions/new` · `/:id` | `features/competition-wizard` | 6 steps: basics → details → categories/styles → beers (public link with copy button while `Active`; read-only list of every entry with blind code, brewer, status and payment, filtered in the browser, and the `.xlsx` download of all of them) → judges (same shared link component, applications review with accept/reject) → table board. `?step=N` in the URL; unsaved-changes guard between steps; read-only ("Modo consulta") in `InEvaluation`/`Finalized` |
-| `/organizer/competitions/:id/tables` | `features/table-management` | standalone table board (same `TableBoardComponent` as wizard step 6): drag & drop with keyboard "Move to" fallback, click-vs-drag directive, pool filters/sort, COI dialog, BOS banner; judges who declared allergies are marked, with the detail in the judge panel. The applications review (wizard step 5) lists them too |
+| `/organizer/competitions/:id/tables` | `features/table-management` | standalone table board (same `TableBoardComponent` as wizard step 6): drag & drop with keyboard "Mover a" fallback, click-vs-drag directive, pool filters/sort, COI dialog, BOS banner; judges who declared allergies are marked, with the detail in the judge panel. The applications review (wizard step 5) lists them too |
 | `/organizer/competitions/:id/monitor` | `features/dashboard` (monitor) | live progress (hub events patch rows), judge removal, read-only audit drill-down, links to wizard and dispatch |
 | `/organizer/competitions/:id/dispatch` | `features/results-dispatch` | per-participant email status, retry, ZIP download (blob via `HttpClient`) |
 | `/judge/tables` | `features/judge-tables` | assigned tables; ejection banner |
@@ -587,5 +592,4 @@ E2E support helpers in `e2e/support/`: `env` (origins, env overrides), `mailpit`
   no WebKit project in Playwright yet (iOS Safari is the offline target).
 - **Lighthouse TTI** (< 3 s on 4G) not measured: every route needs login first.
 - **Descriptor labels** in the results PDF are English tokens, not localized.
-- **English UI text**: the tables board and the API error messages are not translated (#218).
 - **Line endings**: `.gitattributes` pins LF only for container-executed files and the BJCP JSON.

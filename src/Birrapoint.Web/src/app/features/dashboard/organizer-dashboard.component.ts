@@ -9,7 +9,8 @@ import {
 import type { ElementRef } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { ApiError } from '../../core/api/api-error';
+import { asApiError } from '../../core/api/api-error';
+import { errorMessage } from '../../core/api/error-messages';
 import { CompetitionsApiService } from '../../core/api/competitions-api.service';
 import type { CompetitionState, CompetitionSummary } from '../../core/api/competitions-api.service';
 import { describeMissingForPublication } from '../../core/api/publication-missing';
@@ -25,16 +26,6 @@ import {
   competitionStateLabel,
   competitionStateTone,
 } from '../../shared/competitions/state-labels';
-
-function toGenericApiError(error: unknown): ApiError {
-  return error instanceof ApiError
-    ? error
-    : new ApiError({ status: 0, title: 'Ha ocurrido un error inesperado.', urn: null });
-}
-
-function errorMessage(error: ApiError): string {
-  return error.detail ?? error.title;
-}
 
 // FR-006 forward-only lifecycle: Draft -> Active -> InEvaluation -> Finalized. Finalized has no
 // next state, so no advance control is rendered for it (FR-051).
@@ -365,7 +356,7 @@ export class OrganizerDashboardComponent {
     this.loadError.set(null);
     this.api.list().subscribe({
       next: (competitions) => this.competitions.set(competitions),
-      error: (error: unknown) => this.loadError.set(errorMessage(toGenericApiError(error))),
+      error: (error: unknown) => this.loadError.set(errorMessage(error)),
     });
   }
 
@@ -474,7 +465,7 @@ export class OrganizerDashboardComponent {
   }
 
   private handleAdvanceError(error: unknown, name: string): void {
-    const apiError = toGenericApiError(error);
+    const apiError = asApiError(error);
 
     if (apiError.urn === 'urn:birrapoint:publication-incomplete') {
       this.advanceError.set(

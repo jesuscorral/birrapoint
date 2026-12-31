@@ -14,6 +14,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { ApiError } from '../../core/api/api-error';
+import { errorMessage } from '../../core/api/error-messages';
 import { PaymentAccountApiService } from '../../core/api/payment-account-api.service';
 import type { PaymentAccountStatus } from '../../core/api/payment-account-api.service';
 import { BpPageShellComponent } from '../../core/layout/bp-page-shell/bp-page-shell.component';
@@ -69,17 +70,8 @@ function connectErrorMessage(error: unknown): { message: string; canRetry: boole
         canRetry: false,
       };
     }
-    if (error.urn === 'urn:birrapoint:email-not-verified') {
-      return {
-        message: 'Verifica tu dirección de correo, vuelve a entrar e inténtalo de nuevo.',
-        canRetry: true,
-      };
-    }
-    if (error.status === 429) {
-      return {
-        message: 'Has hecho demasiados intentos. Espera un minuto y vuelve a probar.',
-        canRetry: true,
-      };
+    if (error.urn || error.status === 429) {
+      return { message: errorMessage(error), canRetry: true };
     }
   }
   return {

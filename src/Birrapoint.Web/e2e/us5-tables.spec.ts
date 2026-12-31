@@ -33,11 +33,11 @@ function uniqueCompetitionName(): string {
 }
 
 function beerToken(scope: Page | Locator, blindCode: string): Locator {
-  return scope.getByRole('button', { name: `Beer ${blindCode} — view details`, exact: true });
+  return scope.getByRole('button', { name: `Cerveza ${blindCode} — ver detalles`, exact: true });
 }
 
 function judgeSeat(scope: Page | Locator, displayName: string): Locator {
-  return scope.getByRole('button', { name: `Judge ${displayName} — view details`, exact: true });
+  return scope.getByRole('button', { name: `Juez ${displayName} — ver detalles`, exact: true });
 }
 
 function mesaCard(page: Page, name: string): Locator {
@@ -67,7 +67,7 @@ async function prepareTables(page: Page, judges: ProvisionedJudge[]) {
 
   // --- Table management ---
   await page.goto(`/organizer/competitions/${competitionId}/tables`);
-  await expect(page.getByRole('heading', { name: 'Table management' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Gestión de mesas' })).toBeVisible();
 
   await addTable(page, 'Mesa 1');
   await expect(mesaCard(page, 'Mesa 1')).toBeVisible();
@@ -153,12 +153,14 @@ test.describe('US5 — table management: COI protection, BOS flagging, detail mo
       //    rollback: nothing persisted.
       await pointerDrag(page, judgeSeat(page, COI_JUDGE_DISPLAY_NAME), mesa1Judges);
 
-      const conflictDialog = page.getByRole('alertdialog', { name: 'Conflict of interest' });
+      const conflictDialog = page.getByRole('alertdialog', { name: 'Conflicto de interés' });
       await expect(conflictDialog).toBeVisible();
       await expect(
-        conflictDialog.getByText(`${COI_JUDGE_DISPLAY_NAME} conflicts with: ${coiBeerBlindCode}`),
+        conflictDialog.getByText(
+          `${COI_JUDGE_DISPLAY_NAME} tiene un conflicto con: ${coiBeerBlindCode}`,
+        ),
       ).toBeVisible();
-      await conflictDialog.getByRole('button', { name: 'Close' }).click();
+      await conflictDialog.getByRole('button', { name: 'Cerrar' }).click();
       await expect(conflictDialog).toBeHidden();
 
       // Rejected -> still Unassigned, never seated at Mesa 1.
@@ -171,27 +173,29 @@ test.describe('US5 — table management: COI protection, BOS flagging, detail mo
       await expect(judgeSeat(mesa2Judges, BOS_JUDGE_DISPLAY_NAME)).toBeVisible();
 
       const bosBanner = page.getByRole('status');
-      await expect(bosBanner).toContainText('1 entry flagged Not Valid for BOS.');
+      await expect(bosBanner).toContainText(
+        '1 cerveza deja de ser válida para Best of Show (BOS).',
+      );
 
-      await bosBanner.getByRole('button', { name: 'Dismiss' }).click();
+      await bosBanner.getByRole('button', { name: 'Descartar' }).click();
       await expect(bosBanner).toBeHidden();
 
       // 4) Click (no drag) the now-seated BOS judge -> opens the judge detail modal.
       await judgeSeat(page, BOS_JUDGE_DISPLAY_NAME).click();
-      let modal = page.getByRole('dialog', { name: 'Judge details' });
+      let modal = page.getByRole('dialog', { name: 'Detalles del juez' });
       await expect(modal).toBeVisible();
       await expect(modal.getByText(BOS_JUDGE_DISPLAY_NAME, { exact: true })).toBeVisible();
       await expect(modal.getByText(BOS_PARTICIPANT_EMAIL, { exact: true })).toBeVisible();
-      await expect(modal.getByText('Assigned table: Mesa 2')).toBeVisible();
-      await modal.getByRole('button', { name: 'Close' }).click();
+      await expect(modal.getByText('Mesa asignada: Mesa 2')).toBeVisible();
+      await modal.getByRole('button', { name: 'Cerrar' }).click();
       await expect(modal).toBeHidden();
 
       // 5) Click (no drag) the now-seated COI beer -> opens the beer detail modal; close via Escape.
       await beerToken(page, coiBeerBlindCode).click();
-      modal = page.getByRole('dialog', { name: 'Beer details' });
+      modal = page.getByRole('dialog', { name: 'Detalles de la cerveza' });
       await expect(modal).toBeVisible();
       await expect(modal.getByText(coiBeerBlindCode, { exact: true })).toBeVisible();
-      await expect(modal.getByText('Assigned table: Mesa 1')).toBeVisible();
+      await expect(modal.getByText('Mesa asignada: Mesa 1')).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(modal).toBeHidden();
 
@@ -203,9 +207,9 @@ test.describe('US5 — table management: COI protection, BOS flagging, detail mo
       // 7) Immediately after that drop, a plain click on it still opens the detail modal instead of
       //    starting/re-arming a drag.
       await beerToken(page, neutralBeerBlindCode).click();
-      modal = page.getByRole('dialog', { name: 'Beer details' });
+      modal = page.getByRole('dialog', { name: 'Detalles de la cerveza' });
       await expect(modal).toBeVisible();
-      await modal.getByRole('button', { name: 'Close' }).click();
+      await modal.getByRole('button', { name: 'Cerrar' }).click();
       await expect(modal).toBeHidden();
 
       // 8) Drag the neutral beer again, this time between two MesaCards (Mesa 1 -> Mesa 2).
@@ -227,7 +231,7 @@ test.describe('US5 — table management: COI protection, BOS flagging, detail mo
     await expect(judgeSeat(mesa2Judges, BOS_JUDGE_DISPLAY_NAME)).toBeVisible();
 
     const bosBanner = page.getByRole('status');
-    await expect(bosBanner).toContainText('1 entry flagged Not Valid for BOS.');
+    await expect(bosBanner).toContainText('1 cerveza deja de ser válida para Best of Show (BOS).');
 
     await expect(beerToken(unassignedBeers, bosBeerBlindCode)).toHaveClass(
       /beer-token--bos-flagged/,

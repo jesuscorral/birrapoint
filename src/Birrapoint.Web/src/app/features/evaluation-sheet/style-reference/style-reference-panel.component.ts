@@ -1,18 +1,8 @@
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
 
-import { ApiError } from '../../../core/api/api-error';
+import { errorMessage } from '../../../core/api/error-messages';
 import { CatalogApiService } from '../../../core/api/catalog-api.service';
 import type { StyleDetail } from '../../../core/api/catalog-api.service';
-
-function toGenericApiError(error: unknown): ApiError {
-  return error instanceof ApiError
-    ? error
-    : new ApiError({ status: 0, title: 'Ha ocurrido un error inesperado.', urn: null });
-}
-
-function errorMessage(error: ApiError): string {
-  return error.detail ?? error.title;
-}
 
 // FR-049: collapsible, read-only BJCP 2021 guide-description panel inside the evaluation
 // sheet. Public reference data, not competition- or entrant-specific — no BR-01/FR-019 anonymity
@@ -62,37 +52,39 @@ function errorMessage(error: ApiError): string {
             </dl>
 
             <h3>Impresión general</h3>
-            <p>{{ style.description.overallImpression }}</p>
+            <p lang="en">{{ style.description.overallImpression }}</p>
             <h3>Aroma</h3>
-            <p>{{ style.description.aroma }}</p>
+            <p lang="en">{{ style.description.aroma }}</p>
             <h3>Apariencia</h3>
-            <p>{{ style.description.appearance }}</p>
+            <p lang="en">{{ style.description.appearance }}</p>
             <h3>Sabor</h3>
-            <p>{{ style.description.flavor }}</p>
+            <p lang="en">{{ style.description.flavor }}</p>
             <h3>Sensación en boca</h3>
-            <p>{{ style.description.mouthfeel }}</p>
+            <p lang="en">{{ style.description.mouthfeel }}</p>
             <h3>Comentarios</h3>
-            <p>{{ style.description.comments }}</p>
+            <p lang="en">{{ style.description.comments }}</p>
             <h3>Historia</h3>
-            <p>{{ style.description.history }}</p>
+            <p lang="en">{{ style.description.history }}</p>
             <h3>Ingredientes característicos</h3>
-            <p>{{ style.description.characteristicIngredients }}</p>
+            <p lang="en">{{ style.description.characteristicIngredients }}</p>
             <h3>Comparación con otros estilos</h3>
-            <p>{{ style.description.styleComparison }}</p>
+            <p lang="en">{{ style.description.styleComparison }}</p>
             @if (style.description.entryInstructions) {
               <h3>Instrucciones de inscripción</h3>
-              <p>{{ style.description.entryInstructions }}</p>
+              <p lang="en">{{ style.description.entryInstructions }}</p>
             }
             @if (style.description.commercialExamples.length > 0) {
               <h3>Ejemplos comerciales</h3>
               <ul>
                 @for (example of style.description.commercialExamples; track example) {
-                  <li>{{ example }}</li>
+                  <li lang="en">{{ example }}</li>
                 }
               </ul>
             }
             @if (style.description.tags.length > 0) {
-              <p class="style-tags">Etiquetas: {{ style.description.tags.join(', ') }}</p>
+              <p class="style-tags">
+                Etiquetas: <span lang="en">{{ style.description.tags.join(', ') }}</span>
+              </p>
             }
           }
         </div>
@@ -173,7 +165,7 @@ export class StyleReferencePanelComponent {
       },
       error: (error: unknown) => {
         this.loading.set(false);
-        this.loadError.set(errorMessage(toGenericApiError(error)));
+        this.loadError.set(errorMessage(error));
       },
     });
   }

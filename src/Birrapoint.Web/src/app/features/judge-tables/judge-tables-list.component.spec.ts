@@ -112,7 +112,7 @@ describe('JudgeTablesListComponent', () => {
     );
     const fixture = createComponent();
 
-    expect(fixture.nativeElement.textContent).toContain('Ha ocurrido un error inesperado.');
+    expect(fixture.nativeElement.textContent).toContain('Algo ha fallado en el servidor');
   });
 
   describe('ejection banner (US12)', () => {

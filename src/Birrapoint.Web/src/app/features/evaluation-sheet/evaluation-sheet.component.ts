@@ -12,7 +12,8 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { Subscription } from 'rxjs';
 import { filter } from 'rxjs';
 
-import { ApiError } from '../../core/api/api-error';
+import { ApiError, asApiError } from '../../core/api/api-error';
+import { errorMessage } from '../../core/api/error-messages';
 import type {
   EvaluationComments,
   EvaluationDescriptors,
@@ -39,16 +40,6 @@ import {
 import { StyleReferencePanelComponent } from './style-reference/style-reference-panel.component';
 import { TastingOrderApiService } from '../judge-tables/tasting-order-api.service';
 import type { JudgeSample, JudgeTableSummary } from '../judge-tables/tasting-order-api.service';
-
-function toGenericApiError(error: unknown): ApiError {
-  return error instanceof ApiError
-    ? error
-    : new ApiError({ status: 0, title: 'Ha ocurrido un error inesperado.', urn: null });
-}
-
-function errorMessage(error: ApiError): string {
-  return error.detail ?? error.title;
-}
 
 // Best-effort cache of the last successfully-fetched sample per beerEntryId (US7 Acceptance
 // Scenario 3/quickstart.md scenario 7: "restart the app [while offline], verify data intact").
@@ -1463,18 +1454,9 @@ export class EvaluationSheetComponent implements OnInit, OnDestroy {
       return 'No hemos podido guardar esta evaluación localmente (el almacenamiento de tu dispositivo puede estar lleno o restringido). Vuelve a intentarlo, o usa otro dispositivo o navegador.';
     }
 
-    switch (error.urn) {
-      case 'urn:birrapoint:order-not-fixed':
-        return 'El orden de cata de esta mesa todavía no ha sido fijado.';
-      case 'urn:birrapoint:out-of-sequence':
-        return 'Esta muestra no es la siguiente en tu orden de cata. Vuelve atrás y actualiza la mesa.';
-      case 'urn:birrapoint:table-closed':
-        return 'Esta mesa ha sido cerrada; ya no se pueden enviar más evaluaciones.';
-      case 'urn:birrapoint:invalid-state-transition':
-        return 'Esta competición no está actualmente abierta para evaluación.';
-      default:
-        return errorMessage(error);
-    }
+    return error.urn === 'urn:birrapoint:invalid-state-transition'
+      ? 'Esta competición no está actualmente abierta para evaluación.'
+      : errorMessage(error);
   }
 
   // The number field of earlier versions could leave a draft out of range. The bar cannot show it,
@@ -1542,7 +1524,7 @@ export class EvaluationSheetComponent implements OnInit, OnDestroy {
         cacheSample(match);
       },
       error: (error: unknown) => {
-        const apiError = toGenericApiError(error);
+        const apiError = asApiError(error);
         // status 0 = the request never reached the server at all (offline/connectivity failure,
         // not a real domain rejection returned by the API) -- if this exact sample was already
         // fetched successfully earlier in the session, fall back to that snapshot rather than
@@ -1604,7 +1586,7 @@ export class EvaluationSheetComponent implements OnInit, OnDestroy {
         // Still a member — the removed judge was someone else at this table. No-op.
       },
       error: (error: unknown) => {
-        if (toGenericApiError(error).status === 404) {
+        if (asApiError(error).status === 404) {
           void this.handleEjected();
         }
       },

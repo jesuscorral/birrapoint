@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { ApiError } from '../../core/api/api-error';
+import { errorMessage } from '../../core/api/error-messages';
 import { BpPageShellComponent } from '../../core/layout/bp-page-shell/bp-page-shell.component';
 import { PAGE_STYLES } from '../../core/layout/bp-page-shell/page.styles';
 import { BpAlertComponent, BpBadgeComponent, BpButtonComponent } from '../../shared/components';
@@ -20,16 +20,6 @@ function readEjectionNotice(): { tableName: string | null } | null {
     return null;
   }
   return { tableName: state.tableName ?? null };
-}
-
-function toGenericApiError(error: unknown): ApiError {
-  return error instanceof ApiError
-    ? error
-    : new ApiError({ status: 0, title: 'Ha ocurrido un error inesperado.', urn: null });
-}
-
-function errorMessage(error: ApiError): string {
-  return error.detail ?? error.title;
 }
 
 // US6: post-login JUDGE landing — every table the caller is actively assigned to, across
@@ -187,7 +177,7 @@ export class JudgeTablesListComponent {
         this.loading.set(false);
       },
       error: (error: unknown) => {
-        this.loadError.set(errorMessage(toGenericApiError(error)));
+        this.loadError.set(errorMessage(error));
         this.loading.set(false);
       },
     });

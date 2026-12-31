@@ -122,13 +122,13 @@ async function openSeatPanel(page: Page, seat: Locator, check: (panel: Locator) 
   const panel = page.getByRole('dialog');
   await expect(panel).toBeVisible();
   await check(panel);
-  await panel.getByRole('button', { name: 'Close', exact: true }).click();
+  await panel.getByRole('button', { name: 'Cerrar', exact: true }).click();
   await expect(panel).not.toBeVisible();
 }
 
 const markedSeat = (scope: Page | Locator): Locator =>
   scope.getByRole('button', {
-    name: 'Judge Test User — alergias o intolerancias declaradas — view details',
+    name: 'Juez Test User — alergias o intolerancias declaradas — ver detalles',
     exact: true,
   });
 

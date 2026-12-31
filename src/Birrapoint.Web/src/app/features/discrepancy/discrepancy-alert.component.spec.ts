@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import Keycloak from 'keycloak-js';
 import { of, Subject, throwError } from 'rxjs';
 
+import { GENERIC_MESSAGE } from '../../core/api/error-messages';
 import { ApiError } from '../../core/api/api-error';
 import { CompetitionHubService } from '../../core/realtime/competition-hub.service';
 import type {
@@ -162,7 +163,7 @@ describe('DiscrepancyAlertComponent', () => {
     await flush();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('Not found.');
+    expect(fixture.nativeElement.textContent).toContain(GENERIC_MESSAGE);
   });
 
   it('reveals an inline adjustment form on "Adjust my evaluation" and disables submit while invalid', async () => {

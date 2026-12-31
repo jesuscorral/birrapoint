@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   effect,
   ElementRef,
   inject,
@@ -12,7 +13,9 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import type { AbstractControl, ValidationErrors } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
-import { ApiError } from '../../../core/api/api-error';
+import { asApiError } from '../../../core/api/api-error';
+import type { ApiError } from '../../../core/api/api-error';
+import { errorMessage, fieldMessages } from '../../../core/api/error-messages';
 import { CompetitionsApiService } from '../../../core/api/competitions-api.service';
 import type {
   CompetitionDetail,
@@ -50,11 +53,14 @@ function extractBasicFields(detail: CompetitionDetail | null): BasicFields {
   };
 }
 
-function toGenericApiError(error: unknown): ApiError {
-  return error instanceof ApiError
-    ? error
-    : new ApiError({ status: 0, title: 'Ha ocurrido un error inesperado.', urn: null });
-}
+const FIELD_MESSAGES = {
+  description: 'Revisa la descripción.',
+  logoUrl: 'Revisa la dirección del logo.',
+  entryLimit: 'Revisa el límite de inscripciones: debe ser mayor que cero.',
+  pricePerBeerCents: 'Revisa el precio: debe estar entre 0,50 € y 500 €.',
+  registrationStart: 'Revisa el inicio de inscripciones.',
+  registrationEnd: 'Revisa el fin de inscripciones: debe ser igual o posterior al inicio.',
+};
 
 @Component({
   selector: 'app-details-step',
@@ -253,6 +259,7 @@ export class DetailsStepComponent {
 
   protected readonly submitting = signal(false);
   protected readonly apiError = signal<ApiError | null>(null);
+  private readonly rejected = computed(() => fieldMessages(this.apiError(), FIELD_MESSAGES));
 
   constructor() {
     effect(() => {
@@ -282,26 +289,21 @@ export class DetailsStepComponent {
     });
   }
 
-  protected fieldError(field: string): string | null {
-    return this.apiError()?.errors?.[field]?.[0] ?? null;
+  protected fieldError(field: keyof typeof FIELD_MESSAGES): string | null {
+    return this.rejected().fields[field] ?? null;
   }
 
   protected bannerError(): string | null {
     const error = this.apiError();
-    if (!error || error.errors) {
+    // A field with its message next to it needs no banner; one of another step does (FR-378).
+    if (!error || (error.errors && !this.rejected().other)) {
       return null;
     }
     // FR-185: a published competition cannot lose its registration window.
     if (error.urn === 'urn:birrapoint:publication-incomplete') {
       return `Una competición publicada necesita ${describeMissingForPublication(error)}.`;
     }
-    if (error.urn === 'urn:birrapoint:payment-account-required') {
-      return 'Para poner un precio necesitas una cuenta de Stripe que pueda cobrar.';
-    }
-    if (error.urn === 'urn:birrapoint:price-locked') {
-      return 'El precio no se puede cambiar: ya hay cervezas inscritas o pendientes de pago.';
-    }
-    return error.detail ?? error.title;
+    return errorMessage(error);
   }
 
   protected needsAccount(): boolean {
@@ -371,7 +373,7 @@ export class DetailsStepComponent {
       },
       error: (error: unknown) => {
         this.submitting.set(false);
-        this.apiError.set(toGenericApiError(error));
+        this.apiError.set(asApiError(error));
       },
     });
   }

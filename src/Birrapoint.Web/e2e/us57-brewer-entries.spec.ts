@@ -264,9 +264,9 @@ test.describe('US57-US59 — a brewer registers beers', () => {
       const displayName = 'Test User';
       const seats = organizer.locator(`#judges-${mesaId}`);
       await pointerDrag(organizer, judgeSeat(organizer, displayName), seats);
-      const conflict = organizer.getByRole('alertdialog', { name: 'Conflict of interest' });
-      await expect(conflict).toContainText(`${displayName} conflicts with: ${ownBeer}`);
-      await conflict.getByRole('button', { name: 'Close' }).click();
+      const conflict = organizer.getByRole('alertdialog', { name: 'Conflicto de interés' });
+      await expect(conflict).toContainText(`${displayName} tiene un conflicto con: ${ownBeer}`);
+      await conflict.getByRole('button', { name: 'Cerrar' }).click();
       await expect(judgeSeat(seats, displayName)).toHaveCount(0);
     });
   });

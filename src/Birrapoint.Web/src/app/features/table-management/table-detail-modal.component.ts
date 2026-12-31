@@ -40,8 +40,8 @@ export interface TableOption {
 }
 
 // Click-to-detail + the keyboard-accessible equivalent of the drag-and-drop
-// reassignment: the "Move to" control lets a keyboard-only user reassign a judge/beer to a
-// different table (or back to Unassigned) without ever touching the CDK drag gesture.
+// reassignment: the "Mover a" control lets a keyboard-only user reassign a judge/beer to a
+// different table (or back to no table) without ever touching the CDK drag gesture.
 @Component({
   selector: 'app-table-detail-modal',
   standalone: true,
@@ -64,22 +64,22 @@ export interface TableOption {
         @if (beerContent(); as beer) {
           <dl>
             <div>
-              <dt>Blind code</dt>
+              <dt>Código ciego</dt>
               <dd>{{ beer.blindCode }}</dd>
             </div>
             <div>
-              <dt>Style</dt>
+              <dt>Estilo</dt>
               <dd>{{ beer.styleName }}</dd>
             </div>
             @if (beer.competitionCategoryName; as category) {
               <div>
-                <dt>Category</dt>
+                <dt>Categoría</dt>
                 <dd>{{ category }}</dd>
               </div>
             }
             @if (bjcpCategoryLabel(); as bjcp) {
               <div>
-                <dt>BJCP category</dt>
+                <dt>Categoría BJCP</dt>
                 <dd>{{ bjcp }}</dd>
               </div>
             }
@@ -93,16 +93,16 @@ export interface TableOption {
         } @else if (judgeContent(); as judge) {
           <dl>
             <div>
-              <dt>Name</dt>
+              <dt>Nombre</dt>
               <dd>{{ judge.displayName }}</dd>
             </div>
             <div>
-              <dt>Email</dt>
+              <dt>Correo</dt>
               <dd>{{ judge.email }}</dd>
             </div>
             <!-- Nothing at all without a declaration: nothing is known then (FR-258). -->
             @if (judge.allergies; as allergies) {
-              <div lang="es">
+              <div>
                 <dt>Alergias e intolerancias</dt>
                 <dd>{{ describe(allergies) }}</dd>
               </div>
@@ -110,17 +110,17 @@ export interface TableOption {
           </dl>
         }
 
-        <p>Assigned table: {{ assignedTableNames() }}</p>
+        <p>Mesa asignada: {{ assignedTableNames() }}</p>
 
         @if (!readOnly()) {
           <label class="move-label">
-            Move to
+            Mover a
             <select
               class="move-select"
               [value]="moveTarget()"
               (change)="moveTarget.set($any($event.target).value)"
             >
-              <option value="">Unassigned</option>
+              <option value="">Sin asignar</option>
               @for (table of tables(); track table.id) {
                 <option [value]="table.id">{{ table.name }}</option>
               }
@@ -131,14 +131,14 @@ export interface TableOption {
           @if (!readOnly()) {
             <bp-button
               type="button"
-              label="Move"
+              label="Mover"
               variant="secondary"
               (clicked)="onMove()"
             ></bp-button>
           }
           <bp-button
             type="button"
-            label="Close"
+            label="Cerrar"
             variant="ghost"
             (clicked)="closed.emit()"
           ></bp-button>
@@ -224,7 +224,7 @@ export class TableDetailModalComponent implements OnInit {
   readonly assignedTableIds = input.required<string[]>();
   readonly tables = input.required<TableOption[]>();
   // FR-061 / Session 2026-09-19 clarification: read-only wizard/table-board — details stay
-  // visible and Close still works, but the "Move to" reassignment control is hidden.
+  // visible and "Cerrar" still works, but the "Mover a" reassignment control is hidden.
   readonly readOnly = input(false);
 
   readonly closed = output<void>();
@@ -244,12 +244,12 @@ export class TableDetailModalComponent implements OnInit {
   });
 
   protected readonly title = computed(() =>
-    this.content().kind === 'beer' ? 'Beer details' : 'Judge details',
+    this.content().kind === 'beer' ? 'Detalles de la cerveza' : 'Detalles del juez',
   );
 
   // Always shows the beer's real ABV% (abvPercent). When the BJCP style's declared range
   // (abvLow/abvHigh) is also available it's appended as secondary/contextual information — e.g.
-  // "5.5% (style range 4.5–7.5%)" — otherwise just the real percent is shown on its own.
+  // "5.5% (rango del estilo: 4.5–7.5%)" — otherwise just the real percent is shown on its own.
   protected readonly abvLabel = computed(() => {
     const beer = this.beerContent();
     if (!beer) {
@@ -259,7 +259,7 @@ export class TableDetailModalComponent implements OnInit {
     if (beer.abvLow === null && beer.abvHigh === null) {
       return real;
     }
-    return `${real} (style range ${beer.abvLow ?? '?'}–${beer.abvHigh ?? '?'}%)`;
+    return `${real} (rango del estilo: ${beer.abvLow ?? '?'}–${beer.abvHigh ?? '?'}%)`;
   });
 
   // "21 · IPA" when the catalog row resolved, one half when only one is known, null when the
@@ -278,12 +278,12 @@ export class TableDetailModalComponent implements OnInit {
   protected readonly assignedTableNames = computed(() => {
     const ids = new Set(this.assignedTableIds());
     if (ids.size === 0) {
-      return 'Unassigned';
+      return 'Sin asignar';
     }
     const names = this.tables()
       .filter((table) => ids.has(table.id))
       .map((table) => table.name);
-    return names.length > 0 ? names.join(', ') : 'Unassigned';
+    return names.length > 0 ? names.join(', ') : 'Sin asignar';
   });
 
   ngOnInit(): void {

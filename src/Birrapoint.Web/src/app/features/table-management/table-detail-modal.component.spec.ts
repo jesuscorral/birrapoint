@@ -43,7 +43,7 @@ describe('TableDetailModalComponent', () => {
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('AB12');
     expect(text).toContain('Munich Helles');
-    expect(text).toContain('5.5% (style range 4.5–7.5%)');
+    expect(text).toContain('5.5% (rango del estilo: 4.5–7.5%)');
     expect(text).toContain('Mesa 1');
     // Both category axes, the organizer-defined one and the BJCP taxonomy's own.
     expect(text).toContain('Estilos clásicos');
@@ -66,11 +66,11 @@ describe('TableDetailModalComponent', () => {
     const fixture = createComponent(beer, []);
 
     const text = fixture.nativeElement.textContent as string;
-    expect(text).not.toContain('Category');
-    expect(text).not.toContain('BJCP category');
+    // Also covers "Categoría BJCP".
+    expect(text).not.toContain('Categoría');
   });
 
-  it('shows only the real ABV%, omitting the style range, when abvLow and abvHigh are both null', () => {
+  it('shows only the real ABV%, omitting the range of the style, when abvLow and abvHigh are both null', () => {
     const beer: BeerDetailContent = {
       kind: 'beer',
       id: 'e1',
@@ -88,8 +88,8 @@ describe('TableDetailModalComponent', () => {
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('ABV');
     expect(text).toContain('6.2%');
-    expect(text).not.toContain('style range');
-    expect(text).toContain('Unassigned');
+    expect(text).not.toContain('rango del estilo');
+    expect(text).toContain('Sin asignar');
   });
 
   it('shows judge detail content: name, email, assigned table', () => {
@@ -137,7 +137,7 @@ describe('TableDetailModalComponent', () => {
     fixture.componentInstance.closed.subscribe(closed);
 
     const buttons = [...fixture.nativeElement.querySelectorAll('button')] as HTMLButtonElement[];
-    buttons.find((b) => b.textContent?.trim() === 'Close')!.click();
+    buttons.find((b) => b.textContent?.trim() === 'Cerrar')!.click();
 
     expect(closed).toHaveBeenCalledTimes(1);
   });
@@ -178,12 +178,12 @@ describe('TableDetailModalComponent', () => {
     fixture.detectChanges();
 
     const buttons = [...fixture.nativeElement.querySelectorAll('button')] as HTMLButtonElement[];
-    buttons.find((b) => b.textContent?.trim() === 'Move')!.click();
+    buttons.find((b) => b.textContent?.trim() === 'Mover')!.click();
 
     expect(move).toHaveBeenCalledWith('t2');
   });
 
-  it('emits move with null when moving back to Unassigned', () => {
+  it('emits move with null when moving back to no table', () => {
     const judge: JudgeDetailContent = {
       kind: 'judge',
       id: 'j1',
@@ -201,13 +201,13 @@ describe('TableDetailModalComponent', () => {
     fixture.detectChanges();
 
     const buttons = [...fixture.nativeElement.querySelectorAll('button')] as HTMLButtonElement[];
-    buttons.find((b) => b.textContent?.trim() === 'Move')!.click();
+    buttons.find((b) => b.textContent?.trim() === 'Mover')!.click();
 
     expect(move).toHaveBeenCalledWith(null);
   });
 
   // FR-061 / Session 2026-09-19 clarification: read-only wizard/table-board — details and Close
-  // stay available, but the "Move to" reassignment control is hidden.
+  // stay available, but the "Mover a" reassignment control is hidden.
   describe('readOnly', () => {
     const judge: JudgeDetailContent = {
       kind: 'judge',
@@ -227,14 +227,14 @@ describe('TableDetailModalComponent', () => {
       return fixture;
     }
 
-    it('hides the "Move to" control and the Move button', () => {
+    it('hides the "Mover a" control and the Move button', () => {
       const fixture = createReadOnlyComponent();
 
       expect(fixture.nativeElement.querySelector('select')).toBeNull();
       const buttons = [...fixture.nativeElement.querySelectorAll('button')].map(
         (button: HTMLButtonElement) => button.textContent?.trim(),
       );
-      expect(buttons).not.toContain('Move');
+      expect(buttons).not.toContain('Mover');
     });
 
     it('still shows the details and the Close button, which still closes the modal', () => {
@@ -246,13 +246,13 @@ describe('TableDetailModalComponent', () => {
       const closed = jest.fn();
       fixture.componentInstance.closed.subscribe(closed);
       const buttons = [...fixture.nativeElement.querySelectorAll('button')] as HTMLButtonElement[];
-      buttons.find((b) => b.textContent?.trim() === 'Close')!.click();
+      buttons.find((b) => b.textContent?.trim() === 'Cerrar')!.click();
 
       expect(closed).toHaveBeenCalledTimes(1);
     });
   });
 
-  it('keeps the "Move to" control visible when readOnly is false (default)', () => {
+  it('keeps the "Mover a" control visible when readOnly is false (default)', () => {
     const judge: JudgeDetailContent = {
       kind: 'judge',
       id: 'j1',
@@ -266,6 +266,6 @@ describe('TableDetailModalComponent', () => {
     const buttons = [...fixture.nativeElement.querySelectorAll('button')].map(
       (button: HTMLButtonElement) => button.textContent?.trim(),
     );
-    expect(buttons).toContain('Move');
+    expect(buttons).toContain('Mover');
   });
 });

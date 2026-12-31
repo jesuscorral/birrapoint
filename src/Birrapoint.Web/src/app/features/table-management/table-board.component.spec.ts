@@ -161,7 +161,7 @@ describe('TableBoardComponent', () => {
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
-    buttonWithText(fixture.nativeElement, 'Add table').click();
+    buttonWithText(fixture.nativeElement, 'Añadir mesa').click();
     fixture.detectChanges();
 
     expect(fakeApi.createTable).toHaveBeenCalledWith('c1', {
@@ -188,7 +188,7 @@ describe('TableBoardComponent', () => {
       input.value = 'Mesa 2';
       input.dispatchEvent(new Event('input'));
       fixture.detectChanges();
-      buttonWithText(fixture.nativeElement, 'Add table').click();
+      buttonWithText(fixture.nativeElement, 'Añadir mesa').click();
 
       initialTables.next(loadedIds.map((id) => (id === 't2' ? newTable : tableFixture({ id }))));
       initialTables.complete();
@@ -208,7 +208,8 @@ describe('TableBoardComponent', () => {
             status: 400,
             title: 'Invalid request',
             urn: 'urn:birrapoint:validation',
-            detail: 'A table with this name already exists in this competition.',
+            detail: 'English text of the API.',
+            errors: { name: ['A table with this name already exists in this competition.'] },
           }),
       ),
     );
@@ -218,12 +219,22 @@ describe('TableBoardComponent', () => {
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
-    buttonWithText(fixture.nativeElement, 'Add table').click();
+    buttonWithText(fixture.nativeElement, 'Añadir mesa').click();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain(
-      'A table with this name already exists in this competition.',
+    expect(fixture.nativeElement.querySelector('#new-table-name-error')?.textContent).toContain(
+      'no puede repetirse',
     );
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
+      'Revisa los datos marcados',
+    );
+
+    input.value = 'Mesa 2';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('#new-table-name-error')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('shows the BOS warning banner when a mutation response has non-empty bosFlaggedEntryIds', () => {
@@ -238,10 +249,12 @@ describe('TableBoardComponent', () => {
     input.value = 'Mesa 2';
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    buttonWithText(fixture.nativeElement, 'Add table').click();
+    buttonWithText(fixture.nativeElement, 'Añadir mesa').click();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('2 entries flagged Not Valid for BOS.');
+    expect(fixture.nativeElement.textContent).toContain(
+      '2 cervezas dejan de ser válidas para Best of Show (BOS).',
+    );
   });
 
   it('refetches entries after a successful mutation so BOS flags outside the mutated table stay current', () => {
@@ -304,19 +317,19 @@ describe('TableBoardComponent', () => {
     );
 
     // Drive the move through the public API a keyboard-only user would use (the detail modal's
-    // "Move to" control), rather than simulating a raw CDK drop event.
+    // "Mover a" control), rather than simulating a raw CDK drop event.
     fixture.componentInstance['onJudgeClicked']('j2');
     fixture.detectChanges();
     fixture.componentInstance['onModalMove']('t1');
     fixture.detectChanges();
 
     const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Conflict of interest');
+    expect(text).toContain('Conflicto de interés');
     expect(text).toContain('Grace Hopper');
     expect(text).toContain('CD34');
   });
 
-  it('moves an unassigned judge to a table via the keyboard-accessible "Move to" control', () => {
+  it('moves an unassigned judge to a table via the keyboard-accessible "Mover a" control', () => {
     const fixture = createComponent();
     const mutationResult: TableMutationResult = {
       ...tableFixture({ judges: [judgesFixture()[0], judgesFixture()[1]] }),
@@ -342,11 +355,11 @@ describe('TableBoardComponent', () => {
   });
 
   describe('heading (configurable so an embedding parent, e.g. the wizard, controls level/copy)', () => {
-    it('defaults to an <h1>"Table management" heading — byte-for-byte the standalone-route markup E2E locks on', () => {
+    it('defaults to an <h1>"Gestión de mesas" heading — byte-for-byte the standalone-route markup E2E locks on', () => {
       const fixture = createComponent();
 
       const h1 = fixture.nativeElement.querySelector('h1');
-      expect(h1?.textContent?.trim()).toBe('Table management');
+      expect(h1?.textContent?.trim()).toBe('Gestión de mesas');
       expect(fixture.nativeElement.querySelector('h2')).toBeNull();
     });
 
@@ -363,18 +376,18 @@ describe('TableBoardComponent', () => {
     });
   });
 
-  it("associates the add-table label with its input via for/id (bp-input wiring, pinned for getByLabel('New table name'))", () => {
+  it("associates the add-table label with its input via for/id (bp-input wiring, pinned for getByLabel('Nombre de la mesa'))", () => {
     const fixture = createComponent();
 
     const label = fixture.nativeElement.querySelector(
       'label[for="new-table-name"]',
     ) as HTMLLabelElement | null;
-    expect(label?.textContent?.trim()).toBe('New table name');
+    expect(label?.textContent?.trim()).toBe('Nombre de la mesa');
     const input = fixture.nativeElement.querySelector('#new-table-name');
     expect(input?.tagName).toBe('INPUT');
   });
 
-  it('exposes exactly one role="status" region, containing a Dismiss button, when the BOS banner is shown (pinned for getByRole("status"))', () => {
+  it('exposes exactly one role="status" region, containing a "Descartar" button, when the BOS banner is shown (pinned for getByRole("status"))', () => {
     const fixture = createComponent();
     const result: TableMutationResult = {
       ...tableFixture({ id: 't2' }),
@@ -386,18 +399,18 @@ describe('TableBoardComponent', () => {
     input.value = 'Mesa 2';
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    buttonWithText(fixture.nativeElement, 'Add table').click();
+    buttonWithText(fixture.nativeElement, 'Añadir mesa').click();
     fixture.detectChanges();
 
     const statusRegions = fixture.nativeElement.querySelectorAll('[role="status"]');
     expect(statusRegions.length).toBe(1);
     const dismissButton = [...statusRegions[0].querySelectorAll('button')].find(
-      (button: HTMLButtonElement) => button.textContent?.trim() === 'Dismiss',
+      (button: HTMLButtonElement) => button.textContent?.trim() === 'Descartar',
     );
     expect(dismissButton).toBeTruthy();
   });
 
-  describe('dirtyChange (FR-007: an un-submitted "Add table" name must not be silently discarded)', () => {
+  describe('dirtyChange (FR-007: an un-submitted "Añadir mesa" name must not be silently discarded)', () => {
     it('emits false on init', () => {
       const fixture = TestBed.createComponent(TableBoardComponent);
       const emitted: boolean[] = [];
@@ -455,7 +468,7 @@ describe('TableBoardComponent', () => {
       fixture.detectChanges();
       expect(emitted).toEqual([true]);
 
-      buttonWithText(fixture.nativeElement, 'Add table').click();
+      buttonWithText(fixture.nativeElement, 'Añadir mesa').click();
       fixture.detectChanges();
 
       expect(emitted).toEqual([true, false]);
@@ -714,10 +727,10 @@ describe('TableBoardComponent', () => {
       return fixture;
     }
 
-    it('hides the "Add table" section entirely', () => {
+    it('hides the "Añadir mesa" section entirely', () => {
       const fixture = createReadOnlyComponent();
 
-      expect(fixture.nativeElement.querySelector('[aria-label="Add table"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector('[aria-label="Añadir mesa"]')).toBeNull();
       expect(fixture.nativeElement.querySelector('#new-table-name')).toBeNull();
     });
 
@@ -741,15 +754,15 @@ describe('TableBoardComponent', () => {
       const buttons = [...fixture.nativeElement.querySelectorAll('button')].map(
         (button: HTMLButtonElement) => button.textContent?.trim(),
       );
-      expect(buttons).not.toContain('Move');
-      expect(buttons).toContain('Close');
+      expect(buttons).not.toContain('Mover');
+      expect(buttons).toContain('Cerrar');
     });
   });
 
-  it('keeps the "Add table" section and enabled drop lists when readOnly is false (default)', () => {
+  it('keeps the "Añadir mesa" section and enabled drop lists when readOnly is false (default)', () => {
     const fixture = createComponent();
 
-    expect(fixture.nativeElement.querySelector('[aria-label="Add table"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[aria-label="Añadir mesa"]')).not.toBeNull();
     const lists = [
       ...fixture.nativeElement.querySelectorAll('.mesa-seats, .mesa-tokens, .unassigned-list'),
     ] as HTMLElement[];

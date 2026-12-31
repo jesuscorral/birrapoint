@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { of, throwError } from 'rxjs';
 
-import { ApiError } from '../../../core/api/api-error';
+import { ApiError, toApiError } from '../../../core/api/api-error';
 import { CompetitionsApiService } from '../../../core/api/competitions-api.service';
 import type { CompetitionDetail } from '../../../core/api/competitions-api.service';
 import { BasicsStepComponent } from './basics-step.component';
@@ -195,7 +195,32 @@ describe('BasicsStepComponent', () => {
     fixture.detectChanges();
 
     expect(emitted).toEqual([]);
-    expect(fixture.nativeElement.textContent).toContain('Name is already in use');
+    expect(fixture.nativeElement.querySelector('#basics-name-error')?.textContent).toContain(
+      'Revisa el nombre',
+    );
+    expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('says it in a notice when the rejected field is not on this step (FR-378)', () => {
+    fakeApi.create.mockReturnValue(
+      throwError(() =>
+        toApiError(400, { type: 'urn:birrapoint:validation', errors: { entryLimit: ['English'] } }),
+      ),
+    );
+    const fixture = createComponent();
+    fixture.componentInstance['form'].setValue({
+      name: 'Golden Ale Cup',
+      venue: 'Town Hall',
+      startDate: '2026-08-01',
+      endDate: '2026-08-02',
+    });
+
+    fixture.componentInstance['onNext']();
+    fixture.detectChanges();
+
+    const alert = fixture.nativeElement.querySelector('[role="alert"]') as HTMLElement;
+    expect(alert.textContent).toContain('Hay datos que no son válidos');
+    expect(alert.textContent).not.toContain('English');
   });
 
   it('explains in Spanish that the email must be verified (FR-280)', () => {

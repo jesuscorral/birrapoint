@@ -13,6 +13,7 @@ import type { Subscription } from 'rxjs';
 import { forkJoin } from 'rxjs';
 
 import { ApiError } from '../../core/api/api-error';
+import { errorMessage } from '../../core/api/error-messages';
 import { CompetitionsApiService } from '../../core/api/competitions-api.service';
 import type { CompetitionDetail } from '../../core/api/competitions-api.service';
 import { EntriesApiService } from '../../core/api/entries-api.service';
@@ -41,21 +42,11 @@ import {
 } from '../../shared/components';
 import { competitionStateLabel, tableStateLabel } from '../../shared/competitions/state-labels';
 
-function toGenericApiError(error: unknown): ApiError {
-  return error instanceof ApiError
-    ? error
-    : new ApiError({ status: 0, title: 'Ha ocurrido un error inesperado.', urn: null });
-}
-
 const EVALUATION_STATUSES: Record<string, string> = {
   Submitted: 'Enviada',
   PendingConsensus: 'Pendiente de consenso',
   Confirmed: 'Confirmada',
 };
-
-function errorMessage(error: ApiError): string {
-  return error.detail ?? error.title;
-}
 
 // US9: live organizer monitoring dashboard. Table progress and closed state are updated
 // in place from EvaluationCompleted/TableClosed hub notifications (FR-037's "no reload, no
@@ -455,7 +446,7 @@ export class CompetitionMonitorComponent implements OnInit, OnDestroy {
       },
       error: (error: unknown) => {
         this.entryEvaluationsLoading.set(false);
-        this.entryEvaluationsError.set(errorMessage(toGenericApiError(error)));
+        this.entryEvaluationsError.set(errorMessage(error));
       },
     });
   }
@@ -518,7 +509,7 @@ export class CompetitionMonitorComponent implements OnInit, OnDestroy {
           });
           return;
         }
-        this.removeJudgeError.set(errorMessage(toGenericApiError(error)));
+        this.removeJudgeError.set(errorMessage(error));
       },
     });
   }
@@ -537,7 +528,7 @@ export class CompetitionMonitorComponent implements OnInit, OnDestroy {
         this.entries.set(entries);
         this.tables.set(tables);
       },
-      error: (error: unknown) => this.loadError.set(errorMessage(toGenericApiError(error))),
+      error: (error: unknown) => this.loadError.set(errorMessage(error)),
     });
   }
 

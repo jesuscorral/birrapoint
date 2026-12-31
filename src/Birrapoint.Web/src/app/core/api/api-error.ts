@@ -43,6 +43,13 @@ function isValidationProblemDetails(body: ProblemDetails): body is ValidationPro
   return typeof body['errors'] === 'object' && body['errors'] !== null;
 }
 
+/** An error that did not come from the API gets a status that no answer has, not even "offline" (0). */
+export function asApiError(error: unknown): ApiError {
+  return error instanceof ApiError
+    ? error
+    : new ApiError({ status: -1, title: GENERIC_TITLE, urn: null });
+}
+
 const GENERIC_TITLE = 'Ha ocurrido un error inesperado.';
 const STANDARD_PROBLEM_DETAILS_KEYS = new Set([
   'type',

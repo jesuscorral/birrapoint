@@ -13,7 +13,8 @@ import {
 } from '@angular/core';
 import { forkJoin } from 'rxjs';
 
-import { ApiError } from '../../core/api/api-error';
+import { asApiError } from '../../core/api/api-error';
+import { errorMessage, fieldMessages } from '../../core/api/error-messages';
 import { EntriesApiService } from '../../core/api/entries-api.service';
 import type { EntryListItem } from '../../core/api/entries-api.service';
 import { BpAlertComponent } from '../../shared/components/bp-alert/bp-alert.component';
@@ -36,15 +37,15 @@ import {
   UnassignedColumnComponent,
 } from './unassigned-column.component';
 
-function toGenericApiError(error: unknown): ApiError {
-  return error instanceof ApiError
-    ? error
-    : new ApiError({ status: 0, title: 'An unexpected error occurred.', urn: null });
-}
+const NAME_MESSAGES = {
+  name: 'Revisa el nombre: no puede repetirse ni tener más de 100 caracteres.',
+};
 
-function errorMessage(error: ApiError): string {
-  return error.detail ?? error.title;
-}
+const SEATING_MESSAGES = {
+  judgeIds: 'Alguno de los jueces ya no participa en la competición. Recarga la página.',
+  beerEntryIds:
+    'Alguna de las cervezas ya no está inscrita o está en otra mesa. Recarga la página.',
+};
 
 function toSummary(result: TableMutationResult): TableSummary {
   return {
@@ -121,7 +122,7 @@ function parseTableId(containerId: string, prefix: string, unassignedId: string)
         {{ message }}
         <bp-button
           type="button"
-          label="Dismiss"
+          label="Descartar"
           variant="ghost"
           size="sm"
           (clicked)="dismissBosWarning()"
@@ -239,13 +240,13 @@ function parseTableId(containerId: string, prefix: string, unassignedId: string)
           }
         </ul>
 
-        <!-- "Add table" is a tile alongside the rail rather than a header row of its own,
+        <!-- "Añadir mesa" is a tile alongside the rail rather than a header row of its own,
              so it costs no vertical space. It sits OUTSIDE the <ul> deliberately: as the last <li>
              it both made a form the Nth item of a list of tables for assistive tech, and scrolled
              off the right edge (taking keyboard focus with it) once the rail overflowed. Both
              controls stay rendered and labelled, which nine E2E specs address by label. -->
         @if (!readOnly()) {
-          <section aria-label="Add table" class="add-table">
+          <section aria-label="Añadir mesa" class="add-table">
             @if (tables().length === 0) {
               <p class="add-table__hint">
                 Crea la primera mesa y arrastra jueces y cervezas hasta ella.
@@ -253,13 +254,15 @@ function parseTableId(containerId: string, prefix: string, unassignedId: string)
             }
             <bp-input
               id="new-table-name"
-              label="New table name"
+              label="Nombre de la mesa"
               [value]="newTableName()"
-              (valueChange)="newTableName.set($event)"
+              [hasError]="!!nameError()"
+              [errorMessage]="nameError() ?? ''"
+              (valueChange)="onNewTableNameChange($event)"
             ></bp-input>
             <bp-button
               type="button"
-              label="Add table"
+              label="Añadir mesa"
               variant="secondary"
               [loading]="creatingTable()"
               [disabled]="!newTableName().trim() || creatingTable()"
@@ -275,24 +278,25 @@ function parseTableId(containerId: string, prefix: string, unassignedId: string)
         <div
           role="alertdialog"
           aria-modal="true"
-          aria-label="Conflict of interest"
+          aria-label="Conflicto de interés"
           class="modal-panel"
           cdkTrapFocus
           cdkTrapFocusAutoCapture
           (click)="$event.stopPropagation()"
           (keydown.escape)="dismissConflictDialog()"
         >
-          <h2>Conflict of interest</h2>
+          <h2>Conflicto de interés</h2>
           <ul>
             @for (conflict of conflicts; track conflict.judgeDisplayName) {
               <li>
-                {{ conflict.judgeDisplayName }} conflicts with: {{ conflict.blindCodes.join(', ') }}
+                {{ conflict.judgeDisplayName }} tiene un conflicto con:
+                {{ conflict.blindCodes.join(', ') }}
               </li>
             }
           </ul>
           <bp-button
             type="button"
-            label="Close"
+            label="Cerrar"
             variant="secondary"
             (clicked)="dismissConflictDialog()"
           ></bp-button>
@@ -433,7 +437,7 @@ function parseTableId(containerId: string, prefix: string, unassignedId: string)
       gap: var(--spacing-2);
       height: 100%;
       padding: var(--spacing-3);
-      /* Encloses the "Add table" form, so it reads as a control boundary too — 3:1, not 1.83:1. */
+      /* Encloses the "Añadir mesa" form, so it reads as a control boundary too — 3:1, not 1.83:1. */
       border: 1px dashed var(--color-bp-text-muted);
       border-radius: var(--radius-lg);
       background: var(--color-bp-surface);
@@ -481,17 +485,17 @@ export class TableBoardComponent implements OnInit {
   // Configurable so an embedding parent (e.g. the wizard's "Mesas" step) can nest this heading
   // correctly instead of getting a second, wrongly-leveled/English-only <h1> inside its own
   // heading hierarchy. Defaults preserve the standalone /tables route's markup byte-for-byte
-  // (E2E-locked: `page.getByRole('heading', { name: 'Table management' })`).
+  // (E2E-locked: `page.getByRole('heading', { name: 'Gestión de mesas' })`).
   readonly headingLevel = input<1 | 2>(1);
-  readonly heading = input('Table management');
+  readonly heading = input('Gestión de mesas');
   // FR-061 / Session 2026-09-19 clarification: the wizard/standalone table-management route is
   // read-only once the competition is InEvaluation or Finalized. Every drop list and drag source
-  // is disabled, the "Add table" section is hidden, and the detail modal's "Move to" control is
+  // is disabled, the "Añadir mesa" section is hidden, and the detail modal's "Mover a" control is
   // hidden — click-to-detail (open the modal, read it, Close) stays available unchanged.
   readonly readOnly = input(false);
 
-  // FR-007: an un-submitted "Add table" name is the only in-progress, un-persisted state this
-  // board ever holds (every other mutation -- drag-drop, click-to-detail "Move to" -- saves
+  // FR-007: an un-submitted "Añadir mesa" name is the only in-progress, un-persisted state this
+  // board ever holds (every other mutation -- drag-drop, click-to-detail "Mover a" -- saves
   // immediately via the API) -- so dirtiness tracks exactly that field.
   readonly dirtyChange = output<boolean>();
   // Drives the wizard stepper marker colour (via the tables-step wrapper). See boardStatus below.
@@ -505,6 +509,7 @@ export class TableBoardComponent implements OnInit {
   protected readonly newTableName = signal('');
   protected readonly creatingTable = signal(false);
   protected readonly createError = signal<string | null>(null);
+  protected readonly nameError = signal<string | null>(null);
 
   protected readonly dragError = signal<string | null>(null);
   protected readonly bosWarning = signal<string | null>(null);
@@ -682,7 +687,7 @@ export class TableBoardComponent implements OnInit {
       judges: this.api.getJudges(this.competitionId()),
     }).subscribe({
       next: ({ tables, entries, judges }) => {
-        // "Add table" is usable while this load is in flight, so a table created meanwhile may be
+        // "Añadir mesa" is usable while this load is in flight, so a table created meanwhile may be
         // missing from the response: keep it instead of replacing the whole list.
         const loadedIds = new Set(tables.map((table) => table.id));
         this.tables.update((current) => [
@@ -692,8 +697,14 @@ export class TableBoardComponent implements OnInit {
         this.entries.set(entries);
         this.judges.set(judges);
       },
-      error: (error: unknown) => this.loadError.set(errorMessage(toGenericApiError(error))),
+      error: (error: unknown) => this.loadError.set(errorMessage(error)),
     });
+  }
+
+  protected onNewTableNameChange(name: string): void {
+    this.newTableName.set(name);
+    this.nameError.set(null);
+    this.createError.set(null);
   }
 
   protected onCreateTable(): void {
@@ -704,6 +715,7 @@ export class TableBoardComponent implements OnInit {
 
     this.creatingTable.set(true);
     this.createError.set(null);
+    this.nameError.set(null);
 
     this.api.createTable(this.competitionId(), { name, judgeIds: [], beerEntryIds: [] }).subscribe({
       next: (result) => {
@@ -714,7 +726,14 @@ export class TableBoardComponent implements OnInit {
       },
       error: (error: unknown) => {
         this.creatingTable.set(false);
-        this.handleMutationError(error, this.createError);
+        const { name } = fieldMessages(error, NAME_MESSAGES).fields;
+        if (name) {
+          this.nameError.set(name);
+          // The message of the field is not announced; this notice is.
+          this.createError.set('Revisa los datos marcados.');
+        } else {
+          this.handleMutationError(error, this.createError);
+        }
       },
     });
   }
@@ -770,7 +789,7 @@ export class TableBoardComponent implements OnInit {
   }
 
   // Keyboard-accessible equivalent of the drag-and-drop reassignment (invoked from the detail
-  // modal's "Move to" control).
+  // modal's "Mover a" control).
   protected onModalMove(targetTableId: string | null): void {
     const detail = this.selectedDetail();
     if (!detail) {
@@ -815,7 +834,7 @@ export class TableBoardComponent implements OnInit {
   }
 
   // Removes from every source table first (sequentially — a judge in >1 table is only reachable
-  // via this same "Move to" path, which always fully replaces membership), then adds to the
+  // via this same "Mover a" path, which always fully replaces membership), then adds to the
   // target. Each leg only mutates local state once its own PUT resolves, so a mid-flight failure
   // never leaves local state ahead of the server: the caller sees exactly what actually committed.
   private moveJudge(judgeId: string, fromTableIds: string[], toTableId: string | null): void {
@@ -959,7 +978,11 @@ export class TableBoardComponent implements OnInit {
       return;
     }
     const count = bosFlaggedEntryIds.length;
-    this.bosWarning.set(`${count} ${count === 1 ? 'entry' : 'entries'} flagged Not Valid for BOS.`);
+    this.bosWarning.set(
+      count === 1
+        ? '1 cerveza deja de ser válida para Best of Show (BOS).'
+        : `${count} cervezas dejan de ser válidas para Best of Show (BOS).`,
+    );
   }
 
   // Deliberately leaves sortBy alone: it is an ordering preference, not a filter, and resetting it
@@ -979,13 +1002,15 @@ export class TableBoardComponent implements OnInit {
   }
 
   private handleMutationError(error: unknown, messageSignal: WritableSignal<string | null>): void {
-    const apiError = toGenericApiError(error);
+    const apiError = asApiError(error);
     if (apiError.urn === 'urn:birrapoint:conflict-of-interest') {
       const rawConflicts = (apiError.extensions['conflicts'] as RawConflict[] | undefined) ?? [];
       this.conflictDialog.set(this.resolveConflicts(rawConflicts));
       return;
     }
-    messageSignal.set(errorMessage(apiError));
+    // `name` is not here: a table is not renamed on the board, only created (see onCreateTable()).
+    const { judgeIds, beerEntryIds } = fieldMessages(error, SEATING_MESSAGES).fields;
+    messageSignal.set(judgeIds ?? beerEntryIds ?? errorMessage(error));
   }
 
   private resolveConflicts(rawConflicts: RawConflict[]): ResolvedConflict[] {
