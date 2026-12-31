@@ -38,7 +38,7 @@ and assert the absence of `beerName`/participant fields.
 
 | Event | Payload | Trigger |
 |-------|---------|---------|
-| `EvaluationCompleted` | `{ tableId, blindCode, judgeDisplayName, tableProgress: { completed, expected, percent } }` | each confirmed/provisional submission (FR-037, ≤1 s) |
+| `EvaluationCompleted` | `{ tableId, blindCode, judgeDisplayName, tableProgress: { completed, expected, percent } }` | each confirmed/provisional submission (FR-037, ≤1 s). `tableProgress` counts only the active judges (FR-383). The progress screens re-fetch on it, and on the events of the four rows below (FR-387) |
 | `TableOrderFixed` | same as judge event | order fixed |
 | `DiscrepancyRaised` / `DiscrepancyResolved` | as above | consensus monitoring |
 | `TableClosed` | `{ tableId, consolidatedScores: [{ blindCode, mean }] }` | FR-033 + FR-042 |
