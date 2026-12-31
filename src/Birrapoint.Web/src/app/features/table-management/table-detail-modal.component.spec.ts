@@ -66,8 +66,8 @@ describe('TableDetailModalComponent', () => {
     const fixture = createComponent(beer, []);
 
     const text = fixture.nativeElement.textContent as string;
-    expect(text).not.toContain('Category');
-    expect(text).not.toContain('BJCP category');
+    // Also covers "Categoría BJCP".
+    expect(text).not.toContain('Categoría');
   });
 
   it('shows only the real ABV%, omitting the range of the style, when abvLow and abvHigh are both null', () => {

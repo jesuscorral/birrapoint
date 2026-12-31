@@ -1454,18 +1454,9 @@ export class EvaluationSheetComponent implements OnInit, OnDestroy {
       return 'No hemos podido guardar esta evaluación localmente (el almacenamiento de tu dispositivo puede estar lleno o restringido). Vuelve a intentarlo, o usa otro dispositivo o navegador.';
     }
 
-    switch (error.urn) {
-      case 'urn:birrapoint:order-not-fixed':
-        return 'El orden de cata de esta mesa todavía no ha sido fijado.';
-      case 'urn:birrapoint:out-of-sequence':
-        return 'Esta muestra no es la siguiente en tu orden de cata. Vuelve atrás y actualiza la mesa.';
-      case 'urn:birrapoint:table-closed':
-        return 'Esta mesa ha sido cerrada; ya no se pueden enviar más evaluaciones.';
-      case 'urn:birrapoint:invalid-state-transition':
-        return 'Esta competición no está actualmente abierta para evaluación.';
-      default:
-        return errorMessage(error);
-    }
+    return error.urn === 'urn:birrapoint:invalid-state-transition'
+      ? 'Esta competición no está actualmente abierta para evaluación.'
+      : errorMessage(error);
   }
 
   // The number field of earlier versions could leave a draft out of range. The bar cannot show it,
