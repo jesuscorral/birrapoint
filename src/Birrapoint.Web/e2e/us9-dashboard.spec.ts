@@ -48,11 +48,11 @@ function uniqueCompetitionName(): string {
 }
 
 function beerToken(scope: Page | Locator, blindCode: string): Locator {
-  return scope.getByRole('button', { name: `Beer ${blindCode} — view details`, exact: true });
+  return scope.getByRole('button', { name: `Cerveza ${blindCode} — ver detalles`, exact: true });
 }
 
 function judgeSeat(scope: Page | Locator, displayName: string): Locator {
-  return scope.getByRole('button', { name: `Judge ${displayName} — view details`, exact: true });
+  return scope.getByRole('button', { name: `Juez ${displayName} — ver detalles`, exact: true });
 }
 
 function mesaCard(page: Page, name: string): Locator {
@@ -140,7 +140,7 @@ test.describe('US9 — live organizer monitoring dashboard', () => {
     const bosBlindCode = await blindCodeForStyle(page, competitionId, BOS_STYLE_CODE);
 
     await page.goto(`/organizer/competitions/${competitionId}/tables`);
-    await expect(page.getByRole('heading', { name: 'Table management' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Gestión de mesas' })).toBeVisible();
 
     await addTable(page, 'Mesa 1');
     const mesa1 = mesaCard(page, 'Mesa 1');

@@ -17,7 +17,7 @@ const JUDGE_A_SCORES = [4, 2, 8, 2, 4];
 const JUDGE_B_SCORES = [5, 2, 9, 3, 4];
 
 function judgeSeat(scope: Page | Locator, displayName: string): Locator {
-  return scope.getByRole('button', { name: `Judge ${displayName} — view details`, exact: true });
+  return scope.getByRole('button', { name: `Juez ${displayName} — ver detalles`, exact: true });
 }
 
 async function advanceCompetitionState(

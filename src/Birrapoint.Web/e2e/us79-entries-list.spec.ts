@@ -198,8 +198,8 @@ test.describe('US79, US80 — entries with their payment, and the file', () => {
     const registered = [...(await blindCodesByStyle(page, id)).values()].flat();
     expect(registered).toHaveLength(1);
     await page.goto(`/organizer/competitions/${id}/tables`);
-    const beers = page.getByRole('button', { name: /^Beer .* — view details$/ });
+    const beers = page.getByRole('button', { name: /^Cerveza .* — ver detalles$/ });
     await expect(beers).toHaveCount(1);
-    await expect(beers).toHaveAccessibleName(`Beer ${registered[0]} — view details`);
+    await expect(beers).toHaveAccessibleName(`Cerveza ${registered[0]} — ver detalles`);
   });
 });

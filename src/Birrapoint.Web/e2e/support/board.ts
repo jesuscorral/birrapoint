@@ -1,7 +1,7 @@
 import { expect, Locator, Page } from '@playwright/test';
 
 function beerToken(scope: Page | Locator, blindCode: string): Locator {
-  return scope.getByRole('button', { name: `Beer ${blindCode} — view details`, exact: true });
+  return scope.getByRole('button', { name: `Cerveza ${blindCode} — ver detalles`, exact: true });
 }
 
 // Angular CDK drag-drop is pointer-event-based, not native HTML5 DnD, so Playwright's dragTo()
@@ -80,6 +80,6 @@ export async function waitForBoardLoaded(page: Page): Promise<void> {
 /** Creates a table from the board form once the board has loaded. */
 export async function addTable(page: Page, name: string): Promise<void> {
   await waitForBoardLoaded(page);
-  await page.getByLabel('New table name').fill(name);
-  await page.getByRole('button', { name: 'Add table' }).click();
+  await page.getByLabel('Nombre de la mesa').fill(name);
+  await page.getByRole('button', { name: 'Añadir mesa' }).click();
 }

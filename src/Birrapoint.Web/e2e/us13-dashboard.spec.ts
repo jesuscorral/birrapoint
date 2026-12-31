@@ -178,9 +178,9 @@ test.describe('US13 — organizer competition selection', () => {
     // happens here while the competition is still Active; no judges/beers are needed — an
     // otherwise-empty table still defaults to TableState.Open until explicitly closed.
     await page.goto(`/organizer/competitions/${competitionId}/tables`);
-    await expect(page.getByRole('heading', { name: 'Table management' })).toBeVisible();
-    await page.getByLabel('New table name').fill('Blocking Table');
-    await page.getByRole('button', { name: 'Add table' }).click();
+    await expect(page.getByRole('heading', { name: 'Gestión de mesas' })).toBeVisible();
+    await page.getByLabel('Nombre de la mesa').fill('Blocking Table');
+    await page.getByRole('button', { name: 'Añadir mesa' }).click();
     await expect(tableCard(page, 'Blocking Table')).toBeVisible();
 
     await page.goto('/organizer/dashboard');
