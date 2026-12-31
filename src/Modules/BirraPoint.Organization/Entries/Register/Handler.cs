@@ -298,12 +298,17 @@ internal sealed class Handler(
                 .ToListAsync(cancellationToken),
             StringComparer.Ordinal);
 
+        // Every reader lists the beers of a form by id. Ids made in the same millisecond have no order of their own, so
+        // they are sorted here to keep the order in which the beers were typed.
+        var ids = new Queue<Guid>(request.Beers!.Select(_ => Guid.CreateVersion7(now)).Order());
+
         var entries = new List<BeerEntry>(request.Beers!.Count);
         foreach (var beer in request.Beers)
         {
             var data = BeerInput.From(beer, [currentUser.Email, participant.Email]);
             var entry = new BeerEntry
             {
+                Id = ids.Dequeue(),
                 CompetitionId = competitionId,
                 ParticipantId = participant.Id,
                 BeerName = data.BeerName,
