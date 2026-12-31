@@ -36,7 +36,7 @@ import {
   COLOR_OPTIONS,
   FOAM_OPTIONS,
   OFF_FLAVOR_OPTIONS,
-} from './evaluation-descriptor-catalog';
+} from '../../shared/evaluations/evaluation-descriptor-catalog';
 import { StyleReferencePanelComponent } from './style-reference/style-reference-panel.component';
 import { TastingOrderApiService } from '../judge-tables/tasting-order-api.service';
 import type { JudgeSample, JudgeTableSummary } from '../judge-tables/tasting-order-api.service';
