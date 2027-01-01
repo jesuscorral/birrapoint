@@ -20,8 +20,8 @@ HCP Terraform workspace and the environment's committed `.tfvars`. Nothing below
 | `workflows.yml` | Changes to `.github/**` | actionlint, script tests | nothing |
 | `pr.yml` | PRs to `main` | Title/description check, area and size labels (ADR-0036) | nothing |
 | `release.yml` | Manual | Gates and E2E smoke on the release SHA, then publishes `<ns>/birrapoint-*-release:X.Y.Z`, tag, GitHub Release, bumps `version.txt` | Docker Hub |
-| `deploy-azure.yml` | Manual, approval | Applies the Azure Terraform root with a release version (ADR-0022), then waits for healthy revisions | Azure OIDC, HCP Terraform, Neon, SMTP, `azure-production` environment |
-| `deploy-aws.yml` | Manual, approval | Applies the AWS Terraform root with a release version (ADR-0022, ADR-0023), then waits for stable ECS services | AWS OIDC role, HCP Terraform, Neon, SMTP, `aws-production` environment |
+| `deploy-azure.yml` | Manual, approval | Applies the Azure Terraform root with a release version (ADR-0022), then waits for healthy revisions | Azure OIDC, HCP Terraform, Neon, CloudAMQP, SMTP, `azure-production` environment |
+| `deploy-aws.yml` | Manual, approval | Applies the AWS Terraform root with a release version (ADR-0022, ADR-0023), then waits for stable ECS services | AWS OIDC role, HCP Terraform, Neon, CloudAMQP, SMTP, `aws-production` environment |
 
 Commands are PowerShell, run from the repository root after `gh auth login`.
 
@@ -55,6 +55,18 @@ secret. The workflows read `vars.IMAGE_NAMESPACE`,
 and a secret would also mask every image name in the logs as `***`. The six repositories
 (`birrapoint-{api,web,keycloak}` and `birrapoint-{api,web,keycloak}-release`) are created by the
 first push.
+
+### CloudAMQP key (deploys)
+
+Both deploy workflows need the **customer API key** of the CloudAMQP account
+(<https://customer.cloudamqp.com/apikeys>) as `CLOUDAMQP_APIKEY`, an environment secret like `NEON_API_KEY`. Set it for
+the environment of the cloud you deploy (value prompted):
+
+```powershell
+gh secret set CLOUDAMQP_APIKEY --env azure-production   # or --env aws-production
+```
+
+What it creates, costs and limits: [Message broker](azure.md#message-broker).
 
 ## 2. The release bot and `main`
 

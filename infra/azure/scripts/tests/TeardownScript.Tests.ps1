@@ -40,6 +40,7 @@ BeforeAll {
                 $name = $args[3]
                 if ($name -eq 'environment') { $global:Td.StateEnvironment }
                 elseif ($name -eq 'neon_project_id' -and $global:Td.StateNeonId) { $global:Td.StateNeonId }
+                elseif ($name -eq 'cloudamqp_instance_id' -and $global:Td.StateAmqpId) { $global:Td.StateAmqpId }
                 else { $global:LASTEXITCODE = 1 }
             }
             'destroy' { $global:LASTEXITCODE = $global:Td.DestroyExit }
@@ -48,6 +49,19 @@ BeforeAll {
 
     function global:Invoke-RestMethod {
         param($Uri, $Method = 'Get', $Headers, $TimeoutSec)
+        if ($Uri -like '*cloudamqp*') {
+            $expected = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes(':amqp-key'))
+            if ($Headers.Authorization -cne $expected) { throw 'CloudAMQP expects the key as the password of an empty user.' }
+            if ($Method -eq 'Delete') {
+                $id = $Uri -replace '^.*/instances/', ''
+                [void] $global:TdCalls.Add("cloudamqp DELETE $id")
+                $global:Td.AmqpDeleted += $id
+                return
+            }
+            # One instance by id would also return its password: only the list may be read.
+            if ($Uri -notlike '*/api/instances') { throw "Unexpected CloudAMQP call: $Uri" }
+            return , @($global:Td.AmqpInstances | Where-Object { $global:Td.AmqpDeleted -notcontains "$($_.id)" })
+        }
         if ($Method -eq 'Delete') {
             [void] $global:TdCalls.Add('neon DELETE ' + ($Uri -replace '^.*/projects/', ''))
             $global:Td.NeonDeleted += ($Uri -replace '^.*/projects/', '')
@@ -71,6 +85,7 @@ BeforeAll {
             StateList        = @('azurerm_resource_group.main')
             StateEnvironment = 'prod'
             StateNeonId      = 'p-state'
+            StateAmqpId      = '11'
             DestroyExit      = 0
             GroupDeleted     = $false
             VaultPurged      = $false
@@ -79,6 +94,12 @@ BeforeAll {
                 [pscustomobject]@{ id = 'p-state'; name = 'birrapoint-prod-neon' },
                 [pscustomobject]@{ id = 'p-dup'; name = 'birrapoint-prod-neon' },
                 [pscustomobject]@{ id = 'p-aws'; name = 'birrapoint-prod-aws-neon' }
+            )
+            AmqpDeleted      = @()
+            AmqpInstances    = @(
+                [pscustomobject]@{ id = 11; name = 'birrapoint-prod-amqp' },
+                [pscustomobject]@{ id = 12; name = 'birrapoint-prod-amqp' },
+                [pscustomobject]@{ id = 13; name = 'birrapoint-prod-aws-amqp' }
             )
         }
     }
@@ -90,8 +111,8 @@ BeforeAll {
         $global:TdCalls.Clear()
         $global:TdChdir.Clear()
         $saved = @{}
-        foreach ($name in 'NEON_API_KEY', 'TF_VAR_neon_org_id', 'TF_WORKSPACE') { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
-        $env:NEON_API_KEY = 'test-key'; $env:TF_VAR_neon_org_id = 'org-1'; $env:TF_WORKSPACE = 'ws'
+        foreach ($name in 'NEON_API_KEY', 'CLOUDAMQP_APIKEY', 'TF_VAR_neon_org_id', 'TF_WORKSPACE') { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
+        $env:NEON_API_KEY = 'test-key'; $env:CLOUDAMQP_APIKEY = 'amqp-key'; $env:TF_VAR_neon_org_id = 'org-1'; $env:TF_WORKSPACE = 'ws'
         $thrown = $null
         try { & (Join-Path $script:ScriptDir 'teardown.ps1') -Environment $Environment @Parameters *>&1 | Out-Null }
         catch { $thrown = $_.Exception.Message }
@@ -103,7 +124,7 @@ BeforeAll {
         @($global:TdCalls | Where-Object {
                 $_ -match '^az group delete' -or $_ -match '^az keyvault purge' -or
                 $_ -match '^az monitor log-analytics workspace delete' -or
-                $_ -match '^terraform destroy' -or $_ -match '^neon DELETE'
+                $_ -match '^terraform destroy' -or $_ -match '^(neon|cloudamqp) DELETE'
             })
     }
 }
@@ -210,5 +231,36 @@ Describe 'teardown.ps1 orchestration' {
 
         $thrown | Should -Match 'p-aws'
         Get-Mutation | Should -BeNullOrEmpty
+    }
+
+    It 'deletes only the CloudAMQP instance of the state, never another one with the same name' {
+        $thrown = Invoke-Teardown (New-Scenario) @{ Force = $true }
+
+        $thrown | Should -BeNullOrEmpty
+        @($global:TdCalls | Where-Object { $_ -like 'cloudamqp DELETE*' }) | Should -Be @('cloudamqp DELETE 11')
+    }
+
+    It 'refuses, before any mutation, when the CloudAMQP id of the state carries the other cloud name' {
+        $scenario = New-Scenario
+        $scenario.StateAmqpId = '13'
+
+        $thrown = Invoke-Teardown $scenario @{ Force = $true }
+
+        $thrown | Should -Match "'13'"
+        Get-Mutation | Should -BeNullOrEmpty
+    }
+
+    It 'with an empty state deletes a CloudAMQP instance only by an explicit -CloudAmqpInstanceId' {
+        $scenario = New-Scenario
+        $scenario.StateList = @()
+        $scenario.StateNeonId = $null
+        $scenario.StateAmqpId = $null
+
+        $null = Invoke-Teardown $scenario @{ Force = $true }
+        @($global:TdCalls | Where-Object { $_ -like 'cloudamqp DELETE*' }) | Should -BeNullOrEmpty
+
+        $thrown = Invoke-Teardown $scenario @{ Force = $true; CloudAmqpInstanceId = '12' }
+        $thrown | Should -BeNullOrEmpty
+        @($global:TdCalls | Where-Object { $_ -like 'cloudamqp DELETE*' }) | Should -Be @('cloudamqp DELETE 12')
     }
 }

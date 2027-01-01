@@ -13,8 +13,8 @@ one. Specification: `specs/152-rabbitmq-transport/`.
 
 - `Messaging:Transport:Type` = `Postgres` (default) or `RabbitMq`, with the address in `ConnectionStrings:rabbitmq`.
   Same bus, consumers, queue names, outbox, inbox and retries. Durable classic queues. No broker plugin.
-- Local: Aspire runs RabbitMQ. Cloud: managed CloudAMQP, one instance per deployment. The cloud part is a later
-  change; until then the deployments stay on PostgreSQL.
+- Local: Aspire runs RabbitMQ. Cloud: managed CloudAMQP, one instance per deployment, and RabbitMQ by default
+  (`messaging_transport`); runbook in [azure.md](../deployment/azure.md#message-broker).
 - **Delayed messages** (the delay plugin is not on CloudAMQP shared plans): two queues without consumer per delayed
   message type, `<entity>_delay_short` (up to 5 minutes) and `<entity>_delay_long`, with per-message expiry and
   dead-letter to the message's exchange. Sends are `mandatory`, so a missing queue keeps the message in the outbox.
@@ -58,7 +58,7 @@ one. Specification: `specs/152-rabbitmq-transport/`.
 - **Stop the running version before changing the transport, in both directions.** The drain guard and `OutboxAddresses`
   run once, at start. On Azure the old revision keeps working until the new one is ready, so a message it moves to the old
   transport after the check has no reader, and a row it stages in the outbox blocks the outbox of the new one until a
-  restart. AWS stops the old task first. The Azure runbook will make it a step (FR-409).
+  restart. AWS stops the old task first. The runbooks make it a step (FR-409).
 - Two transports to maintain and test.
 - A delayed message can be late when one with a longer wait is ahead in its queue (a queue expires only its first).
 - On the free plan, failed messages in `_error` are lost if the queue is deleted for idleness.

@@ -26,5 +26,11 @@ neon_history_retention_seconds = 21600
 # Neon organization: an account identifier, not committed. Only needed when the API key spans
 # several organizations: export TF_VAR_neon_org_id=org-... locally, or set the NEON_ORG_ID GitHub variable.
 
+# Message broker (ADR-0059). Before changing the transport of a running deployment, read "Message broker"
+# in Docs/deployment/azure.md.
+messaging_transport = "RabbitMq"
+cloudamqp_plan      = "lemur"
+cloudamqp_region    = "amazon-web-services::eu-west-1"
+
 key_vault_secrets_officer_principal_ids = []
 # key_vault_name = "birrapoint-prod-kv-x7"   # only if birrapoint-prod-kv is taken (globally unique)

@@ -13,7 +13,7 @@ This is the end-to-end validation guide for the feature. Commands mirror `CLAUDE
 - Aspire CLI ≥ 13.6.4 (matches the AppHost SDK; optional: `aspire agent mcp` lets coding agents read resource status, logs and traces of the running local stack, ADR-0039)
 - Node.js 24+ / npm 10+ (Jest loads `jest.config.ts` via Node's native TS type stripping — no ts-node)
 - Cloud deployment only (Azure or AWS, one per deployment): Azure CLI (`az login`), Terraform ≥ 1.9,
-  a Docker Hub account (`docker login`), a Neon API key in `NEON_API_KEY`, SMTP relay credentials —
+  a Docker Hub account (`docker login`), a Neon API key in `NEON_API_KEY`, a CloudAMQP API key in `CLOUDAMQP_APIKEY`, SMTP relay credentials —
   details in `Docs/deployment/azure.md` (AWS: `Docs/deployment/aws.md`)
 
 ## Environment up
@@ -101,7 +101,7 @@ workflow and teardown (commands below).
 # infra/azure/environments/prod/terraform.tfvars or TF_VAR_* (secrets only).
 # State: HCP Terraform workspace birrapoint-azure-prod in Local execution mode (ADR-0022, ADR-0046).
 # Images are published to Docker Hub by GitHub Actions (ci.yml: latest; release.yml: X.Y.Z).
-export TF_CLOUD_ORGANIZATION=<org> TF_WORKSPACE=birrapoint-azure-prod NEON_API_KEY=<neon api key>
+export TF_CLOUD_ORGANIZATION=<org> TF_WORKSPACE=birrapoint-azure-prod NEON_API_KEY=<neon api key> CLOUDAMQP_APIKEY=<cloudamqp api key>
 terraform -chdir=infra/azure/environments/prod init
 terraform -chdir=infra/azure/environments/prod apply -var-file=prod.tfvars -var release_version=X.Y.Z \
     [-var api_version=X.Y.Z] [-var web_version=X.Y.Z] [-var keycloak_version=X.Y.Z]

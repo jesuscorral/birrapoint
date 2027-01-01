@@ -29,7 +29,7 @@ public sealed class BirraPointSecretsTests
     {
         Assert.Equal(
             [
-                "ConnectionStrings--db", "ConnectionStrings--dbDirect", "Keycloak--AdminClientSecret", "Smtp--Password",
+                "ConnectionStrings--db", "ConnectionStrings--dbDirect", "ConnectionStrings--rabbitmq", "Keycloak--AdminClientSecret", "Smtp--Password",
                 "Stripe--SecretKey", "Stripe--WebhookSecret",
             ],
             Configured().Secrets.Select(secret => secret.Name));

@@ -133,7 +133,7 @@ infra/           ADR-0046. azure/: environments/<env>/ (root: providers, backend
                  modules/{platform,key-vault,container-app}/ (+ tests/), scripts/ (teardown.ps1 +
                  Teardown.psm1 + Pester tests/); aws/: same shape, modules/{network,alb,cloudfront,
                  ecs-cluster,ecs-service,secrets}/;
-                 shared/modules/neon/; keycloak/ (realm, theme, Dockerfile, dapr-secrets). No Markdown in infra/.
+                 shared/modules/{neon,cloudamqp}/; keycloak/ (realm, theme, Dockerfile, dapr-secrets). No Markdown in infra/.
 Docs/deployment/ {azure,aws}.md (per-cloud deploy, state, secrets, CI setup), ci-setup.md, keycloak-admin.md;
                  Docs/design/keycloak-theme.md
 tests/perf/      k6 API budgets (api-budgets.js)

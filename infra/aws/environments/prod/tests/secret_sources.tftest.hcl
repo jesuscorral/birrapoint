@@ -41,6 +41,7 @@ mock_provider "aws" {
   }
 }
 mock_provider "neon" {}
+mock_provider "cloudamqp" {}
 mock_provider "random" {}
 
 variables {
@@ -81,6 +82,14 @@ run "each_secret_receives_its_own_source" {
       org_id                 = null
     }
   }
+  override_module {
+    target = module.cloudamqp
+    outputs = {
+      instance_id   = "1234"
+      instance_name = "birrapoint-prod-aws-amqp"
+      url           = "amqps://broker-source"
+    }
+  }
   override_resource {
     target          = random_password.keycloak_admin
     override_during = plan
@@ -117,6 +126,10 @@ run "each_secret_receives_its_own_source" {
   assert {
     condition     = nonsensitive(module.secrets.secret_values["ConnectionStrings--dbDirect"]) == "neon-direct"
     error_message = "ConnectionStrings--dbDirect must hold the direct connection string"
+  }
+  assert {
+    condition     = nonsensitive(module.secrets.secret_values["ConnectionStrings--rabbitmq"]) == "amqps://broker-source"
+    error_message = "ConnectionStrings--rabbitmq must hold the address of the CloudAMQP instance"
   }
   assert {
     condition     = nonsensitive(module.secrets.secret_values["Keycloak--AdminClientSecret"]) == "random-api-admin-client"

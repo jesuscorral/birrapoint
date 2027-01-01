@@ -25,6 +25,7 @@ mock_provider "azurerm" {
   }
 }
 mock_provider "neon" {}
+mock_provider "cloudamqp" {}
 mock_provider "random" {}
 mock_provider "time" {}
 
@@ -545,6 +546,14 @@ run "each_vault_secret_receives_its_own_source" {
       org_id                 = null
     }
   }
+  override_module {
+    target = module.cloudamqp
+    outputs = {
+      instance_id   = "1234"
+      instance_name = "birrapoint-prod-amqp"
+      url           = "amqps://broker-source"
+    }
+  }
   override_resource {
     target          = random_password.keycloak_admin
     override_during = plan
@@ -567,6 +576,10 @@ run "each_vault_secret_receives_its_own_source" {
   assert {
     condition     = nonsensitive(module.key_vault.secret_values["ConnectionStrings--dbDirect"]) == "neon-direct"
     error_message = "ConnectionStrings--dbDirect must hold the direct connection string"
+  }
+  assert {
+    condition     = nonsensitive(module.key_vault.secret_values["ConnectionStrings--rabbitmq"]) == "amqps://broker-source"
+    error_message = "ConnectionStrings--rabbitmq must hold the address of the CloudAMQP instance"
   }
   assert {
     condition     = nonsensitive(module.key_vault.secret_values["Keycloak--AdminClientSecret"]) == "random-api-admin-client"
@@ -635,6 +648,14 @@ run "stripe_secrets_are_stored_and_are_no_plain_setting" {
       org_id                 = null
     }
   }
+  override_module {
+    target = module.cloudamqp
+    outputs = {
+      instance_id   = "1234"
+      instance_name = "birrapoint-prod-amqp"
+      url           = "amqps://broker-source"
+    }
+  }
 
   variables {
     stripe_secret_key     = "not-a-real-key"
@@ -648,6 +669,10 @@ run "stripe_secrets_are_stored_and_are_no_plain_setting" {
   assert {
     condition     = !strcontains(jsonencode([for c in [module.api.container, module.web.container, module.keycloak.container] : [for e in c.env : e.value]]), "not-a-real-key") && !strcontains(jsonencode([for c in [module.api.container, module.web.container, module.keycloak.container] : [for e in c.env : e.value]]), "not-a-real-webhook-secret")
     error_message = "no container may receive a payment secret as a setting"
+  }
+  assert {
+    condition     = !strcontains(jsonencode([for c in [module.api.container, module.web.container, module.keycloak.container] : [for e in c.env : e.value]]), "amqps://")
+    error_message = "no container may receive the address of the broker as a setting (FR-404)"
   }
   assert {
     condition     = !strcontains(jsonencode([for c in [module.api.container, module.web.container, module.keycloak.container] : [for e in c.env : e.value]]), "Stripe--")
@@ -682,4 +707,80 @@ run "stripe_webhook_secret_without_secret_key_is_rejected" {
   }
 
   expect_failures = [var.stripe_webhook_secret]
+}
+
+# --- Message broker (US94, FR-403 to FR-405) --------------------------------------------------------
+
+run "the_api_uses_rabbitmq_by_default" {
+  command = plan
+
+  assert {
+    condition     = [for e in module.api.container.env : e.value if e.name == "Messaging__Transport__Type"] == ["RabbitMq"]
+    error_message = "the API must receive Messaging__Transport__Type=RabbitMq by default"
+  }
+  assert {
+    condition     = module.cloudamqp.instance_name == "birrapoint-prod-amqp"
+    error_message = "the CloudAMQP instance must be birrapoint-prod-amqp: both clouds share the account, and teardown.ps1 checks the name"
+  }
+  assert {
+    condition     = module.cloudamqp.plan == "lemur" && module.cloudamqp.region == "amazon-web-services::eu-west-1"
+    error_message = "the instance must use the free plan and its default region"
+  }
+}
+
+run "the_way_back_to_postgres_keeps_the_instance" {
+  command = plan
+
+  variables {
+    messaging_transport = "Postgres"
+  }
+
+  assert {
+    condition     = [for e in module.api.container.env : e.value if e.name == "Messaging__Transport__Type"] == ["Postgres"] && module.cloudamqp.instance_name == "birrapoint-prod-amqp"
+    error_message = "messaging_transport must reach the API, and the instance must stay: it may still hold messages"
+  }
+}
+
+run "the_plan_and_region_of_the_broker_are_settings" {
+  command = plan
+
+  variables {
+    cloudamqp_plan   = "bunny-1"
+    cloudamqp_region = "azure-arm::northeurope"
+  }
+
+  assert {
+    condition     = module.cloudamqp.plan == "bunny-1" && module.cloudamqp.region == "azure-arm::northeurope"
+    error_message = "cloudamqp_plan and cloudamqp_region must reach the instance"
+  }
+}
+
+run "unknown_messaging_transport_is_rejected" {
+  command = plan
+
+  variables {
+    messaging_transport = "Kafka"
+  }
+
+  expect_failures = [var.messaging_transport]
+}
+
+run "a_plan_of_another_broker_is_rejected" {
+  command = plan
+
+  variables {
+    cloudamqp_plan = "lemming"
+  }
+
+  expect_failures = [var.cloudamqp_plan]
+}
+
+run "a_region_without_provider_is_rejected" {
+  command = plan
+
+  variables {
+    cloudamqp_region = "eu-central-1"
+  }
+
+  expect_failures = [var.cloudamqp_region]
 }

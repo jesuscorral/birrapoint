@@ -46,6 +46,11 @@ output "neon_project_id" {
   value       = module.neon.project_id
 }
 
+output "cloudamqp_instance_id" {
+  description = "CloudAMQP instance id; infra/aws/scripts/teardown.ps1 deletes the instance by it."
+  value       = module.cloudamqp.instance_id
+}
+
 output "keycloak_admin_password" {
   description = "Keycloak bootstrap admin password (user `admin`). Read with `terraform output -raw keycloak_admin_password`."
   value       = random_password.keycloak_admin.result

@@ -45,6 +45,7 @@ mock_provider "aws" {
   }
 }
 mock_provider "neon" {}
+mock_provider "cloudamqp" {}
 mock_provider "random" {}
 
 variables {

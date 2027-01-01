@@ -25,6 +25,7 @@ variables {
   }
   api_db_pooled           = "source-pooled"
   api_db_direct           = "source-direct"
+  rabbitmq_url            = "source-rabbitmq"
   api_admin_client_secret = "source-api-admin-client"
   keycloak_db_password    = "source-keycloak-db"
   keycloak_admin_password = "source-keycloak-admin"
@@ -63,8 +64,8 @@ run "each_secret_holds_its_own_input" {
   command = plan
 
   assert {
-    condition     = nonsensitive(aws_secretsmanager_secret_version.app["ConnectionStrings--db"].secret_string) == "source-pooled" && nonsensitive(aws_secretsmanager_secret_version.app["ConnectionStrings--dbDirect"].secret_string) == "source-direct"
-    error_message = "the pooled and direct connection strings must not be swapped"
+    condition     = nonsensitive(aws_secretsmanager_secret_version.app["ConnectionStrings--db"].secret_string) == "source-pooled" && nonsensitive(aws_secretsmanager_secret_version.app["ConnectionStrings--dbDirect"].secret_string) == "source-direct" && nonsensitive(aws_secretsmanager_secret_version.app["ConnectionStrings--rabbitmq"].secret_string) == "source-rabbitmq"
+    error_message = "the pooled and direct connection strings and the broker address must not be swapped"
   }
   assert {
     condition     = nonsensitive(aws_secretsmanager_secret_version.app["Keycloak--AdminClientSecret"].secret_string) == "source-api-admin-client" && nonsensitive(aws_secretsmanager_secret_version.app["keycloak-bootstrap-admin-password"].secret_string) == "source-keycloak-admin"
@@ -94,7 +95,7 @@ run "task_roles_read_only_their_own_secrets" {
 
   # Literal sets: BirraPointSecrets.cs (API) and infra/azure/modules/key-vault/main.tf (Keycloak).
   assert {
-    condition     = toset(local.app_secret_names.api) == toset(["ConnectionStrings--db", "ConnectionStrings--dbDirect", "Keycloak--AdminClientSecret", "Smtp--Password"])
+    condition     = toset(local.app_secret_names.api) == toset(["ConnectionStrings--db", "ConnectionStrings--dbDirect", "ConnectionStrings--rabbitmq", "Keycloak--AdminClientSecret", "Smtp--Password"])
     error_message = "the API reads exactly the secrets BirraPointSecrets.cs asks for"
   }
   assert {
@@ -102,7 +103,7 @@ run "task_roles_read_only_their_own_secrets" {
     error_message = "Keycloak reads exactly the secrets its DAPR_SECRETS mapping lists"
   }
   assert {
-    condition     = toset(jsondecode(aws_iam_role_policy.task_secrets["api"].policy).Statement[0].Resource) == toset([for n in ["ConnectionStrings--db", "ConnectionStrings--dbDirect", "Keycloak--AdminClientSecret", "Smtp--Password"] : aws_secretsmanager_secret.app[n].arn])
+    condition     = toset(jsondecode(aws_iam_role_policy.task_secrets["api"].policy).Statement[0].Resource) == toset([for n in ["ConnectionStrings--db", "ConnectionStrings--dbDirect", "ConnectionStrings--rabbitmq", "Keycloak--AdminClientSecret", "Smtp--Password"] : aws_secretsmanager_secret.app[n].arn])
     error_message = "the API role must reference exactly the API's secrets"
   }
   assert {
@@ -139,15 +140,15 @@ run "task_roles_without_smtp_password" {
   }
 
   assert {
-    condition     = toset(local.app_secret_names.api) == toset(["ConnectionStrings--db", "ConnectionStrings--dbDirect", "Keycloak--AdminClientSecret"])
-    error_message = "without an SMTP password the API reads three secrets"
+    condition     = toset(local.app_secret_names.api) == toset(["ConnectionStrings--db", "ConnectionStrings--dbDirect", "ConnectionStrings--rabbitmq", "Keycloak--AdminClientSecret"])
+    error_message = "without an SMTP password the API reads four secrets"
   }
   assert {
     condition     = toset(local.app_secret_names.keycloak) == toset(["keycloak-db-password", "keycloak-bootstrap-admin-password", "Keycloak--AdminClientSecret"])
     error_message = "without an SMTP password Keycloak reads three secrets"
   }
   assert {
-    condition     = length(jsondecode(aws_iam_role_policy.task_secrets["api"].policy).Statement[0].Resource) == 3 && length(jsondecode(aws_iam_role_policy.task_secrets["keycloak"].policy).Statement[0].Resource) == 3
+    condition     = length(jsondecode(aws_iam_role_policy.task_secrets["api"].policy).Statement[0].Resource) == 4 && length(jsondecode(aws_iam_role_policy.task_secrets["keycloak"].policy).Statement[0].Resource) == 3
     error_message = "the policies must not reference a missing Smtp--Password secret"
   }
   assert {
@@ -194,7 +195,7 @@ run "stripe_secrets_are_stored_and_readable_only_by_the_api" {
     error_message = "each payment secret must be stored under its name with its own value"
   }
   assert {
-    condition     = toset(jsondecode(aws_iam_role_policy.task_secrets["api"].policy).Statement[0].Resource) == toset([for n in ["ConnectionStrings--db", "ConnectionStrings--dbDirect", "Keycloak--AdminClientSecret", "Smtp--Password", "Stripe--SecretKey", "Stripe--WebhookSecret"] : aws_secretsmanager_secret.app[n].arn])
+    condition     = toset(jsondecode(aws_iam_role_policy.task_secrets["api"].policy).Statement[0].Resource) == toset([for n in ["ConnectionStrings--db", "ConnectionStrings--dbDirect", "ConnectionStrings--rabbitmq", "Keycloak--AdminClientSecret", "Smtp--Password", "Stripe--SecretKey", "Stripe--WebhookSecret"] : aws_secretsmanager_secret.app[n].arn])
     error_message = "the API role must reference the payment secrets"
   }
   assert {

@@ -25,3 +25,9 @@ neon_region                    = "aws-eu-central-1"
 neon_history_retention_seconds = 21600
 # Neon organization: an account identifier, not committed. Only needed when the API key spans
 # several organizations: export TF_VAR_neon_org_id=org-... locally, or set the NEON_ORG_ID GitHub variable.
+
+# Message broker (ADR-0059). Before changing the transport of a running deployment, read "Message broker"
+# in Docs/deployment/aws.md.
+messaging_transport = "RabbitMq"
+cloudamqp_plan      = "lemur"
+cloudamqp_region    = "amazon-web-services::eu-central-1"

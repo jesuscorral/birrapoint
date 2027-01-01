@@ -1,6 +1,21 @@
 # This file is maintained automatically by "terraform init".
 # Manual edits may be lost in future updates.
 
+provider "registry.terraform.io/cloudamqp/cloudamqp" {
+  version     = "1.53.0"
+  constraints = "~> 1.53"
+  hashes = [
+    "h1:PTvLBc8gGgCzNadjkZ/RLTlxhFfTaFIAWwenXFTePNo=",
+    "h1:qwBtBWbZJ4LFNEW7DgLgMpcaMkpn8UyaVMIVNwOCc7Q=",
+    "zh:067f91034fb6619fdd91a956091fe292cfb3edf7d28daa999cc97a9f17196d10",
+    "zh:06ea58692ef8102784d333cd265c7d25d084c9b53c304ccff43d1be5f912fe66",
+    "zh:1b30d90f2f79a78824606bf6879e538af721d2f3bf63a3f0f0b0fd1cb3351722",
+    "zh:ca4d696333f336a7d0838480c78619145e3a986bd4cebf440fc9fd874ca9b710",
+    "zh:f0c99db4687f6542a58f7d7a5c4ff3cd6727a3d8e2fefb4c01de8f0318d90092",
+    "zh:f0cda502d5733bc16e835b328d50cc85256d4f67c1e0b6fa70a24ed8937ff80d",
+  ]
+}
+
 provider "registry.terraform.io/hashicorp/azurerm" {
   version     = "4.81.0"
   constraints = "~> 4.0"

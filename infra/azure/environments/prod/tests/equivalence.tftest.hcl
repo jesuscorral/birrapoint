@@ -23,6 +23,7 @@ mock_provider "azurerm" {
   }
 }
 mock_provider "neon" {}
+mock_provider "cloudamqp" {}
 mock_provider "random" {}
 mock_provider "time" {}
 

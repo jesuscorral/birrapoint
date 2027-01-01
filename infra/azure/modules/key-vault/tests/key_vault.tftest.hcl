@@ -23,6 +23,7 @@ variables {
   }
   api_db_pooled           = "Host=pooler;Database=birrapoint"
   api_db_direct           = "Host=direct;Database=birrapoint"
+  rabbitmq_url            = "amqps://broker"
   api_admin_client_secret = "api-admin-secret"
   keycloak_db_password    = "keycloak-db-secret"
   keycloak_admin_password = "keycloak-admin-secret"
@@ -71,8 +72,8 @@ run "secret_set_with_smtp_password" {
   command = plan
 
   assert {
-    condition     = toset(keys(azurerm_key_vault_secret.app)) == toset(["ConnectionStrings--db", "ConnectionStrings--dbDirect", "Keycloak--AdminClientSecret", "keycloak-db-password", "keycloak-bootstrap-admin-password", "Smtp--Password"])
-    error_message = "with an SMTP password the vault must hold the six application secrets"
+    condition     = toset(keys(azurerm_key_vault_secret.app)) == toset(["ConnectionStrings--db", "ConnectionStrings--dbDirect", "ConnectionStrings--rabbitmq", "Keycloak--AdminClientSecret", "keycloak-db-password", "keycloak-bootstrap-admin-password", "Smtp--Password"])
+    error_message = "with an SMTP password the vault must hold the seven application secrets"
   }
 }
 
@@ -84,7 +85,7 @@ run "secret_set_without_smtp_password" {
   }
 
   assert {
-    condition     = toset(keys(azurerm_key_vault_secret.app)) == toset(["ConnectionStrings--db", "ConnectionStrings--dbDirect", "Keycloak--AdminClientSecret", "keycloak-db-password", "keycloak-bootstrap-admin-password"])
+    condition     = toset(keys(azurerm_key_vault_secret.app)) == toset(["ConnectionStrings--db", "ConnectionStrings--dbDirect", "ConnectionStrings--rabbitmq", "Keycloak--AdminClientSecret", "keycloak-db-password", "keycloak-bootstrap-admin-password"])
     error_message = "Key Vault rejects empty values: the SMTP secret must not exist without a password"
   }
   assert {
@@ -110,7 +111,7 @@ run "each_app_reads_only_its_own_secrets" {
   command = plan
 
   assert {
-    condition     = toset([for k, g in azurerm_role_assignment.app_key_vault_secrets_user : k if startswith(k, "api/")]) == toset(["api/ConnectionStrings--db", "api/ConnectionStrings--dbDirect", "api/Keycloak--AdminClientSecret", "api/Smtp--Password"])
+    condition     = toset([for k, g in azurerm_role_assignment.app_key_vault_secrets_user : k if startswith(k, "api/")]) == toset(["api/ConnectionStrings--db", "api/ConnectionStrings--dbDirect", "api/ConnectionStrings--rabbitmq", "api/Keycloak--AdminClientSecret", "api/Smtp--Password"])
     error_message = "the API must be granted exactly its connection strings, the admin client secret and the SMTP password"
   }
   assert {
@@ -184,7 +185,7 @@ run "each_secret_holds_its_own_value" {
   command = plan
 
   assert {
-    condition     = azurerm_key_vault_secret.app["ConnectionStrings--db"].value == "Host=pooler;Database=birrapoint" && azurerm_key_vault_secret.app["ConnectionStrings--dbDirect"].value == "Host=direct;Database=birrapoint"
+    condition     = azurerm_key_vault_secret.app["ConnectionStrings--db"].value == "Host=pooler;Database=birrapoint" && azurerm_key_vault_secret.app["ConnectionStrings--dbDirect"].value == "Host=direct;Database=birrapoint" && azurerm_key_vault_secret.app["ConnectionStrings--rabbitmq"].value == "amqps://broker"
     error_message = "the pooled and direct connection strings must not be swapped"
   }
   assert {
@@ -207,7 +208,7 @@ run "stripe_secrets_are_stored_and_readable_only_by_the_api" {
     error_message = "each payment secret must be stored under its name with its own value"
   }
   assert {
-    condition     = toset([for k, g in azurerm_role_assignment.app_key_vault_secrets_user : k if startswith(k, "api/")]) == toset(["api/ConnectionStrings--db", "api/ConnectionStrings--dbDirect", "api/Keycloak--AdminClientSecret", "api/Smtp--Password", "api/Stripe--SecretKey", "api/Stripe--WebhookSecret"])
+    condition     = toset([for k, g in azurerm_role_assignment.app_key_vault_secrets_user : k if startswith(k, "api/")]) == toset(["api/ConnectionStrings--db", "api/ConnectionStrings--dbDirect", "api/ConnectionStrings--rabbitmq", "api/Keycloak--AdminClientSecret", "api/Smtp--Password", "api/Stripe--SecretKey", "api/Stripe--WebhookSecret"])
     error_message = "the API must be granted the payment secrets"
   }
   assert {
