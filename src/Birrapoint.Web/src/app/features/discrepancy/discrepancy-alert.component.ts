@@ -13,7 +13,10 @@ import { filter } from 'rxjs';
 
 import { asApiError } from '../../core/api/api-error';
 import { errorMessage } from '../../core/api/error-messages';
-import type { EvaluationComments, EvaluationScores } from '../../core/offline/db';
+import type {
+  EvaluationComments,
+  EvaluationScores,
+} from '../../shared/evaluations/evaluation-record';
 import { CompetitionHubService } from '../../core/realtime/competition-hub.service';
 import type {
   DiscrepancyRaisedEvent,

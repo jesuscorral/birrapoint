@@ -76,7 +76,7 @@ Shared contexts live in `BirraPoint.Common` (`src/BirraPoint.Common/Persistence/
 | `TastingOrder` | `GET /me/tables`; `GET /me/tables/{tableId}/samples`; `GET /me/tables/{tableId}/judges`; `POST /me/tables/{tableId}/order` | `JUDGE` |
 | `Evaluations` | `POST /me/tables/{tableId}/evaluations`; `PUT .../evaluations/{evaluationId}`; `POST /me/tables/{tableId}/close`; `GET /me/tables/{tableId}/close-readiness`; `GET /me/tables/{tableId}/discrepancies` | `JUDGE` |
 | `Evaluations` | `PUT /competitions/{id}/evaluations/{evaluationId}` (organizer correction, audited) | `ORGANIZER` |
-| `Monitoring` | `GET /competitions/{competitionId}/progress`; `GET /competitions/{competitionId}/entries/{entryId}/evaluations` | `ORGANIZER` |
+| `Monitoring` | `GET /competitions/{competitionId}/progress`; `GET .../tables/{tableId}/progress`; `GET .../tables/{tableId}/judges/{judgeId}/evaluations`; `GET /competitions/{competitionId}/entries/{entryId}/evaluations` | `ORGANIZER` |
 
 | Aspect | Detail |
 |---|---|

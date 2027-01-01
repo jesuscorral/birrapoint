@@ -77,6 +77,23 @@ describe('CompetitionHubService', () => {
     expect(service.state()).toBe(HubConnectionState.Connected);
   });
 
+  it('start() waits for a start already on its way', async () => {
+    let connected!: () => void;
+    fakeConnection.start.mockReturnValue(new Promise<void>((resolve) => (connected = resolve)));
+    const first = service.start();
+    let secondDone = false;
+    const second = service.start().then(() => (secondDone = true));
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(secondDone).toBe(false);
+
+    connected();
+    await Promise.all([first, second]);
+    expect(fakeConnection.start).toHaveBeenCalledTimes(1);
+    expect(service.state()).toBe(HubConnectionState.Connected);
+  });
+
   it('joining and leaving groups invokes the matching hub methods', async () => {
     await service.start();
 

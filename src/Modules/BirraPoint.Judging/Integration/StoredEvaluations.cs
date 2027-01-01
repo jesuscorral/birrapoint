@@ -35,6 +35,7 @@ internal sealed class StoredEvaluations(JudgingDbContext dbContext, IJudgeDirect
             id => (IReadOnlyList<StoredEvaluationDto>)byEntry[id]
                 .Select(ev => new StoredEvaluationDto(
                     ev.BeerEntryId,
+                    ev.JudgeId,
                     judgeNames[ev.JudgeId],
                     ev.AromaScore, ev.AromaComment,
                     ev.AppearanceScore, ev.AppearanceComment,

@@ -2,6 +2,7 @@ using BirraPoint.Common.Messaging;
 using BirraPoint.Common.Realtime;
 using BirraPoint.Contracts.Organization;
 using BirraPoint.Judging.Domain;
+using BirraPoint.Judging.Evaluations.Shared;
 using BirraPoint.Judging.Persistence;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -37,10 +38,10 @@ internal sealed class EvaluationCompletedHandler(
         var judgeCount = await dbContext.TableJudges.CountAsync(tj => tj.TastingTableId == tableId && tj.RemovedAt == null, cancellationToken).ConfigureAwait(false);
         var sampleCount = await dbContext.TableSamples.CountAsync(ts => ts.TastingTableId == tableId, cancellationToken).ConfigureAwait(false);
         var expected = judgeCount * sampleCount;
-        var stored = await dbContext.Evaluations.CountAsync(e => e.TastingTableId == tableId, cancellationToken).ConfigureAwait(false);
+        var stored = await dbContext.EvaluationsOfActiveJudges().CountAsync(e => e.TastingTableId == tableId, cancellationToken).ConfigureAwait(false);
         var inserting = dbContext.ChangeTracker.Entries<Evaluation>().Count(e => e.State == EntityState.Added && e.Entity.TastingTableId == tableId);
         var completed = stored + inserting;
-        var percent = expected == 0 ? 0 : (int)Math.Round(completed * 100.0 / expected, MidpointRounding.AwayFromZero);
+        var percent = TableProgressCount.Percent(completed, expected);
 
         return new { completed, expected, percent };
     }

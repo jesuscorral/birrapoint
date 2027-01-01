@@ -9,11 +9,10 @@ import { of, Subject, throwError } from 'rxjs';
 import { ApiError } from '../../core/api/api-error';
 import { CompetitionsApiService } from '../../core/api/competitions-api.service';
 import type { CompetitionDetail } from '../../core/api/competitions-api.service';
-import { EntriesApiService } from '../../core/api/entries-api.service';
-import type { EntryListItem } from '../../core/api/entries-api.service';
 import { MonitoringApiService } from '../../core/api/monitoring-api.service';
 import type {
   EntryEvaluationsResult,
+  SampleProgress,
   TableProgressSummary,
 } from '../../core/api/monitoring-api.service';
 import { TablesApiService } from '../../core/api/tables-api.service';
@@ -46,6 +45,20 @@ function competitionFixture(overrides: Partial<CompetitionDetail> = {}): Competi
   };
 }
 
+function sampleFixture(overrides: Partial<SampleProgress> = {}): SampleProgress {
+  return {
+    beerEntryId: 'e1',
+    blindCode: 'AB12',
+    styleCode: '4A',
+    styleName: 'Munich Helles',
+    sequenceOrder: null,
+    completed: 1,
+    expected: 1,
+    hasOpenDiscrepancy: false,
+    ...overrides,
+  };
+}
+
 function progressFixture(overrides: Partial<TableProgressSummary> = {}): TableProgressSummary {
   return {
     tableId: 't1',
@@ -54,61 +67,18 @@ function progressFixture(overrides: Partial<TableProgressSummary> = {}): TablePr
     completed: 1,
     expected: 2,
     percent: 50,
+    samples: [
+      sampleFixture(),
+      sampleFixture({
+        beerEntryId: 'e2',
+        blindCode: 'CD34',
+        styleCode: '21A',
+        styleName: 'American IPA',
+        completed: 0,
+      }),
+    ],
     ...overrides,
   };
-}
-
-function entriesFixture(): EntryListItem[] {
-  return [
-    {
-      id: 'e1',
-      blindCode: 'AB12',
-      styleCode: '4A',
-      styleName: 'Munich Helles',
-      abvPercent: 5.0,
-      abvLow: 4.5,
-      abvHigh: 5.5,
-      beerName: 'Golden Helles',
-      notValidForBos: false,
-      competitionCategoryName: null,
-      bjcpCategoryNumber: null,
-      bjcpCategoryName: null,
-      tastingTableId: 't1',
-      tastingTableName: 'Mesa 1',
-    },
-    {
-      id: 'e2',
-      blindCode: 'CD34',
-      styleCode: '21A',
-      styleName: 'American IPA',
-      abvPercent: 6.8,
-      abvLow: 6,
-      abvHigh: 7.5,
-      beerName: 'Hazy Dream',
-      notValidForBos: false,
-      competitionCategoryName: null,
-      bjcpCategoryNumber: null,
-      bjcpCategoryName: null,
-      tastingTableId: 't1',
-      tastingTableName: 'Mesa 1',
-    },
-    {
-      id: 'e3',
-      blindCode: 'EF56',
-      styleCode: '1A',
-      styleName: 'American Light Lager',
-      abvPercent: 4.2,
-      abvLow: 4,
-      abvHigh: 4.5,
-      beerName: 'Unassigned Lager',
-      notValidForBos: false,
-      competitionCategoryName: null,
-      bjcpCategoryNumber: null,
-      bjcpCategoryName: null,
-      tastingTableId: null,
-      tastingTableName: null,
-    },
-  ];
 }
 
 // Deliberately not "Ada Lovelace" — evaluationsResultFixture below already uses that name for the
@@ -131,6 +101,7 @@ function evaluationsResultFixture(
     evaluations: [
       {
         judgeDisplayName: 'Ada Lovelace',
+        removed: false,
         scores: { aroma: 10, appearance: 3, flavor: 18, mouthfeel: 4, overall: 9 },
         comments: {
           aroma: 'Clean malt aroma with light hop notes',
@@ -141,6 +112,8 @@ function evaluationsResultFixture(
         },
         total: 44,
         status: 'Submitted',
+        descriptors: { offFlavors: ['Smoky'] },
+        feedback: 'Repetiría.',
       },
     ],
     consolidatedMean: null,
@@ -160,7 +133,6 @@ function buttonWithText(root: Element, text: string): HTMLButtonElement {
 describe('CompetitionMonitorComponent', () => {
   let fakeCompetitionsApi: { getById: jest.Mock };
   let fakeMonitoringApi: { getProgress: jest.Mock; getEntryEvaluations: jest.Mock };
-  let fakeEntriesApi: { getEntries: jest.Mock };
   let fakeTablesApi: { getTables: jest.Mock; removeJudge: jest.Mock };
   let fakeHub: {
     start: jest.Mock;
@@ -185,7 +157,6 @@ describe('CompetitionMonitorComponent', () => {
       getProgress: jest.fn().mockReturnValue(of([progressFixture()])),
       getEntryEvaluations: jest.fn().mockReturnValue(of(evaluationsResultFixture())),
     };
-    fakeEntriesApi = { getEntries: jest.fn().mockReturnValue(of(entriesFixture())) };
     fakeTablesApi = {
       getTables: jest.fn().mockReturnValue(of([tableSummaryFixture()])),
       removeJudge: jest.fn(),
@@ -221,7 +192,6 @@ describe('CompetitionMonitorComponent', () => {
         },
         { provide: CompetitionsApiService, useValue: fakeCompetitionsApi },
         { provide: MonitoringApiService, useValue: fakeMonitoringApi },
-        { provide: EntriesApiService, useValue: fakeEntriesApi },
         { provide: TablesApiService, useValue: fakeTablesApi },
         { provide: CompetitionHubService, useValue: fakeHub },
         {
@@ -298,15 +268,53 @@ describe('CompetitionMonitorComponent', () => {
     expect(link).toBeNull();
   });
 
-  it('groups samples under their assigned table, leaving unassigned samples out', async () => {
+  it('shows how many judges have evaluated each beer, by blind code and style (FR-382)', async () => {
+    fakeMonitoringApi.getProgress.mockReturnValue(
+      of([
+        progressFixture({
+          samples: [
+            sampleFixture({ completed: 1, expected: 2, hasOpenDiscrepancy: true }),
+            sampleFixture({ beerEntryId: 'e2', blindCode: 'CD34', completed: 0, expected: 2 }),
+          ],
+        }),
+      ]),
+    );
     const fixture = createComponent();
     await flush();
     fixture.detectChanges();
 
-    const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('AB12');
-    expect(text).toContain('CD34');
-    expect(text).not.toContain('EF56');
+    const beers = [...fixture.nativeElement.querySelectorAll('.sample-list li')].map((li) =>
+      (li as Element).textContent?.replace(/\s+/g, ' ').trim(),
+    );
+    expect(beers).toEqual([
+      'AB12 4A Munich Helles 1 de 2 Discrepancia abierta',
+      'CD34 4A Munich Helles 0 de 2',
+    ]);
+  });
+
+  it('links to the page of each table', async () => {
+    const fixture = createComponent();
+    await flush();
+    fixture.detectChanges();
+
+    const link = fixture.nativeElement.querySelector(
+      'a[href="/organizer/competitions/c1/monitor/tables/t1"]',
+    ) as HTMLAnchorElement;
+    expect(link.getAttribute('aria-label')).toBe('Ver por juez y cerveza: Mesa 1');
+  });
+
+  it('says what is missing in a table without judges or beers, instead of a percentage', async () => {
+    fakeMonitoringApi.getProgress.mockReturnValue(
+      of([progressFixture({ completed: 0, expected: 0, percent: 0, samples: [] })]),
+    );
+    fakeTablesApi.getTables.mockReturnValue(of([tableSummaryFixture({ judges: [], samples: [] })]));
+    const fixture = createComponent();
+    await flush();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Sin jueces');
+    expect(fixture.nativeElement.textContent).toContain('Sin cervezas');
+    expect(fixture.nativeElement.textContent).not.toContain('%');
   });
 
   it('joins the competition SignalR group on init and leaves it on destroy', async () => {
@@ -322,13 +330,12 @@ describe('CompetitionMonitorComponent', () => {
     expect(fakeHub.leaveCompetition).toHaveBeenCalledWith('c1');
   });
 
-  it('re-fetches on a reconnect (state Connected -> Disconnected -> Connected), but not on the initial connect', async () => {
+  it('asks for its data on opening, once it is in the group and on a reconnect (FR-387)', async () => {
     const fixture = createComponent();
     await flush();
 
-    // Initial load: one call each, from the constructor's loadAll() — the effect's first
-    // observation of "Connected" must not trigger a second fetch.
-    expect(fakeMonitoringApi.getProgress).toHaveBeenCalledTimes(1);
+    // The second one covers an event sent between the first one and the group.
+    expect(fakeMonitoringApi.getProgress).toHaveBeenCalledTimes(2);
 
     fakeHub.state.set(HubConnectionState.Reconnecting);
     fixture.detectChanges();
@@ -336,16 +343,25 @@ describe('CompetitionMonitorComponent', () => {
     fixture.detectChanges();
     await flush();
 
-    expect(fakeMonitoringApi.getProgress).toHaveBeenCalledTimes(2);
-    expect(fakeCompetitionsApi.getById).toHaveBeenCalledTimes(2);
-    expect(fakeEntriesApi.getEntries).toHaveBeenCalledTimes(2);
+    expect(fakeMonitoringApi.getProgress).toHaveBeenCalledTimes(3);
+    expect(fakeCompetitionsApi.getById).toHaveBeenCalledTimes(3);
   });
 
-  it('updates a table row progress in place on a live EvaluationCompleted event, without reloading', async () => {
+  it('shows the new progress of the table and the beer on a live event, without reloading', async () => {
     const fixture = createComponent();
     await flush();
     fixture.detectChanges();
-    fakeMonitoringApi.getProgress.mockClear();
+    fakeCompetitionsApi.getById.mockClear();
+    fakeMonitoringApi.getProgress.mockReturnValue(
+      of([
+        progressFixture({
+          state: 'Closed',
+          completed: 2,
+          percent: 100,
+          samples: [sampleFixture(), sampleFixture({ beerEntryId: 'e2', completed: 1 })],
+        }),
+      ]),
+    );
 
     evaluationCompletedSubject.next({
       tableId: 't1',
@@ -355,47 +371,10 @@ describe('CompetitionMonitorComponent', () => {
     });
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('2 / 2');
-    expect(fakeMonitoringApi.getProgress).not.toHaveBeenCalled();
-  });
-
-  it('ignores an EvaluationCompleted event for an unknown table', async () => {
-    const fixture = createComponent();
-    await flush();
-    fixture.detectChanges();
-
-    evaluationCompletedSubject.next({
-      tableId: 'other-table',
-      blindCode: 'ZZ99',
-      judgeDisplayName: 'Someone Else',
-      tableProgress: { completed: 5, expected: 5, percent: 100 },
-    });
-    fixture.detectChanges();
-
-    expect(fixture.nativeElement.textContent).toContain('1 / 2');
-  });
-
-  it('marks a table row Closed on a live TableClosed event', async () => {
-    const fixture = createComponent();
-    await flush();
-    fixture.detectChanges();
-
-    tableClosedSubject.next({ tableId: 't1' });
-    fixture.detectChanges();
-
+    expect(fixture.nativeElement.textContent).toContain('2 / 2 (100%)');
     expect(fixture.nativeElement.textContent).toContain('Cerrada');
-  });
-
-  it('ignores a TableClosed event for a different table', async () => {
-    const fixture = createComponent();
-    await flush();
-    fixture.detectChanges();
-
-    tableClosedSubject.next({ tableId: 'other-table' });
-    fixture.detectChanges();
-
-    expect(fixture.nativeElement.textContent).toContain('Abierta');
-    expect(fixture.nativeElement.textContent).not.toContain('Cerrada');
+    expect(fixture.nativeElement.textContent).not.toContain('0 de 1');
+    expect(fakeCompetitionsApi.getById).not.toHaveBeenCalled();
   });
 
   it('shows a transient note on a live TableOrderFixed event', async () => {
@@ -430,6 +409,48 @@ describe('CompetitionMonitorComponent', () => {
     expect(text).toContain('Clean malt aroma with light hop notes');
     expect(text).toContain('44');
     expect(text).toContain('Estado: Enviada');
+    expect(text).toContain('Ahumado');
+    expect(text).toContain('Repetiría.');
+  });
+
+  it('marks in the detail of a beer the judges removed from the table (FR-388)', async () => {
+    const [ada] = evaluationsResultFixture().evaluations;
+    fakeMonitoringApi.getEntryEvaluations.mockReturnValue(
+      of(
+        evaluationsResultFixture({
+          evaluations: [ada!, { ...ada!, judgeDisplayName: 'Carla', removed: true }],
+        }),
+      ),
+    );
+    const fixture = createComponent();
+    await flush();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('[data-entry-id="e1"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const sheets = [...fixture.nativeElement.querySelectorAll('.evaluation-audit')] as Element[];
+    expect(sheets.map((sheet) => sheet.textContent!.includes('Retirado'))).toEqual([false, true]);
+  });
+
+  it('brings the open detail of a beer up to date on a live event, without hiding it (FR-387)', async () => {
+    jest.useFakeTimers();
+    const fixture = createComponent();
+    await flush();
+    jest.advanceTimersByTime(1000);
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('[data-entry-id="e1"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const answer = new Subject<EntryEvaluationsResult>();
+    fakeMonitoringApi.getEntryEvaluations.mockReturnValue(answer);
+
+    tableClosedSubject.next({ tableId: 't1' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('mesa sin cerrar');
+
+    answer.next(evaluationsResultFixture({ consolidatedMean: 41 }));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Media consolidada: 41');
+    jest.useRealTimers();
   });
 
   it('shows "not yet closed" wording when the consolidated mean is null', async () => {

@@ -30,7 +30,7 @@ internal sealed class Handler(
         var tableAssignment = await dbContext.TableSamples
             .AsNoTracking()
             .Where(ts => ts.BeerEntryId == request.EntryId)
-            .Join(dbContext.TastingTables.AsNoTracking(), ts => ts.TastingTableId, t => t.Id, (ts, t) => new { t.State })
+            .Join(dbContext.TastingTables.AsNoTracking(), ts => ts.TastingTableId, t => t.Id, (ts, t) => new { t.Id, t.State })
             .SingleOrDefaultAsync(cancellationToken);
         if (tableAssignment is null)
         {
@@ -39,9 +39,16 @@ internal sealed class Handler(
 
         var evaluations = (await storedEvaluations.GetByEntriesAsync([request.EntryId], cancellationToken))[request.EntryId];
 
+        var removedJudges = await dbContext.TableJudges
+            .AsNoTracking()
+            .Where(tj => tj.TastingTableId == tableAssignment.Id && tj.RemovedAt != null)
+            .Select(tj => tj.JudgeId)
+            .ToListAsync(cancellationToken);
+
         var items = evaluations
             .Select(ev => new EvaluationAuditItemDto(
                 ev.JudgeDisplayName,
+                removedJudges.Contains(ev.JudgeId),
                 new EvaluationScoresDto(ev.AromaScore, ev.AppearanceScore, ev.FlavorScore, ev.MouthfeelScore, ev.OverallScore),
                 new EvaluationCommentsDto(
                     ev.AromaComment, ev.AppearanceComment, ev.FlavorComment, ev.MouthfeelComment, ev.OverallComment),

@@ -4,10 +4,14 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 
+import type {
+  EvaluationComments,
+  EvaluationScores,
+} from '../../shared/evaluations/evaluation-record';
 import { APP_CONFIG } from '../config/app-config.model';
 import { TEST_APP_CONFIG } from '../config/app-config.testing';
 import { db } from './db';
-import type { EvaluationComments, EvaluationScores, OutboxRow } from './db';
+import type { OutboxRow } from './db';
 import { SyncService } from './sync.service';
 
 const API_URL = `${TEST_APP_CONFIG.apiBaseUrl}/api/v1`;

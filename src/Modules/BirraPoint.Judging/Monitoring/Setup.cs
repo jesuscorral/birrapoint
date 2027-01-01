@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Routing;
 
 namespace BirraPoint.Judging.Monitoring;
 
-/// <summary>Maps GetProgress/GetEntryEvaluations (contracts/rest-api.md §Monitoring &amp; audit) — ORGANIZER-only.</summary>
+/// <summary>Maps the organizer's reads of the judging (contracts/rest-api.md §Monitoring &amp; audit) — ORGANIZER-only.</summary>
 internal static class Setup
 {
     public static void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -16,5 +16,7 @@ internal static class Setup
 
         GetProgress.Endpoint.Map(group);
         GetEntryEvaluations.Endpoint.Map(group);
+        GetTableProgress.Endpoint.Map(group);
+        GetJudgeEvaluations.Endpoint.Map(group);
     }
 }

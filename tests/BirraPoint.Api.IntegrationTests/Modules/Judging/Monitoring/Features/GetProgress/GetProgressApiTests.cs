@@ -74,6 +74,29 @@ public sealed class GetProgressApiTests(ApiFactory factory) : MonitoringApiTestB
     }
 
     [Fact]
+    public async Task EachTableListsItsBeersWithTheirProgressInTastingOrder()
+    {
+        using var organizer = OrganizerClient($"organizer-{Guid.NewGuid():N}");
+        var seeded = await SeedProgressTableAsync(organizer);
+
+        using var response = await GetProgressAsync(organizer, seeded.CompetitionId);
+
+        var json = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        AssertNoEntrant(json);
+        using var document = JsonDocument.Parse(json);
+        var table = Assert.Single(document.RootElement.EnumerateArray());
+        Assert.Equal((2, 4), (table.GetProperty("completed").GetInt32(), table.GetProperty("expected").GetInt32()));
+        var samples = table.GetProperty("samples").EnumerateArray().ToList();
+        Assert.Equal([seeded.FirstBeer, seeded.SecondBeer], samples.Select(s => s.GetProperty("beerEntryId").GetGuid()));
+        Assert.Equal([(2, 2, true), (0, 2, false)], samples.Select(s => (
+            s.GetProperty("completed").GetInt32(), s.GetProperty("expected").GetInt32(), s.GetProperty("hasOpenDiscrepancy").GetBoolean())));
+        Assert.Equal(1, samples[0].GetProperty("sequenceOrder").GetInt32());
+        Assert.Equal(StyleCodeApa, samples[0].GetProperty("styleCode").GetString());
+        Assert.Equal("American IPA", samples[0].GetProperty("styleName").GetString());
+        Assert.False(string.IsNullOrEmpty(samples[0].GetProperty("blindCode").GetString()));
+    }
+
+    [Fact]
     public async Task GetProgressForACompetitionOwnedByADifferentOrganizerReturns404()
     {
         using var owner = OrganizerClient($"organizer-{Guid.NewGuid():N}");

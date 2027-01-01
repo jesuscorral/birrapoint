@@ -147,6 +147,20 @@ export const routes: Routes = [
       { path: 'competitions/:id', component: CompetitionWizardComponent },
       { path: 'competitions/:id/tables', component: TableManagementComponent },
       { path: 'competitions/:id/monitor', component: CompetitionMonitorComponent },
+      {
+        path: 'competitions/:id/monitor/tables/:tableId',
+        loadComponent: () =>
+          import('./features/dashboard/table-progress.component').then(
+            (m) => m.TableProgressComponent,
+          ),
+      },
+      {
+        path: 'competitions/:id/monitor/tables/:tableId/judges/:judgeId',
+        loadComponent: () =>
+          import('./features/dashboard/judge-evaluations.component').then(
+            (m) => m.JudgeEvaluationsComponent,
+          ),
+      },
       { path: 'competitions/:id/dispatch', component: ResultsDispatchComponent },
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
     ],

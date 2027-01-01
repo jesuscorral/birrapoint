@@ -103,19 +103,19 @@ public abstract class MonitoringApiTestBase(ApiFactory factory)
         return table.Id;
     }
 
-    private protected async Task SeedTableJudgeAsync(Guid tableId, Guid judgeId)
+    private protected async Task SeedTableJudgeAsync(Guid tableId, Guid judgeId, bool removed = false)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        db.TableJudges.Add(new TableJudge(tableId, judgeId));
+        db.TableJudges.Add(new TableJudge(tableId, judgeId, removed ? DateTimeOffset.UtcNow : null));
         await db.SaveChangesAsync();
     }
 
-    private protected async Task SeedTableSampleAsync(Guid tableId, Guid beerEntryId)
+    private protected async Task SeedTableSampleAsync(Guid tableId, Guid beerEntryId, int? sequenceOrder = null)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
-        db.TableSamples.Add(new TableSample(tableId, beerEntryId));
+        db.TableSamples.Add(new TableSample(tableId, beerEntryId, sequenceOrder));
         await db.SaveChangesAsync();
     }
 
@@ -125,14 +125,61 @@ public abstract class MonitoringApiTestBase(ApiFactory factory)
     /// SubmitEvaluationApiTests/CloseTableApiTests).</summary>
     private protected async Task<Guid> SeedEvaluationAsync(
         Guid tableId, Guid judgeId, Guid beerEntryId, int aroma = 10, int appearance = 2, int flavor = 15, int mouthfeel = 4, int overall = 8,
-        string? descriptorsJson = null, string? feedback = null)
+        string? descriptorsJson = null, string? feedback = null, EvaluationStatus status = EvaluationStatus.Confirmed)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetTestDb();
         var evaluation = JudgingSeed.Evaluation(
-            tableId, judgeId, beerEntryId, aroma, appearance, flavor, mouthfeel, overall, descriptorsJson, feedback);
+            tableId, judgeId, beerEntryId, aroma, appearance, flavor, mouthfeel, overall, descriptorsJson, feedback, status);
         db.Evaluations.Add(evaluation);
         await db.SaveChangesAsync();
         return evaluation.Id;
+    }
+
+    /// <summary>A table with three judges, "ana" and "berta" active and "carla" removed, and two beers. Ana (39) and Berta
+    /// (24) disagree on the first one, and Carla had sent it too. The second one is pending for everybody.</summary>
+    private protected async Task<ProgressTable> SeedProgressTableAsync(
+        HttpClient organizer, string? descriptorsJson = null, string? feedback = null)
+    {
+        var competitionId = await CreateCompetitionAsync(organizer);
+        var tableId = await SeedTableAsync(competitionId, "Mesa 1");
+        var suffix = $"{Guid.NewGuid():N}";
+        var ana = await SeedJudgeAsync(competitionId, $"ana-{suffix}@brew.example", $"ana-{suffix}");
+        var berta = await SeedJudgeAsync(competitionId, $"berta-{suffix}@brew.example", $"berta-{suffix}");
+        var carla = await SeedJudgeAsync(competitionId, $"carla-{suffix}@brew.example", $"carla-{suffix}");
+        await SeedTableJudgeAsync(tableId, ana);
+        await SeedTableJudgeAsync(tableId, berta);
+        await SeedTableJudgeAsync(tableId, carla, removed: true);
+        var participant = await SeedParticipantAsync(competitionId, SecretBrewer, $"brewer-{suffix}@brew.example");
+        var second = await SeedBeerEntryAsync(competitionId, participant, SecretBeer);
+        var first = await SeedBeerEntryAsync(competitionId, participant, SecretBeer);
+        await SeedTableSampleAsync(tableId, second, 2);
+        await SeedTableSampleAsync(tableId, first, 1);
+        await SeedEvaluationAsync(tableId, ana, first, descriptorsJson: descriptorsJson, feedback: feedback, status: EvaluationStatus.PendingConsensus);
+        await SeedEvaluationAsync(tableId, berta, first, aroma: 5, appearance: 1, flavor: 10, mouthfeel: 3, overall: 5, status: EvaluationStatus.PendingConsensus);
+        await SeedEvaluationAsync(tableId, carla, first);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetTestDb();
+        var alert = DiscrepancyAlert.Open(tableId, first, [ana, berta]);
+        alert.ClearDomainEvents();
+        db.DiscrepancyAlerts.Add(alert);
+        await db.SaveChangesAsync();
+        return new ProgressTable(competitionId, tableId, ana, berta, carla, first, second);
+    }
+
+    private protected const string SecretBeer = "Nombre Secreto";
+    private protected const string SecretBrewer = "Cervecera Secreta";
+
+    private protected sealed record ProgressTable(
+        Guid CompetitionId, Guid TableId, Guid Ana, Guid Berta, Guid Carla, Guid FirstBeer, Guid SecondBeer);
+
+    /// <summary>FR-389: the answer names beers by blind code and style only.</summary>
+    private protected static void AssertNoEntrant(string json)
+    {
+        Assert.DoesNotContain(SecretBeer, json, StringComparison.Ordinal);
+        Assert.DoesNotContain(SecretBrewer, json, StringComparison.Ordinal);
+        Assert.DoesNotContain("beerName", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("participant", json, StringComparison.OrdinalIgnoreCase);
     }
 }

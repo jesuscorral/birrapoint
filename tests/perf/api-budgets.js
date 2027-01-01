@@ -21,8 +21,8 @@ import { check } from 'k6';
 // ## Required environment variables
 //
 //   API_BASE_URL     e.g. http://localhost:5121/api/v1 (defaults below)
-//   ORGANIZER_TOKEN  bearer token for the seeded `organizer` user — drives the GET /competitions
-//                    read check
+//   ORGANIZER_TOKEN  bearer token for the seeded `organizer` user, who must own COMPETITION_ID —
+//                    drives the GET /competitions and the progress read checks
 //   JUDGE_TOKEN      bearer token for a judge assigned to TABLE_ID — drives the judge-workspace
 //                    read/write checks
 //   COMPETITION_ID   the competition TABLE_ID belongs to (used to build the write check's
@@ -170,6 +170,21 @@ export function reads() {
     responseCallback: http.expectedStatuses(200),
   });
   check(samplesRes, { 'GET /me/tables/{tableId}/samples -> 200': (r) => r.status === 200 });
+
+  // The organizer's progress screens ask for these again on every change (contracts/rest-api.md §Monitoring).
+  const progressReads = {
+    'GET /competitions/{id}/progress': 'progress',
+    'GET /competitions/{id}/tables/{tableId}/progress': `tables/${TABLE_ID}/progress`,
+    'GET /competitions/{id}/tables/{tableId}/judges/{judgeId}/evaluations': `tables/${TABLE_ID}/judges/${JUDGE_ID}/evaluations`,
+  };
+  for (const [name, path] of Object.entries(progressReads)) {
+    const res = http.get(`${API_BASE_URL}/competitions/${COMPETITION_ID}/${path}`, {
+      headers: authHeaders(ORGANIZER_TOKEN),
+      tags: { endpoint: 'read', name },
+      responseCallback: http.expectedStatuses(200),
+    });
+    check(res, { [`${name} -> 200`]: (r) => r.status === 200 });
+  }
 }
 
 export function publicReads() {

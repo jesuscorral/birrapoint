@@ -2,7 +2,10 @@ import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
 
 import { ApiClient } from '../../core/api/api-client.service';
-import type { EvaluationComments, EvaluationScores } from '../../core/offline/db';
+import type {
+  EvaluationComments,
+  EvaluationScores,
+} from '../../shared/evaluations/evaluation-record';
 
 // GET /me/tables/{tableId}/discrepancies response shape (contracts/rest-api.md §Judge workspace,
 // FR-031/FR-032). `evaluationId` identifies the caller's own row (`isMine`) so the adjust form

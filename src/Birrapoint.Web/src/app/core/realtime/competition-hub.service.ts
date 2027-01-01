@@ -49,17 +49,27 @@ export const COMPETITION_HUB_CONNECTION_FACTORY = new InjectionToken<HubConnecti
 export class CompetitionHubService {
   private readonly connectionFactory = inject(COMPETITION_HUB_CONNECTION_FACTORY);
   private connection: HubConnection | null = null;
+  private starting: Promise<void> | null = null;
 
   private readonly joinedCompetitions = new Set<string>();
   private readonly joinedTables = new Set<string>();
 
   readonly state = signal(HubConnectionState.Disconnected);
 
+  /** Resolves once connected, also when another page's start is still on its way. */
   async start(): Promise<void> {
+    if (this.starting) {
+      return this.starting;
+    }
     if (this.connection) {
       return;
     }
 
+    this.starting = this.connect().finally(() => (this.starting = null));
+    return this.starting;
+  }
+
+  private async connect(): Promise<void> {
     const connection = this.connectionFactory();
     connection.onreconnecting(() => this.state.set(HubConnectionState.Reconnecting));
     connection.onclose(() => {

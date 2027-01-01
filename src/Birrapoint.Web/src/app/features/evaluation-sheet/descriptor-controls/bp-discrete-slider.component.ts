@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 
-import { INTENSITY_LABELS } from '../evaluation-descriptor-catalog';
+import { INTENSITY_LABELS } from '../../../shared/evaluations/evaluation-descriptor-catalog';
 
 // Session 2026-09-21 (FR-063): the paper sheet's 4-stop discrete intensity rating (Nada/Bajo/
 // Medio/Alto = 0–3) for descriptors like Malta/Lúpulos/Fermentación/Cuerpo. Plain signal-based
