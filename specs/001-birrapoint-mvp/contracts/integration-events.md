@@ -6,7 +6,8 @@ are published through one default bus. The shared `MessagingDbContext` (schema `
 stages them in its bus outbox, joined to the module's transaction through the shared unit of work (FR-096), so the
 publish is atomic with the change; MassTransit delivers it after commit, at least once. Each consuming endpoint records
 the `MessageId` in the same context's inbox (`InboxState`) in the same transaction as its reaction, so a redelivery has
-no effect. Switching to a broker (RabbitMQ, #152) changes configuration only.
+no effect. With `Messaging:Transport:Type = RabbitMq` the same bus runs on a broker instead (see RabbitMQ below);
+envelope, names, outbox, inbox and retries are the same.
 
 ## Envelope (every message)
 
@@ -52,6 +53,20 @@ Rules:
 - Cloud defaults: transport polling, outbox `QueryDelay` and maintenance are 10 min. Latency does not depend on them:
   the outbox is notified in-process after commit and consumers by the transport's `LISTEN`/`NOTIFY`, which needs the
   direct (non-pooled) database connection; on a pooled endpoint delivery falls back to polling.
+
+## RabbitMQ
+
+| Element | Name | Notes |
+|---|---|---|
+| Exchange | the entity name, for example `organization.competition-finalized` | fanout, durable, one per message type |
+| Queue | the name of the consumer endpoint, the same as in the PostgreSQL transport | durable, one per consumer |
+| Error queue | `<queue>_error` | created with the first failed message |
+| Skipped queue | `<queue>_skipped` | created with the first message without a consumer |
+| Delay queues | `<entity name>_delay_short` (up to 5 minutes), `<entity name>_delay_long` | only for messages declared as delayed; no consumer; what expires goes to the exchange of the message (FR-410) |
+
+- `ConnectionStrings:rabbitmq` is an AMQP address; in production only `amqps`, with the certificate checked (FR-404).
+- The application does not start on RabbitMQ while messages wait in the PostgreSQL transport for one of its consumers (FR-398).
+- The free plan of CloudAMQP deletes a queue after 28 days without use, error queues included.
 
 ## Background messages
 

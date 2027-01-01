@@ -4,7 +4,7 @@
 
 **Created**: 2027-01-01
 
-**Status**: Draft
+**Status**: Approved (2027-01-01); FR-410 and its assumption added in the plan phase
 
 **Input**: GitHub issue #152, "RabbitMQ transport for MassTransit (Aspire locally, CloudAMQP in the cloud)". Integration events and background work travel through the application database (ADR-0045, ADR-0047). They move to a real message broker, chosen by configuration, to practise with one, to prepare for splitting modules into services and to take the messaging load off the database. The database transport stays as the fallback and for tests.
 
@@ -99,6 +99,8 @@ Each deployment, on Azure or AWS, gets its own managed broker, created and delet
 - **FR-399**: Messages MUST keep carrying identifiers only, without names or other personal data, and the address or password of the broker MUST never appear in the log.
 - **FR-400**: Notices meant for after the commit MUST be sent only when the work of the reaction is saved, and never when it fails.
 
+- **FR-410**: A message published with a delay MUST reach its reaction only when the delay is over, with either transport and without any plugin of the broker. If the place where it waits is missing in the broker, the message MUST be kept and sent later, never lost.
+
 **Local stack**
 
 - **FR-401**: The command that starts the local stack MUST also start the broker, and the application MUST use it. The console of the broker MUST open from the dashboard.
@@ -140,7 +142,7 @@ No data of the product changes.
 - The free plan allows 1 million operations a month, where sending and receiving count one each, 100 queues, 10,000 waiting messages and 20 connections (provider's plans page, January 2027). The plan phase counts the real topology against them.
 - MassTransit stays on 8.5.x. Its maintenance was announced until the end of 2026 (ADR-0045), so the ADR of this feature repeats that risk. Changing the library is out of scope.
 - The outbox and inbox stay in the database, unchanged: a saved change is never lost because of the broker.
-- Nothing sends delayed messages today, so the broker needs no plugin.
+- Three messages are sent with a delay today: the end of a payment (35 minutes), the next try to close an erased account (5 minutes, and 1 hour to forget it) and the next try to rebuild results (5 minutes). The free plan has no plugins, so the delay cannot depend on one.
 - The first PR leaves the cloud on the database transport, because the default without the setting is the database.
 - Splitting modules into services, Kafka, Dapr pub/sub and a screen for failed messages are out of scope.
 - The real `terraform apply` and the check against a real CloudAMQP instance are done by a human.
