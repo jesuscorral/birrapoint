@@ -42,7 +42,7 @@ roots; say so if you only changed one.
 ## Reference tools
 
 - **Terraform MCP**: provider/resource schemas and latest versions (`azurerm`, `aws`,
-  `kislerdm/neon`, `random`, `time`) before writing or changing a resource.
+  `kislerdm/neon`, `cloudamqp/cloudamqp`, `random`, `time`) before writing or changing a resource.
 - **Microsoft Learn**: Azure Container Apps, Key Vault, Dapr, managed identity and GitHub OIDC docs.
 - **Azure MCP** (read-only; only when `az login` is active and the task involves a deployed Azure
   environment): Container Apps revisions, Log Analytics, resource health, role assignments.

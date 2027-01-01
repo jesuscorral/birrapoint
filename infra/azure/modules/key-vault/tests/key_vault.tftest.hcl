@@ -73,7 +73,7 @@ run "secret_set_with_smtp_password" {
 
   assert {
     condition     = toset(keys(azurerm_key_vault_secret.app)) == toset(["ConnectionStrings--db", "ConnectionStrings--dbDirect", "ConnectionStrings--rabbitmq", "Keycloak--AdminClientSecret", "keycloak-db-password", "keycloak-bootstrap-admin-password", "Smtp--Password"])
-    error_message = "with an SMTP password the vault must hold the six application secrets"
+    error_message = "with an SMTP password the vault must hold the seven application secrets"
   }
 }
 

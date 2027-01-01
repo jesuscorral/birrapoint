@@ -39,7 +39,7 @@
 - [X] T017 [US94] (IE) Failing Pester, then both teardowns (FR-406)
 - [X] T018 [US94] (IE) Workflows and `ci-setup.md` (FR-407)
 - [X] T019 [US94] (DK) Runbooks of both clouds and living doc (FR-409); on Azure, the old revision is stopped before the transport changes (ADR-0059)
-- [ ] T020 (MS) Gates of both clouds; PR 2, which closes the issue, review
+- [X] T020 (MS) Gates of both clouds; PR 2, which closes the issue, review
 
 ## Dependencies
 

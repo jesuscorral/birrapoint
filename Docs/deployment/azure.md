@@ -284,7 +284,7 @@ The free plan (Little Lemur, `lemur`) costs nothing ([plans](https://www.cloudam
 
 | Limit | Free plan | What happens |
 |---|---|---|
-| Operations a month | 1,000,000 (a send and a receive count one each) | The provider blocks the broker until the 1st. Messages wait in the database; change the plan or [go back](#go-back-to-the-database-transport) |
+| Operations a month | 1,000,000 (a send and a receive count one each) | The provider blocks the broker until the 1st: see [When the monthly operations run out](#when-the-monthly-operations-run-out) |
 | Queues | 100 | BirraPoint uses 43 at most |
 | Connections | 20 | About 2, 4 while two revisions overlap |
 | Waiting messages | 10,000 | |
@@ -295,6 +295,19 @@ To change the plan, set `cloudamqp_plan`, merge and apply. A change of `cloudamq
 (`lemur`, `tiger`) and a dedicated plan, **replaces the instance and loses the waiting messages**: first wait until the
 broker queues are empty, outside a live competition. The API reads the address once at startup, so restart its revision
 after a replacement (`az containerapp revision restart`).
+
+### When the monthly operations run out
+
+New messages wait in the database outbox and nothing is lost there. The messages already in the broker cannot be read
+or drained while it is blocked. Options, best first:
+
+1. Change to `cloudamqp_plan = "tiger"` (paid): it is also a shared plan, so the instance should stay with its messages.
+   Untested: apply only if the Terraform plan says `update in-place`. A dedicated plan replaces the instance and loses
+   them.
+2. Wait until the 1st, if no competition needs its results or emails before.
+3. [Go back to the database transport](#go-back-to-the-database-transport) without emptying the queues. What the outbox
+   holds is sent through the database. What is in the broker stays there and is handled only when the same instance is
+   used again (`messaging_transport = "RabbitMq"`), and a queue left unused expires after 28 days.
 
 ### First apply
 
@@ -359,8 +372,15 @@ Nothing checks the broker at startup, so what is left there is never read.
 2. Stop the old version (step 3 above) and check the queues again.
 3. Set `messaging_transport = "Postgres"` in `prod.tfvars`, merge and apply.
 
-The instance stays. A release from before the broker support ignores the setting and always uses the database: empty
-the broker the same way before rolling back to one.
+The instance stays.
+
+**Rolling back to a release from before the broker support.** It always uses the database and cannot send what the
+outbox saved for RabbitMQ: one such row blocks the outbox. So first go back to `Postgres` on the current release, with
+the steps above; its start redirects those rows. Deploy the older release only when the outbox is empty. Expect `0`:
+
+```sql
+SELECT count(*) FROM messaging."OutboxMessage";
+```
 
 ### Failed messages
 
