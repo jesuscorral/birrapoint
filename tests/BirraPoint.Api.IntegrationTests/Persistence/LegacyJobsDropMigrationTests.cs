@@ -156,7 +156,7 @@ public sealed class LegacyJobsDropMigrationTests : IAsyncLifetime
 
     private static ServiceProvider StartupServices()
     {
-        var services = new ServiceCollection().AddLogging();
+        var services = new ServiceCollection().AddLogging().AddSingleton(new MessagingTopology(new TransportChoice((Uri?)null), []));
         foreach (var target in new[]
                  {
                      Target<AuditDbContext>(),

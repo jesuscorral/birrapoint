@@ -36,6 +36,7 @@ public sealed class PublicationModule : IModule
         services.AddBirraPointConsumer<SendResultEmailConsumer>();
         services.AddBirraPointConsumer<RefreshResultsConsumer>();
         services.AddBirraPointConsumer<RebuildResultsConsumer>();
+        services.AddDelayedMessage<RebuildResults>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

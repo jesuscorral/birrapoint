@@ -209,7 +209,7 @@ public sealed class LegacyOutboxDropMigrationTests : IAsyncLifetime
 
     private static ServiceProvider StartupServices()
     {
-        var services = new ServiceCollection().AddLogging();
+        var services = new ServiceCollection().AddLogging().AddSingleton(new MessagingTopology(new TransportChoice((Uri?)null), []));
         foreach (var target in StartupTargets())
         {
             services.AddSingleton(target);

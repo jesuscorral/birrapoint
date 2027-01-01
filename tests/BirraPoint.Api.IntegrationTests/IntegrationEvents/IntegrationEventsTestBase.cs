@@ -46,12 +46,21 @@ public abstract class IntegrationEventsTestBase(ApiFactory factory)
     /// <c>messaging."OutboxMessage"</c>, as if the application stopped between commit and delivery (SC-040).</param>
     /// <param name="settings">Extra configuration (for example a faster <c>Messaging:Retry</c>).</param>
     /// <param name="configureServices">Extra test-only services (for example a probe consumer).</param>
+    /// <param name="rabbitMq">Address of the broker, or null to run on the PostgreSQL transport.</param>
     private protected MessagingHost NewMessagingHost(
-        bool holdOutbox = false, IDictionary<string, string?>? settings = null, Action<IServiceCollection>? configureServices = null)
+        bool holdOutbox = false, IDictionary<string, string?>? settings = null, Action<IServiceCollection>? configureServices = null,
+        string? rabbitMq = null)
     {
         var failure = new ArmedSaveFailure();
         var host = factory.WithWebHostBuilder(builder =>
         {
+            if (rabbitMq is not null)
+            {
+                // The transport is read while Program registers its services, before the settings below exist.
+                builder.UseSetting("Messaging:Transport:Type", "RabbitMq");
+                builder.UseSetting("ConnectionStrings:rabbitmq", rabbitMq);
+            }
+
             builder.ConfigureAppConfiguration((_, config) =>
             {
                 if (settings is not null)

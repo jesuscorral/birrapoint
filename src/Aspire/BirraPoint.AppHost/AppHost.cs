@@ -118,6 +118,20 @@ var api = builder.AddProject<Projects.BirraPoint_Host>("api")
     .WithEnvironment("Frontend__BaseUrl", "http://localhost:4200")
     .WithExternalHttpEndpoints();
 
+// RabbitMQ carries the messages between modules and the background work (FR-401, ADR-0059); its console opens from the
+// dashboard. Messaging__Transport__Type=Postgres starts the stack without it, on the PostgreSQL transport. The volume and the
+// lifetime are those of Postgres: a message that waits for its time survives a restart of the stack.
+if (!string.Equals(builder.Configuration["Messaging:Transport:Type"], "Postgres", StringComparison.OrdinalIgnoreCase))
+{
+    var rabbitMq = builder.AddRabbitMQ("rabbitmq")
+        .WithManagementPlugin()
+        .WithDataVolume()
+        .WithLifetime(ContainerLifetime.Persistent);
+    api.WithReference(rabbitMq)
+        .WaitFor(rabbitMq)
+        .WithEnvironment("Messaging__Transport__Type", "RabbitMq");
+}
+
 // Payments are off unless these user secrets are set (FR-212). The parameters are declared only then: a declared
 // parameter without a value holds the API back and asks for it on the dashboard.
 foreach (var (parameter, variable) in new[] { ("stripe-secret-key", "Stripe__SecretKey"), ("stripe-webhook-secret", "Stripe__WebhookSecret") })

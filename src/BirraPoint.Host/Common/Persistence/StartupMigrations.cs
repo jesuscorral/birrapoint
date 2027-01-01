@@ -1,3 +1,4 @@
+using BirraPoint.Common.Messaging;
 using BirraPoint.Common.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -41,7 +42,9 @@ internal static partial class StartupMigrations
 
     /// <summary>Refuses a legacy database once and refuses while any legacy outbox still holds undelivered rows
     /// (<see cref="LegacyOutboxDrainGuard"/>, FR-128: checked across all schemas before anything migrates), likewise refuses while the legacy job queue still holds Pending/Running rows (<see cref="LegacyJobsDrainGuard"/>, FR-142), then
-    /// migrates every registered context in order over the migration connection string.</summary>
+    /// migrates every registered context in order over the migration connection string. Going to RabbitMQ it also refuses while
+    /// the database transport holds messages (<see cref="TransportDrainGuard"/>, FR-398), and after the migrations it
+    /// re-addresses what the outbox staged for the other transport (<see cref="OutboxAddresses"/>).</summary>
     public static async Task MigrateAllAsync(IServiceProvider services, IConfiguration configuration, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -65,6 +68,12 @@ internal static partial class StartupMigrations
             await LegacyOutboxDrainGuard.EnsureDrainedAsync(contexts[0].Context.Database.GetDbConnection(), cancellationToken);
             await LegacyJobsDrainGuard.EnsureDrainedAsync(contexts[0].Context.Database.GetDbConnection(), cancellationToken);
 
+            var topology = services.GetRequiredService<MessagingTopology>();
+            if (topology.Transport.RabbitMq is not null)
+            {
+                await TransportDrainGuard.EnsureDrainedAsync(contexts[0].Context.Database.GetDbConnection(), topology.ConsumerQueues, cancellationToken);
+            }
+
             foreach (var (name, context) in contexts)
             {
                 try
@@ -77,6 +86,8 @@ internal static partial class StartupMigrations
                     throw;
                 }
             }
+
+            await OutboxAddresses.RetargetAsync(contexts[0].Context, topology.Transport, cancellationToken);
         }
         finally
         {

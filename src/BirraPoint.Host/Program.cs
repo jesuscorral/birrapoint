@@ -110,9 +110,9 @@ foreach (var module in modules)
     module.AddServices(builder.Services, builder.Configuration);
 }
 
-// The one MassTransit bus (ADR-0045): shared outbox/inbox context, SQL transport, retry. After the
+// The one MassTransit bus (ADR-0045): shared outbox/inbox context, transport, retry. After the
 // module list so the consumers the modules declared are registered with it.
-builder.Services.AddBirraPointMessaging(builder.Configuration);
+builder.Services.AddBirraPointMessaging(builder.Configuration, builder.Environment.IsProduction());
 
 // The Angular dev server runs on a different origin (:4200) than the API (:5121/:7075) — the
 // browser needs this to call REST/hub endpoints directly. Development only; production
