@@ -150,6 +150,8 @@ jobs:
       TF_WORKSPACE: ${{ vars.TF_WORKSPACE }}
       TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
       NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      # Customer API key of the CloudAMQP account (FR-407).
+      CLOUDAMQP_APIKEY: ${{ secrets.CLOUDAMQP_APIKEY }}
       TF_IN_AUTOMATION: 'true'
       # Secret Terraform inputs only: every non-secret one comes from the committed
       # <environment>.tfvars of the environment root, shared with local applies (ADR-0022).

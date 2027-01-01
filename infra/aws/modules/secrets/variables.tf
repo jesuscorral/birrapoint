@@ -20,6 +20,12 @@ variable "api_db_direct" {
   sensitive   = true
 }
 
+variable "rabbitmq_url" {
+  description = "Address of the message broker, with its credentials (stored as ConnectionStrings--rabbitmq)."
+  type        = string
+  sensitive   = true
+}
+
 variable "api_admin_client_secret" {
   description = "Secret of the Keycloak admin client the API authenticates with (stored as Keycloak--AdminClientSecret)."
   type        = string

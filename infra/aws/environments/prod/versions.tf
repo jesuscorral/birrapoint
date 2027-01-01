@@ -10,6 +10,10 @@ terraform {
       source  = "kislerdm/neon"
       version = "~> 0.18"
     }
+    cloudamqp = {
+      source  = "cloudamqp/cloudamqp"
+      version = "~> 1.53"
+    }
     random = {
       source  = "hashicorp/random"
       version = "~> 3.6"

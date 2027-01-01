@@ -127,8 +127,44 @@ variable "neon_history_retention_seconds" {
   default     = 21600
 }
 
+# --- Messaging (ADR-0059) ------------------------------------------------------------------------
+
+variable "messaging_transport" {
+  description = "Transport of the message bus, passed as Messaging__Transport__Type: RabbitMq (CloudAMQP) or Postgres (the database). Read Docs/deployment/aws.md, \"Message broker\", before changing it on a running deployment."
+  type        = string
+  default     = "RabbitMq"
+
+  validation {
+    condition     = contains(["RabbitMq", "Postgres"], var.messaging_transport)
+    error_message = "messaging_transport must be RabbitMq or Postgres."
+  }
+}
+
+variable "cloudamqp_plan" {
+  description = "CloudAMQP plan of the broker; lemur is the free one. Moving between a shared plan (lemur, tiger) and a dedicated one replaces the instance and loses its messages."
+  type        = string
+  default     = "lemur"
+
+  # Only the plans that run RabbitMQ: the others of CloudAMQP run LavinMQ, which nothing here is tested on.
+  validation {
+    condition     = can(regex("^(lemur|tiger|(squirrel|bunny|hare|rabbit|panda|ape|hippo|lion|rhino)-[135])$", var.cloudamqp_plan))
+    error_message = "cloudamqp_plan must be a RabbitMQ plan of CloudAMQP (e.g. lemur, tiger, bunny-1)."
+  }
+}
+
+variable "cloudamqp_region" {
+  description = "Provider and region of the broker; pick the one closest to `region`. Shared plans exist only in some regions. A change replaces the instance and loses its messages."
+  type        = string
+  default     = "amazon-web-services::eu-central-1"
+
+  validation {
+    condition     = can(regex("^[a-z-]+::[a-z0-9-]+$", var.cloudamqp_region))
+    error_message = "cloudamqp_region must be <provider>::<region> (e.g. amazon-web-services::eu-central-1)."
+  }
+}
+
 variable "messaging_poll_interval" {
-  description = "Poll interval of the messaging transport. TimeSpan (hh:mm:ss) passed as Messaging__Transport__PollingInterval; default 10 minutes keeps Neon compute able to scale to zero (see Docs/deployment/aws.md, \"Neon compute budget\")."
+  description = "Poll interval of the messaging transport, used only with messaging_transport = Postgres. TimeSpan (hh:mm:ss) passed as Messaging__Transport__PollingInterval; default 10 minutes keeps Neon compute able to scale to zero (see Docs/deployment/aws.md, \"Neon compute budget\")."
   type        = string
   default     = "00:10:00"
 
@@ -150,7 +186,7 @@ variable "messaging_outbox_query_delay" {
 }
 
 variable "messaging_maintenance_interval" {
-  description = "Transport maintenance interval. TimeSpan (hh:mm:ss) passed as Messaging__Transport__MaintenanceInterval; default 10 minutes keeps Neon compute able to scale to zero (see Docs/deployment/aws.md, \"Neon compute budget\")."
+  description = "Transport maintenance interval, used only with messaging_transport = Postgres. TimeSpan (hh:mm:ss) passed as Messaging__Transport__MaintenanceInterval; default 10 minutes keeps Neon compute able to scale to zero (see Docs/deployment/aws.md, \"Neon compute budget\")."
   type        = string
   default     = "00:10:00"
 

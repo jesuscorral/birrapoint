@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Removes ABSOLUTELY EVERYTHING of the BirraPoint AWS environment - AWS and Neon, data included -
+    Removes ABSOLUTELY EVERYTHING of the BirraPoint AWS environment - AWS, Neon and CloudAMQP, data included -
     so the next deploy starts from scratch. Independent from infra/azure/scripts/teardown.ps1.
 
 .DESCRIPTION
@@ -16,7 +16,8 @@
          services and namespace, IAM roles, CloudFront distributions (disabled, then deleted: ~15
          minutes) and the response headers policy, the VPC with its subnets, route tables, internet
          gateway and security groups, and the Neon project whose id is in the Terraform state (its name
-         must be birrapoint-<environment>-aws-neon; never chosen by name alone, see -NeonProjectId);
+         must be birrapoint-<environment>-aws-neon; never chosen by name alone, see -NeonProjectId), and the
+         CloudAMQP instance birrapoint-<environment>-aws-amqp by the same rules (-CloudAmqpInstanceId);
       4. removal of the local infra/aws/environments/<env>/.terraform folder, then a verification through the
          resource groups tagging API and direct probes of the IAM roles: anything still there for the
          deployment is listed and the script exits with an error.
@@ -28,7 +29,7 @@
 
     Prerequisites: AWS CLI v2 signed in (`aws sso login` or access keys), Terraform >= 1.9, HCP
     Terraform access (`terraform login` or TF_TOKEN_app_terraform_io) with TF_CLOUD_ORGANIZATION and
-    TF_WORKSPACE set (the AWS workspace), NEON_API_KEY. The region is -Region, then AWS_REGION /
+    TF_WORKSPACE set (the AWS workspace), NEON_API_KEY, CLOUDAMQP_APIKEY. The region is -Region, then AWS_REGION /
     AWS_DEFAULT_REGION, then the var file's region.
 
 .EXAMPLE
@@ -60,6 +61,11 @@ param(
     [ValidatePattern('^[a-z0-9-]*$')]
     [string] $NeonProjectId,
 
+    # CloudAMQP instance id to delete when the Terraform state is empty, with the same rules as
+    # -NeonProjectId. Its name must still be birrapoint-<environment>-aws-amqp.
+    [ValidatePattern('^[0-9]*$')]
+    [string] $CloudAmqpInstanceId,
+
     # Skips the typed confirmation. For deliberate, scripted use only.
     [switch] $Force
 )
@@ -86,6 +92,13 @@ $script:StateNeonProjectId = ''
 
 $neonApi = 'https://console.neon.tech/api/v2'
 $neonHeaders = @{ Authorization = "Bearer $env:NEON_API_KEY"; Accept = 'application/json' }
+$script:StateCloudAmqpInstanceId = ''
+$cloudAmqpApi = 'https://customer.cloudamqp.com/api'
+# The customer API key is the password of an empty user.
+$cloudAmqpHeaders = @{
+    Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes(":$env:CLOUDAMQP_APIKEY"))
+    Accept        = 'application/json'
+}
 
 # --- Helpers ------------------------------------------------------------------------------------
 
@@ -198,6 +211,17 @@ function Get-NeonDeletionTarget {
     }
     Resolve-NeonDeletionTarget -StateProjectId $script:StateNeonProjectId -ExplicitProjectId $NeonProjectId `
         -ProjectsFound $found -ExpectedName $neonProjectName
+}
+
+function Get-CloudAmqpInstance {
+    # Every instance of the account. Only the list is read: the details of one instance include its password.
+    # The parentheses unroll the array, which Windows PowerShell 5.1 returns as one object.
+    @((Invoke-RestMethod -Uri "$cloudAmqpApi/instances" -Headers $cloudAmqpHeaders -TimeoutSec 30) | ForEach-Object { $_ })
+}
+
+function Get-CloudAmqpDeletionTarget {
+    Resolve-CloudAmqpDeletionTarget -StateInstanceId $script:StateCloudAmqpInstanceId -ExplicitInstanceId $CloudAmqpInstanceId `
+        -InstancesFound (Get-CloudAmqpInstance) -ExpectedName $cloudAmqpName
 }
 
 function Read-Confirmation([string] $Prompt, [string] $Expected) {
@@ -597,6 +621,7 @@ function Get-TaggedLeftover {
 
 foreach ($tool in 'aws', 'terraform') { Assert-Command $tool }
 if (-not $env:NEON_API_KEY) { throw 'NEON_API_KEY is not set (Neon console -> Account settings -> API keys).' }
+if (-not $env:CLOUDAMQP_APIKEY) { throw 'CLOUDAMQP_APIKEY is not set (https://customer.cloudamqp.com/apikeys).' }
 
 $varFileRegion = $null
 if ($VarFile -and (Test-Path $VarFile)) { $varFileRegion = Get-VarFileRegion -Content (Get-Content -Raw $VarFile) }
@@ -636,10 +661,13 @@ if (-not (Test-StateEnvironment -Expected $environmentName -StateEnvironment $st
 if ($stateEnvironment) {
     $stateNeonOutput = (Invoke-Probe { terraform -chdir="$terraformDir" output -raw neon_project_id }) -join ''
     if ($LASTEXITCODE -eq 0 -and $stateNeonOutput.Trim()) { $script:StateNeonProjectId = $stateNeonOutput.Trim() }
+    $stateAmqpOutput = (Invoke-Probe { terraform -chdir="$terraformDir" output -raw cloudamqp_instance_id }) -join ''
+    if ($LASTEXITCODE -eq 0 -and $stateAmqpOutput.Trim()) { $script:StateCloudAmqpInstanceId = $stateAmqpOutput.Trim() }
 }
 
 $deploymentName = Get-TeardownResourceName -Environment $environmentName -Resource Deployment
 $neonProjectName = Get-TeardownResourceName -Environment $environmentName -Resource NeonProject
+$cloudAmqpName = Get-TeardownResourceName -Environment $environmentName -Resource CloudAmqpInstance
 
 if (-not $NeonOrgId -and -not $env:TF_VAR_neon_org_id) {
     $NeonOrgId = Resolve-NeonOrgId -Organizations (Get-NeonOrganization)
@@ -652,6 +680,10 @@ if ($NeonOrgId) { Write-Host "Neon organization $NeonOrgId" }
 $neonTarget = Get-NeonDeletionTarget
 if ($neonTarget.Action -eq 'Refuse') {
     throw "$($neonTarget.Reason) Nothing was changed."
+}
+$amqpTarget = Get-CloudAmqpDeletionTarget
+if ($amqpTarget.Action -eq 'Refuse') {
+    throw "$($amqpTarget.Reason) Nothing was changed."
 }
 
 $inventory = Get-AwsInventory
@@ -669,6 +701,15 @@ elseif ($neonTarget.Action -eq 'ReportOnly') {
 }
 else {
     Write-Host "  - Neon project $neonProjectName - none to delete"
+}
+if ($amqpTarget.Action -eq 'DeleteById') {
+    Write-Host "  - CloudAMQP instance $cloudAmqpName ($($amqpTarget.InstanceId)) and ALL its messages"
+}
+elseif ($amqpTarget.Action -eq 'ReportOnly') {
+    Write-Host "  - CloudAMQP instance: NOT deleted. $($amqpTarget.Reason) Found: $((@($amqpTarget.Candidates) | ForEach-Object { $_.id }) -join ', ')" -ForegroundColor Yellow
+}
+else {
+    Write-Host "  - CloudAMQP instance $cloudAmqpName - none to delete"
 }
 Write-Host '  - everything Terraform manages in the HCP Terraform workspace (terraform destroy)'
 Write-Host '  - local infra/aws/environments/<env>/.terraform'
@@ -733,6 +774,18 @@ Invoke-Step 'Delete Neon project' {
     }
 }
 
+# The CloudAMQP instance, with the same rules.
+Invoke-Step 'Delete CloudAMQP instance' {
+    $leftAmqp = Get-CloudAmqpDeletionTarget
+    if ($leftAmqp.Action -eq 'Refuse') { throw $leftAmqp.Reason }
+    if ($leftAmqp.Action -eq 'ReportOnly') { Write-Warning $leftAmqp.Reason }
+    if ($leftAmqp.Action -eq 'DeleteById' -and (Confirm-Action "CloudAMQP instance $($leftAmqp.InstanceId)" 'Delete')) {
+        Write-Host "==> Delete CloudAMQP instance $($leftAmqp.InstanceId)" -ForegroundColor Cyan
+        Invoke-RestMethod -Method Delete -Uri "$cloudAmqpApi/instances/$($leftAmqp.InstanceId)" `
+            -Headers $cloudAmqpHeaders -TimeoutSec 60 | Out-Null
+    }
+}
+
 $localTerraform = Join-Path $terraformDir '.terraform'
 if ((Test-Path $localTerraform) -and $PSCmdlet.ShouldProcess($localTerraform, 'Remove')) {
     Remove-Item -Recurse -Force $localTerraform
@@ -754,12 +807,14 @@ for ($attempt = 0; $attempt -lt 4; $attempt++) {
     if ($attempt -lt 3) { Start-Sleep -Seconds 20 }
 }
 # Verified by id: a name match alone proves nothing (other deployments share the Neon account).
-$neonRemaining = @()
+$otherRemaining = @()
 $neonId = if ($script:StateNeonProjectId) { $script:StateNeonProjectId } else { $NeonProjectId }
-if ($neonId -and (Get-NeonProjectById $neonId)) { $neonRemaining += "Neon project $neonId" }
+if ($neonId -and (Get-NeonProjectById $neonId)) { $otherRemaining += "Neon project $neonId" }
+$amqpId = if ($script:StateCloudAmqpInstanceId) { $script:StateCloudAmqpInstanceId } else { $CloudAmqpInstanceId }
+if ($amqpId -and (Get-CloudAmqpInstance | Where-Object { "$($_.id)" -ceq $amqpId })) { $otherRemaining += "CloudAMQP instance $amqpId" }
 
 foreach ($problem in $script:Problems) { Write-Warning $problem }
-$allRemaining = @($remaining) + $neonRemaining
+$allRemaining = @($remaining) + $otherRemaining
 if ($allRemaining.Count -gt 0) {
     Write-Warning "Still present:`n  $($allRemaining -join "`n  ")"
     throw 'Resources are still tagged for the deployment (the tagging index can lag a few minutes). Re-run ./infra/aws/scripts/teardown.ps1 to retry.'

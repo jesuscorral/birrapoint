@@ -68,6 +68,7 @@ locals {
     [
       "ConnectionStrings--db",
       "ConnectionStrings--dbDirect",
+      "ConnectionStrings--rabbitmq",
       "Keycloak--AdminClientSecret",
       "keycloak-db-password",
       "keycloak-bootstrap-admin-password",
@@ -80,6 +81,7 @@ locals {
   key_vault_secret_values = {
     "ConnectionStrings--db"             = var.api_db_pooled
     "ConnectionStrings--dbDirect"       = var.api_db_direct
+    "ConnectionStrings--rabbitmq"       = var.rabbitmq_url
     "Keycloak--AdminClientSecret"       = var.api_admin_client_secret
     "keycloak-db-password"              = var.keycloak_db_password
     "keycloak-bootstrap-admin-password" = var.keycloak_admin_password
@@ -104,7 +106,7 @@ locals {
   # identity but no secret, so no grant (ADR-0021).
   app_secret_names = {
     api = concat(
-      ["ConnectionStrings--db", "ConnectionStrings--dbDirect", "Keycloak--AdminClientSecret"],
+      ["ConnectionStrings--db", "ConnectionStrings--dbDirect", "ConnectionStrings--rabbitmq", "Keycloak--AdminClientSecret"],
       local.has_smtp_password ? ["Smtp--Password"] : [],
       local.stripe_secret_names,
     )

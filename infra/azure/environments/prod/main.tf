@@ -12,6 +12,8 @@ locals {
     web                       = "${local.name_prefix}-web"
     keycloak                  = "${local.name_prefix}-kc"
     neon_project              = "${local.name_prefix}-neon"
+    # The CloudAMQP account is shared with the AWS root, whose instance is birrapoint-<environment>-aws-amqp.
+    cloudamqp_instance = "${local.name_prefix}-amqp"
   }
 
   # Dapr app ids; the secret store component is scoped to these.
@@ -74,6 +76,16 @@ module "neon" {
   org_id                    = var.neon_org_id
 }
 
+# Message broker on CloudAMQP (FR-403, ADR-0059), shared by both clouds. It exists also with
+# messaging_transport = "Postgres": going back must not delete messages that still wait in it.
+module "cloudamqp" {
+  source = "../../../shared/modules/cloudamqp"
+
+  name   = local.names.cloudamqp_instance
+  plan   = var.cloudamqp_plan
+  region = var.cloudamqp_region
+}
+
 module "key_vault" {
   source = "../../modules/key-vault"
 
@@ -92,6 +104,7 @@ module "key_vault" {
   }
   api_db_pooled           = module.neon.api_db_pooled
   api_db_direct           = module.neon.api_db_direct
+  rabbitmq_url            = module.cloudamqp.url
   api_admin_client_secret = random_password.api_admin_client_secret.result
   keycloak_db_password    = module.neon.keycloak_role_password
   keycloak_admin_password = random_password.keycloak_admin.result
@@ -119,7 +132,7 @@ module "api" {
   # The first revision must find its secrets in the vault.
   wait_for = module.key_vault.secret_ids
 
-  # Secrets (ConnectionStrings:db/dbDirect, Keycloak:AdminClientSecret, Smtp:Password) are read
+  # Secrets (ConnectionStrings:db/dbDirect/rabbitmq, Keycloak:AdminClientSecret, Smtp:Password) are read
   # from the Dapr secret store at startup (Dapr__SecretStore below). No app port: the sidecar only
   # serves the app's own calls to it.
   dapr = {
@@ -184,6 +197,7 @@ module "api" {
     { name = "Keycloak__Authority", value = "${local.keycloak_url}/realms/birrapoint" },
     { name = "Keycloak__ApiAudience", value = "birrapoint-api" },
     { name = "Keycloak__AdminClientId", value = "birrapoint-api-admin" },
+    { name = "Messaging__Transport__Type", value = var.messaging_transport },
     { name = "Messaging__Transport__PollingInterval", value = var.messaging_poll_interval },
     { name = "Messaging__Outbox__QueryDelay", value = var.messaging_outbox_query_delay },
     { name = "Messaging__Transport__MaintenanceInterval", value = var.messaging_maintenance_interval },

@@ -27,16 +27,16 @@
 ### Phase 4: Polish
 
 - [X] T012 (DK) ADR-0059, notes in ADR-0045 and ADR-0025, living doc, README
-- [ ] T013 (MS) Gates: build, format, unit, affected integration, E2E `@smoke`, `us10` and payments; PR 1, review
+- [X] T013 (MS) Gates: build, format, unit, affected integration, E2E `@smoke`, `us10` and payments; PR 1, review
 
 ## PR 2: cloud
 
 ### Phase 5: User Story 94 - Managed broker (P3)
 
-- [ ] T014 [US94] (IE) Failing `terraform test`, then module `cloudamqp` (FR-403, R-152-10, R-152-11)
-- [ ] T015 [US94] (IE) Failing tests, then both roots: secret, settings, names (FR-403 to FR-405, R-152-12)
-- [ ] T016 [US94] (MS) Failing test, then `ConnectionStrings--rabbitmq` among the Dapr secrets (FR-404)
-- [ ] T017 [US94] (IE) Failing Pester, then both teardowns (FR-406)
+- [X] T014 [US94] (IE) Failing `terraform test`, then module `cloudamqp` (FR-403, R-152-10, R-152-11)
+- [X] T015 [US94] (IE) Failing tests, then both roots: secret, settings, names (FR-403 to FR-405, R-152-12)
+- [X] T016 [US94] (MS) Failing test, then `ConnectionStrings--rabbitmq` among the Dapr secrets (FR-404)
+- [X] T017 [US94] (IE) Failing Pester, then both teardowns (FR-406)
 - [ ] T018 [US94] (IE) Workflows and `ci-setup.md` (FR-407)
 - [ ] T019 [US94] (DK) Runbooks of both clouds and living doc (FR-409); on Azure, the old revision is stopped before the transport changes (ADR-0059)
 - [ ] T020 (MS) Gates of both clouds; PR 2, which closes the issue, review

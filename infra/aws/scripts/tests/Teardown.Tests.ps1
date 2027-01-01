@@ -67,7 +67,8 @@ Describe 'Get-TeardownResourceName' {
         @{ resource = 'ResponseHeadersPolicy'; expected = 'birrapoint-prod-security' },
         @{ resource = 'LogGroupPrefix'; expected = '/birrapoint/prod/' },
         @{ resource = 'DockerHubSecret'; expected = 'birrapoint-prod-dockerhub' },
-        @{ resource = 'NeonProject'; expected = 'birrapoint-prod-aws-neon' }
+        @{ resource = 'NeonProject'; expected = 'birrapoint-prod-aws-neon' },
+        @{ resource = 'CloudAmqpInstance'; expected = 'birrapoint-prod-aws-amqp' }
     ) {
         Get-TeardownResourceName -Environment 'PROD' -Resource $resource | Should -Be $expected
     }
@@ -86,6 +87,7 @@ Describe 'Get-TeardownSecretName' {
         $names = Get-TeardownSecretName -Environment 'PROD'
         $names | Should -Contain 'ConnectionStrings--db'
         $names | Should -Contain 'ConnectionStrings--dbDirect'
+        $names | Should -Contain 'ConnectionStrings--rabbitmq'
         $names | Should -Contain 'Keycloak--AdminClientSecret'
         $names | Should -Contain 'keycloak-db-password'
         $names | Should -Contain 'keycloak-bootstrap-admin-password'
@@ -537,6 +539,42 @@ Describe 'Resolve-StateEnvironment' {
 
     It 'aborts when a non-empty state has an empty environment output' {
         { Resolve-StateEnvironment -StateListExitCode 0 -StateList @('a.b') -OutputExitCode 0 -Output '  ' } | Should -Throw '*environment*'
+    }
+}
+
+Describe 'Resolve-CloudAmqpDeletionTarget' {
+    BeforeAll {
+        $expected = 'birrapoint-prod-aws-amqp'
+        # The API returns the id as a number; the Terraform output is text.
+        $mine = [pscustomobject]@{ id = 11; name = $expected }
+        $dup = [pscustomobject]@{ id = 12; name = $expected }
+        $foreign = [pscustomobject]@{ id = 13; name = 'birrapoint-prod-amqp' }
+    }
+
+    It 'selects the instance of the state by id, never another one with the same name' {
+        $target = Resolve-CloudAmqpDeletionTarget -StateInstanceId '11' -InstancesFound @($dup, $mine) -ExpectedName $expected
+        $target.Action | Should -Be 'DeleteById'
+        $target.InstanceId | Should -Be '11'
+    }
+
+    It 'refuses an id, of the state or explicit, that belongs to the other cloud' {
+        (Resolve-CloudAmqpDeletionTarget -StateInstanceId '13' -InstancesFound @($foreign, $mine) -ExpectedName $expected).Action | Should -Be 'Refuse'
+        (Resolve-CloudAmqpDeletionTarget -ExplicitInstanceId '13' -InstancesFound @($foreign, $mine) -ExpectedName $expected).Action | Should -Be 'Refuse'
+    }
+
+    It 'refuses an explicit id that is not the one of the state' {
+        (Resolve-CloudAmqpDeletionTarget -StateInstanceId '11' -ExplicitInstanceId '12' -InstancesFound @($mine, $dup) -ExpectedName $expected).Action | Should -Be 'Refuse'
+    }
+
+    It 'without an id only reports the instances that match by name' {
+        $target = Resolve-CloudAmqpDeletionTarget -InstancesFound @($mine, $foreign) -ExpectedName $expected
+        $target.Action | Should -Be 'ReportOnly'
+        @($target.Candidates).Count | Should -Be 1
+        (Resolve-CloudAmqpDeletionTarget -InstancesFound @($foreign) -ExpectedName $expected).Action | Should -Be 'None'
+    }
+
+    It 'has nothing to delete when the instance is already gone' {
+        (Resolve-CloudAmqpDeletionTarget -StateInstanceId '11' -InstancesFound @() -ExpectedName $expected).Action | Should -Be 'None'
     }
 }
 

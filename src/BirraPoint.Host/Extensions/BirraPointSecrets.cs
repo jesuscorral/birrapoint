@@ -20,6 +20,8 @@ internal static class BirraPointSecrets
         // and infra/aws/modules/secrets/main.tf.
         options.Secrets.Add(new DaprSecret("ConnectionStrings--db"));
         options.Secrets.Add(new DaprSecret("ConnectionStrings--dbDirect"));
+        // Stored whatever the transport is (ADR-0059), so going back and forth is one setting.
+        options.Secrets.Add(new DaprSecret("ConnectionStrings--rabbitmq"));
         options.Secrets.Add(new DaprSecret("Keycloak--AdminClientSecret"));
         // Stored only when an SMTP password is configured (a relay without authentication has none).
         options.Secrets.Add(new DaprSecret("Smtp--Password", IsRequired: false));

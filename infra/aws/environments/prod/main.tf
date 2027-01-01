@@ -22,6 +22,8 @@ locals {
     # birrapoint-<environment>-neon. teardown.ps1 deletes only the id from the state, after checking
     # this name.
     neon_project = "${local.name_prefix}-aws-neon"
+    # Same for the CloudAMQP account.
+    cloudamqp_instance = "${local.name_prefix}-aws-amqp"
     # Cloud Map private DNS namespace: the web nginx reaches the API at api.<namespace>.
     namespace = "${local.name_prefix}.local"
   }
@@ -120,6 +122,16 @@ module "neon" {
   org_id                    = var.neon_org_id
 }
 
+# Message broker on CloudAMQP (FR-403, ADR-0059), shared by both clouds. It exists also with
+# messaging_transport = "Postgres": going back must not delete messages that still wait in it.
+module "cloudamqp" {
+  source = "../../../shared/modules/cloudamqp"
+
+  name   = local.names.cloudamqp_instance
+  plan   = var.cloudamqp_plan
+  region = var.cloudamqp_region
+}
+
 locals {
   origin_verify_secrets = {
     web      = random_password.origin_verify_web.result
@@ -166,6 +178,7 @@ module "secrets" {
   log_group_arns          = module.ecs_cluster.log_group_arns
   api_db_pooled           = module.neon.api_db_pooled
   api_db_direct           = module.neon.api_db_direct
+  rabbitmq_url            = module.cloudamqp.url
   api_admin_client_secret = random_password.api_admin_client_secret.result
   keycloak_db_password    = module.neon.keycloak_role_password
   keycloak_admin_password = random_password.keycloak_admin.result
@@ -235,6 +248,7 @@ module "api" {
     Keycloak__Authority                       = "${local.keycloak_url}/realms/birrapoint"
     Keycloak__ApiAudience                     = "birrapoint-api"
     Keycloak__AdminClientId                   = "birrapoint-api-admin"
+    Messaging__Transport__Type                = var.messaging_transport
     Messaging__Transport__PollingInterval     = var.messaging_poll_interval
     Messaging__Outbox__QueryDelay             = var.messaging_outbox_query_delay
     Messaging__Transport__MaintenanceInterval = var.messaging_maintenance_interval

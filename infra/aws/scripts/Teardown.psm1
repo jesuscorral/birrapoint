@@ -1,5 +1,5 @@
 # Pure helpers behind infra/aws/scripts/teardown.ps1: the confirmation check, resource names, which
-# AWS resources and Neon project the teardown may delete, and the `terraform destroy` arguments.
+# AWS resources, Neon project and CloudAMQP instance the teardown may delete, and the `terraform destroy` arguments.
 # Kept free of AWS/Neon calls so they are unit-testable (infra/aws/scripts/tests/Teardown.Tests.ps1).
 # Windows PowerShell 5.1 and PowerShell 7.
 
@@ -29,6 +29,7 @@ $script:ResourceNameFormats = @{
     # Cloud-specific so the shared Neon account never holds two projects of one name: Azure's is
     # birrapoint-<env>-neon (infra/azure/environments/prod/main.tf).
     NeonProject           = '{0}-aws-neon'
+    CloudAmqpInstance     = '{0}-aws-amqp'
 }
 
 # Application secrets have the generic names the apps ask Dapr for (infra/aws/modules/secrets/main.tf), so they are NOT
@@ -36,6 +37,7 @@ $script:ResourceNameFormats = @{
 $script:GenericSecretNames = @(
     'ConnectionStrings--db',
     'ConnectionStrings--dbDirect',
+    'ConnectionStrings--rabbitmq',
     'Keycloak--AdminClientSecret',
     'keycloak-db-password',
     'keycloak-bootstrap-admin-password',
@@ -76,7 +78,7 @@ function Get-TeardownResourceName {
         [ValidateSet('Deployment', 'Vpc', 'Alb', 'TargetGroupWeb', 'TargetGroupKeycloak', 'EcsCluster',
             'ServiceApi', 'ServiceWeb', 'ServiceKeycloak', 'CloudMapNamespace', 'ExecutionRole',
             'TaskRoleApi', 'TaskRoleKeycloak', 'DistributionWeb', 'DistributionKeycloak',
-            'ResponseHeadersPolicy', 'LogGroupPrefix', 'DockerHubSecret', 'NeonProject')]
+            'ResponseHeadersPolicy', 'LogGroupPrefix', 'DockerHubSecret', 'NeonProject', 'CloudAmqpInstance')]
         [string] $Resource
     )
     $name = ConvertTo-EnvironmentName $Environment
@@ -325,6 +327,46 @@ function Resolve-NeonDeletionTarget {
     & $result 'DeleteById' $targetId "Neon project '$targetId' ($ExpectedName)." @($project)
 }
 
+function Resolve-CloudAmqpDeletionTarget {
+    # Which CloudAMQP instance the teardown may delete (FR-406), with the rules of
+    # Resolve-NeonDeletionTarget, because the clouds share this account too: the id comes from the
+    # Terraform state or the operator, the instance must carry exactly -ExpectedName, and a match by
+    # name alone is only reported. Actions: DeleteById, Refuse, ReportOnly, None.
+    [CmdletBinding()]
+    param(
+        [string] $StateInstanceId,
+        [string] $ExplicitInstanceId,
+        [AllowEmptyCollection()] [object[]] $InstancesFound = @(),
+        [Parameter(Mandatory = $true)] [string] $ExpectedName
+    )
+    $result = { param($action, $id, $reason, $candidates)
+        [pscustomobject]@{ Action = $action; InstanceId = $id; Reason = $reason; Candidates = @($candidates) } }
+    $instances = @($InstancesFound | Where-Object { $null -ne $_ })
+    $state = "$StateInstanceId".Trim()
+    $explicit = "$ExplicitInstanceId".Trim()
+    if ($state -and $explicit -and $state -cne $explicit) {
+        return & $result 'Refuse' $null "The Terraform state holds CloudAMQP instance '$state' but -CloudAmqpInstanceId is '$explicit'." @()
+    }
+    $targetId = if ($state) { $state } else { $explicit }
+
+    if (-not $targetId) {
+        $named = @($instances | Where-Object { $_.name -ceq $ExpectedName })
+        if ($named.Count -gt 0) {
+            return & $result 'ReportOnly' $null "No CloudAMQP instance id in the Terraform state; '$ExpectedName' matches by name only. Pass -CloudAmqpInstanceId <id> to delete it." $named
+        }
+        return & $result 'None' $null 'No CloudAMQP instance id in the state and none matches by name.' @()
+    }
+
+    $instance = @($instances | Where-Object { "$($_.id)" -ceq $targetId }) | Select-Object -First 1
+    if (-not $instance) {
+        return & $result 'None' $null "CloudAMQP instance '$targetId' does not exist (already deleted)." @()
+    }
+    if ($instance.name -cne $ExpectedName) {
+        return & $result 'Refuse' $null "CloudAMQP instance '$targetId' is named '$($instance.name)', not '$ExpectedName'; refusing to delete another deployment's broker." @($instance)
+    }
+    & $result 'DeleteById' $targetId "CloudAMQP instance '$targetId' ($ExpectedName)." @($instance)
+}
+
 function Resolve-NeonOrgId {
     # Neon requires org_id to list projects with a key that belongs to an organization. Order:
     # -NeonOrgId, then TF_VAR_neon_org_id (what Terraform uses), then the API key's only
@@ -387,6 +429,6 @@ function Get-DestroyArgument {
 Export-ModuleMember -Function Test-TeardownConfirmation, ConvertTo-EnvironmentName, Get-TeardownResourceName,
     Get-TeardownSecretName, Get-TeardownTag, ConvertTo-TagMap, Select-OwnedResource, Select-OwnedSecret,
     Test-AwsNotFoundError, Get-VarFileRegion, Resolve-AwsRegion,
-    Select-NeonProjectToDelete, Resolve-NeonDeletionTarget, Get-DestroyArgument,
+    Select-NeonProjectToDelete, Resolve-NeonDeletionTarget, Resolve-CloudAmqpDeletionTarget, Get-DestroyArgument,
     Test-StateEnvironment, Resolve-StateEnvironment, Get-EnvironmentDirectory, Get-EnvironmentVarFile,
     Resolve-NeonOrgId
