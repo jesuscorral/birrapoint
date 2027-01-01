@@ -1,6 +1,14 @@
 <!--
 Sync Impact Report
 ==================
+Version change: 1.9.0 → 1.10.0 (MINOR — the stack gains a message broker: RabbitMQ, CloudAMQP in the cloud)
+Modified principles: none
+Modified sections: Technology & Architecture Constraints (new Message broker line, MassTransit 8.5.x, Deployment).
+Templates: none affected. CLAUDE.md version reference ✅ updated.
+Migration impact: none; the PostgreSQL transport stays supported and is the default without the setting (ADR-0059).
+Follow-up TODOs: the cloud deployments change in a second step.
+
+Previous report (v1.9.0):
 Version change: 1.8.0 → 1.9.0 (MINOR — third anonymous exception: endpoints that production never maps)
 Modified principles: VII (Security by Default) — development and test aids may be anonymous if they are never mapped in
   production (the simulated payment page, the OpenAPI document).
@@ -316,8 +324,12 @@ The approved stack is binding:
 - **Backend**: .NET 10 (LTS) ASP.NET Core Minimal APIs, Vertical Slice Architecture with MediatR,
   FluentValidation in the MediatR pipeline, SignalR (`CompetitionHub`) for real-time updates.
   Integration events between modules and background work inside a module use MassTransit 8.x (Apache 2.0,
-  pinned to 8.5.12 like MediatR 12.x for licensing) with the PostgreSQL SQL transport (`MassTransit.SqlTransport.PostgreSql`) and the EF Core
+  pinned to 8.5.x like MediatR 12.x for licensing) and the EF Core
   transactional outbox/inbox in one shared `messaging` context joined to each module's transaction (ADR-0045, ADR-0047). Dapr stays for secrets only; Dapr pub/sub is not adopted.
+- **Message broker**: RabbitMQ (`MassTransit.RabbitMQ`, same version as MassTransit), or the PostgreSQL SQL transport
+  (`MassTransit.SqlTransport.PostgreSql`), chosen per deployment with one setting (ADR-0059). Local development runs RabbitMQ in
+  a container orchestrated by Aspire; the cloud uses managed CloudAMQP. Nothing may depend on a broker plugin.
+  Justification (Principle V): the transport stops polling the production database, and both transports sit behind the same bus.
 - **Identity**: Keycloak — OIDC Authorization Code + PKCE; backend verifies JWTs and authorizes
   via claims. Roles: `ORGANIZER`, `JUDGE`, `BREWER`.
 - **Payments**: Stripe Connect with direct charges to the organizer's own account and hosted Checkout,
@@ -338,7 +350,7 @@ The approved stack is binding:
   composing that cloud's modules, ADR-0046) with one remote state per environment. A build step (CI, or `docker build`/
   `docker push`) publishes images to Docker Hub ahead of `terraform apply` (no registry is
   provisioned; private repositories are pulled with an access token injected as a registry
-  secret). PostgreSQL is hosted externally on Neon on both targets. Every deployed resource is
+  secret). PostgreSQL is hosted externally on Neon and RabbitMQ on CloudAMQP on both targets. Every deployed resource is
   named `birrapoint-<environment>-<resource acronym>` (default environment `PROD`).
   - **Azure**: Azure Container Apps. One ACA environment hosting the frontend (public ingress) and
     the backend API as two Container Apps, Keycloak as a third. Secrets live in Azure Key Vault;
@@ -387,4 +399,4 @@ be updated.
   Definition of Done above. Runtime development guidance for agents lives in `CLAUDE.md` and must
   stay consistent with this document.
 
-**Version**: 1.9.0 | **Ratified**: 2026-07-06 | **Last Amended**: 2026-12-29
+**Version**: 1.10.0 | **Ratified**: 2026-07-06 | **Last Amended**: 2027-01-01

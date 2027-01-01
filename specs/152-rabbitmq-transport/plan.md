@@ -37,6 +37,9 @@ The one MassTransit bus can run on PostgreSQL, as today, or on RabbitMQ, by a se
 | R-152-10 | CloudAMQP in `infra/shared/modules/cloudamqp`, used by both roots, `birrapoint-<env>-amqp` and `birrapoint-<env>-aws-amqp` | Same pattern as Neon: one account for both clouds, so the names must differ |
 | R-152-11 | Default region on AWS for both: `eu-central-1` for the AWS root and `eu-west-1` for the Azure one, whose location is North Europe (Dublin) | The provider says that AWS regions have shared servers and does not say it of Azure. The list needs an account, so a human confirms it at the first apply |
 | R-152-12 | The instance exists also with `messaging_transport = "Postgres"` | Going back must not delete messages that still wait in the broker |
+| R-152-13 | After the migrations, the start gives the address of the new transport to what the outbox had not sent, in both directions. The bus on RabbitMQ also reads plain JSON | Found while implementing. The outbox stores the full address (`db://` or `rabbitmq://`) and the PostgreSQL transport stages plain JSON, so those rows would stay there for ever |
+| R-152-14 | The exchange of every message is forced to be durable | Found while implementing. The library takes `internal` types, which are all the messages of the modules, for temporary ones, and a restart of the broker would delete their exchanges |
+| R-152-15 | Without the broker `/health` answers `Degraded` with `200` | With `503` the cloud would stop sending traffic to an application that still serves and saves (FR-397) |
 
 ### Topology against the free plan (SC-144)
 

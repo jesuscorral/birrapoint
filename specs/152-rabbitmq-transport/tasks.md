@@ -6,27 +6,27 @@
 
 ### Phase 1: Base
 
-- [ ] T001 (MS) Constitution 1.10.0, `CLAUDE.md` stack and version (FR-408)
+- [X] T001 (MS) Constitution 1.10.0, `CLAUDE.md` stack and version (FR-408)
 - [X] T002 (MS) Contract `integration-events.md` §RabbitMQ and `quickstart.md` scenarios 92 to 94
-- [ ] T003 (MS) Packages; RabbitMQ fixture with one virtual host per test class (FR-402)
+- [X] T003 (MS) Packages; RabbitMQ fixture with one virtual host per test class (FR-402)
 
 ### Phase 2: User Story 92 - Through the broker (P1)
 
-- [ ] T004 [US92] (MS) Failing unit tests, then options, validation and TLS policy (FR-394, FR-404, R-152-1, R-152-5)
-- [ ] T005 [US92] (MS) Failing integration tests, then the RabbitMQ transport: commit, rollback, inbox, retries, `_error`, queue names, no address or password in the log (FR-395, FR-396, FR-399)
-- [ ] T006 [US92] (MS) Tests of the after-commit notices on success and failure (FR-400)
-- [ ] T007 [US92] (MS) Failing tests, then delayed messages (FR-410, R-152-2, R-152-3)
-- [ ] T008 [US92] (MS) Failing test, then recovery after an outage (FR-397, SC-141, R-152-4)
-- [ ] T009 [US92] (MS) Failing tests, then `TransportDrainGuard` (FR-398, R-152-6)
-- [ ] T010 [US92] (MS) Whole results chain with a restart half way, and latency (SC-139, SC-140)
+- [X] T004 [US92] (MS) Failing unit tests, then options, validation and TLS policy (FR-394, FR-404, R-152-1, R-152-5)
+- [X] T005 [US92] (MS) Failing integration tests, then the RabbitMQ transport: commit, rollback, inbox, retries, `_error`, queue names, no address or password in the log (FR-395, FR-396, FR-399)
+- [X] T006 [US92] (MS) Tests of the after-commit notices on success and failure (FR-400)
+- [X] T007 [US92] (MS) Failing tests, then delayed messages (FR-410, R-152-2, R-152-3)
+- [X] T008 [US92] (MS) Failing test, then recovery after an outage (FR-397, SC-141, R-152-4)
+- [X] T009 [US92] (MS) Failing tests, then `TransportDrainGuard` and the addresses of the outbox (FR-398, R-152-6, R-152-13)
+- [X] T010 [US92] (MS) Whole results chain with a restart half way, and latency (SC-139, SC-140)
 
 ### Phase 3: User Story 93 - Local stack (P2)
 
-- [ ] T011 [US93] (MS) AppHost with RabbitMQ, its console and the way back to PostgreSQL (FR-401, R-152-9)
+- [X] T011 [US93] (MS) AppHost with RabbitMQ, its console and the way back to PostgreSQL (FR-401, R-152-9)
 
 ### Phase 4: Polish
 
-- [ ] T012 (DK) ADR-0059, notes in ADR-0045 and ADR-0025, living doc, README
+- [X] T012 (DK) ADR-0059, notes in ADR-0045 and ADR-0025, living doc, README
 - [ ] T013 (MS) Gates: build, format, unit, affected integration, E2E `@smoke`, `us10` and payments; PR 1, review
 
 ## PR 2: cloud
