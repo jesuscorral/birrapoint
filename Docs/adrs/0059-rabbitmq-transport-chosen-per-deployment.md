@@ -1,6 +1,6 @@
 # 0059 - RabbitMQ as MassTransit transport, chosen per deployment
 
-**Status:** Accepted (amends [ADR-0045](0045-masstransit-sql-transport.md); constitution v1.10.0)
+**Status:** Accepted (amends [ADR-0045](0045-masstransit-for-integration-events.md); constitution v1.10.0)
 **Date:** 2027-01-01
 
 ## Context
@@ -55,6 +55,10 @@ one. Specification: `specs/152-rabbitmq-transport/`.
 ## Consequences
 
 - One setting goes back to PostgreSQL. Messages already in the broker must be drained first; nothing enforces it.
+- **Stop the running version before changing the transport, in both directions.** The drain guard and `OutboxAddresses`
+  run once, at start. On Azure the old revision keeps working until the new one is ready, so a message it moves to the old
+  transport after the check has no reader, and a row it stages in the outbox blocks the outbox of the new one until a
+  restart. AWS stops the old task first. The Azure runbook will make it a step (FR-409).
 - Two transports to maintain and test.
 - A delayed message can be late when one with a longer wait is ahead in its queue (a queue expires only its first).
 - On the free plan, failed messages in `_error` are lost if the queue is deleted for idleness.

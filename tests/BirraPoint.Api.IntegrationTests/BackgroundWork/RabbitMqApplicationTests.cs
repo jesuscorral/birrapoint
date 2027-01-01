@@ -5,6 +5,7 @@ using BirraPoint.Api.IntegrationTests.TestHost;
 using BirraPoint.Common.Messaging;
 using BirraPoint.Host.Common.Persistence;
 using BuildingBlocks.EmailSender;
+using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -34,6 +35,9 @@ public sealed class RabbitMqApplicationTests(ApiFactory factory) : IntegrationEv
                 async () => await DispatchDb.PipelineAsync(ConnectionString, closed.CompetitionId) is { SheetsStatus: "Completed" },
                 "the sheets are ready", EventualAssert.PipelineTimeout);
             var emails = EmailOf(first);
+
+            // As in production, the consumers finish before the services are disposed. Disposing a test host runs both at once.
+            await first.Services.GetRequiredService<IBusControl>().StopAsync(TestContext.Current.CancellationToken);
             await first.DisposeAsync();
             sentBefore = closed.Entries.ToDictionary(e => e.ParticipantEmail, e => emails.SentCount(e.ParticipantEmail), StringComparer.Ordinal);
         }
@@ -68,6 +72,32 @@ public sealed class RabbitMqApplicationTests(ApiFactory factory) : IntegrationEv
         Assert.Equal("Degraded", await health.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
+    // SC-143: the start itself gives the new address to what the outbox had not sent.
+    [Fact]
+    public async Task WorkSavedBeforeTheChangeOfTransportIsDoneAfterIt()
+    {
+        var address = await NewVirtualHostAsync();
+        ClosedCompetition closed;
+        await using (var onPostgres = NewMessagingHost(holdOutbox: true))
+        {
+            using var organizer = OrganizerClient(onPostgres.Factory, NewOrganizerSub());
+            closed = await SeedClosedCompetitionAsync(onPostgres.Factory, organizer, "TransportChange");
+            Assert.Equal(HttpStatusCode.OK, (await TransitionAsync(organizer, closed.CompetitionId, "Finalized")).StatusCode);
+        }
+
+        await using (var starting = NewMessagingHost(holdOutbox: true, rabbitMq: address))
+        {
+            await StartupMigrations.MigrateAllAsync(
+                starting.Services, starting.Services.GetRequiredService<IConfiguration>(), TestContext.Current.CancellationToken);
+        }
+
+        await using var onRabbitMq = NewMessagingHost(rabbitMq: address);
+        _ = onRabbitMq.Services;
+        await EventualAssert.TrueAsync(
+            () => Task.FromResult(EmailOf(onRabbitMq).SentCount(closed.Entries[0].ParticipantEmail) == 1),
+            "the email left", EventualAssert.PipelineTimeout);
+    }
+
     // FR-398: with the queue names of the real consumers, and before anything migrates.
     [Fact]
     public async Task TheStartIsRefusedWhileTheDatabaseTransportHoldsWork()
@@ -91,5 +121,8 @@ public sealed class RabbitMqApplicationTests(ApiFactory factory) : IntegrationEv
             onRabbitMq.Services, onRabbitMq.Services.GetRequiredService<IConfiguration>(), TestContext.Current.CancellationToken));
 
         Assert.Contains("1 messages (BundleZip: 1)", refused.Message, StringComparison.Ordinal);
+
+        // The tests of the class share the database, and this message would refuse the start of another one.
+        await MessagingDb.CountAsync(ConnectionString, "WITH d AS (DELETE FROM transport.message_delivery RETURNING 1) SELECT count(*) FROM d");
     }
 }
