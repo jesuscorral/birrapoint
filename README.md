@@ -29,7 +29,7 @@ Out of scope: Best of Show and tie-breaks (only a `NotValidForBos` flag is recor
 | Identity | Keycloak (OIDC, Authorization Code + PKCE), roles `ORGANIZER` / `JUDGE` / `BREWER`, granted by the sign-up path |
 | Messaging | MassTransit with outbox/inbox; RabbitMQ or PostgreSQL transport (ADR-0059) |
 | Local | .NET Aspire (PostgreSQL, RabbitMQ, Keycloak, Mailpit, API, PWA) |
-| Cloud | Azure Container Apps, Key Vault + Dapr, Neon PostgreSQL, Terraform, images on Docker Hub, GitHub Actions |
+| Cloud | Azure Container Apps, Key Vault + Dapr, Neon PostgreSQL, CloudAMQP, Terraform, images on Docker Hub, GitHub Actions |
 | Testing | xUnit + Testcontainers, Jest, Playwright + axe-core, k6 |
 
 ## Run locally
@@ -53,7 +53,7 @@ BirraPoint deploys to Azure or to AWS, one cloud per deployment (ADR-0023). Both
 (`infra/azure/`, `infra/aws/`); the sections below cover Azure, then AWS.
 
 One-time prerequisites: Azure CLI logged in as Owner (or Contributor + User Access Administrator),
-Terraform ≥ 1.9, a Neon API key, the non-secret inputs in `infra/azure/environments/prod/prod.tfvars`
+Terraform ≥ 1.9, a Neon API key, a CloudAMQP API key, the non-secret inputs in `infra/azure/environments/prod/prod.tfvars`
 (set `image_namespace` and the SMTP host/sender) and the secrets in the git-ignored `infra/azure/environments/prod/terraform.tfvars` (or `TF_VAR_*`; see
 "Secrets and variables" in the guide). Images are built by CI; no local Docker is needed.
 
@@ -61,7 +61,7 @@ Deployment is Terraform only (ADR-0022); state is in HCP Terraform (workspace in
 mode: `TF_CLOUD_ORGANIZATION`, `TF_WORKSPACE`, `terraform login`).
 
 ```bash
-export NEON_API_KEY=<key>
+export NEON_API_KEY=<key> CLOUDAMQP_APIKEY=<key>
 terraform -chdir=infra/azure/environments/prod init
 terraform -chdir=infra/azure/environments/prod apply -var-file=prod.tfvars -var release_version=1.2.3   # release images
 terraform -chdir=infra/azure/environments/prod apply -var-file=prod.tfvars -var release_version=latest   # CI images
@@ -81,7 +81,7 @@ Details: [`Docs/deployment/azure.md`](./Docs/deployment/azure.md)
 ### AWS
 
 Same flow with its own Terraform root, HCP workspace and workflow. Prerequisites: AWS CLI signed in,
-Terraform >= 1.9, a Neon API key; inputs in `infra/aws/environments/prod/prod.tfvars` and
+Terraform >= 1.9, a Neon API key, a CloudAMQP API key; inputs in `infra/aws/environments/prod/prod.tfvars` and
 `infra/aws/environments/prod/terraform.tfvars` (git-ignored, secrets only; or `TF_VAR_*`).
 
 ```bash

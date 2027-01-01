@@ -37,8 +37,8 @@
 - [X] T015 [US94] (IE) Failing tests, then both roots: secret, settings, names (FR-403 to FR-405, R-152-12)
 - [X] T016 [US94] (MS) Failing test, then `ConnectionStrings--rabbitmq` among the Dapr secrets (FR-404)
 - [X] T017 [US94] (IE) Failing Pester, then both teardowns (FR-406)
-- [ ] T018 [US94] (IE) Workflows and `ci-setup.md` (FR-407)
-- [ ] T019 [US94] (DK) Runbooks of both clouds and living doc (FR-409); on Azure, the old revision is stopped before the transport changes (ADR-0059)
+- [X] T018 [US94] (IE) Workflows and `ci-setup.md` (FR-407)
+- [X] T019 [US94] (DK) Runbooks of both clouds and living doc (FR-409); on Azure, the old revision is stopped before the transport changes (ADR-0059)
 - [ ] T020 (MS) Gates of both clouds; PR 2, which closes the issue, review
 
 ## Dependencies

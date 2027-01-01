@@ -1,15 +1,15 @@
-# Deployment on AWS (Terraform → ECS Fargate + CloudFront + Neon)
+# Deployment on AWS (Terraform → ECS Fargate + CloudFront + Neon + CloudAMQP)
 
 Constitution v1.5.1, research R-17/R-18/R-19/R-21, ADR-0016/ADR-0021/ADR-0022/ADR-0023/ADR-0046, FR-043–FR-047, FR-064.
 
 ## Overview
 
-This is the end-to-end guide to deploy BirraPoint to **AWS** (ECS Fargate, ALB, CloudFront, Secrets Manager, Neon)
+This is the end-to-end guide to deploy BirraPoint to **AWS** (ECS Fargate, ALB, CloudFront, Secrets Manager, Neon, CloudAMQP)
 from scratch, and to operate it afterwards (ADR-0022, ADR-0023). The Azure equivalent is [`azure.md`](azure.md). The
-environment root `infra/aws/environments/prod` (composing `infra/aws/modules/*` and `infra/shared/modules/neon`) is
+environment root `infra/aws/environments/prod` (composing `infra/aws/modules/*` and `infra/shared/modules/{neon,cloudamqp}`) is
 independent of `infra/azure/environments/prod`: a deployment targets one cloud, with its own HCP Terraform workspace,
 `<env>.tfvars`, GitHub environment, tests and teardown. Only the Docker Hub images, `infra/keycloak` and the Neon
-account are shared. What both clouds share (Docker Hub, release bot, workflow overview) is in
+and CloudAMQP accounts are shared. What both clouds share (Docker Hub, release bot, workflow overview) is in
 [`ci-setup.md`](ci-setup.md).
 
 There are two phases:
@@ -48,12 +48,14 @@ Both run the same `terraform apply` against the same HCP Terraform state, with t
                          └─ pooled endpoint (migrations: direct) ▶ db birrapoint /     │
    birrapoint-prod-ecs cluster, birrapoint-prod-vpc: 2 public subnets,│ keycloak       │
    no NAT gateway; tasks get a public IP for egress only      └────────────────────────┘
+   API ── amqps ──▶ birrapoint-prod-aws-amqp (CloudAMQP, outside AWS)
 ```
 
 - **Naming** (ADR-0021): every resource is `birrapoint-<environment>-<acronym>`, the environment
   lower-cased (`environment`, default `PROD`): `-vpc`, `-alb`, `-ecs` cluster, `-api` / `-web` /
   `-kc` services, `-web` / `-kc` CloudFront comments, `-aws-neon` (the Neon account is shared with
-  the Azure root, whose project is `-neon`: the AWS name differs so the two never collide). Cloud Map namespace
+  the Azure root, whose project is `-neon`: the AWS name differs so the two never collide), `-aws-amqp` CloudAMQP
+  instance (same reason). Cloud Map namespace
   `birrapoint-<env>.local`, log groups `/birrapoint/<env>/<service>` (30 days).
 - **Images** come from Docker Hub, never built by the deployment (`image_namespace`,
   `release_version`, `api_version`/`web_version`/`keycloak_version`; ADR-0022): `latest` →
@@ -78,7 +80,8 @@ Both run the same `terraform apply` against the same HCP Terraform state, with t
   Connect: nginx resolves `API_UPSTREAM` per request with its `resolver` directive, which ignores
   the `/etc/hosts` entries Service Connect writes. The image derives `NGINX_LOCAL_RESOLVERS` from
   `/etc/resolv.conf` (`NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1`), which on Fargate is the VPC resolver.
-- **Secrets** (Neon credentials, Keycloak bootstrap admin password, API admin-client secret, SMTP
+- **Messaging** goes through a managed RabbitMQ broker by default (ADR-0059): see [Message broker](#message-broker).
+- **Secrets** (Neon credentials, broker address, Keycloak bootstrap admin password, API admin-client secret, SMTP
   password, and the optional [payment secrets](#payment-secrets-optional)) live in **Secrets Manager** (and in Terraform's state in HCP; the generated ones come
   from `random_password`), `recovery_window_in_days = 0`. No task receives a secret as a setting
   (ADR-0021):
@@ -90,7 +93,7 @@ Both run the same `terraform apply` against the same HCP Terraform state, with t
     ARNs only (`app_secret_names` in `infra/aws/modules/secrets/main.tf`; no wildcards). The **web** reads no secret and
     has no task role;
   - the API loads `ConnectionStrings--db`, `ConnectionStrings--dbDirect`,
-    `Keycloak--AdminClientSecret` and (optional) `Smtp--Password`, `Stripe--SecretKey` and
+    `ConnectionStrings--rabbitmq`, `Keycloak--AdminClientSecret` and (optional) `Smtp--Password`, `Stripe--SecretKey` and
     `Stripe--WebhookSecret` at startup; Keycloak's entrypoint
     loads the secrets listed in `DAPR_SECRETS` into its environment (same names and code as Azure).
 - **Neon** is identical to the Azure root (`infra/shared/modules/neon`): one project per deployment, databases
@@ -120,10 +123,11 @@ Create them in this order.
 | 10 | **SMTP provider** | Any SMTP relay: host, port (587 with STARTTLS), user name, password and a **verified sender address** | API emails (judge application decisions, entries, results), Keycloak mail | `smtp_*` in `prod.tfvars`; password in the secrets file / GitHub secret `SMTP_PASSWORD` |
 | 11 | **AWS IAM** | OIDC provider for GitHub + role `birrapoint-github-deploy` (OIDC, no stored key) | `deploy-aws.yml` | GitHub environment secret `AWS_ROLE_ARN` |
 | 12 | **GitHub** | Repository admin; `aws-production` environment with required reviewers | `deploy-aws.yml` approval gate | Repository settings |
+| 13 | **CloudAMQP** | Account + **customer API key** (<https://customer.cloudamqp.com/apikeys>) | Terraform (broker instance); teardown. See [Message broker](#message-broker) | `CLOUDAMQP_APIKEY` env var; GitHub environment secret `CLOUDAMQP_APIKEY` |
 
 Terraform generates every other secret itself: the Keycloak admin password, the API admin-client secret, the
-CloudFront origin-verification secrets and the Neon role passwords. It stores them in Secrets Manager and in the
-HCP state.
+CloudFront origin-verification secrets and the Neon role passwords. It stores them, and the broker address that
+CloudAMQP returns, in Secrets Manager and in the HCP state.
 
 **Neon plan.** The Free plan (100 CU-hours/month) suffices for low traffic or idle periods; use a paid plan
 (Launch) before a live competition. See [Neon compute budget](#neon-compute-budget).
@@ -168,10 +172,10 @@ Non-secret inputs and secrets are kept apart.
 
 | Where | What | In git |
 |---|---|---|
-| `infra/aws/environments/<env>/<env>.tfvars` | Every non-secret input: `region`, `image_namespace`, `smtp_host`, `smtp_port`, `smtp_username`, `smtp_from_address`, Neon and sizing settings, `messaging_poll_interval`, `messaging_outbox_query_delay`, `messaging_maintenance_interval` | yes; shared by a local apply and `deploy-aws.yml` |
+| `infra/aws/environments/<env>/<env>.tfvars` | Every non-secret input: `region`, `image_namespace`, `smtp_host`, `smtp_port`, `smtp_username`, `smtp_from_address`, Neon and sizing settings, `messaging_transport`, `cloudamqp_plan`, `cloudamqp_region`, `messaging_poll_interval`, `messaging_outbox_query_delay`, `messaging_maintenance_interval` | yes; shared by a local apply and `deploy-aws.yml` |
 | `infra/aws/environments/<env>/terraform.tfvars` | **Secrets only**: `smtp_password`, `dockerhub_username`, `dockerhub_token`; optional `stripe_secret_key`, `stripe_webhook_secret` | no (git-ignored, loaded automatically) |
 | `TF_VAR_<name>` environment variables | The same secrets, instead of the file (e.g. `TF_VAR_smtp_password`); also `TF_VAR_neon_org_id` | no |
-| Environment variables | `NEON_API_KEY` (never in a file), the AWS credential chain, `TF_CLOUD_ORGANIZATION`, `TF_WORKSPACE` | no |
+| Environment variables | `NEON_API_KEY` and `CLOUDAMQP_APIKEY` (never in a file), the AWS credential chain, `TF_CLOUD_ORGANIZATION`, `TF_WORKSPACE` | no |
 
 Create the git-ignored file next to `prod.tfvars`:
 
@@ -258,11 +262,47 @@ The payment stays `RefundDue` in BirraPoint afterwards. A paid beer that the bre
 way only if the organizer decides so; no email is sent for it. A notification that does not match its payment
 (account, amount or currency) changes nothing: look for `A payment notification does not match` in the API log.
 
+## Message broker
+
+Same broker, variables and runbook as Azure: [Message broker](azure.md#message-broker) covers the account and key,
+[limits, cost and plan changes](azure.md#limits-and-plan), and [failed messages](azure.md#failed-messages). On AWS:
+
+- The instance is `birrapoint-<env>-aws-amqp`; its address is the Secrets Manager secret
+  `ConnectionStrings--rabbitmq`, read only by the API.
+- `cloudamqp_region` defaults to `amazon-web-services::eu-central-1`.
+- Restart the API (after a replaced or recreated instance) with
+  `aws ecs update-service --cluster birrapoint-prod-ecs --service birrapoint-prod-api --force-new-deployment`.
+- **First apply**: untested against the real provider. Follow [First apply](azure.md#first-apply).
+
+### Change a running deployment from the database transport
+
+Human steps. Read [the Azure procedure](azure.md#change-a-running-deployment-from-the-database-transport): the
+conditions, the SQL check, the refusal at startup (FR-398) and the outbox are the same. Replace its steps 3 to 5 with:
+
+1. Stop the old version and wait until `running` is 0:
+
+   ```powershell
+   aws ecs update-service --cluster birrapoint-prod-ecs --service birrapoint-prod-api --desired-count 0
+   aws ecs describe-services --cluster birrapoint-prod-ecs --services birrapoint-prod-api `
+     --query "services[0].{desired:desiredCount,running:runningCount}"
+   ```
+
+2. Run the SQL check again. If messages wait, restart with `--desired-count 1`, wait and start over.
+3. Deploy (`gh workflow run deploy-aws.yml -f version=X.Y.Z`, or a local `terraform apply`). Terraform sets
+   `desired_count` back to 1.
+
+An AWS deploy already stops the old task before it starts the new one. Stopping it by hand lets you run the check
+while nothing writes.
+
+### Go back to the database transport
+
+Follow [the Azure procedure](azure.md#go-back-to-the-database-transport), stopping the old version as above.
+
 ## Layout
 
 The Terraform root of an environment is `infra/aws/environments/<env>` (providers, backend, variables, wiring and
-its tests). It composes the modules `infra/aws/modules/*` and the Neon module shared with Azure,
-`infra/shared/modules/neon`. Teardown lives in `infra/aws/scripts` (ADR-0046).
+its tests). It composes the modules `infra/aws/modules/*` and the modules shared with Azure,
+`infra/shared/modules/{neon,cloudamqp}`. Teardown lives in `infra/aws/scripts` (ADR-0046).
 
 **Adding an environment** (for example staging): copy `infra/aws/environments/prod` to
 `infra/aws/environments/<env>`, rename `prod.tfvars` to `<env>.tfvars` and set its values, then create the HCP
@@ -286,7 +326,7 @@ Shared by both clouds: follow [`ci-setup.md` §1](ci-setup.md#1-docker-hub-ci-re
 (`DOCKERHUB_USERNAME`, `DOCKERHUB_READ_TOKEN`) must be repository secrets, not environment-scoped: the early check runs in
 the `resolve` job, which has no environment.
 
-### 2. HCP Terraform, Neon and SMTP
+### 2. HCP Terraform, Neon, CloudAMQP and SMTP
 
 Create the AWS workspace and tokens as in [Infrastructure state](#infrastructure-state), then store the settings.
 Values marked secret go to the `aws-production` environment (step 4).
@@ -296,6 +336,7 @@ Values marked secret go to the `aws-production` environment (step 4).
 | env secret | `AWS_ROLE_ARN` | Role ARN from step 3 |
 | env secret | `TF_API_TOKEN` | HCP Terraform team token |
 | env secret | `NEON_API_KEY` | Neon API key |
+| env secret | `CLOUDAMQP_APIKEY` | CloudAMQP customer API key |
 | env secret | `SMTP_PASSWORD` | SMTP relay password |
 | env secret (optional) | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | [Payment secrets](#payment-secrets-optional), both or neither |
 | secret (repository) | `DOCKERHUB_USERNAME` | Docker Hub user (already set for `ci.yml`) |
@@ -388,6 +429,7 @@ gh secret set AWS_ROLE_ARN --env aws-production --body $roleArn
 # Terraform inputs from step 2 (values prompted)
 gh secret set TF_API_TOKEN  --env aws-production
 gh secret set NEON_API_KEY  --env aws-production
+gh secret set CLOUDAMQP_APIKEY --env aws-production
 gh secret set SMTP_PASSWORD --env aws-production
 gh variable set TF_CLOUD_ORGANIZATION --env aws-production --body "<org>"
 gh variable set TF_WORKSPACE          --env aws-production --body "birrapoint-aws-prod"
@@ -425,8 +467,8 @@ Shared by both clouds: see [`ci-setup.md` §2](ci-setup.md#2-the-release-bot-and
 3. Cut a release: `gh workflow run release.yml -f ref=main -f bump=patch`. This pushes
    `<ns>/birrapoint-*-release:X.Y.Z`. Note the `X.Y.Z` from the GitHub Release.
 
-**A2. Workspace, Neon, SMTP, variables.** Create the HCP workspace ([Infrastructure state](#infrastructure-state)),
-the Neon API key and organization id, and the SMTP values; fill `prod.tfvars` and the secrets file
+**A2. Workspace, Neon, CloudAMQP, SMTP, variables.** Create the HCP workspace ([Infrastructure state](#infrastructure-state)),
+the Neon API key and organization id, the [CloudAMQP key](#message-broker) and the SMTP values; fill `prod.tfvars` and the secrets file
 ([Secrets and variables](#secrets-and-variables)).
 
 **A3. Apply.** Sign in to AWS with an administrator identity, either SSO (recommended) or the access keys of an
@@ -444,6 +486,7 @@ terraform login                         # stores the HCP user token
 $env:TF_CLOUD_ORGANIZATION = "<org>"
 $env:TF_WORKSPACE          = "birrapoint-aws-prod"
 $env:NEON_API_KEY          = "<neon api key>"
+$env:CLOUDAMQP_APIKEY      = "<cloudamqp api key>"
 $env:TF_VAR_neon_org_id    = "org-..."            # Neon organization (organization settings)
 
 terraform -chdir=infra/aws/environments/prod init
@@ -464,7 +507,7 @@ distribution takes 5-10 minutes to deploy, and Keycloak's first start creates it
 realm (health check grace period 10 minutes). Check progress with the commands in A4.
 
 Outputs: `web_url`, `keycloak_url` (CloudFront domains), `environment`, `region`, `ecs_cluster_name`,
-`ecs_service_names`, `neon_project_id`, `ecs_task_definition_arns`, and the sensitive `keycloak_admin_password`
+`ecs_service_names`, `neon_project_id`, `cloudamqp_instance_id`, `ecs_task_definition_arns`, and the sensitive `keycloak_admin_password`
 (`terraform output -raw keycloak_admin_password`; temporary bootstrap user `admin`).
 
 **A4. Verify.**
@@ -606,15 +649,16 @@ hand, following [Erasures after a restore](azure.md#erasures-after-a-restore). T
 
 ```powershell
 $env:NEON_API_KEY = "<key>"   # plus TF_CLOUD_ORGANIZATION, TF_WORKSPACE (the AWS workspace), terraform login, aws sso login
+$env:CLOUDAMQP_APIKEY = "<key>"
 ./infra/aws/scripts/teardown.ps1 -WhatIf   # preview: lists what exists and what would be removed, changes nothing
 ./infra/aws/scripts/teardown.ps1           # wipes everything; type birrapoint-<env> to confirm (-Force skips it)
 ```
 
-Always a full wipe, Neon data included, independent from `infra/azure/scripts/teardown.ps1`. The script (Windows
+Always a full wipe, Neon data and broker messages included, independent from `infra/azure/scripts/teardown.ps1`. The script (Windows
 PowerShell 5.1 and PowerShell 7; the decisions are in `Teardown.psm1`, tested in `infra/aws/scripts/tests`):
 
 1. runs `terraform init` and **guards** the HCP workspace: it must hold the requested environment (or be empty); an
-   unreadable state aborts. It also reads `terraform output -raw neon_project_id` from the state;
+   unreadable state aborts. It also reads the `neon_project_id` and `cloudamqp_instance_id` outputs from the state;
 2. shows what exists, asks for the typed confirmation, runs `terraform destroy` (no `-target`; the image variables
    get placeholders, the resolved region is always passed);
 3. **sweeps** what the destroy left behind (it also continues when the destroy fails): Secrets Manager secrets
@@ -628,11 +672,12 @@ PowerShell 5.1 and PowerShell 7; the decisions are in `Teardown.psm1`, tested in
    deployment): only the project id read from the state is deleted, after the Neon API confirms that its name is
    exactly `birrapoint-<env>-aws-neon`; another name (for example Azure's `birrapoint-<env>-neon`) is refused. With an
    empty state the script only reports name matches; to delete one, pass `-NeonProjectId <id>` (its name must still
-   match);
+   match). The CloudAMQP instance `birrapoint-<env>-aws-amqp` follows the same rules (state id or
+   `-CloudAmqpInstanceId <id>`, name checked, only the instance list read);
 4. removes the local `.terraform` folder and verifies through the resource groups tagging API
    (`aws resourcegroupstaggingapi get-resources`, in the region and in `us-east-1` for the global CloudFront), probes
    the three IAM roles with `aws iam get-role` (it is not certain that the tagging API indexes IAM roles) and checks
-   the Neon project by id, so that nothing of the deployment is left; otherwise it lists it and exits non-zero. The
+   the Neon project and the CloudAMQP instance by id, so that nothing of the deployment is left; otherwise it lists it and exits non-zero. The
    tagging index can lag a few minutes behind a deletion, so re-run the script (it is idempotent). Deregistered ECS
    task definitions stay visible forever and are ignored.
 
@@ -655,7 +700,7 @@ Wake sources, and what this deployment does about each:
 
 | Source | Effect | Mitigation |
 |---|---|---|
-| Messaging transport poll, outbox delivery query and transport maintenance | the PostgreSQL transport and outbox poll the database; short intervals keep compute on 24/7. Delivery latency does not depend on them (LISTEN/NOTIFY on the direct endpoint wakes the consumer) | `messaging_poll_interval`, `messaging_outbox_query_delay`, `messaging_maintenance_interval`, default `00:10:00` each |
+| Outbox delivery query; transport poll and maintenance (`Postgres` transport only) | the outbox, and the PostgreSQL transport, poll the database; short intervals keep compute on 24/7. Delivery latency does not depend on them (LISTEN/NOTIFY on the direct endpoint wakes the consumer) | `messaging_poll_interval`, `messaging_outbox_query_delay`, `messaging_maintenance_interval`, default `00:10:00` each |
 | Keycloak cluster discovery (default `ispn` cache, JDBC_PING) | measured on Keycloak 26.2: a `SELECT ... FROM JGROUPS_PING` every 30-40 s; the longest quiet gap in 37 min was 65 s, so compute never suspends (24/7: about 182 CU-h/month, above the Free cap) | the image sets `KC_CACHE=local` (build and run time; `infra/keycloak/Dockerfile`). Single replica only: more than one needs `ispn` again |
 | Keycloak pool validation (Quarkus Agroal default: idle connections validated every 2 min) | measured: `state_change` of every pooled connection moves every 2 min even with no queries logged, which alone keeps a 5 min suspend timer from firing | `infra/keycloak/quarkus.properties` (copied to `conf/quarkus.properties`): background validation off, validation on borrow for connections idle over 5 s, so the connection Neon closed on suspend is replaced instead of failing the first request (measured: without it, HTTP 500 after a server-side disconnect) |
 | Keycloak housekeeping task (expired revoked tokens, events, sessions; default every 900 s) | measured every 15 min; each run wakes compute for at least its 5 min suspend delay | `KC_SPI_SCHEDULED_INTERVAL=21600` (6 h; seconds). Works in 26.2 (debug log shows the interval) but is not listed by `kc.sh start --help-all`; re-check on a Keycloak upgrade |
@@ -767,10 +812,10 @@ application has no real data yet, so recreate the database instead of repairing 
 SELECT count(*) FROM organization."Judges" WHERE "KeycloakUserId" IS NULL;
 ```
 
-### Neon branch check before enabling messaging
+### Neon checks for the PostgreSQL transport
 
-Human step, once, before the first deploy that runs the messaging transport (the PostgreSQL transport keeps one
-`LISTEN` connection open). Run it after the legacy outboxes are drained and the legacy job queue is gone,
+Only for `messaging_transport = "Postgres"`. Human step, once, before the first deploy that runs that transport (it
+keeps one `LISTEN` connection open). Run it after the legacy outboxes are drained and the legacy job queue is gone,
 so no old poll masks the `LISTEN` effect. Variables (TimeSpan `hh:mm:ss`, `00:00:01` to `23:59:59`, default `00:10:00`):
 `messaging_poll_interval` (`Messaging__Transport__PollingInterval`), `messaging_outbox_query_delay`
 (`Messaging__Outbox__QueryDelay`) and `messaging_maintenance_interval`
@@ -778,7 +823,7 @@ so no old poll masks the `LISTEN` effect. Variables (TimeSpan `hh:mm:ss`, `00:00
 
 1. Idle `LISTEN` connection: with the API running and no traffic, check in the Neon console (Monitoring) that the
    compute still suspends after 5 minutes idle. If the single `LISTEN` connection keeps it awake, the Free budget no
-   longer holds; do not enable messaging there and move issue #152 forward.
+   longer holds; use the [broker](#message-broker) instead.
 2. Direct endpoint: `LISTEN`/`NOTIFY` does not work through the pooler (PgBouncer, transaction mode). The messaging
    transport reads `ConnectionStrings--dbDirect` (host without `-pooler`); EF traffic keeps using
    `ConnectionStrings--db`. Confirm the secret host has no `-pooler` suffix and that the app log shows no
@@ -838,6 +883,7 @@ so no old poll masks the `LISTEN` effect. Variables (TimeSpan `hh:mm:ss`, `00:00
 - [ ] AWS account dedicated to BirraPoint, administrator access (SSO or admin keys)
 - [ ] HCP organization + AWS workspace `birrapoint-aws-<env>` in **Local** mode; `terraform login` done
 - [ ] Neon API key (+ org id if needed)
+- [ ] CloudAMQP account + customer API key; region confirmed for the plan
 - [ ] Docker Hub account + Read & Write token in GitHub; `IMAGE_NAMESPACE` variable
 - [ ] `latest` images (merge to `main`) and a release `X.Y.Z` (`release.yml`)
 - [ ] SMTP credentials + verified sender

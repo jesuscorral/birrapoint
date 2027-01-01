@@ -80,7 +80,7 @@ Each deployment, on Azure or AWS, gets its own managed broker, created and delet
 
 - **The broker is unreachable when the application starts**: the application starts and serves requests, and connects when the broker answers.
 - **The monthly allowance of the free plan runs out**: the provider blocks the broker until the first of the month. Messages wait in the database as in any outage, and the operator can change the plan or go back to the database transport.
-- **A queue is deleted in the broker, or the whole instance**: it is created again when the application next connects. The provider deletes free instances after two months without traffic; the runbook says so.
+- **A queue is deleted in the broker, or the whole instance**: a queue is created again when the application next connects. An instance is created again by applying the infrastructure, and the application is restarted to read its new address. The provider deletes free instances after two months without traffic; the runbook says so.
 - **Going back to the database transport with messages in the broker**: nothing prevents it. The runbook says to drain them first.
 - **Messages in the error queues of the database transport**: they do not prevent the change. They stay there to be inspected.
 - **The same message handled by two revisions during a deployment**: it still has one effect.
