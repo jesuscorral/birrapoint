@@ -27,7 +27,8 @@ Out of scope: Best of Show and tie-breaks (only a `NotValidForBos` flag is recor
 | Backend | .NET 10 / C# 14, ASP.NET Core Minimal APIs, vertical slices + MediatR, EF Core + PostgreSQL 16, SignalR, QuestPDF, MailKit |
 | Frontend | Angular 20 (standalone + Signals), PWA, Dexie (IndexedDB) offline engine, Tailwind CSS |
 | Identity | Keycloak (OIDC, Authorization Code + PKCE), roles `ORGANIZER` / `JUDGE` / `BREWER`, granted by the sign-up path |
-| Local | .NET Aspire (PostgreSQL, Keycloak, Mailpit, API, PWA) |
+| Messaging | MassTransit with outbox/inbox; RabbitMQ or PostgreSQL transport (ADR-0059) |
+| Local | .NET Aspire (PostgreSQL, RabbitMQ, Keycloak, Mailpit, API, PWA) |
 | Cloud | Azure Container Apps, Key Vault + Dapr, Neon PostgreSQL, Terraform, images on Docker Hub, GitHub Actions |
 | Testing | xUnit + Testcontainers, Jest, Playwright + axe-core, k6 |
 
@@ -41,7 +42,7 @@ dotnet run --project src/Aspire/BirraPoint.AppHost
 
 This starts the whole stack. The PWA runs at <http://localhost:4200> (seeded login
 `organizer` / `organizer`), Keycloak at <http://localhost:8081> and Mailpit at
-<http://localhost:8025>. The Aspire dashboard URL is printed on startup.
+<http://localhost:8025>. The Aspire dashboard URL is printed on startup; the RabbitMQ console opens from it.
 
 Tests: `dotnet test BirraPoint.sln` · `cd src/Birrapoint.Web && npx jest` · `cd src/Birrapoint.Web && npm run e2e:stack` (starts the Aspire stack if needed; `e2e:smoke` for the smoke subset)
 (E2E needs the running stack).

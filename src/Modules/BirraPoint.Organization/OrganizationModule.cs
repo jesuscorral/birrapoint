@@ -50,6 +50,8 @@ public sealed class OrganizationModule : IModule
         services.AddBirraPointConsumer<SendEntryConfirmationConsumer>();
         services.AddBirraPointConsumer<ExpireEntryPaymentConsumer>();
         services.AddBirraPointConsumer<SendRefundNoticeConsumer>();
+        services.AddDelayedMessage<CloseErasedAccount>();
+        services.AddDelayedMessage<ExpireEntryPayment>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

@@ -1,6 +1,6 @@
 # 0045 - MassTransit for integration events, PostgreSQL transport and EF Core outbox
 
-**Status:** Accepted (supersedes [ADR-0042](0042-integration-events-outbox.md); constitution v1.7.0). `judging.table-judges-changed`, listed below, was removed by [ADR-0054](0054-judge-applications-as-source-of-accepted-judges.md). `organization.judge-email-changed` was removed by [ADR-0055](0055-applications-as-only-source-of-judges.md). Stripe de-duplication amended below. `JudgeOwnershipChanged` and the judge conflict alert are removed ([ADR-0056](0056-registration-as-only-source-of-beers.md))
+**Status:** Accepted (supersedes [ADR-0042](0042-integration-events-outbox.md); constitution v1.7.0). `judging.table-judges-changed`, listed below, was removed by [ADR-0054](0054-judge-applications-as-source-of-accepted-judges.md). `organization.judge-email-changed` was removed by [ADR-0055](0055-applications-as-only-source-of-judges.md). Stripe de-duplication amended below. `JudgeOwnershipChanged` and the judge conflict alert are removed ([ADR-0056](0056-registration-as-only-source-of-beers.md)). The transport is now chosen per deployment, PostgreSQL or RabbitMQ ([ADR-0059](0059-rabbitmq-transport-chosen-per-deployment.md)); the transport polling below applies to PostgreSQL only
 **Date:** 2026-12-03
 
 ## Context

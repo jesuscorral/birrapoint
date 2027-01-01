@@ -1,5 +1,7 @@
+using BirraPoint.Common.Messaging.RabbitMq;
 using BirraPoint.Common.Persistence;
 using MassTransit;
+using MassTransit.Configuration;
 using MassTransit.EntityFrameworkCoreIntegration;
 using MassTransit.SqlTransport;
 using MassTransit.SqlTransport.PostgreSql;
@@ -36,6 +38,14 @@ public static class MessagingServiceCollectionExtensions
         return Register(services, typeof(TConsumer), typeof(TDefinition));
     }
 
+    /// <summary>Lets a module publish a message with a delay (FR-410). Like the consumers, before <see cref="AddBirraPointMessaging"/>.</summary>
+    public static IServiceCollection AddDelayedMessage<T>(this IServiceCollection services)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        return services.AddSingleton(new DelayedMessageRegistration(typeof(T)));
+    }
+
     private static IServiceCollection Register(IServiceCollection services, Type consumer, Type? definition)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -50,11 +60,12 @@ public static class MessagingServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers the one MassTransit bus of the application (ADR-0045, R-108-2..R-108-6): the PostgreSQL SQL transport
+    /// Registers the one MassTransit bus of the application (ADR-0045, R-108-2..R-108-6): its transport (see
+    /// <see cref="TransportChoice"/>, read now), which is RabbitMQ or the PostgreSQL SQL transport
     /// over <c>ConnectionStrings:dbDirect</c> or else <c>ConnectionStrings:db</c> (read when first needed, so test hosts can override
     /// it), the shared <see cref="MessagingDbContext"/> as bus outbox and consumer inbox, the retry policy and <see cref="IOutboxPublisher"/>. Call it after the modules registered their consumers.
     /// </summary>
-    public static IServiceCollection AddBirraPointMessaging(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddBirraPointMessaging(this IServiceCollection services, IConfiguration configuration, bool isProduction = false)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -65,18 +76,29 @@ public static class MessagingServiceCollectionExtensions
         services.AddBirraPointDbContext<MessagingDbContext>();
         services.TryAddScoped<IOutboxPublisher, OutboxPublisher>();
 
-        services.AddOptions<SqlTransportOptions>().Configure<IConfiguration>(ConfigureTransportConnection);
-
         services.AddOptions<MassTransitHostOptions>().Configure<IOptions<MessagingOptions>>(
             (host, messaging) => host.WaitUntilStarted = messaging.Value.WaitUntilStarted);
-        services.TryAddTransient<ISqlTransportDatabaseMigrator, PostgresDatabaseMigrator>();
-        services.AddHostedService<TransportInfrastructureHostedService>();
+
+        var transport = TransportChoice.From(configuration, isProduction);
+        services.AddSingleton(transport);
+        services.AddSingleton<DelayedMessages>();
+        if (transport.RabbitMq is null)
+        {
+            services.AddOptions<SqlTransportOptions>().Configure<IConfiguration>(ConfigureTransportConnection);
+            services.TryAddTransient<ISqlTransportDatabaseMigrator, PostgresDatabaseMigrator>();
+            services.AddHostedService<TransportInfrastructureHostedService>();
+        }
+        else
+        {
+            RabbitMqTransport.AddServices(services);
+        }
 
         var consumers = services
             .Where(d => d.ServiceType == typeof(ConsumerRegistration))
             .Select(d => (ConsumerRegistration)d.ImplementationInstance!)
             .Select(r => (r.ConsumerType, r.DefinitionType))
             .ToList();
+        services.AddSingleton(new MessagingTopology(transport, [.. consumers.Select(c => QueueOf(c.ConsumerType, c.DefinitionType))]));
 
         services.AddMassTransit(x =>
         {
@@ -106,34 +128,14 @@ public static class MessagingServiceCollectionExtensions
                 cfg.UseMessageRetry(r => r.Exponential(retry.RetryLimit, retry.MinInterval, retry.MaxInterval, retry.Delta));
                 cfg.UseEntityFrameworkOutbox<MessagingDbContext>(ctx);
             });
-            x.AddSqlConfigureEndpointsCallback((ctx, _, endpoint) =>
+            if (transport.RabbitMq is { } address)
             {
-                if (ctx.GetRequiredService<IOptions<MessagingOptions>>().Value.Transport.PollingInterval is { } polling)
-                {
-                    endpoint.PollingInterval = polling;
-                }
-            });
-            x.UsingPostgres((ctx, cfg) =>
+                RabbitMqTransport.Use(x, address, [.. consumers.SelectMany(c => MessagesOf(c.ConsumerType)).Distinct()]);
+            }
+            else
             {
-                var transport = ctx.GetRequiredService<IOptions<MessagingOptions>>().Value.Transport;
-                if (transport.MaintenanceInterval is not null || transport.EffectiveQueueCleanupInterval is not null)
-                {
-                    cfg.UsePostgres(ctx, host =>
-                    {
-                        if (transport.MaintenanceInterval is { } maintenance)
-                        {
-                            host.MaintenanceInterval = maintenance;
-                        }
-
-                        if (transport.EffectiveQueueCleanupInterval is { } cleanup)
-                        {
-                            host.QueueCleanupInterval = cleanup;
-                        }
-                    });
-                }
-
-                cfg.ConfigureEndpoints(ctx);
-            });
+                UsePostgres(x);
+            }
         });
 
         // The library reads these when its services start, so the settings stay bindable late (test hosts override
@@ -155,6 +157,49 @@ public static class MessagingServiceCollectionExtensions
         });
 
         return services;
+    }
+
+    private static IEnumerable<Type> MessagesOf(Type consumer) =>
+        consumer.GetInterfaces().Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IConsumer<>)).Select(i => i.GetGenericArguments()[0]);
+
+    private static string QueueOf(Type consumer, Type? definition)
+    {
+        var type = definition ?? typeof(DefaultConsumerDefinition<>).MakeGenericType(consumer);
+        return Activator.CreateInstance(type) is IConsumerDefinition instance
+            ? instance.GetEndpointName(DefaultEndpointNameFormatter.Instance)
+            : throw new InvalidOperationException($"{type.Name} is not a consumer definition.");
+    }
+
+    private static void UsePostgres(IBusRegistrationConfigurator x)
+    {
+        x.AddSqlConfigureEndpointsCallback((ctx, _, endpoint) =>
+        {
+            if (ctx.GetRequiredService<IOptions<MessagingOptions>>().Value.Transport.PollingInterval is { } polling)
+            {
+                endpoint.PollingInterval = polling;
+            }
+        });
+        x.UsingPostgres((ctx, cfg) =>
+        {
+            var transport = ctx.GetRequiredService<IOptions<MessagingOptions>>().Value.Transport;
+            if (transport.MaintenanceInterval is not null || transport.EffectiveQueueCleanupInterval is not null)
+            {
+                cfg.UsePostgres(ctx, host =>
+                {
+                    if (transport.MaintenanceInterval is { } maintenance)
+                    {
+                        host.MaintenanceInterval = maintenance;
+                    }
+
+                    if (transport.EffectiveQueueCleanupInterval is { } cleanup)
+                    {
+                        host.QueueCleanupInterval = cleanup;
+                    }
+                });
+            }
+
+            cfg.ConfigureEndpoints(ctx);
+        });
     }
 
     /// <summary>Transport credentials are the application's own: parsed from the connection string, no extra secret

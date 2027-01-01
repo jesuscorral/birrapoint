@@ -11,8 +11,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace BirraPoint.Api.IntegrationTests.IntegrationEvents;
 
 /// <summary>
-/// Delivery follows the commit through the shared outbox and the SQL transport without waiting for a periodic sweep
-/// (SC-042): 95% of 50 judge decisions have their email handed to the sender within one second of the originating commit.
+/// Delivery follows the commit through the shared outbox and either transport without waiting for a periodic sweep
+/// (SC-042, SC-140): 95% of 50 judge decisions have their email handed to the sender within one second of the originating commit.
 /// The class runs alone: every host of the suite shares one database and so one set of transport queues, and the
 /// consumers of hosts busy with other classes compete for the same messages, which inflates the latency measured here.
 /// </summary>
@@ -24,11 +24,14 @@ public sealed class IntegrationEventLatencyTests(ApiFactory factory) : Integrati
     private const int Changes = 50;
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(1);
 
-    [Fact]
-    public async Task DecisionEmailsLeaveWithinOneSecondAtP95OverFiftyDecisions()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DecisionEmailsLeaveWithinOneSecondAtP95OverFiftyDecisions(bool onRabbitMq)
     {
         var emails = new FakeEmailSender();
-        await using var messaging = NewMessagingHost(configureServices: services =>
+        await using var messaging = NewMessagingHost(
+            rabbitMq: onRabbitMq ? await (await RabbitMqServer.SharedAsync()).NewVirtualHostAsync() : null, configureServices: services =>
         {
             services.RemoveAll<IEmailSender>();
             services.AddSingleton<IEmailSender>(emails);

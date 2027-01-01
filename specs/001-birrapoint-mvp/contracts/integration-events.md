@@ -1,16 +1,19 @@
 # Contract: Integration events between modules
 
 Modules notify each other through integration events (FR-076–FR-089, FR-122–FR-127; ADR-0045, superseding
-ADR-0042). Transport: MassTransit 8.x with the PostgreSQL SQL transport (schema `transport`, same database). Messages
+ADR-0042). Transport: MassTransit 8.x, on the PostgreSQL SQL transport (schema `transport`, same database; default) or
+RabbitMQ (ADR-0059, see RabbitMQ below). Names, outbox, inbox and retries are the same on both. Messages
 are published through one default bus. The shared `MessagingDbContext` (schema `messaging`, `BirraPoint.Common`)
 stages them in its bus outbox, joined to the module's transaction through the shared unit of work (FR-096), so the
 publish is atomic with the change; MassTransit delivers it after commit, at least once. Each consuming endpoint records
 the `MessageId` in the same context's inbox (`InboxState`) in the same transaction as its reaction, so a redelivery has
-no effect. Switching to a broker (RabbitMQ, #152) changes configuration only.
+no effect.
 
 ## Envelope (every message)
 
-MassTransit JSON envelope; the fields this contract relies on:
+The wire format depends on the transport. PostgreSQL: the body is the plain JSON of `message`, and the other fields
+travel as transport properties and headers. RabbitMQ: MassTransit JSON envelope; it also accepts the plain JSON that the
+outbox staged before a change of transport. The fields this contract relies on:
 
 | Field | Type | Notes |
 |---|---|---|
@@ -49,15 +52,29 @@ Rules:
   `Messaging__Transport__PollingInterval`; Terraform `messaging_outbox_query_delay`, `messaging_poll_interval`)
   so the cloud database can suspend (ADR-0025). The maintenance interval is `Messaging__Transport__MaintenanceInterval`
   (Terraform `messaging_maintenance_interval`).
-- Cloud defaults: transport polling, outbox `QueryDelay` and maintenance are 10 min. Latency does not depend on them:
+- Cloud defaults (PostgreSQL transport): transport polling, outbox `QueryDelay` and maintenance are 10 min. Latency does not depend on them:
   the outbox is notified in-process after commit and consumers by the transport's `LISTEN`/`NOTIFY`, which needs the
   direct (non-pooled) database connection; on a pooled endpoint delivery falls back to polling.
+
+## RabbitMQ
+
+| Element | Name | Notes |
+|---|---|---|
+| Exchange | the entity name, for example `organization.competition-finalized` | fanout, durable, one per message type |
+| Queue | the name of the consumer endpoint, the same as in the PostgreSQL transport | durable, one per consumer |
+| Error queue | `<queue>_error` | created with the first failed message |
+| Skipped queue | `<queue>_skipped` | created with the first message without a consumer |
+| Delay queues | `<entity name>_delay_short` (up to 5 minutes), `<entity name>_delay_long` | only for messages declared as delayed; no consumer; what expires goes to the exchange of the message (FR-410) |
+
+- `ConnectionStrings:rabbitmq` is an AMQP address; in production only `amqps`, with the certificate checked (FR-404).
+- The application does not start on RabbitMQ while messages wait in the PostgreSQL transport for one of its consumers (FR-398).
+- The free plan of CloudAMQP deletes a queue after 28 days without use, error queues included.
 
 ## Background messages
 
 Module-internal commands (FR-134, ADR-0047): same envelope, naming, outbox, inbox, retry and `_error` rules as the
 events above, but each has exactly one consumer in the publishing module, the record is internal to that module (never
-in `Contracts/`) and no other module may consume it. Listed here so operators can read the `transport` queues.
+in `Contracts/`) and no other module may consume it. Listed here so operators can read the queues.
 Payloads are identifiers only; no personal data, no secrets.
 
 | Type (v1) | Module | Published by | Payload | Consumer effect |

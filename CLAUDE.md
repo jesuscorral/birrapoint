@@ -14,7 +14,7 @@ Current system state and known debt: `Docs/arquitectura_viva.md`.
 
 ## Source of truth (priority order)
 
-1. `.specify/memory/constitution.md` (v1.9.0) — overrides everything; stack changes need an amendment.
+1. `.specify/memory/constitution.md` (v1.10.0) — overrides everything; stack changes need an amendment.
 2. The feature's `specs/NNN-<slug>/` (`NNN` = issue number): `spec.md` → `plan.md` → `tasks.md`.
 3. Baseline `specs/001-birrapoint-mvp/`: `spec.md` (US1–US14, FR-001–FR-065, SC-001–SC-013),
    `research.md` (R-01–R-22), `quickstart.md` (one validation scenario per story) and the
@@ -77,8 +77,8 @@ first, never silently into code. New `FR-`/`SC-`/`US` ids continue the global se
 Prereqs: Docker Desktop, .NET 10 SDK, Node 24+.
 
 ```bash
-dotnet run --project src/Aspire/BirraPoint.AppHost   # full local stack: Postgres 16, Keycloak 26,
-  # Mailpit, API, PWA. Aspire https://localhost:17202 · API :5121/:7075 · PWA :4200 ·
+dotnet run --project src/Aspire/BirraPoint.AppHost   # full local stack: Postgres 16, RabbitMQ, Keycloak 26,
+  # Mailpit, API, PWA (Messaging__Transport__Type=Postgres: no RabbitMQ). Aspire https://localhost:17202 · API :5121/:7075 · PWA :4200 ·
   # Keycloak :8081 (realm birrapoint) · Mailpit :8025
 # Reset local DB (drops only `birrapoint`, Keycloak kept; ADR-0041): Aspire dashboard -> `db` -> Reset database
 dotnet build BirraPoint.sln
@@ -122,7 +122,7 @@ src/Modules/BirraPoint.<M>/     ADR-0044: Catalog, Organization, Judging, Public
                           `<M>Module : IModule`. Domain/ (aggregates, private setters) + Errors/ (if it throws, ADR-0038) +
                           Persistence/ (own `<M>DbContext` + Migrations/, ADR-0043) + Integration/ (Contracts implementations,
                           integration-event handlers) + `<Area>/DomainEvents/` handlers + flat slices `<Area>/<Slice>/{Endpoint,Request,Handler,Response}.cs`
-                          + `<Area>/Setup.cs` (route groups, policies) + `<Area>/Shared/` + `<Area>/Jobs/` (background messages + consumers).
+                          + `<Area>/Setup.cs` (route groups, policies) + `<Area>/Shared/` + `<Area>/Jobs/` (background messages + consumers; one published with a delay needs `AddDelayedMessage<T>()` in the module).
                           Module reference: Docs/modules.md. Compiler + architecture tests forbid module-to-module references
 src/BuildingBlocks/BuildingBlocks.<X>/   ADR-0035/0037: reusable cross-cutting blocks (Audit, DaprSecrets, EmailSender, Identity, Keycloak.Authentication, Keycloak.Admin, ProblemDetails, Validation.MediatR, Payments), no BirraPoint
                  reference, public API in BuildingBlocks.<X>; tests in tests/BuildingBlocks/
@@ -195,7 +195,7 @@ tests/perf/      k6 API budgets (api-budgets.js)
 ## Stack (pinned; extra deps need plan justification, no micro-deps)
 
 - Backend: .NET 10 / C# 14, Minimal APIs, MediatR 12.5.x, FluentValidation, EF Core + Npgsql
-  (Postgres 16, code-first migrations), MassTransit 8.5.x (pinned, Apache 2.0; PostgreSQL transport + EF outbox), SignalR, QuestPDF Community, ClosedXML (only in Organization, writes the entries file), MailKit, `Stripe.net` (only in BuildingBlocks.Payments), Aspire,
+  (Postgres 16, code-first migrations), MassTransit 8.5.x (pinned, Apache 2.0; RabbitMQ or PostgreSQL transport + EF outbox, ADR-0059), SignalR, QuestPDF Community, ClosedXML (only in Organization, writes the entries file), MailKit, `Stripe.net` (only in BuildingBlocks.Payments), Aspire,
   `Dapr.Extensions.Configuration` (prod secrets only).
 - Frontend: Angular 20, `@angular/pwa`, Dexie, Tailwind, `@angular/cdk/drag-drop`,
   `keycloak-angular`/`keycloak-js`, `@microsoft/signalr`.

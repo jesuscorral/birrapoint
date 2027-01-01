@@ -1,6 +1,6 @@
 # 0025 - Neon compute budget: configurable dispatch poll and liveness-only probes
 
-**Status:** Accepted (the `DispatchWorker` poll and `dispatch_poll_interval` were removed with the job queue, ADR-0047; the probe decisions stand)
+**Status:** Accepted (the `DispatchWorker` poll and `dispatch_poll_interval` were removed with the job queue, ADR-0047; the probe decisions stand; on RabbitMQ there is no transport polling, only the outbox query, [ADR-0059](0059-rabbitmq-transport-chosen-per-deployment.md))
 **Date:** 2026-10-10
 
 ## Context
