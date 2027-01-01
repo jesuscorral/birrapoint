@@ -291,6 +291,24 @@ public sealed class RegisterBeersApiTests(ApiFactory factory) : IClassFixture<Ap
     }
 
     [Fact]
+    public async Task ARepeatedFormAnswersWithItsBeersInTheOrderTheyWereTyped()
+    {
+        using var organizer = OrganizerClient(factory);
+        var competition = await PublishAsync(organizer);
+        using var brewer = ClientFor(factory, NewAccount());
+        // Ten, so that ids created in the same millisecond cannot come out in order by chance.
+        string[] typed = [.. Enumerable.Range(1, 10).Select(i => $"Cerveza {i}")];
+        var body = await FormBodyAsync(brewer, competition.Slug, [.. typed.Select(name => Beer(competition, name))]);
+
+        using var first = await PostAsync(brewer, competition.Slug, body);
+        using var again = await PostAsync(brewer, competition.Slug, body);
+
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        Assert.Equal(
+            typed, (await JsonAsync(again)).GetProperty("entries").EnumerateArray().Select(e => e.GetProperty("beerName").GetString()));
+    }
+
+    [Fact]
     public async Task OnlyBrewersRegisterAndAnUnknownCompetitionIsNotFound()
     {
         using var organizer = OrganizerClient(factory);
