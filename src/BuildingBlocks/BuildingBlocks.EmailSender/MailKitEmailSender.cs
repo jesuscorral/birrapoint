@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using MailKit;
 using MailKit.Net.Smtp;
 using Microsoft.Extensions.Options;
 using MimeKit;
@@ -75,6 +76,11 @@ internal sealed class MailKitEmailSender(IOptionsMonitor<SmtpOptions> options) :
 #pragma warning disable MA0054 // The answer of the server is left out on purpose: see EmailRejectedException.
             throw new EmailRejectedException(
                 $"The SMTP server refused the email ({exception.ErrorCode}, {(int)exception.StatusCode} {exception.StatusCode}).");
+        }
+        catch (SmtpUtf8AddressException exception)
+        {
+            // MailKit refuses some international addresses itself, and its message has the address.
+            throw new EmailRejectedException($"An international email address is not valid ({exception.Error}).");
 #pragma warning restore MA0054
         }
 

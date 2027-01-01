@@ -1,8 +1,9 @@
 namespace BuildingBlocks.EmailSender;
 
 /// <summary>
-/// The SMTP server refused a command. It only has the status codes: servers often repeat the address of the recipient in
-/// their answer, and callers store or queue the exceptions they get. For the same reason it never has an inner exception.
+/// The SMTP server refused a command, or an address is not valid. It only has codes: servers often repeat the address of
+/// the recipient in their answer, and callers store or queue the exceptions they get. For the same reason it never has an
+/// inner exception.
 /// </summary>
 public sealed class EmailRejectedException : Exception
 {
