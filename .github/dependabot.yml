@@ -48,15 +48,11 @@ updates:
       # .NET 10 LTS: 11.x packages target net11.0. Npgsql follows the EF Core major.
       - dependency-name: 'Microsoft.AspNetCore.*'
         update-types: ['version-update:semver-major']
-      - dependency-name: 'Microsoft.Bcl.*'
-        update-types: ['version-update:semver-major']
       - dependency-name: 'Microsoft.EntityFrameworkCore*'
         update-types: ['version-update:semver-major']
       - dependency-name: 'Microsoft.Extensions.*'
         update-types: ['version-update:semver-major']
       - dependency-name: 'Npgsql*'
-        update-types: ['version-update:semver-major']
-      - dependency-name: 'System.Security.Cryptography.*'
         update-types: ['version-update:semver-major']
       # Licensing: MassTransit 9 and MediatR 13 are commercial.
       - dependency-name: 'MassTransit*'

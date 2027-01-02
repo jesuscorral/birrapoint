@@ -129,3 +129,6 @@ Never put tokens in these files; `sonarlint.connectedMode` only stores connectio
 | Playwright | Testing view → Playwright section |
 | All checks | Tasks: Run Task → `backend: …`, `frontend: …`, `terraform …` |
 | Solution Explorer | Explorer → *Solution Explorer* section (Dev Kit) |
+
+*Aspire: Launch default AppHost* uses the Aspire CLI on the `PATH`, not the one `dotnet run` gets from NuGet. Keep it
+on the major of the AppHost: `aspire update --self` (ADR-0060).

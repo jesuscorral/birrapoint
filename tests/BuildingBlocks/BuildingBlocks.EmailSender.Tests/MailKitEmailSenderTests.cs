@@ -1,5 +1,4 @@
 using System.Text;
-using MailKit;
 using MailKit.Security;
 
 namespace BuildingBlocks.EmailSender.Tests;
@@ -76,8 +75,11 @@ public sealed class MailKitEmailSenderTests(OpenMailpitFixture mailpit) : IClass
     }
 
     /// <summary>Servers repeat the rejected address in their answer, and callers store the error.</summary>
-    [Fact]
-    public async Task ARejectedRecipientIsReportedWithoutTheirAddress()
+    [Theory]
+    [InlineData("someone@example.test", "550")]
+    // A full-width letter: MailKit itself refuses it when the server supports international addresses.
+    [InlineData("someon\uFF45@example.test", "international")]
+    public async Task ARejectedRecipientIsReportedWithoutTheirAddress(string recipient, string reason)
     {
         using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
         listener.Start();
@@ -92,11 +94,11 @@ public sealed class MailKitEmailSenderTests(OpenMailpitFixture mailpit) : IClass
         });
 
         var error = await Assert.ThrowsAsync<EmailRejectedException>(
-            () => sender.SendAsync("someone@example.test", "Hello", "<p>Hello</p>", TestContext.Current.CancellationToken));
+            () => sender.SendAsync(recipient, "Hello", "<p>Hello</p>", TestContext.Current.CancellationToken));
 
         await server;
-        Assert.Contains("550", error.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("someone", error.ToString(), StringComparison.Ordinal);
+        Assert.Contains(reason, error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("someon", error.ToString(), StringComparison.Ordinal);
     }
 
     private static async Task RejectRecipientAsync(System.Net.Sockets.TcpListener listener)
@@ -109,9 +111,12 @@ public sealed class MailKitEmailSenderTests(OpenMailpitFixture mailpit) : IClass
         await writer.WriteLineAsync("220 ready");
         while (await reader.ReadLineAsync(token) is { } line)
         {
-            await writer.WriteLineAsync(line.StartsWith("RCPT", StringComparison.OrdinalIgnoreCase)
-                ? $"550 5.1.1 mailbox unavailable: {line}"
-                : "250 ok");
+            await writer.WriteLineAsync(line.Split(' ')[0].ToUpperInvariant() switch
+            {
+                "EHLO" => "250-ready\r\n250 SMTPUTF8",
+                "RCPT" => $"550 5.1.1 mailbox unavailable: {line}",
+                _ => "250 ok",
+            });
         }
     }
 
@@ -274,8 +279,9 @@ public sealed class AuthenticatedMailKitEmailSenderTests(AuthenticatedMailpitFix
         var recipient = MailpitFixture.NewRecipient();
         var sender = MailpitFixture.Sender(mailpit.Options());
 
-        await Assert.ThrowsAsync<ServiceNotAuthenticatedException>(() =>
+        var error = await Assert.ThrowsAsync<EmailRejectedException>(() =>
             sender.SendAsync(recipient, "x", "<p>x</p>", TestContext.Current.CancellationToken));
+        Assert.Contains("530", error.Message, StringComparison.Ordinal);
         Assert.Equal(0, await mailpit.CountMessagesToAsync(recipient));
     }
 }

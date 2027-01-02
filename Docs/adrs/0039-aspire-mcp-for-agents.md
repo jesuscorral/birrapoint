@@ -19,4 +19,4 @@ Agents diagnosed the local stack with `docker logs`, `curl` and the read-only `p
   - Docker logs/curl only: no traces, no health model, brittle names.
   - `aspire agent init`: also installs skills and rewrites agent config outside our review.
   - `execute_resource_command` for all agents: a subagent could restart or stop shared resources (Keycloak, Postgres) and lose local state.
-- `ASPIRE010` is suppressed in the AppHost csproj because DCP and the dashboard come from SDK NuGet packages, not the CLI bundle. Revisit when the CLI bundle is the supported path.
+- `ASPIRE010` is suppressed in the AppHost csproj because DCP and the dashboard come from SDK NuGet packages, not the CLI bundle. Revisit when the CLI bundle is the supported path. **Superseded by ADR-0060.**

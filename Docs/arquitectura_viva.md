@@ -4,7 +4,7 @@
 > step 6). It describes what exists, not how it got there: history lives in git and PRs, decisions
 > with trade-offs in `Docs/adrs/`, the approved design in `specs/001-birrapoint-mvp/`.
 
-**Last updated:** 2027-01-01
+**Last updated:** 2027-01-02
 
 ## Status
 
@@ -38,7 +38,7 @@
 | `keycloak` | `quay.io/keycloak/keycloak:26.2` via `AddContainer` (ADR-0001) | :8081 | realm `birrapoint` imported from `infra/keycloak/` (`IGNORE_EXISTING`); login theme bind-mounted; seeded `organizer`/`organizer` account |
 | `mailpit` | CommunityToolkit integration | UI :8025, SMTP dynamic | application, entry, refund and result emails, and Keycloak's own |
 | `rabbitmq` | `Aspire.Hosting.RabbitMQ` with the management plugin, persistent volume (ADR-0059) | console from the Aspire dashboard | message transport of the local stack; not started with `Messaging__Transport__Type=Postgres` |
-| `api` | `BirraPoint.Host` | :5121 / :7075 | env: `Keycloak__*`, `Smtp__*`, `Frontend__BaseUrl`, plus `Stripe__SecretKey`/`Stripe__WebhookSecret` only when the matching AppHost user secrets are set, and `Payments__Provider` only when `Payments:Provider` is set, and `ConnectionStrings__rabbitmq` with `Messaging__Transport__Type=RabbitMq` while `rabbitmq` runs; migrates on startup in Development |
+| `api` | `BirraPoint.Host` via `AddDotnetProject` (by path, no project reference; Aspire builds it on start) | :5121 / :7075 | env: `Keycloak__*`, `Smtp__*`, `Frontend__BaseUrl`, plus `Stripe__SecretKey`/`Stripe__WebhookSecret` only when the matching AppHost user secrets are set, and `Payments__Provider` only when `Payments:Provider` is set, and `ConnectionStrings__rabbitmq` with `Messaging__Transport__Type=RabbitMq` while `rabbitmq` runs; migrates on startup in Development |
 | `frontend` | `npm start` via `AddJavaScriptApp` | :4200 | serves `public/config.json` |
 
 **Troubleshooting.** "Can't log in / data gone" is almost always a Keycloak credential problem,
@@ -47,7 +47,7 @@ rows keyed by the old one (`Organizers.KeycloakUserId`, `Competitions.CreatedByU
 `Judges.KeycloakUserId`) must be re-pointed by hand. Dropping the `keycloak` database forces a
 realm re-import and deletes every user created since the seed.
 
-**Versions.** AppHost SDK `Aspire.AppHost.Sdk` 13.6.5; `Aspire.Hosting.JavaScript`/`PostgreSQL`/`RabbitMQ` 13.6.5; `CommunityToolkit.Aspire.Hosting.MailPit` 13.6.1. `ASPIRE010` is suppressed in the AppHost csproj: DCP and dashboard come from the SDK NuGet packages, not the Aspire CLI bundle.
+**Versions (ADR-0060).** `Aspire.Hosting.AppHost`/`Dotnet`/`JavaScript`/`PostgreSQL`/`RabbitMQ` and `CommunityToolkit.Aspire.Hosting.MailPit` 17.0.2, on a `Microsoft.NET.Sdk` AppHost. The Aspire CLI, with DCP and the dashboard, comes from NuGet in the version of `Aspire.Hosting.AppHost` (`AspireCliInvocationMode=DnxPinned`): nothing to install. `dotnet run` hands over to `aspire run`; the console shows a summary and the details are in `~/.aspire/logs`. Default images: RabbitMQ 4.4, Mailpit v1.35.1.
 
 **Agent diagnostics (ADR-0039).** `.mcp.json` server `aspire` runs `aspire agent mcp` (stdio, local backchannel only; reaches AppHosts on this machine, never a cloud environment). Read tools (`list_resources`, console/structured logs, traces, `doctor`, docs) are allowed; `execute_resource_command` (start/stop/restart) is in `ask` and used from the main session only. `backend-`, `frontend-` and `qa-engineer` get the read-only diagnostic tools; `/stack-status` calls `list_resources` first and falls back to docker/curl.
 
@@ -548,7 +548,7 @@ Shared primitives live in `shared/components/` (`bp-button`, `bp-input`, `bp-ale
 | Backend unit | `dotnet test tests/BirraPoint.Api.UnitTests` | pure rules, validators, handlers, auth, consumers |
 | Backend integration | `dotnet test tests/BirraPoint.Api.IntegrationTests` | `WebApplicationFactory` + one Testcontainers PostgreSQL per run (`TestHost/SharedPostgres`), each test class on its own database cloned from a migrated template; `TestJwtIssuer` signs test tokens with real `realm_access` claims; contract tests assert blind DTO field absence |
 | Frontend unit | `cd src/Birrapoint.Web && npx jest` | jest-preset-angular, jsdom, `fake-indexeddb`; hand-rolled fakes, no mocking library; `design-system.spec.ts` rejects fixed colours and unstyled buttons (FR-372) |
-| E2E + a11y (full) | `cd src/Birrapoint.Web && npm run e2e:stack -- <playwright args>` | Playwright (Chromium) per story + `e2e/a11y/routes.a11y.spec.ts` axe sweep (organizer, judge and `/select-role` routes). `scripts/e2e-stack.mjs` starts the AppHost only if nothing answers on :4200, waits for PWA, API, Keycloak and Mailpit, runs Playwright and stops only what it started; an AppHost it starts uses the simulated payment provider (log: `e2e-logs/apphost.log`). Cold stack start 61-154 s; full run with `--workers=2` 726-852 s wall. Config uses `workers: 2` locally |
+| E2E + a11y (full) | `cd src/Birrapoint.Web && npm run e2e:stack -- <playwright args>` | Playwright (Chromium) per story + `e2e/a11y/routes.a11y.spec.ts` axe sweep (organizer, judge and `/select-role` routes). `scripts/e2e-stack.mjs` starts the AppHost only if nothing answers on :4200, waits for PWA, API, Keycloak and Mailpit, runs Playwright and stops only what it started; an AppHost it starts uses the simulated payment provider (log: `e2e-logs/apphost.log`; resource detail in `~/.aspire/logs`). Cold stack start 61-154 s; full run with `--workers=2` 726-852 s wall. Config uses `workers: 2` locally |
 | E2E smoke | `npm run e2e:smoke` (excludes `@quarantine`; runs in CI on PR, `main` and release; the full suite runs nightly, ADR-0048; CI smoke job 5.6-6.3 min on ubuntu-latest, stack ready in about 98 s) | Tests tagged `@smoke` (11): the brewer sign-up path and journeys J1-J5 (organizer login, judge applications, beers step, tables, offline, discrepancy, close, dispatch, organizer isolation) plus the judge-route a11y test. 356-388 s wall |
 | E2E on a running stack | `npm run e2e` | Same suite, no stack handling; if the stack is not running every test fails on its first navigation |
 | E2E script tests | `npm run test:scripts` | `node:test` for `scripts/e2e-stack.mjs` (args, stop command per platform, readiness summary, defaults) |

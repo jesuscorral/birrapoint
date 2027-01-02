@@ -159,6 +159,7 @@ jobs:
             args+=("--shard=$SHARD/$SHARDS" --reporter=blob)
           fi
           npm run e2e:stack -- "${args[@]}"
+      # The console of the AppHost only has a summary; the state of every resource is in the log of the Aspire CLI.
       # steps.e2e.outcome stays `failure` under continue-on-error, where failure() would be false.
       - name: Upload failure artifacts
         if: ${{ !cancelled() && steps.e2e.outcome == 'failure' }}
@@ -169,6 +170,7 @@ jobs:
             src/Birrapoint.Web/e2e/playwright-report
             src/Birrapoint.Web/e2e/test-results
             src/Birrapoint.Web/e2e-logs/apphost.log
+            ~/.aspire/logs
           if-no-files-found: ignore
           retention-days: 14
       - name: Upload blob report
