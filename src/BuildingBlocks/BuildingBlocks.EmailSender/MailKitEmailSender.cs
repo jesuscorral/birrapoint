@@ -77,6 +77,11 @@ internal sealed class MailKitEmailSender(IOptionsMonitor<SmtpOptions> options) :
             throw new EmailRejectedException(
                 $"The SMTP server refused the email ({exception.ErrorCode}, {(int)exception.StatusCode} {exception.StatusCode}).");
         }
+        catch (SmtpServiceNotAuthenticatedException exception)
+        {
+            throw new EmailRejectedException(
+                $"The SMTP server asks for authentication ({exception.Command}, {(int)exception.StatusCode} {exception.StatusCode}).");
+        }
         catch (SmtpUtf8AddressException exception)
         {
             // MailKit refuses some international addresses itself, and its message has the address.

@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Project Sdk="Aspire.AppHost.Sdk/13.6.5">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>$(BirraPointTargetFramework)</TargetFramework>
     <UserSecretsId>a2ebe169-3993-4c3f-a649-cd18842901bf</UserSecretsId>
-    <!-- DCP and dashboard come from the SDK NuGet packages, not the Aspire CLI bundle. -->
-    <NoWarn>$(NoWarn);ASPIRE010</NoWarn>
+    <!-- The Aspire CLI (which brings DCP and the dashboard) comes from NuGet, in the version of Aspire.Hosting.AppHost:
+         neither a developer nor CI has to install it, and an older one on the PATH is never used. -->
+    <AspireCliInvocationMode>DnxPinned</AspireCliInvocationMode>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
     <PackageReference Include="Aspire.Hosting.JavaScript" />
     <PackageReference Include="Aspire.Hosting.PostgreSQL" />
     <PackageReference Include="Aspire.Hosting.RabbitMQ" />
@@ -15,8 +18,5 @@
     <PackageReference Include="MessagePack" />
     <!-- Transitive of Aspire.Hosting, raised for GHSA-r5w3-c3gf-w53h. Remove once Aspire asks for 18.1.2 or later. -->
     <PackageReference Include="YamlDotNet" />
-  </ItemGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\..\BirraPoint.Host\BirraPoint.Host.csproj" />
   </ItemGroup>
 </Project>

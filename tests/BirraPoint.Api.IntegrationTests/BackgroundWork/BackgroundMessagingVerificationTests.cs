@@ -269,6 +269,12 @@ internal sealed class AfterCommitConsumer(
     public async Task Consume(ConsumeContext<AfterCommitMessage> context)
     {
         var id = context.Message.Id;
+        if (context.Message.Fails)
+        {
+            // First of all: an attempt that the database itself breaks is an attempt too.
+            probe.RecordRetryAttempt(id, context.GetRetryAttempt());
+        }
+
         db.Rows.Add(new BackgroundRow { Id = Guid.NewGuid(), Name = $"after-commit-{id}" });
         await db.SaveChangesAsync(context.CancellationToken);
         probe.SharedConnection[id] = ReferenceEquals(db.Database.GetDbConnection(), messaging.Database.GetDbConnection())
@@ -280,7 +286,6 @@ internal sealed class AfterCommitConsumer(
         });
         if (context.Message.Fails)
         {
-            probe.RecordRetryAttempt(id, context.GetRetryAttempt());
             throw new InvalidOperationException("fails after asking for the notice");
         }
 

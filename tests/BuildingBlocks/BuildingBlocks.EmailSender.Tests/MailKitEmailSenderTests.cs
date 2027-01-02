@@ -1,5 +1,4 @@
 using System.Text;
-using MailKit;
 using MailKit.Security;
 
 namespace BuildingBlocks.EmailSender.Tests;
@@ -280,8 +279,9 @@ public sealed class AuthenticatedMailKitEmailSenderTests(AuthenticatedMailpitFix
         var recipient = MailpitFixture.NewRecipient();
         var sender = MailpitFixture.Sender(mailpit.Options());
 
-        await Assert.ThrowsAnyAsync<ServiceNotAuthenticatedException>(() =>
+        var error = await Assert.ThrowsAsync<EmailRejectedException>(() =>
             sender.SendAsync(recipient, "x", "<p>x</p>", TestContext.Current.CancellationToken));
+        Assert.Contains("530", error.Message, StringComparison.Ordinal);
         Assert.Equal(0, await mailpit.CountMessagesToAsync(recipient));
     }
 }
